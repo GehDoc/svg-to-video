@@ -622,6 +622,36 @@ When adding new features or core capabilities, systematically update public-faci
 
 ---
 
+### 📑 Markdown Source Contract for SEO Generation
+
+<a id="markdown-source-contract-for-seo-generation"></a>
+<a id="-markdown-source-contract-for-seo-generation"></a>
+
+The Web Studio SEO automation section and documentation cards are extracted dynamically at build time via `web/scripts/generate-seo-data.ts`. To ensure robust parsing without broken extractions:
+
+1. **Keyword Heading Anchors**:
+   - The generator script identifies sections by regex matching core keywords (emoji-tolerant). Maintain these essential keyword anchors in Markdown headings:
+     - `## ... Why SVG to Video ...` (feature matrix)
+     - `## ... Web Studio ...` -> `### Quick Start` (quick start steps)
+     - `## ... CLI / Docker ...` -> `### Quick Start` (CLI snippet & command tabs)
+     - `## ... AI Agent & MCP ...` (MCP snippet, client prompt)
+     - `### ... Playgrounds ...` (interactive HuggingFace & Glama playground cards)
+     - `## Q: <question>` in `docs/FAQ.md` (FAQ accordion items)
+
+2. **Bullet List Formatting Contracts**:
+   - Extracted list items must use bold names/titles followed by a colon and description:
+     ```markdown
+     - **[Playground Name](https://...)**: Detailed playground description text.
+     - **Feature Title**: Feature description with parameters.
+     ```
+   - Standard bullet markers (`-` or `*`) and flexible indentation (0 to 4 spaces) are supported.
+
+3. **Fail-Fast Validation**:
+   - `web/scripts/generate-seo-data.ts` enforces fail-fast assertions. If any required section yields empty data, the script throws an error and fails `npm run prebuild`, preventing empty content from being published.
+   - Always run `npm run prebuild -w web` after modifying `README.md` or `docs/FAQ.md` to verify extraction.
+
+---
+
 ### 🎯 Analytics & UTM Tracking Guidelines
 
 <a id="analytics--utm-tracking-guidelines"></a>
