@@ -49,6 +49,11 @@ Showcase interactive MCP playgrounds (HuggingFace Spaces & Glama.ai) across docu
   - [x] Remove "Initializing Studio..." text
   - [x] Replace text links with accessible SVG icon links + text MIT License
   - [x] Update SCSS styles in `SeoFallback.scss`
+- [x] **SEO Extraction Pipeline Robustness & Guidelines**
+  - [x] Make heading extraction emoji-agnostic and list bullet parsing indentation-tolerant in `generate-seo-data.ts`
+  - [x] Add fail-fast validation assertion guards before writing `seoDocumentation.json`
+  - [x] Add Markdown Source Contract for SEO Generation to `CONTRIBUTING.md`
+  - [x] Document long-term architectural actions in Issue #283
 - [x] **Documentation, Security & SEO Pre-Flight (`🟡 To be reviewed`)**
   - [x] Run `npm run prebuild` to verify SEO data extraction
   - [x] Run `npm run check:fast` (lint, prettier, type checks)
@@ -67,3 +72,4 @@ Showcase interactive MCP playgrounds (HuggingFace Spaces & Glama.ai) across docu
 
 - _2026-11-28: Initial spec created for MCP playgrounds integration and splash screen enhancements._
 - _2026-11-28: Implementation complete. Streamlined README.md, added lightweight Glama.ai documentation in docs/MCP.md, modernized splash screen with SVG icons, added interactive playgrounds to SEO pipeline and SPA, and verified all tests._
+- _2026-11-29: Hardened SEO data extractor with fail-fast assertions and emoji-agnostic regexes, added Markdown Source Contract to CONTRIBUTING.md, and documented long-term architectural actions in Issue #283._

@@ -64,12 +64,26 @@ interface WhyItem {
 
 function extractSection(
   markdown: string,
-  startHeading: string,
+  startHeadingPattern: RegExp | string,
   endHeadingPattern: RegExp
 ): string {
-  const startIndex = markdown.indexOf(startHeading);
-  if (startIndex === -1) return '';
-  const contentStart = startIndex + startHeading.length;
+  let startIndex = -1;
+  let contentStart = -1;
+
+  if (typeof startHeadingPattern === 'string') {
+    startIndex = markdown.indexOf(startHeadingPattern);
+    if (startIndex !== -1) {
+      contentStart = startIndex + startHeadingPattern.length;
+    }
+  } else {
+    const match = markdown.match(startHeadingPattern);
+    if (match && match.index !== undefined) {
+      startIndex = match.index;
+      contentStart = startIndex + match[0].length;
+    }
+  }
+
+  if (startIndex === -1 || contentStart === -1) return '';
   const remaining = markdown.slice(contentStart);
   const match = remaining.match(endHeadingPattern);
   if (match && match.index !== undefined) {
@@ -82,7 +96,7 @@ function parseWhySection(whyText: string): WhyItem[] {
   const items: WhyItem[] = [];
   const lines = whyText.split('\n');
   for (const line of lines) {
-    const match = line.match(/^-\s+\*\*([^*]+)\*\*:\s+(.+)$/);
+    const match = line.match(/^\s*[-*]\s+\*\*([^*]+)\*\*:\s+(.+)$/);
     if (match) {
       items.push({
         title: match[1].trim(),
@@ -254,7 +268,7 @@ function parseMcpPlaygroundsSection(
     const lines = rawContent.split('\n');
     for (const line of lines) {
       const match = line.match(
-        /^\s*-\s*(?:[^\w\s[*]+\s*)?\*\*\[([^\]]+)\]\(([^)]+)\)\*\*:\s+(.+)$/
+        /^\s*[-*]\s*(?:[^\w\s[*]+\s*)?\*\*\[([^\]]+)\]\(([^)]+)\)\*\*:\s+(.+)$/
       );
       if (match) {
         const name = match[1].trim();
@@ -368,12 +382,24 @@ try {
   const readme = fs.readFileSync(readmePath, 'utf8');
   const faqMarkdown = fs.readFileSync(faqPath, 'utf8');
 
-  const whyText = extractSection(readme, '## 🌟 Why SVG to Video?', /\n##\s+/);
-  const webStudioText = extractSection(readme, '## 🌐 Web Studio', /\n##\s+/);
-  const cliText = extractSection(readme, '## 🚀 CLI / Docker Tool', /\n##\s+/);
+  const whyText = extractSection(
+    readme,
+    /(?:^|\n)##\s*.*?Why SVG to Video[^\n]*/i,
+    /\n##\s+/
+  );
+  const webStudioText = extractSection(
+    readme,
+    /(?:^|\n)##\s*.*?Web Studio[^\n]*/i,
+    /\n##\s+/
+  );
+  const cliText = extractSection(
+    readme,
+    /(?:^|\n)##\s*.*?CLI\s*\/\s*Docker[^\n]*/i,
+    /\n##\s+/
+  );
   const mcpText = extractSection(
     readme,
-    '## 🤖 AI Agent & MCP Integration',
+    /(?:^|\n)##\s*.*?AI Agent\s*&\s*MCP[^\n]*/i,
     /\n##\s+/
   );
 
@@ -441,6 +467,47 @@ try {
     faqCategories,
     lastUpdated: new Date().toISOString(),
   };
+
+  // Fail-fast assertion guard: Prevent silent extraction failures from generating empty sections
+  const validationErrors: string[] = [];
+  if (!features.length) {
+    validationErrors.push('features (README "Why SVG to Video?")');
+  }
+  if (!quickStartSteps.length) {
+    validationErrors.push(
+      'quickStartSteps (README "Web Studio > Quick Start")'
+    );
+  }
+  if (!cliSnippet || !cliSection.commands.length) {
+    validationErrors.push(
+      'cliSection / cliSnippet (README "CLI / Docker Tool")'
+    );
+  }
+  if (!mcpSnippet || !mcpSection.configSnippet) {
+    validationErrors.push(
+      'mcpSection / mcpSnippet (README "AI Agent & MCP Integration")'
+    );
+  }
+  if (
+    !mcpPlaygroundsSection.playgrounds.length ||
+    !mcpPlaygroundsSection.title ||
+    !mcpPlaygroundsSection.descriptionHtml
+  ) {
+    validationErrors.push(
+      'mcpPlaygroundsSection (README "Interactive MCP Playgrounds")'
+    );
+  }
+  if (!faq.length || !faqCategories.length) {
+    validationErrors.push('faq / faqCategories (docs/FAQ.md)');
+  }
+
+  if (validationErrors.length > 0) {
+    throw new Error(
+      `Extraction failed for essential documentation section(s): ${validationErrors.join(
+        ', '
+      )}. Please verify source markdown formatting contracts in CONTRIBUTING.md.`
+    );
+  }
 
   if (fs.existsSync(outputPath)) {
     try {
