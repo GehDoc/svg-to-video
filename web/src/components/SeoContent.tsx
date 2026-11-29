@@ -308,7 +308,10 @@ export const SeoContent = () => {
             <div className="automation-subblock">
               <StickyHeader className="automation-subblock__header">
                 <FaCompass className="subblock-icon" />
-                <h3>Interactive MCP Playgrounds</h3>
+                <h3>
+                  {seoData.mcpPlaygroundsSection?.title ||
+                    'Interactive MCP Playgrounds'}
+                </h3>
               </StickyHeader>
 
               {seoData.mcpPlaygroundsSection?.descriptionHtml && (

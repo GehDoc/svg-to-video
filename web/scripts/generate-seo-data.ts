@@ -222,31 +222,63 @@ function parseMcpSection(mcpText: string): McpSectionData {
 }
 
 function parseMcpPlaygroundsSection(
-  _mcpText: string
+  mcpText: string
 ): McpPlaygroundsSectionData {
-  const playgrounds: McpPlaygroundItem[] = [
-    {
-      id: 'huggingface',
-      name: 'HuggingFace Space Playground',
-      badge: 'Interactive Demo',
-      url: 'https://huggingface.co/spaces/GehDoc/svg-to-video-mcp',
-      description:
-        'Test SVG conversions live in an interactive web client with zero local installation.',
-    },
-    {
-      id: 'glama',
-      name: 'Glama.ai MCP Playground',
-      badge: 'Container Sandbox & Deployment',
-      url: 'https://glama.ai/mcp/servers/GehDoc/svg-to-video',
-      description:
-        'Test, inspect tool schemas, and deploy containerized MCP endpoints directly in your browser.',
-    },
-  ];
+  const playgrounds: McpPlaygroundItem[] = [];
+
+  const step3Match = mcpText.match(
+    /(?:^|\n)\d+\.\s+\*\*([^*]*Playgrounds[^*]*)\*\*:?([\s\S]*?)(?=(?:\n\d+\.|\n##|\nSee\s+|\n---|$))/i
+  );
+
+  let title = 'Interactive MCP Playgrounds';
+  let descriptionHtml =
+    '<p>Test and explore the Model Context Protocol (MCP) server directly in your browser without local installation before configuring local agents or Docker containers.</p>';
+
+  if (step3Match) {
+    title = step3Match[1].trim();
+    const rawContent = step3Match[2].trim();
+
+    // Extract introductory paragraph (text before the first bullet list)
+    const bulletIndex = rawContent.indexOf('-');
+    if (bulletIndex > 0) {
+      const introText = rawContent.slice(0, bulletIndex).trim();
+      if (introText) {
+        descriptionHtml = marked.parse(introText) as string;
+      }
+    }
+
+    // Parse list items
+    const lines = rawContent.split('\n');
+    for (const line of lines) {
+      const match = line.match(
+        /^\s*-\s*(?:[^\w\s[*]+\s*)?\*\*\[([^\]]+)\]\(([^)]+)\)\*\*:\s+(.+)$/
+      );
+      if (match) {
+        const name = match[1].trim();
+        const url = match[2].trim();
+        const description = match[3].trim();
+        const id = name.toLowerCase().includes('glama')
+          ? 'glama'
+          : 'huggingface';
+        const badge =
+          id === 'glama'
+            ? 'Container Sandbox & Deployment'
+            : 'Interactive Demo';
+
+        playgrounds.push({
+          id,
+          name,
+          badge,
+          url,
+          description,
+        });
+      }
+    }
+  }
 
   return {
-    title: 'Interactive MCP Playgrounds',
-    descriptionHtml:
-      '<p>Test and explore the Model Context Protocol (MCP) server directly in your browser without local installation before configuring local agents or Docker containers.</p>',
+    title,
+    descriptionHtml,
     playgrounds,
   };
 }
