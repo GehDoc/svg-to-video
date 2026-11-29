@@ -135,34 +135,9 @@ jobs:
       - name: Run Visual Regression tests
         run: npm run test:visual -w web
 
-  web-build:
-    name: 'Web Build'
+  build-pages:
+    name: 'Build and Verify GitHub Pages'
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-      - name: Setup
-        uses: ./.github/actions/setup
-      - name: Build Web Studio static export
-        run: npm run build -w web
-        env:
-          NEXT_PUBLIC_COMMIT_SHA: ${{ github.sha }}
-
-  build-and-deploy:
-    name: 'Build and Deploy GitHub Pages'
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    needs:
-      - lint-and-type-check
-      - npm-package
-      - docker-integration-tests
-      - unit-tests
-      - web-e2e-tests
-      - storybook-tests
-      - visual-tests
-      - web-build
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -176,6 +151,14 @@ jobs:
         run: |
           rm -rf web/.next web/out web/storybook-static web/demo-assets web/pages-site web/test-results web/.vitest-attachments
 
+      - name: Build Web Studio static export
+        run: npm run build -w web
+        env:
+          NEXT_PUBLIC_COMMIT_SHA: ${{ github.sha }}
+
+      - name: Build Storybook
+        run: npm run build-storybook -w web
+
       - name: Generate Demo Video
         run: |
           mkdir -p web/demo-assets
@@ -187,14 +170,6 @@ jobs:
           else
             echo "Warning: Demo video was not generated"
           fi
-
-      - name: Build Web Studio static export
-        run: npm run build -w web
-        env:
-          NEXT_PUBLIC_COMMIT_SHA: ${{ github.sha }}
-
-      - name: Build Storybook
-        run: npm run build-storybook -w web
 
       - name: Assemble GitHub Pages site
         run: |
@@ -231,8 +206,32 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  deploy-pages:
+    name: 'Deploy GitHub Pages'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    needs:
+      - lint-and-type-check
+      - npm-package
+      - docker-integration-tests
+      - unit-tests
+      - web-e2e-tests
+      - storybook-tests
+      - visual-tests
+      - build-pages
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Download Pages Site Artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: pages-${{ github.sha }}
+          path: web/pages-site
+
       - name: Deploy to GitHub Pages
-        if: github.ref == 'refs/heads/main'
         uses: JamesIves/github-pages-deploy-action@v4
         with:
           folder: web/pages-site
