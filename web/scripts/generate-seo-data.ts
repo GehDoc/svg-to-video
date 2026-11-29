@@ -230,9 +230,8 @@ function parseMcpPlaygroundsSection(
     /(?:^|\n)(?:###\s*(?:[^\w\s[*]+\s*)?([^\n]*Playgrounds[^\n]*)|(?:\d+\.\s+\*\*([^*]*Playgrounds[^*]*)\*\*)):?\n?([\s\S]*?)(?=(?:\n###|\n##|\nSee\s+|\n---|$))/i
   );
 
-  let title = 'Interactive MCP Playgrounds';
-  let descriptionHtml =
-    '<p>Test and explore the Model Context Protocol (MCP) server directly in your browser without local installation before configuring local agents or Docker containers.</p>';
+  let title = '';
+  let descriptionHtml = '';
 
   if (sectionMatch) {
     title = (
