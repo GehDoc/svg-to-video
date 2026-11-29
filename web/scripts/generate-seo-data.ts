@@ -226,17 +226,21 @@ function parseMcpPlaygroundsSection(
 ): McpPlaygroundsSectionData {
   const playgrounds: McpPlaygroundItem[] = [];
 
-  const step3Match = mcpText.match(
-    /(?:^|\n)\d+\.\s+\*\*([^*]*Playgrounds[^*]*)\*\*:?([\s\S]*?)(?=(?:\n\d+\.|\n##|\nSee\s+|\n---|$))/i
+  const sectionMatch = mcpText.match(
+    /(?:^|\n)(?:###\s*(?:[^\w\s[*]+\s*)?([^\n]*Playgrounds[^\n]*)|(?:\d+\.\s+\*\*([^*]*Playgrounds[^*]*)\*\*)):?\n?([\s\S]*?)(?=(?:\n###|\n##|\nSee\s+|\n---|$))/i
   );
 
   let title = 'Interactive MCP Playgrounds';
   let descriptionHtml =
     '<p>Test and explore the Model Context Protocol (MCP) server directly in your browser without local installation before configuring local agents or Docker containers.</p>';
 
-  if (step3Match) {
-    title = step3Match[1].trim();
-    const rawContent = step3Match[2].trim();
+  if (sectionMatch) {
+    title = (
+      sectionMatch[1] ||
+      sectionMatch[2] ||
+      'Interactive MCP Playgrounds'
+    ).trim();
+    const rawContent = sectionMatch[3].trim();
 
     // Extract introductory paragraph (text before the first bullet list)
     const bulletIndex = rawContent.indexOf('-');
