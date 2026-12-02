@@ -226,7 +226,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Download Pages Site Artifact
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: pages-${{ github.sha }}
           path: web/pages-site
