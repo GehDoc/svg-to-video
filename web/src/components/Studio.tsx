@@ -174,19 +174,9 @@ export const Studio = () => {
     trackEvent('back-to-studio', { format, isTransparent });
     setRenderResult(null, null);
 
-    if (
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(max-width: 1024px)').matches
-    ) {
-      const prefersReducedMotion = window.matchMedia(
-        '(prefers-reduced-motion: reduce)'
-      ).matches;
+    if (window.matchMedia?.('(max-width: 1024px)').matches) {
       requestAnimationFrame(() => {
-        document.getElementById('studio-source')?.scrollIntoView({
-          behavior: prefersReducedMotion ? 'auto' : 'smooth',
-          block: 'start',
-        });
+        document.getElementById('studio-source')?.scrollIntoView();
       });
     }
   }, [format, isTransparent, setRenderResult]);

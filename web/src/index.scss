@@ -126,6 +126,10 @@ html {
   overflow-x: clip;
   scroll-behavior: smooth;
   scroll-padding-top: var(--header-height, 48px);
+
+  @media (prefers-reduced-motion: reduce) {
+    scroll-behavior: auto;
+  }
 }
 
 body {
