@@ -104,4 +104,31 @@ describe('StarButton', () => {
 
     expect(onClickMock).toHaveBeenCalledTimes(1);
   });
+
+  it('applies celebrating class when celebrate is true', () => {
+    vi.spyOn(starHook, 'useGitHubRepoStars').mockReturnValue({
+      stars: 10,
+      isLoading: false,
+      isError: false,
+    });
+
+    const { rerender } = renderWithClient(<StarButton celebrate={false} />);
+    const link = screen.getByRole('link', {
+      name: /Star svg-to-video on GitHub/i,
+    });
+    expect(link).not.toHaveClass('is-celebrating');
+
+    rerender(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <StarButton celebrate={true} />
+      </QueryClientProvider>
+    );
+    expect(
+      screen.getByRole('link', { name: /Star svg-to-video on GitHub/i })
+    ).toHaveClass('is-celebrating');
+  });
 });

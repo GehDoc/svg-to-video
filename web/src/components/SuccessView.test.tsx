@@ -6,12 +6,28 @@ import {
   fireEvent,
   waitFor,
 } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { test, expect, afterEach, beforeEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { SuccessView } from './SuccessView';
 import pkg from '../../package.json';
 
 const trackMock = vi.fn();
+
+const renderWithProviders = (ui: React.ReactElement) => {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+        staleTime: Infinity,
+      },
+    },
+  });
+  client.setQueryData(['github-repo-stars'], 100);
+  return render(
+    <QueryClientProvider client={client}>{ui}</QueryClientProvider>
+  );
+};
 
 beforeEach(() => {
   trackMock.mockClear();
@@ -21,7 +37,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 test('SuccessView renders MP4 success state correctly', () => {
-  render(
+  renderWithProviders(
     <SuccessView
       fileName="test.mp4"
       fileSize="1.2 MB"
@@ -38,7 +54,7 @@ test('SuccessView renders MP4 success state correctly', () => {
 });
 
 test('SuccessView video preview respects loop setting', () => {
-  const { rerender } = render(
+  const { rerender } = renderWithProviders(
     <SuccessView
       fileName="test.mp4"
       fileSize="1.2 MB"
@@ -54,15 +70,23 @@ test('SuccessView video preview respects loop setting', () => {
   expect(video.loop).toBe(false);
 
   rerender(
-    <SuccessView
-      fileName="test.mp4"
-      fileSize="1.2 MB"
-      renderedUrl="blob:test"
-      mimeType="video/mp4"
-      loop={true}
-      onDownload={vi.fn()}
-      onBack={vi.fn()}
-    />
+    <QueryClientProvider
+      client={(() => {
+        const c = new QueryClient();
+        c.setQueryData(['github-repo-stars'], 100);
+        return c;
+      })()}
+    >
+      <SuccessView
+        fileName="test.mp4"
+        fileSize="1.2 MB"
+        renderedUrl="blob:test"
+        mimeType="video/mp4"
+        loop={true}
+        onDownload={vi.fn()}
+        onBack={vi.fn()}
+      />
+    </QueryClientProvider>
   );
   expect(video.loop).toBe(true);
 });
@@ -70,7 +94,7 @@ test('SuccessView video preview respects loop setting', () => {
 test('SuccessView handles copy action', async () => {
   const onCopyOverride = vi.fn().mockResolvedValue(true);
 
-  render(
+  renderWithProviders(
     <SuccessView
       fileName="test.mp4"
       fileSize="1.2 MB"
@@ -103,8 +127,8 @@ test('SuccessView handles copy action', async () => {
   expect(copyBtn.querySelector('.icon-success')).toBeInTheDocument();
 });
 
-test('SuccessView renders donation support link and tracks click', () => {
-  render(
+test('SuccessView renders GitHub Star and Sponsor links and tracks clicks', () => {
+  renderWithProviders(
     <SuccessView
       fileName="test.mp4"
       fileSize="1.2 MB"
@@ -115,9 +139,25 @@ test('SuccessView renders donation support link and tracks click', () => {
     />
   );
 
-  expect(screen.getByText(/Love this tool?/i)).toBeInTheDocument();
+  expect(screen.getByText(/Enjoying SVG to Video\?/i)).toBeInTheDocument();
+
+  const starLink = screen.getByRole('link', {
+    name: /Star svg-to-video on GitHub/i,
+  });
+  expect(starLink).toHaveAttribute(
+    'href',
+    'https://github.com/GehDoc/svg-to-video'
+  );
+  expect(starLink).toHaveClass('is-celebrating');
+
+  fireEvent.click(starLink);
+  expect(trackMock).toHaveBeenCalledWith('click-star', {
+    location: 'success-view',
+    version: pkg.version,
+  });
+
   const sponsorLink = screen.getByRole('link', {
-    name: /Support its development on GitHub/i,
+    name: /Sponsor me on GitHub/i,
   });
   expect(sponsorLink).toHaveAttribute(
     'href',
@@ -131,8 +171,46 @@ test('SuccessView renders donation support link and tracks click', () => {
   });
 });
 
+test('SuccessView applies checkerboard class when isTransparent is true', () => {
+  const { container, rerender } = renderWithProviders(
+    <SuccessView
+      fileName="test.png"
+      fileSize="100 KB"
+      renderedUrl="blob:test.png"
+      mimeType="image/png"
+      isTransparent={true}
+      onDownload={vi.fn()}
+      onBack={vi.fn()}
+    />
+  );
+
+  const preview = container.querySelector('.success-preview');
+  expect(preview).toHaveClass('success-preview--transparent');
+
+  rerender(
+    <QueryClientProvider
+      client={(() => {
+        const c = new QueryClient();
+        c.setQueryData(['github-repo-stars'], 100);
+        return c;
+      })()}
+    >
+      <SuccessView
+        fileName="test.png"
+        fileSize="100 KB"
+        renderedUrl="blob:test.png"
+        mimeType="image/png"
+        isTransparent={false}
+        onDownload={vi.fn()}
+        onBack={vi.fn()}
+      />
+    </QueryClientProvider>
+  );
+  expect(preview).not.toHaveClass('success-preview--transparent');
+});
+
 test('SuccessView renders img tag for png/gif (image/ MIME types)', () => {
-  const { rerender } = render(
+  const { rerender } = renderWithProviders(
     <SuccessView
       fileName="test.png"
       fileSize="100 KB"
@@ -147,14 +225,22 @@ test('SuccessView renders img tag for png/gif (image/ MIME types)', () => {
   expect(screen.queryByTestId('video-preview')).not.toBeInTheDocument();
 
   rerender(
-    <SuccessView
-      fileName="test.gif"
-      fileSize="100 KB"
-      renderedUrl="blob:test.gif"
-      mimeType="image/gif"
-      onDownload={vi.fn()}
-      onBack={vi.fn()}
-    />
+    <QueryClientProvider
+      client={(() => {
+        const c = new QueryClient();
+        c.setQueryData(['github-repo-stars'], 100);
+        return c;
+      })()}
+    >
+      <SuccessView
+        fileName="test.gif"
+        fileSize="100 KB"
+        renderedUrl="blob:test.gif"
+        mimeType="image/gif"
+        onDownload={vi.fn()}
+        onBack={vi.fn()}
+      />
+    </QueryClientProvider>
   );
   expect(screen.getByRole('img')).toBeInTheDocument();
   expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:test.gif');

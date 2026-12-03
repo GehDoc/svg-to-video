@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from './Button/Button';
+import { StarButton } from './StarButton';
 import { FaHeart, FaCopy, FaCheck, FaTimes } from 'react-icons/fa';
 import { trackEvent } from '../utils/analytics';
 import pkg from '../../package.json';
@@ -76,7 +77,9 @@ export const SuccessView = ({
           {fileName} • {fileSize}
         </p>
       </header>
-      <div className="success-preview">
+      <div
+        className={`success-preview ${isTransparent ? 'success-preview--transparent' : ''}`.trim()}
+      >
         {isImage ? (
           <img src={renderedUrl} alt="Rendered animation preview" />
         ) : (
@@ -110,19 +113,23 @@ export const SuccessView = ({
         </Button>
       </div>
       <div className="success-support">
-        <span>
-          <FaHeart className="icon-heart" /> Love this tool?{' '}
-        </span>
-        <a
-          href={pkg.funding.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={() => {
-            trackEvent('click-sponsor', { location: 'success-view' });
-          }}
-        >
-          Support its development on GitHub ↗
-        </a>
+        <span className="success-support__prompt">Enjoying SVG to Video?</span>
+        <div className="success-support__actions">
+          <StarButton size="small" location="success-view" celebrate />
+          <a
+            href={pkg.funding.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="success-sponsor-btn"
+            aria-label="Sponsor me on GitHub"
+            onClick={() => {
+              trackEvent('click-sponsor', { location: 'success-view' });
+            }}
+          >
+            <FaHeart className="icon-heart" aria-hidden="true" />
+            <span>Sponsor on GitHub ↗</span>
+          </a>
+        </div>
       </div>
     </div>
   );

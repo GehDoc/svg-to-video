@@ -22,9 +22,10 @@ import './Header.scss';
 
 export interface HeaderProps {
   onHome?: () => void;
+  isRenderSuccess?: boolean;
 }
 
-export const Header = ({ onHome }: HeaderProps) => {
+export const Header = ({ onHome, isRenderSuccess = false }: HeaderProps) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
 
@@ -98,7 +99,11 @@ export const Header = ({ onHome }: HeaderProps) => {
         </nav>
 
         <div className="header-actions">
-          <StarButton className="header-star-btn" location="header" />
+          <StarButton
+            className="header-star-btn"
+            location="header"
+            celebrate={isRenderSuccess}
+          />
 
           <a
             href={ECOSYSTEM_LINKS.github}
@@ -116,7 +121,7 @@ export const Header = ({ onHome }: HeaderProps) => {
             href={pkg.funding.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="header-sponsor-btn"
+            className={`header-sponsor-btn ${isRenderSuccess ? 'is-celebrating' : ''}`.trim()}
             title="Sponsor me on GitHub ↗"
             aria-label="Sponsor me on GitHub"
             onClick={() => {

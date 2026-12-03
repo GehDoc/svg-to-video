@@ -130,3 +130,31 @@ test('Header title triggers onHome callback on Enter or Space key down', () => {
 
   expect(onHome).toHaveBeenCalledTimes(2);
 });
+
+test('Header applies celebration class to Star and Sponsor buttons on render success', () => {
+  const { container, rerender } = renderWithClient(
+    <Header isRenderSuccess={false} />
+  );
+
+  const starBtn = container.querySelector('.header-star-btn');
+  const sponsorBtn = container.querySelector('.header-sponsor-btn');
+  expect(starBtn).not.toHaveClass('is-celebrating');
+  expect(sponsorBtn).not.toHaveClass('is-celebrating');
+
+  rerender(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <Header isRenderSuccess={true} />
+    </QueryClientProvider>
+  );
+
+  expect(container.querySelector('.header-star-btn')).toHaveClass(
+    'is-celebrating'
+  );
+  expect(container.querySelector('.header-sponsor-btn')).toHaveClass(
+    'is-celebrating'
+  );
+});

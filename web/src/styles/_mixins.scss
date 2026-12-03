@@ -55,3 +55,35 @@
   border: 0;
   opacity: 0;
 }
+
+/// Transparent alpha checkerboard background
+@mixin checkerboard-bg {
+  background-color: #ffffff;
+  background-image: repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%);
+  background-size: 20px 20px;
+}
+
+@keyframes icon-celebrate-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.32) rotate(-8deg);
+  }
+  65% {
+    transform: scale(1.18) rotate(6deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+/// One-shot celebratory icon pulse triggered on render completion
+@mixin icon-celebrate($delay: 0.15s) {
+  animation: icon-celebrate-pop 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) $delay 1;
+  transform-origin: center;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}

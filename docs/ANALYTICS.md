@@ -14,7 +14,7 @@ Note: All events automatically include the application `version` tag (e.g. `vers
 | `conversion-failed`  | Render process errors out              | `error`, `format`, `isTransparent`, `captureMethod`, `processDurationSec`                                                                                                               | Web Studio, CLI, MCP |
 | `conversion-cancel`  | User cancels the render                | `format`, `isTransparent`, `captureMethod`, `processDurationSec`                                                                                                                        | Web Studio           |
 | `click-sponsor`      | User clicks any sponsor/funding link   | `location` (`header` \| `dropdown` \| `mobile-drawer` \| `seo-content` \| `success-view`)                                                                                               | Web Studio           |
-| `click-star`         | User clicks GitHub Star button         | `location` (`header` \| `mobile-drawer` \| `seo-content`)                                                                                                                               | Web Studio           |
+| `click-star`         | User clicks GitHub Star button         | `location` (`header` \| `mobile-drawer` \| `seo-content` \| `success-view`)                                                                                                             | Web Studio           |
 | `copy-data-url`      | User clicks "Copy Data URL"            | `success`, `format`, `isTransparent`                                                                                                                                                    | Web Studio           |
 | `download-result`    | User clicks "Download"                 | `format`, `isTransparent`                                                                                                                                                               | Web Studio           |
 | `back-to-studio`     | User clicks "Back to Studio"           | `format`, `isTransparent`                                                                                                                                                               | Web Studio           |
@@ -34,7 +34,7 @@ For events carrying a `location` property (`click-sponsor`, `click-home`, `open-
 | `dropdown`      | `HeaderDropdown.tsx` | Dropdown menu toggled from the header hamburger action (clicking sponsor link)                     | `click-sponsor`               |
 | `config-source` | `ConfigPanel.tsx`    | Section 1 (_Source_) of the Configuration Panel (clicking "Browse Samples" or "Clear SVG" buttons) | `click-home`, `open-samples`  |
 | `seo-content`   | `SeoContent.tsx`     | Editorial documentation section at the bottom (clicking support sponsor link)                      | `click-sponsor`               |
-| `success-view`  | `SuccessView.tsx`    | Post-render completion screen (clicking GitHub sponsor link)                                       | `click-sponsor`               |
+| `success-view`  | `SuccessView.tsx`    | Post-render completion screen (clicking GitHub Star or Sponsor link)                               | `click-sponsor`, `click-star` |
 
 ## TypeScript Type Safety & Contract
 

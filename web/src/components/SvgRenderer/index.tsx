@@ -6,6 +6,7 @@ import {
   useEffect,
   useCallback,
   memo,
+  type CSSProperties,
 } from 'react';
 import { seekAnimations } from '@shared/animation-engine';
 import {
@@ -52,7 +53,8 @@ const SvgRenderer = memo(
     ) => {
       const iframeRef = useRef<HTMLIFrameElement>(null);
       const [ready, setReady] = useState(false);
-      const [scriptLoaded, setScriptLoaded] = useState(false);
+      const scriptLoadedRef = useRef(false);
+      const loadQueueRef = useRef<Promise<void>>(Promise.resolve());
       const [dimensions, setDimensions] = useState({
         width: width || 0,
         height: height || 0,
@@ -60,6 +62,7 @@ const SvgRenderer = memo(
 
       // Initialize iframe with blob to ensure COOP/COEP header inheritance
       useEffect(() => {
+        scriptLoadedRef.current = false;
         const parentOrigin = window.location.origin;
         const rendererScript = `(${getRendererScript.toString()})(window.seekAnimations, ${isRendererMessage.toString()}, "${parentOrigin}");`;
         const html = rendererTemplate.replace(
@@ -82,7 +85,7 @@ const SvgRenderer = memo(
 
           const data = event.data;
           if (isRendererMessage(data) && data.type === 'SCRIPT_LOADED') {
-            setScriptLoaded(true);
+            scriptLoadedRef.current = true;
           }
         };
         window.addEventListener('message', handler);
@@ -100,20 +103,41 @@ const SvgRenderer = memo(
       }, []);
 
       const internalLoad = useCallback(
-        async (
+        (
           targetSvgcontent: string,
           targetWidth: number,
           targetHeight: number
         ) => {
-          setReady(false);
-          setDimensions({ width: targetWidth, height: targetHeight });
-          const iframe = iframeRef.current;
-          if (!iframe) {
-            return;
-          }
+          const runLoad = async () => {
+            setReady(false);
+            setDimensions({ width: targetWidth, height: targetHeight });
+            const iframe = iframeRef.current;
+            if (!iframe) {
+              return;
+            }
 
-          // Wait for script to be loaded if it hasn't already
-          if (!scriptLoaded) {
+            // Wait for script to be loaded if it hasn't already
+            if (!scriptLoadedRef.current) {
+              await new Promise<void>((resolve) => {
+                const handler = (event: MessageEvent) => {
+                  const parentOrigin = window.location.origin;
+                  const data = event.data;
+                  if (
+                    (event.origin === 'null' ||
+                      event.origin === parentOrigin) &&
+                    event.source === iframe.contentWindow &&
+                    isRendererMessage(data) &&
+                    data.type === 'SCRIPT_LOADED'
+                  ) {
+                    scriptLoadedRef.current = true;
+                    window.removeEventListener('message', handler);
+                    resolve();
+                  }
+                };
+                window.addEventListener('message', handler);
+              });
+            }
+
             await new Promise<void>((resolve) => {
               const handler = (event: MessageEvent) => {
                 const parentOrigin = window.location.origin;
@@ -122,48 +146,35 @@ const SvgRenderer = memo(
                   (event.origin === 'null' || event.origin === parentOrigin) &&
                   event.source === iframe.contentWindow &&
                   isRendererMessage(data) &&
-                  data.type === 'SCRIPT_LOADED'
+                  data.type === 'READY'
                 ) {
                   window.removeEventListener('message', handler);
+                  setReady(true);
                   resolve();
                 }
               };
               window.addEventListener('message', handler);
+              const loadPayload: LoadSvgPayload = {
+                svgContent: targetSvgcontent,
+                width: targetWidth,
+                height: targetHeight,
+                timeMs: 0,
+              };
+              iframe.contentWindow?.postMessage(
+                {
+                  type: 'LOAD_SVG',
+                  payload: loadPayload,
+                },
+                '*'
+              );
             });
-          }
+          };
 
-          return new Promise<void>((resolve) => {
-            const handler = (event: MessageEvent) => {
-              const parentOrigin = window.location.origin;
-              const data = event.data;
-              if (
-                (event.origin === 'null' || event.origin === parentOrigin) &&
-                event.source === iframe.contentWindow &&
-                isRendererMessage(data) &&
-                data.type === 'READY'
-              ) {
-                window.removeEventListener('message', handler);
-                setReady(true);
-                resolve();
-              }
-            };
-            window.addEventListener('message', handler);
-            const loadPayload: LoadSvgPayload = {
-              svgContent: targetSvgcontent,
-              width: targetWidth,
-              height: targetHeight,
-              timeMs: 0,
-            };
-            iframe.contentWindow?.postMessage(
-              {
-                type: 'LOAD_SVG',
-                payload: loadPayload,
-              },
-              '*'
-            );
-          });
+          const next = loadQueueRef.current.then(runLoad, runLoad);
+          loadQueueRef.current = next;
+          return next;
         },
-        [scriptLoaded]
+        []
       );
 
       // Sync from Props (Debounced Preview)
@@ -249,33 +260,27 @@ const SvgRenderer = memo(
         isReady: () => ready,
       }));
 
+      const viewportStyle = {
+        '--monitor-bg': backgroundColor || 'var(--bg)',
+        '--svg-w': `${dimensions.width}px`,
+        '--svg-aspect':
+          dimensions.width > 0 && dimensions.height > 0
+            ? `${dimensions.width} / ${dimensions.height}`
+            : 'auto',
+      } as CSSProperties;
+
       return (
         <div className="renderer-monitor" data-testid="svg-renderer">
           <p className="monitor-label">Live Monitor</p>
           <div
-            className="monitor-viewport"
-            style={{
-              backgroundColor,
-              backgroundImage: isTransparent
-                ? 'repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%)'
-                : 'none',
-              backgroundSize: isTransparent ? '20px 20px' : 'auto',
-            }}
+            className={`monitor-viewport ${isTransparent ? 'monitor-viewport--transparent' : ''}`.trim()}
+            style={viewportStyle}
           >
             <iframe
               ref={iframeRef}
               title="svg-renderer"
               sandbox="allow-scripts"
-              style={{
-                width: dimensions.width,
-                height: dimensions.height,
-                maxWidth: '100%',
-                maxHeight: '100%',
-                aspectRatio: `${dimensions.width} / ${dimensions.height}`,
-                border: 'none',
-                pointerEvents: 'none',
-                backgroundColor: 'transparent',
-              }}
+              className="monitor-iframe"
             />
           </div>
         </div>

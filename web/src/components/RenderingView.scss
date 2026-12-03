@@ -1,3 +1,5 @@
+@use '../styles/breakpoints' as *;
+
 .rendering-view {
   display: flex;
   flex-direction: column;
@@ -17,5 +19,16 @@
     display: flex;
     align-items: center;
     justify-content: center;
+  }
+
+  @media (max-width: $mobile-breakpoint) {
+    height: auto;
+    overflow: visible;
+    padding: 1rem;
+
+    .monitor-wrapper {
+      flex: none;
+      min-height: 240px;
+    }
   }
 }

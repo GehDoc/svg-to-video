@@ -1,4 +1,5 @@
 @use '../styles/breakpoints' as *;
+@use '../styles/mixins' as *;
 
 .site-header {
   position: fixed;
@@ -218,6 +219,12 @@
 
   .icon-heart {
     font-size: 0.8rem;
+  }
+
+  &.is-celebrating {
+    .icon-heart {
+      @include icon-celebrate(0.25s);
+    }
   }
 
   // Small & Extra-small (<= 640px): hide "Sponsor me" label -> 34x34 square [♥] icon button

@@ -2,13 +2,15 @@ import { FaStar } from 'react-icons/fa';
 import { useGitHubRepoStars } from '../../hooks/useGitHubRepoStars';
 import { ECOSYSTEM_LINKS } from '../../utils/constants';
 import { trackEvent } from '../../utils/analytics';
+import type { ClickStarEventProperties } from '../../../../shared/analytics-schema';
 import './StarButton.scss';
 
 export interface StarButtonProps {
   className?: string;
   showCount?: boolean;
   size?: 'small' | 'medium';
-  location?: 'header' | 'mobile-drawer' | 'seo-content';
+  location?: ClickStarEventProperties['location'];
+  celebrate?: boolean;
   onClick?: () => void;
 }
 
@@ -17,6 +19,7 @@ export const StarButton = ({
   showCount = true,
   size = 'small',
   location,
+  celebrate = false,
   onClick,
 }: StarButtonProps) => {
   const { stars, isLoading } = useGitHubRepoStars();
@@ -50,7 +53,7 @@ export const StarButton = ({
       href={ECOSYSTEM_LINKS.github}
       target="_blank"
       rel="noopener noreferrer"
-      className={`star-button star-button--${size} ${className}`.trim()}
+      className={`star-button star-button--${size} ${celebrate ? 'is-celebrating' : ''} ${className}`.trim()}
       aria-label={ariaLabel}
       title={titleText}
       onClick={handleClick}
