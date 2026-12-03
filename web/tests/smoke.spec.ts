@@ -1,4 +1,9 @@
 import { test, expect } from '@playwright/test';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { SUCCESS_TIMEOUT } from '../../tests/helpers/e2e.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 test.describe('SVG to Video Web Smoke Test', () => {
   test('should load the page and show the correct title', async ({ page }) => {
@@ -162,5 +167,133 @@ test.describe('SVG to Video Web Smoke Test', () => {
     // LandingView is restored
     await expect(landingView).toBeVisible();
     await expect(clearBtn).toBeDisabled();
+  });
+
+  test('should show transparent checkerboard on mobile live preview in light and dark modes', async ({
+    page,
+  }) => {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width: 375, height: 667 });
+      await page.goto('/');
+
+      await page
+        .getByRole('button', { name: /Test Loading Spinner sample/i })
+        .click();
+
+      const viewport = page.locator('.monitor-viewport');
+      await expect(viewport).toBeVisible();
+      await expect(viewport).toHaveClass(/monitor-viewport--transparent/);
+      await expect(viewport).toHaveCSS(
+        'background-image',
+        /repeating-conic-gradient/
+      );
+
+      const viewportBox = await viewport.boundingBox();
+      expect(viewportBox).not.toBeNull();
+      expect(viewportBox!.height).toBeGreaterThanOrEqual(200);
+
+      const iframe = page.locator('iframe[title="svg-renderer"]');
+      await expect(iframe).toBeVisible();
+      const iframeBox = await iframe.boundingBox();
+      expect(iframeBox).not.toBeNull();
+      // 400x400 square SVG should keep ~1:1 aspect ratio on mobile instead of stretching vertically
+      expect(Math.abs(iframeBox!.width - iframeBox!.height)).toBeLessThan(2);
+    }
+
+    // Verify tall portrait SVG preserves aspect ratio when height-constrained by 60vh
+    await page.setInputFiles('input[type="file"]', {
+      name: 'portrait.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="1000" viewBox="0 0 500 1000"><circle cx="250" cy="500" r="100" fill="red"/></svg>'
+      ),
+    });
+    const portraitIframe = page.locator('iframe[title="svg-renderer"]');
+    await expect(portraitIframe).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = await portraitIframe.boundingBox();
+        return box ? box.height / box.width : 0;
+      })
+      .toBeCloseTo(2, 1);
+  });
+
+  test('should show SuccessView checkerboard, support actions, celebration, and scroll mobile back to 1. Source', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/');
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+    await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
+
+    const svgPath = path.resolve(
+      __dirname,
+      '../../tests/fixtures/transparent-loop-test.svg'
+    );
+    await page.setInputFiles('input[type="file"]', svgPath);
+    await page.selectOption('#format', 'gif');
+    await page.check('#transparent');
+    await page.fill('#duration', '0.3');
+    await page.fill('#fps', '10');
+
+    const exportBtn = page.getByRole('button', { name: /Export GIF/i });
+    await expect(exportBtn).toBeEnabled();
+    await exportBtn.click();
+
+    const successCard = page.locator('.success-card');
+    await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+
+    const successPreview = successCard.locator('.success-preview');
+    await expect(successPreview).toHaveClass(/success-preview--transparent/);
+    await expect(successPreview).toHaveCSS(
+      'background-image',
+      /repeating-conic-gradient/
+    );
+
+    const support = successCard.locator('.success-support');
+    await expect(
+      support.getByRole('link', { name: /Star svg-to-video on GitHub/i })
+    ).toBeVisible();
+    await expect(
+      support.getByRole('link', { name: /Sponsor me on GitHub/i })
+    ).toBeVisible();
+
+    await expect(page.locator('.header-star-btn')).toHaveClass(
+      /is-celebrating/
+    );
+    await expect(page.locator('.header-sponsor-btn')).toHaveClass(
+      /is-celebrating/
+    );
+
+    const backButton = successCard.getByRole('button', {
+      name: 'Back to Studio',
+    });
+    await backButton.scrollIntoViewIfNeeded();
+    await backButton.click();
+
+    await expect(successCard).toBeHidden();
+    await expect(page.locator('.header-star-btn')).not.toHaveClass(
+      /is-celebrating/
+    );
+
+    // Wait for smooth scroll to settle on #studio-source (1. Source)
+    await expect
+      .poll(async () => {
+        return page.evaluate(() => {
+          const el = document.getElementById('studio-source');
+          if (!el) return -1;
+          return el.getBoundingClientRect().top;
+        });
+      })
+      .toBeGreaterThanOrEqual(40);
+
+    const sourceTop = await page.evaluate(
+      () =>
+        document.getElementById('studio-source')?.getBoundingClientRect().top
+    );
+    expect(sourceTop).toBeLessThan(120);
   });
 });

@@ -197,6 +197,7 @@ export const ConfigPanel = ({
         aria-label="Configuration sections"
       >
         <section
+          id="studio-source"
           className={`config-section ${isRenderingOrSuccess ? 'is-locked' : ''}`}
           aria-disabled={isRenderingOrSuccess}
         >

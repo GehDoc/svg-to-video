@@ -173,6 +173,12 @@ export const Studio = () => {
   const handleBack = useCallback(() => {
     trackEvent('back-to-studio', { format, isTransparent });
     setRenderResult(null, null);
+
+    if (window.matchMedia?.('(max-width: 1024px)').matches) {
+      requestAnimationFrame(() => {
+        document.getElementById('studio-source')?.scrollIntoView();
+      });
+    }
   }, [format, isTransparent, setRenderResult]);
 
   const handleHome = useCallback(
@@ -245,7 +251,10 @@ export const Studio = () => {
 
   return (
     <div className="app-container" id="top">
-      <Header onHome={() => handleHome('header')} />
+      <Header
+        onHome={() => handleHome('header')}
+        isRenderSuccess={!!renderedUrl}
+      />
       <main id="main-content">
         <div className="studio-viewport-fold">
           <HeroStrip />

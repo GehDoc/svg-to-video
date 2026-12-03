@@ -21,9 +21,16 @@ const renderWithClient = (ui: React.ReactElement) => {
       },
     },
   });
-  return render(
+  const result = render(
     <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
   );
+  return {
+    ...result,
+    rerenderWithClient: (nextUi: React.ReactElement) =>
+      result.rerender(
+        <QueryClientProvider client={queryClient}>{nextUi}</QueryClientProvider>
+      ),
+  };
 };
 
 beforeEach(() => {
@@ -129,4 +136,24 @@ test('Header title triggers onHome callback on Enter or Space key down', () => {
   fireEvent.keyDown(homeBtn, { key: ' ' });
 
   expect(onHome).toHaveBeenCalledTimes(2);
+});
+
+test('Header applies celebration class to Star and Sponsor buttons on render success', () => {
+  const { container, rerenderWithClient } = renderWithClient(
+    <Header isRenderSuccess={false} />
+  );
+
+  const starBtn = container.querySelector('.header-star-btn');
+  const sponsorBtn = container.querySelector('.header-sponsor-btn');
+  expect(starBtn).not.toHaveClass('is-celebrating');
+  expect(sponsorBtn).not.toHaveClass('is-celebrating');
+
+  rerenderWithClient(<Header isRenderSuccess={true} />);
+
+  expect(container.querySelector('.header-star-btn')).toHaveClass(
+    'is-celebrating'
+  );
+  expect(container.querySelector('.header-sponsor-btn')).toHaveClass(
+    'is-celebrating'
+  );
 });

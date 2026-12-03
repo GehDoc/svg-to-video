@@ -79,7 +79,7 @@ export interface ClickHomeEventProperties {
 }
 
 export interface ClickStarEventProperties {
-  location?: 'header' | 'mobile-drawer' | 'seo-content';
+  location?: 'header' | 'mobile-drawer' | 'seo-content' | 'success-view';
 }
 
 export interface OpenSamplesEventProperties {

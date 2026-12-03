@@ -15,9 +15,16 @@ const renderWithClient = (ui: React.ReactElement) => {
       },
     },
   });
-  return render(
+  const result = render(
     <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
   );
+  return {
+    ...result,
+    rerenderWithClient: (nextUi: React.ReactElement) =>
+      result.rerender(
+        <QueryClientProvider client={queryClient}>{nextUi}</QueryClientProvider>
+      ),
+  };
 };
 
 describe('StarButton', () => {
@@ -103,5 +110,26 @@ describe('StarButton', () => {
     fireEvent.click(link);
 
     expect(onClickMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies celebrating class when celebrate is true', () => {
+    vi.spyOn(starHook, 'useGitHubRepoStars').mockReturnValue({
+      stars: 10,
+      isLoading: false,
+      isError: false,
+    });
+
+    const { rerenderWithClient } = renderWithClient(
+      <StarButton celebrate={false} />
+    );
+    const link = screen.getByRole('link', {
+      name: /Star svg-to-video on GitHub/i,
+    });
+    expect(link).not.toHaveClass('is-celebrating');
+
+    rerenderWithClient(<StarButton celebrate={true} />);
+    expect(
+      screen.getByRole('link', { name: /Star svg-to-video on GitHub/i })
+    ).toHaveClass('is-celebrating');
   });
 });
