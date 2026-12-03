@@ -87,3 +87,46 @@
     animation: none;
   }
 }
+
+/// Shared GitHub Sponsor action pill styling
+@mixin sponsor-pill(
+  $height: 34px,
+  $padding: 0 0.75rem,
+  $font-size: 0.825rem,
+  $radius: 6px,
+  $gap: 0.35rem
+) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: $gap;
+  height: $height;
+  padding: $padding;
+  box-sizing: border-box;
+  border-radius: $radius;
+  border: 1px solid var(--sponsor-border);
+  background: var(--sponsor-bg);
+  color: var(--sponsor);
+  font-size: $font-size;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+
+  &:hover {
+    background: var(--sponsor-hover);
+    text-decoration: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .icon-heart {
+    color: var(--sponsor);
+  }
+}

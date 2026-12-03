@@ -16,7 +16,6 @@
 
   @media (max-width: $mobile-breakpoint) {
     height: auto;
-    min-height: 240px;
   }
 }
 
@@ -45,12 +44,13 @@
   height: auto;
   max-width: 100%;
   max-height: 100%;
-  aspect-ratio: var(--svg-aspect, auto);
+  aspect-ratio: var(--svg-aspect, 1);
   border: none;
   pointer-events: none;
   background-color: transparent;
 
   @media (max-width: $mobile-breakpoint) {
+    width: min(var(--svg-w, 0px), 100%, calc(60vh * var(--svg-ratio, 1)));
     max-height: 60vh;
   }
 }

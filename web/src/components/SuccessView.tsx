@@ -121,13 +121,12 @@ export const SuccessView = ({
             target="_blank"
             rel="noopener noreferrer"
             className="success-sponsor-btn"
-            aria-label="Sponsor me on GitHub"
             onClick={() => {
               trackEvent('click-sponsor', { location: 'success-view' });
             }}
           >
             <FaHeart className="icon-heart" aria-hidden="true" />
-            <span>Sponsor on GitHub ↗</span>
+            <span>Sponsor me on GitHub ↗</span>
           </a>
         </div>
       </div>

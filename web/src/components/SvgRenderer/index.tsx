@@ -112,7 +112,7 @@ const SvgRenderer = memo(
             setReady(false);
             setDimensions({ width: targetWidth, height: targetHeight });
             const iframe = iframeRef.current;
-            if (!iframe) {
+            if (!iframe || !iframe.contentWindow) {
               return;
             }
 
@@ -136,6 +136,10 @@ const SvgRenderer = memo(
                 };
                 window.addEventListener('message', handler);
               });
+            }
+
+            if (!iframe.contentWindow) {
+              return;
             }
 
             await new Promise<void>((resolve) => {
@@ -260,13 +264,16 @@ const SvgRenderer = memo(
         isReady: () => ready,
       }));
 
+      const hasDimensions = dimensions.width > 0 && dimensions.height > 0;
       const viewportStyle = {
         '--monitor-bg': backgroundColor || 'var(--bg)',
         '--svg-w': `${dimensions.width}px`,
-        '--svg-aspect':
-          dimensions.width > 0 && dimensions.height > 0
-            ? `${dimensions.width} / ${dimensions.height}`
-            : 'auto',
+        '--svg-aspect': hasDimensions
+          ? `${dimensions.width} / ${dimensions.height}`
+          : '1',
+        '--svg-ratio': hasDimensions
+          ? `${dimensions.width / dimensions.height}`
+          : '1',
       } as CSSProperties;
 
       return (

@@ -21,9 +21,16 @@ const renderWithClient = (ui: React.ReactElement) => {
       },
     },
   });
-  return render(
+  const result = render(
     <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
   );
+  return {
+    ...result,
+    rerenderWithClient: (nextUi: React.ReactElement) =>
+      result.rerender(
+        <QueryClientProvider client={queryClient}>{nextUi}</QueryClientProvider>
+      ),
+  };
 };
 
 beforeEach(() => {
@@ -132,7 +139,7 @@ test('Header title triggers onHome callback on Enter or Space key down', () => {
 });
 
 test('Header applies celebration class to Star and Sponsor buttons on render success', () => {
-  const { container, rerender } = renderWithClient(
+  const { container, rerenderWithClient } = renderWithClient(
     <Header isRenderSuccess={false} />
   );
 
@@ -141,15 +148,7 @@ test('Header applies celebration class to Star and Sponsor buttons on render suc
   expect(starBtn).not.toHaveClass('is-celebrating');
   expect(sponsorBtn).not.toHaveClass('is-celebrating');
 
-  rerender(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
-      <Header isRenderSuccess={true} />
-    </QueryClientProvider>
-  );
+  rerenderWithClient(<Header isRenderSuccess={true} />);
 
   expect(container.querySelector('.header-star-btn')).toHaveClass(
     'is-celebrating'

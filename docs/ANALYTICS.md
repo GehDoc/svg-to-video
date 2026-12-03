@@ -25,7 +25,7 @@ Note: All events automatically include the application `version` tag (e.g. `vers
 
 ### Telemetry Locations Reference
 
-For events carrying a `location` property (`click-sponsor`, `click-home`, `open-samples`), the following standardized location tokens identify the originating UI surface:
+For events carrying a `location` property (`click-sponsor`, `click-star`, `click-home`, `open-samples`), the following standardized location tokens identify the originating UI surface:
 
 | Location Token  | UI Component         | Landmark & Context                                                                                 | Associated Events             |
 | :-------------- | :------------------- | :------------------------------------------------------------------------------------------------- | :---------------------------- |

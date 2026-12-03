@@ -15,9 +15,16 @@ const renderWithClient = (ui: React.ReactElement) => {
       },
     },
   });
-  return render(
+  const result = render(
     <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
   );
+  return {
+    ...result,
+    rerenderWithClient: (nextUi: React.ReactElement) =>
+      result.rerender(
+        <QueryClientProvider client={queryClient}>{nextUi}</QueryClientProvider>
+      ),
+  };
 };
 
 describe('StarButton', () => {
@@ -112,21 +119,15 @@ describe('StarButton', () => {
       isError: false,
     });
 
-    const { rerender } = renderWithClient(<StarButton celebrate={false} />);
+    const { rerenderWithClient } = renderWithClient(
+      <StarButton celebrate={false} />
+    );
     const link = screen.getByRole('link', {
       name: /Star svg-to-video on GitHub/i,
     });
     expect(link).not.toHaveClass('is-celebrating');
 
-    rerender(
-      <QueryClientProvider
-        client={
-          new QueryClient({ defaultOptions: { queries: { retry: false } } })
-        }
-      >
-        <StarButton celebrate={true} />
-      </QueryClientProvider>
-    );
+    rerenderWithClient(<StarButton celebrate={true} />);
     expect(
       screen.getByRole('link', { name: /Star svg-to-video on GitHub/i })
     ).toHaveClass('is-celebrating');

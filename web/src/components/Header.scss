@@ -196,26 +196,8 @@
 }
 
 .header-sponsor-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem 0.75rem;
-  height: 34px;
-  box-sizing: border-box;
-  border-radius: 6px;
-  border: 1px solid var(--sponsor-border);
-  background: var(--sponsor-bg);
-  color: var(--sponsor);
-  font-size: 0.825rem;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: all 0.2s ease;
+  @include sponsor-pill;
   flex-shrink: 0;
-
-  &:hover {
-    background: var(--sponsor-hover);
-  }
 
   .icon-heart {
     font-size: 0.8rem;

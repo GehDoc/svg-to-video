@@ -66,3 +66,4 @@ Fix the transparent checkerboard preview in Web Studio (matching desktop on mobi
 - _2026-12-02: Initial spec created by Antigravity._
 - _2026-12-02: Updated spec to include `SuccessView` checkerboard on desktop & mobile, Firefox mobile flex-height root cause, and one-shot Heart/Star success celebration animations._
 - _2026-12-03: Implemented fixes, serialized `SvgRenderer` iframe `LOAD_SVG` queue (`scriptLoadedRef` + `loadQueueRef`) to prevent rapid-export stalls, added unit and mobile Playwright regression tests, updated `docs/ANALYTICS.md`, and verified all checks (`🟡 To be reviewed`)._
+- _2026-12-03: Addressed CSS DRYness & code review findings: extracted `@mixin sponsor-pill` across `Header.scss`, `SuccessView.scss`, and `SeoContent.scss`; added portrait aspect-ratio container constraints (`100cqh` / `60vh`) on `.monitor-iframe`; fixed WCAG 2.5.3 label-in-name on `SuccessView` sponsor link; added `prefers-reduced-motion` guard for `scrollIntoView`._

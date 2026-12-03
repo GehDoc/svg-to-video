@@ -24,9 +24,16 @@ const renderWithProviders = (ui: React.ReactElement) => {
     },
   });
   client.setQueryData(['github-repo-stars'], 100);
-  return render(
+  const result = render(
     <QueryClientProvider client={client}>{ui}</QueryClientProvider>
   );
+  return {
+    ...result,
+    rerenderWithProviders: (nextUi: React.ReactElement) =>
+      result.rerender(
+        <QueryClientProvider client={client}>{nextUi}</QueryClientProvider>
+      ),
+  };
 };
 
 beforeEach(() => {
@@ -54,7 +61,7 @@ test('SuccessView renders MP4 success state correctly', () => {
 });
 
 test('SuccessView video preview respects loop setting', () => {
-  const { rerender } = renderWithProviders(
+  const { rerenderWithProviders } = renderWithProviders(
     <SuccessView
       fileName="test.mp4"
       fileSize="1.2 MB"
@@ -69,24 +76,16 @@ test('SuccessView video preview respects loop setting', () => {
   const video = screen.getByTestId('video-preview') as HTMLVideoElement;
   expect(video.loop).toBe(false);
 
-  rerender(
-    <QueryClientProvider
-      client={(() => {
-        const c = new QueryClient();
-        c.setQueryData(['github-repo-stars'], 100);
-        return c;
-      })()}
-    >
-      <SuccessView
-        fileName="test.mp4"
-        fileSize="1.2 MB"
-        renderedUrl="blob:test"
-        mimeType="video/mp4"
-        loop={true}
-        onDownload={vi.fn()}
-        onBack={vi.fn()}
-      />
-    </QueryClientProvider>
+  rerenderWithProviders(
+    <SuccessView
+      fileName="test.mp4"
+      fileSize="1.2 MB"
+      renderedUrl="blob:test"
+      mimeType="video/mp4"
+      loop={true}
+      onDownload={vi.fn()}
+      onBack={vi.fn()}
+    />
   );
   expect(video.loop).toBe(true);
 });
@@ -172,7 +171,7 @@ test('SuccessView renders GitHub Star and Sponsor links and tracks clicks', () =
 });
 
 test('SuccessView applies checkerboard class when isTransparent is true', () => {
-  const { container, rerender } = renderWithProviders(
+  const { container, rerenderWithProviders } = renderWithProviders(
     <SuccessView
       fileName="test.png"
       fileSize="100 KB"
@@ -187,30 +186,22 @@ test('SuccessView applies checkerboard class when isTransparent is true', () => 
   const preview = container.querySelector('.success-preview');
   expect(preview).toHaveClass('success-preview--transparent');
 
-  rerender(
-    <QueryClientProvider
-      client={(() => {
-        const c = new QueryClient();
-        c.setQueryData(['github-repo-stars'], 100);
-        return c;
-      })()}
-    >
-      <SuccessView
-        fileName="test.png"
-        fileSize="100 KB"
-        renderedUrl="blob:test.png"
-        mimeType="image/png"
-        isTransparent={false}
-        onDownload={vi.fn()}
-        onBack={vi.fn()}
-      />
-    </QueryClientProvider>
+  rerenderWithProviders(
+    <SuccessView
+      fileName="test.png"
+      fileSize="100 KB"
+      renderedUrl="blob:test.png"
+      mimeType="image/png"
+      isTransparent={false}
+      onDownload={vi.fn()}
+      onBack={vi.fn()}
+    />
   );
   expect(preview).not.toHaveClass('success-preview--transparent');
 });
 
 test('SuccessView renders img tag for png/gif (image/ MIME types)', () => {
-  const { rerender } = renderWithProviders(
+  const { rerenderWithProviders } = renderWithProviders(
     <SuccessView
       fileName="test.png"
       fileSize="100 KB"
@@ -224,23 +215,15 @@ test('SuccessView renders img tag for png/gif (image/ MIME types)', () => {
   expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:test.png');
   expect(screen.queryByTestId('video-preview')).not.toBeInTheDocument();
 
-  rerender(
-    <QueryClientProvider
-      client={(() => {
-        const c = new QueryClient();
-        c.setQueryData(['github-repo-stars'], 100);
-        return c;
-      })()}
-    >
-      <SuccessView
-        fileName="test.gif"
-        fileSize="100 KB"
-        renderedUrl="blob:test.gif"
-        mimeType="image/gif"
-        onDownload={vi.fn()}
-        onBack={vi.fn()}
-      />
-    </QueryClientProvider>
+  rerenderWithProviders(
+    <SuccessView
+      fileName="test.gif"
+      fileSize="100 KB"
+      renderedUrl="blob:test.gif"
+      mimeType="image/gif"
+      onDownload={vi.fn()}
+      onBack={vi.fn()}
+    />
   );
   expect(screen.getByRole('img')).toBeInTheDocument();
   expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:test.gif');

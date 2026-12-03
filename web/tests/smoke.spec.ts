@@ -200,6 +200,23 @@ test.describe('SVG to Video Web Smoke Test', () => {
       // 400x400 square SVG should keep ~1:1 aspect ratio on mobile instead of stretching vertically
       expect(Math.abs(iframeBox!.width - iframeBox!.height)).toBeLessThan(2);
     }
+
+    // Verify tall portrait SVG preserves aspect ratio when height-constrained by 60vh
+    await page.setInputFiles('input[type="file"]', {
+      name: 'portrait.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="1000" viewBox="0 0 500 1000"><circle cx="250" cy="500" r="100" fill="red"/></svg>'
+      ),
+    });
+    const portraitIframe = page.locator('iframe[title="svg-renderer"]');
+    await expect(portraitIframe).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = await portraitIframe.boundingBox();
+        return box ? box.height / box.width : 0;
+      })
+      .toBeCloseTo(2, 1);
   });
 
   test('should show SuccessView checkerboard, support actions, celebration, and scroll mobile back to 1. Source', async ({
