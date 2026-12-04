@@ -545,27 +545,13 @@
     }
 
     .sponsor-action-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.65rem 1.25rem;
-      border-radius: 8px;
-      border: 1px solid var(--sponsor-border);
-      background: var(--sponsor-bg);
-      color: var(--sponsor);
-      font-size: 0.9rem;
-      font-weight: 600;
-      text-decoration: none;
-      transition: all 0.2s ease;
-
-      &:hover {
-        background: var(--sponsor-hover);
-        text-decoration: none;
-      }
-
-      .icon-heart {
-        color: var(--sponsor);
-      }
+      @include sponsor-pill(
+        $height: auto,
+        $padding: 0.65rem 1.25rem,
+        $font-size: 0.9rem,
+        $radius: 8px,
+        $gap: 0.5rem
+      );
     }
   }
 }

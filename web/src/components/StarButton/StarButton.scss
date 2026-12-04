@@ -1,4 +1,5 @@
 @use '../../styles/breakpoints' as *;
+@use '../../styles/mixins' as *;
 
 a.star-button,
 .star-button {
@@ -71,6 +72,12 @@ a.star-button,
     align-items: center;
     justify-content: center;
     color: var(--star);
+  }
+
+  &.is-celebrating {
+    .star-button__icon {
+      @include icon-celebrate(0.15s);
+    }
   }
 
   &__label {
