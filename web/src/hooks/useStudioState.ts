@@ -5,6 +5,7 @@ import {
   type StudioConfig,
   type StudioSourceState,
 } from '../types/studio';
+import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 import type { SamplePreset } from '../utils/samples';
 
 export interface StudioState {
@@ -23,7 +24,7 @@ type StudioAction =
   | { type: 'SET_FILE_NAME'; fileName: string }
   | {
       type: 'LOAD_SOURCE';
-      svgContent: string;
+      inputSource: InputSource;
       fileName: string;
       detectedDuration?: number;
       originalDim: {
@@ -91,7 +92,7 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
       return {
         ...state,
         source: {
-          svgContent: action.svgContent,
+          inputSource: action.inputSource,
           fileName: action.fileName,
           detectedDuration: action.detectedDuration,
           originalDim: action.originalDim,
@@ -110,10 +111,17 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
 
     case 'LOAD_SAMPLE': {
       const { sample, originalDim } = action;
+      const inputExt =
+        inputFormatRegistry.get(sample.formatId)?.capability.extensions[0] ??
+        `.${sample.formatId}`;
       return {
         ...state,
         source: {
-          svgContent: sample.svgContent,
+          inputSource: {
+            formatId: sample.formatId,
+            data: sample.data,
+            fileName: `${sample.id}${inputExt}`,
+          },
           fileName: `${sample.id}.${sample.format}`,
           detectedDuration: sample.duration,
           originalDim,
@@ -179,7 +187,7 @@ export function useStudioState() {
   );
   const loadSource = useCallback(
     (
-      svgContent: string,
+      inputSource: InputSource,
       fileName: string,
       originalDim: {
         width: number;
@@ -190,7 +198,7 @@ export function useStudioState() {
     ) =>
       dispatch({
         type: 'LOAD_SOURCE',
-        svgContent,
+        inputSource,
         fileName,
         originalDim,
         detectedDuration,

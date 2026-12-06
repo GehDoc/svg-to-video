@@ -73,6 +73,31 @@ export function getRendererScript(
 
   let isReady = false;
 
+  const loadSvgIntoContainer = (
+    svgContent: string,
+    width: number,
+    height: number,
+    timeMs: number
+  ) => {
+    isReady = false;
+    svgContainer.innerHTML = svgContent;
+    svgContainer.style.width = width + 'px';
+    svgContainer.style.height = height + 'px';
+    svgContainer.style.backgroundColor = 'transparent';
+    captureCanvas.width = width;
+    captureCanvas.height = height;
+
+    // Position all animations at the correct frame before the first render
+    seekAnimations(timeMs);
+
+    // Wait for a frame to ensure the innerHTML is parsed and rendered
+    requestAnimationFrame(() => {
+      isReady = true;
+      // Signal that the SVG is ready to be captured
+      window.parent.postMessage({ type: 'READY' }, parentOrigin);
+    });
+  };
+
   window.addEventListener('message', async (event: MessageEvent) => {
     if (event.origin !== parentOrigin || event.source !== window.parent) {
       return;
@@ -85,23 +110,15 @@ export function getRendererScript(
 
     if (data.type === 'LOAD_SVG') {
       const { svgContent, width, height, timeMs } = data.payload;
-      isReady = false;
-      svgContainer.innerHTML = svgContent;
-      svgContainer.style.width = width + 'px';
-      svgContainer.style.height = height + 'px';
-      svgContainer.style.backgroundColor = 'transparent';
-      captureCanvas.width = width;
-      captureCanvas.height = height;
+      loadSvgIntoContainer(svgContent, width, height, timeMs);
+    }
 
-      // Position all animations at the correct frame before the first render
-      seekAnimations(timeMs);
-
-      // Wait for a frame to ensure the innerHTML is parsed and rendered
-      requestAnimationFrame(() => {
-        isReady = true;
-        // Signal that the SVG is ready to be captured
-        window.parent.postMessage({ type: 'READY' }, parentOrigin);
-      });
+    if (data.type === 'LOAD_SOURCE') {
+      const { formatId, content, width, height, timeMs } = data.payload;
+      if (formatId !== 'svg' || typeof content !== 'string') {
+        return;
+      }
+      loadSvgIntoContainer(content, width, height, timeMs);
     }
 
     if (data.type === 'SEEK') {

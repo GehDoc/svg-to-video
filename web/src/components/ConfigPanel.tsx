@@ -18,6 +18,11 @@ import {
 } from '../utils/discoverFormats';
 import { Dropzone } from './Dropzone';
 import type { VideoMetadata } from '../../../shared/metadata';
+import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
+import {
+  detectInputProviderForFile,
+  isSupportedInputFile,
+} from '../utils/inputFiles';
 import { Button } from './Button/Button';
 import { FormatSelector } from './FormatSelector/FormatSelector';
 import { FaLayerGroup, FaTimes } from 'react-icons/fa';
@@ -25,9 +30,9 @@ import { StickyHeader } from './StickyHeader/StickyHeader';
 import './ConfigPanel.scss';
 
 interface ConfigPanelProps {
-  svgContent: string | null;
-  onSvgContentChange: (
-    content: string,
+  inputSource: InputSource | null;
+  onInputSourceChange: (
+    source: InputSource,
     fileName: string,
     method: 'file-picker' | 'drag-and-drop'
   ) => void;
@@ -73,8 +78,8 @@ interface ConfigPanelProps {
 }
 
 export const ConfigPanel = ({
-  svgContent,
-  onSvgContentChange,
+  inputSource,
+  onInputSourceChange,
   fileName,
   onFileNameChange,
   duration,
@@ -114,9 +119,18 @@ export const ConfigPanel = ({
   const [formats, setFormats] = useState<VideoFormat[]>([]);
 
   const isRenderingOrSuccess = state.isRendering || !!renderedUrl;
-  const isOptionsDisabled = isRenderingOrSuccess || !svgContent;
+  const hasSource = Boolean(inputSource);
+  const isOptionsDisabled = isRenderingOrSuccess || !hasSource;
 
   const currentFormatInfo = useMemo(() => getFormatById(format), [format]);
+  const inputCapability = useMemo(
+    () =>
+      inputSource
+        ? inputFormatRegistry.get(inputSource.formatId)?.capability
+        : undefined,
+    [inputSource]
+  );
+  const supportsCaptureMethod = inputCapability?.supportsCaptureMethod ?? true;
 
   const effectiveTargetDim = useMemo(
     () =>
@@ -131,13 +145,30 @@ export const ConfigPanel = ({
   );
 
   const processFile = (file: File, method: 'file-picker' | 'drag-and-drop') => {
+    const provider = detectInputProviderForFile(file);
+    if (!provider) return;
+
     const reader = new FileReader();
     reader.onload = (event) => {
-      const content = event.target?.result as string;
-      const baseName = file.name.replace(/\.svg$/i, '');
-      onSvgContentChange(content, `${baseName}.mp4`, method);
+      const result = event.target?.result;
+      if (result === null || result === undefined) return;
+      const baseName = file.name.replace(/\.[^/.]+$/, '');
+      const outExt = currentFormatInfo?.extension ?? '.mp4';
+      onInputSourceChange(
+        {
+          formatId: provider.capability.id,
+          data: result,
+          fileName: file.name,
+        },
+        `${baseName}${outExt}`,
+        method
+      );
     };
-    reader.readAsText(file);
+    if (provider.capability.isBinary) {
+      reader.readAsArrayBuffer(file);
+    } else {
+      reader.readAsText(file);
+    }
   };
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -148,11 +179,9 @@ export const ConfigPanel = ({
     e.preventDefault();
     e.stopPropagation();
     onIsDraggingChange(false);
-    if (
-      e.dataTransfer.files?.[0] &&
-      e.dataTransfer.files[0].type === 'image/svg+xml'
-    ) {
-      processFile(e.dataTransfer.files[0], 'drag-and-drop');
+    const droppedFile = e.dataTransfer.files?.[0];
+    if (droppedFile && isSupportedInputFile(droppedFile)) {
+      processFile(droppedFile, 'drag-and-drop');
     }
   };
 
@@ -205,7 +234,7 @@ export const ConfigPanel = ({
             1. Source
           </StickyHeader>
           <Dropzone
-            svgContent={svgContent}
+            inputSource={inputSource}
             isDragging={isDragging}
             setIsDragging={onIsDraggingChange}
             onFileChange={handleFileChange}
@@ -230,7 +259,7 @@ export const ConfigPanel = ({
                 variant="secondary"
                 className="source-action-btn source-action-btn--clear"
                 onClick={onClearSvg}
-                disabled={!svgContent || isRenderingOrSuccess}
+                disabled={!hasSource || isRenderingOrSuccess}
                 type="button"
                 aria-label="Clear active SVG and return to home screen"
               >
@@ -295,7 +324,7 @@ export const ConfigPanel = ({
               <option value="720p">720p (Fit)</option>
               <option value="1080p">1080p (Fit)</option>
             </select>
-            {svgContent &&
+            {hasSource &&
               originalDim.isDimensionsDetected &&
               effectiveTargetDim && (
                 <p
@@ -306,7 +335,7 @@ export const ConfigPanel = ({
                   {effectiveTargetDim.height} px
                 </p>
               )}
-            {svgContent && !originalDim.isDimensionsDetected && (
+            {hasSource && !originalDim.isDimensionsDetected && (
               <p
                 className="hint-text"
                 aria-disabled={
@@ -472,7 +501,7 @@ export const ConfigPanel = ({
                   e.target.value as 'optimal' | 'high-fidelity'
                 )
               }
-              disabled={isOptionsDisabled}
+              disabled={isOptionsDisabled || !supportsCaptureMethod}
             >
               <option
                 value="optimal"
@@ -489,11 +518,13 @@ export const ConfigPanel = ({
             </select>
             <p
               className="hint-text hint-text--info"
-              aria-disabled={isOptionsDisabled}
+              aria-disabled={isOptionsDisabled || !supportsCaptureMethod}
             >
-              {captureMethod === 'optimal'
-                ? 'Optimal (Fast): Bakes key animation properties into frames. Faster export for standard SVGs.'
-                : 'High Fidelity (Slow): Bakes all computed SVG and CSS properties into frames for maximum visual accuracy.'}
+              {!supportsCaptureMethod
+                ? 'Capture Method only applies to SVG inputs.'
+                : captureMethod === 'optimal'
+                  ? 'Optimal (Fast): Bakes key animation properties into frames. Faster export for standard SVGs.'
+                  : 'High Fidelity (Slow): Bakes all computed SVG and CSS properties into frames for maximum visual accuracy.'}
             </p>
           </div>
         </section>
@@ -548,7 +579,7 @@ export const ConfigPanel = ({
         <Button
           variant="primary"
           onClick={onStartRender}
-          disabled={!svgContent || isRenderingOrSuccess || !!validationError}
+          disabled={!hasSource || isRenderingOrSuccess || !!validationError}
         >
           {state.isRendering
             ? 'Processing...'

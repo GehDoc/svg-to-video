@@ -163,6 +163,9 @@ Just as `shared/formatCapabilities.ts` serves as the single source of truth for 
 - **Shared Probing & Validation**: Providers implement synchronous `canHandle`, `validate`, and `probe` methods, accepting optional environment hooks via `InputProbeContext` (such as `domParser` so Node uses `JSDOM` while the browser uses native `DOMParser`).
 - **Capability Flags**: Input providers declare format capabilities (`isBinary`, `supportsCaptureMethod`, `supportsLivePreview`, `hasNativeFps`) so format-specific features such as SVG's Bake & Clean capture selector stay isolated from future formats.
 - **Default Registry**: `inputFormatRegistry` pre-registers `SvgInputProvider`, which delegates SVG parsing and duration analysis to `shared/analyzeSvgAnimation.ts`.
+- **CLI & Web Rendering Strategies**:
+  - **CLI (`src/inputs/`)**: `CLIInputStrategyRegistry` resolves `CLIRendererStrategy` implementations (such as `SvgCLIStrategy`) by `provider.capability.id`, isolating Puppeteer page setup and frame seeking from FFmpeg piping and `shouldKey` color-keying in `src/index.ts`.
+  - **Web Studio (`RendererMonitor` & `AnimationRendererHandle`)**: `RendererMonitor` dispatches on `inputSource.formatId` to mount the format-specific renderer implementing `AnimationRendererHandle` (`loadSource`, `seek`, `capture`, `isReady`). SVG's Bake & Clean algorithm stays isolated inside `SvgRenderer` and is gated in `ConfigPanel` via `supportsCaptureMethod`.
 
 ## 🎥 Extending Output Formats and Transparency Support
 

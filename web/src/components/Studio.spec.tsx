@@ -28,18 +28,19 @@ const createHermeticQueryClient = () => {
 
 vi.mock('./SvgRenderer', () => ({
   default: ({
-    svgContent,
+    inputSource,
     width,
     height,
     backgroundColor,
   }: {
-    svgContent: string;
+    inputSource?: { formatId: string; data: string | ArrayBuffer } | null;
     width: number;
     height: number;
     backgroundColor: string;
   }) => (
     <div data-testid="mock-svg-renderer">
-      {svgContent} {width}x{height} {backgroundColor}
+      {typeof inputSource?.data === 'string' ? inputSource.data : ''} {width}x
+      {height} {backgroundColor}
     </div>
   ),
 }));
@@ -312,4 +313,44 @@ test('Studio opens SampleModal via Browse Samples and loads selected sample', as
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByTestId('mock-svg-renderer')).toBeInTheDocument();
   });
+});
+
+test('Studio preserves validation error when replacing a loaded source with invalid SVG', async () => {
+  render(
+    <Providers queryClient={createHermeticQueryClient()}>
+      <Studio />
+    </Providers>
+  );
+
+  const validFile = new File(['<svg><rect /></svg>'], 'valid.svg', {
+    type: 'image/svg+xml',
+  });
+  const input = screen.getByLabelText(/Drop SVG here or click to upload/i);
+  fireEvent.change(input, { target: { files: [validFile] } });
+
+  await waitFor(() => {
+    expect(screen.getByTestId('mock-svg-renderer')).toHaveTextContent(
+      '<svg><rect /></svg>'
+    );
+  });
+
+  const invalidFile = new File(['<div>not an svg</div>'], 'broken.svg', {
+    type: 'image/svg+xml',
+  });
+  fireEvent.change(input, { target: { files: [invalidFile] } });
+
+  await waitFor(() => {
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /root element must be <svg>/i
+    );
+  });
+
+  // Give async format support effect a microtask turn and ensure error is not wiped
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    /root element must be <svg>/i
+  );
+  expect(screen.getByTestId('mock-svg-renderer')).toHaveTextContent(
+    '<svg><rect /></svg>'
+  );
 });

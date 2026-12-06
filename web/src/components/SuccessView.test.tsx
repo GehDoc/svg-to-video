@@ -100,6 +100,7 @@ test('SuccessView handles copy action', async () => {
       renderedUrl="blob:test"
       mimeType="video/mp4"
       format="mp4"
+      inputFormat="svg"
       isTransparent={false}
       onDownload={vi.fn()}
       onBack={vi.fn()}
@@ -115,6 +116,7 @@ test('SuccessView handles copy action', async () => {
     expect(trackMock).toHaveBeenCalledWith('copy-data-url', {
       success: true,
       format: 'mp4',
+      inputFormat: 'svg',
       isTransparent: false,
       version: pkg.version,
     })

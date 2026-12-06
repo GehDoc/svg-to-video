@@ -5,16 +5,20 @@ import { Writable } from 'stream';
 import puppeteer, { Page, Browser, ScreenshotOptions } from 'puppeteer';
 import { Command } from 'commander';
 import path from 'path';
-import { seekAnimations } from '#shared/animation-engine.js';
 import { compositeFrame } from '#shared/canvasCompositing.js';
 import { validateOptions } from './utils/validateOptions.js';
 import { resolveFfmpegPath } from './utils/ffmpegResolver.js';
 import {
-  analyzeSvgAnimation,
-  parseSvgDimensions,
-  calculateAspectRatio,
-  ParsedSvgDimensions,
-} from '#shared/analyzeSvgAnimation.js';
+  inputFormatRegistry,
+  type InputData,
+  type InputProbeResult,
+  type InputSource,
+} from '#shared/inputFormats/index.js';
+import {
+  cliInputStrategyRegistry,
+  detectCliInputProvider,
+  type CLIRendererStrategy,
+} from './inputs/index.js';
 import { formatRegistry } from './formats/registry.js';
 import { CLIFormatGenerator, CLIFormatOptions } from './formats/types.js';
 import { pkg } from './utils/packageInfo.js';
@@ -70,7 +74,7 @@ async function main(): Promise<void> {
     .description(
       `svg-to-video v${pkg.version} - Render an animated SVG (CSS & SMIL) to a high-quality video or animated image (MP4, WebM, MKV, MOV, GIF, aPNG)`
     )
-    .usage('<svgPath> <fps> <outDir> [options]')
+    .usage('<inputPath> <fps> <outDir> [options]')
     .addHelpText(
       'after',
       `
@@ -78,7 +82,7 @@ Resources:
   GitHub:  ${pkg.homepage}
   Support: ${pkg.funding.url} (Buy me a coffee! \u2615)`
     )
-    .argument('<svgPath>', 'input animated SVG file')
+    .argument('<inputPath>', 'input animated file (.svg)')
     .argument('<fps>', 'frames per second', (v) => parseInt(v, 10))
     .argument('<outDir>', 'output directory')
     .option(
@@ -180,7 +184,7 @@ Resources:
  * main function to run the conversion process
  */
 async function run(
-  svgPath: string,
+  inputPath: string,
   fps: number,
   outDir: string,
   options: RunOptions
@@ -197,7 +201,7 @@ async function run(
       options.format,
       options.transparent
     );
-  const inputBasename = path.basename(svgPath, path.extname(svgPath));
+  const inputBasename = path.basename(inputPath, path.extname(inputPath));
   const ext = extension.startsWith('.') ? extension : `.${extension}`;
   const outputFileName = `${inputBasename}${ext}`;
   const outputFullPath = path.join(outDir, outputFileName);
@@ -216,22 +220,61 @@ async function run(
     return;
   }
 
-  if (!fs.existsSync(svgPath)) {
-    await logger.fatal(`Input SVG file "${svgPath}" does not exist.`);
+  if (!fs.existsSync(inputPath)) {
+    await logger.fatal(`Input file "${inputPath}" does not exist.`);
     return;
   }
 
-  const svg = fs.readFileSync(svgPath, 'utf-8');
+  const rawBuffer = fs.readFileSync(inputPath);
+  const provider = detectCliInputProvider(inputPath, rawBuffer);
+  if (!provider) {
+    await logger.fatal(
+      `Unsupported input format for "${inputPath}". Supported extensions: ${inputFormatRegistry.getSupportedExtensions().join(', ')}.`
+    );
+    return;
+  }
+
+  const strategy = cliInputStrategyRegistry.get(provider.capability.id);
+  if (!strategy) {
+    await logger.fatal(
+      `No CLI renderer strategy registered for input format "${provider.capability.id}".`
+    );
+    return;
+  }
+
+  const inputData: InputData = provider.capability.isBinary
+    ? new Uint8Array(rawBuffer)
+    : rawBuffer.toString('utf-8');
 
   const dom = new JSDOM('');
-  const parsedDim = parseSvgDimensions(svg, dom.window.DOMParser);
-  const detectedDuration = analyzeSvgAnimation(svg, dom.window.DOMParser);
+  const validation = provider.validate(inputData, {
+    domParser: dom.window.DOMParser,
+  });
+  if (!validation.valid) {
+    await logger.fatal(validation.reason || 'Invalid input file.');
+    return;
+  }
+  for (const warning of validation.warnings ?? []) {
+    logger.warn(`⚠️ ${warning}`);
+  }
+
+  const probeResult = provider.probe(inputData, {
+    domParser: dom.window.DOMParser,
+  });
+  const source: InputSource = {
+    formatId: provider.capability.id,
+    data: inputData,
+    fileName: inputPath,
+  };
 
   let duration = options.duration;
   if (duration === undefined) {
     logger.info('🔍 Duration not provided, attempting to auto-detect...');
 
-    duration = detectedDuration;
+    duration =
+      probeResult.duration !== undefined && probeResult.duration > 0
+        ? probeResult.duration
+        : undefined;
     if (duration === undefined) {
       await logger.fatal(
         'Could not detect duration. Please provide a duration using -d or --duration.'
@@ -241,17 +284,12 @@ async function run(
     logger.info(`✅ Auto-detected duration: ${duration}s`);
   }
 
-  const aspectRatio = calculateAspectRatio(
-    parsedDim.width,
-    parsedDim.height,
-    parsedDim.isDimensionsDetected
-  );
-
   trackEvent('file-load', {
-    detectedDuration: detectedDuration ?? 0,
-    hasAnimation: detectedDuration !== undefined && detectedDuration > 0,
-    aspectRatio,
-    isDimensionsDetected: parsedDim.isDimensionsDetected,
+    inputFormat: provider.capability.id,
+    detectedDuration: probeResult.duration ?? 0,
+    hasAnimation: probeResult.hasAnimation,
+    aspectRatio: probeResult.aspectRatio,
+    isDimensionsDetected: probeResult.isDimensionsDetected,
   });
 
   const puppeteerArgs = (process.env.PUPPETEER_ARGS || '')
@@ -262,11 +300,11 @@ async function run(
   const padWidth = Math.floor(Math.log10(totalFrames)) + 1;
 
   logger.info('🚀 Starting conversion:');
-  logger.info(`  Source:     ${svgPath}`);
+  logger.info(`  Source:     ${inputPath}`);
   logger.info(`  Target:     ${path.join(outDir, outputFileName)}`);
 
   logger.info(
-    `  Settings:   ${duration}s @ ${fps}fps (Format: ${format}, Hold: ${options.hold}s, Resolution: ${options.resolution}, Scale: ${options.scale}x, Transparent: ${options.transparent}, BGColor: ${options.bgColor || 'default'}${options.bitrate ? `, Bitrate: ${options.bitrate}` : ''}${options.crf !== undefined ? `, CRF: ${options.crf}` : ''}${options.quality !== undefined ? `, Quality: ${options.quality}` : ''}${options.noLoop || options.loop === false ? ', Loop: disabled' : options.loop !== undefined ? `, Loop: ${options.loop}` : ''})`
+    `  Settings:   ${duration}s @ ${fps}fps (Format: ${format}, Input: ${provider.capability.label}, Hold: ${options.hold}s, Resolution: ${options.resolution}, Scale: ${options.scale}x, Transparent: ${options.transparent}, BGColor: ${options.bgColor || 'default'}${options.bitrate ? `, Bitrate: ${options.bitrate}` : ''}${options.crf !== undefined ? `, CRF: ${options.crf}` : ''}${options.quality !== undefined ? `, Quality: ${options.quality}` : ''}${options.noLoop || options.loop === false ? ', Loop: disabled' : options.loop !== undefined ? `, Loop: ${options.loop}` : ''})`
   );
   if (puppeteerArgs.length > 0) {
     logger.info(`  Puppeteer:  ${puppeteerArgs.join(' ')}`);
@@ -277,6 +315,7 @@ async function run(
   const tracker = new ConversionTracker(
     {
       format,
+      inputFormat: provider.capability.id,
       isTransparent: options.transparent,
       captureMethod: 'puppeteer',
       fps,
@@ -317,8 +356,9 @@ async function run(
     const ffmpegPath = resolveFfmpegPath(options.ffmpegPath, logger);
 
     await renderAndEncodeFrames({
-      svg,
-      parsedDim,
+      source,
+      probeResult,
+      strategy,
       fps,
       totalFrames,
       padWidth,
@@ -376,11 +416,14 @@ async function run(
 }
 
 /**
- * Resolves output viewport dimensions based on preset, parsed SVG dimensions, and scale.
+ * Resolves output viewport dimensions based on preset, probed dimensions, and scale.
  */
 function calculateDimensions(
   resolutionPreset: string,
-  parsedDim: ParsedSvgDimensions,
+  probeResult: Pick<
+    InputProbeResult,
+    'width' | 'height' | 'isDimensionsDetected'
+  >,
   scaleFactor: number,
   logger: Logger
 ): { width: number; height: number } {
@@ -392,14 +435,14 @@ function calculateDimensions(
   } else if (resolutionPreset === '720p') {
     return { width: 1280, height: 720 };
   } else if (resolutionPreset === 'original') {
-    if (!parsedDim.isDimensionsDetected) {
+    if (!probeResult.isDimensionsDetected) {
       logger.warn(
-        '⚠️ Warning: Could not detect SVG dimensions. Defaulting to 1920x1080.'
+        '⚠️ Warning: Could not detect input dimensions. Defaulting to 1920x1080.'
       );
     }
     return {
-      width: Math.round(parsedDim.width * scaleFactor),
-      height: Math.round(parsedDim.height * scaleFactor),
+      width: Math.round(probeResult.width * scaleFactor),
+      height: Math.round(probeResult.height * scaleFactor),
     };
   }
 
@@ -443,8 +486,9 @@ async function launchBrowser(
  * Render frames with Puppeteer and stream PNG buffers into FFmpeg stdin.
  */
 async function renderAndEncodeFrames(params: {
-  svg: string;
-  parsedDim: ParsedSvgDimensions;
+  source: InputSource;
+  probeResult: InputProbeResult;
+  strategy: CLIRendererStrategy;
   fps: number;
   totalFrames: number;
   padWidth: number;
@@ -472,7 +516,7 @@ async function renderAndEncodeFrames(params: {
 }): Promise<void> {
   const { width, height } = calculateDimensions(
     params.resolutionPreset,
-    params.parsedDim,
+    params.probeResult,
     params.scaleFactor,
     params.logger
   );
@@ -537,20 +581,11 @@ async function renderAndEncodeFrames(params: {
     const page: Page = await browser.newPage();
     await page.setViewport({ width, height });
 
-    await page.setContent(params.svg, { waitUntil: 'domcontentloaded' });
-
-    const bgStyle = params.transparent
-      ? 'html, body { background: transparent !important; }'
-      : params.bgColor
-        ? `html, body { background-color: ${params.bgColor} !important; }`
-        : '';
-
-    await page.addStyleTag({
-      content: `
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        svg { width: 100%; height: 100%; display: block; }
-        ${bgStyle}
-      `.trim(),
+    await params.strategy.setupPage(page, params.source, {
+      width,
+      height,
+      transparent: params.transparent,
+      bgColor: params.bgColor,
     });
 
     const screenshotOptions: ScreenshotOptions = {
@@ -575,7 +610,7 @@ async function renderAndEncodeFrames(params: {
         );
       }
       const timeMs = ((frame - 1) / params.fps) * 1000;
-      await page.evaluate(seekAnimations, timeMs);
+      await params.strategy.seekFrame(page, timeMs);
 
       let frameBuffer: Buffer;
       if (shouldKey) {

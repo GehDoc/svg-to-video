@@ -5,7 +5,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useRenderer, RenderSettings } from './useRenderer';
 import { formatRegistry } from '../utils/encoders/Registry';
-import { RendererHandle } from '../components/SvgRenderer';
+import type { AnimationRendererHandle } from '../types/renderer';
+import type { InputSource } from '@shared/inputFormats';
 import { VideoEncoder, VideoFormat } from '../utils/encoders/types';
 
 // Mock Format Registry
@@ -35,8 +36,14 @@ vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
 );
 
 describe('useRenderer hook', () => {
-  const mockRenderer: RendererHandle = {
-    loadSvg: vi.fn().mockResolvedValue(undefined),
+  const sampleSource: InputSource = {
+    formatId: 'svg',
+    data: '<svg></svg>',
+    fileName: 'sample.svg',
+  };
+
+  const mockRenderer: AnimationRendererHandle = {
+    loadSource: vi.fn().mockResolvedValue(undefined),
     seek: vi.fn().mockResolvedValue(undefined),
     capture: vi.fn().mockResolvedValue({
       close: vi.fn(),
@@ -83,19 +90,19 @@ describe('useRenderer hook', () => {
     vi.clearAllMocks();
     vi.mocked(formatRegistry.getFormat).mockReturnValue(mockFormat);
     vi.mocked(mockFormat.isSupported).mockResolvedValue(true);
-    vi.mocked(mockRenderer.loadSvg).mockResolvedValue(undefined);
+    vi.mocked(mockRenderer.loadSource).mockResolvedValue(undefined);
     vi.mocked(mockRenderer.seek).mockResolvedValue(undefined);
   });
 
   it('should initialize, capture frames and finalize', async () => {
     const rendererRef = { current: mockRenderer };
     const { result } = renderHook(() =>
-      useRenderer(rendererRef as React.RefObject<RendererHandle>)
+      useRenderer(rendererRef as React.RefObject<AnimationRendererHandle>)
     );
 
     let url: string | undefined;
     await act(async () => {
-      url = await result.current.render('<svg></svg>', defaultSettings);
+      url = await result.current.render(sampleSource, defaultSettings);
     });
 
     expect(url).toBe('blob:mock-url');
@@ -103,7 +110,11 @@ describe('useRenderer hook', () => {
     // 1s * 10fps = 10 frames
     expect(mockEncoder.addFrame).toHaveBeenCalledTimes(10);
     expect(mockEncoder.finalize).toHaveBeenCalled();
-    expect(mockRenderer.loadSvg).toHaveBeenCalled();
+    expect(mockRenderer.loadSource).toHaveBeenCalledWith(
+      sampleSource,
+      1920,
+      1080
+    );
     expect(mockRenderer.seek).toHaveBeenCalledTimes(10);
     expect(mockRenderer.capture).toHaveBeenCalledTimes(10);
     expect(result.current.state.status).toBe('Done!');
@@ -111,17 +122,17 @@ describe('useRenderer hook', () => {
 
   it('should handle errors gracefully', async () => {
     const rendererRef = { current: mockRenderer };
-    vi.mocked(mockRenderer.loadSvg).mockRejectedValueOnce(
+    vi.mocked(mockRenderer.loadSource).mockRejectedValueOnce(
       new Error('Failed to load')
     );
 
     const { result } = renderHook(() =>
-      useRenderer(rendererRef as React.RefObject<RendererHandle>)
+      useRenderer(rendererRef as React.RefObject<AnimationRendererHandle>)
     );
 
     await act(async () => {
       try {
-        await result.current.render('<svg></svg>', defaultSettings);
+        await result.current.render(sampleSource, defaultSettings);
       } catch {
         // Expected
       }
@@ -136,11 +147,11 @@ describe('useRenderer hook', () => {
     const settingsWithHold: RenderSettings = { ...defaultSettings, hold: 0.5 };
 
     const { result } = renderHook(() =>
-      useRenderer(rendererRef as React.RefObject<RendererHandle>)
+      useRenderer(rendererRef as React.RefObject<AnimationRendererHandle>)
     );
 
     await act(async () => {
-      await result.current.render('<svg></svg>', settingsWithHold);
+      await result.current.render(sampleSource, settingsWithHold);
     });
 
     // 1s duration + 0.5s hold = 1.5s @ 10fps = 15 frames
@@ -156,12 +167,12 @@ describe('useRenderer hook', () => {
     );
 
     const { result } = renderHook(() =>
-      useRenderer(rendererRef as React.RefObject<RendererHandle>)
+      useRenderer(rendererRef as React.RefObject<AnimationRendererHandle>)
     );
 
     let renderPromise: Promise<string | undefined>;
     await act(async () => {
-      renderPromise = result.current.render('<svg></svg>', defaultSettings);
+      renderPromise = result.current.render(sampleSource, defaultSettings);
 
       // Wait a bit and then cancel
       await new Promise((resolve) => setTimeout(resolve, 30));

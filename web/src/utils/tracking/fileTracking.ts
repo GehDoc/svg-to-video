@@ -1,33 +1,34 @@
 import { trackEvent } from '../analytics';
 import { calculateAspectRatio } from '@shared/analyzeSvgAnimation.js';
+import type { InputProbeResult } from '@shared/inputFormats';
 
 export type IngestionMethod = 'file-picker' | 'drag-and-drop' | 'sample';
 
-export interface SvgDimensionInfo {
-  width: number;
-  height: number;
-  isDimensionsDetected: boolean;
-}
+export type DimensionProbeInfo = Pick<
+  InputProbeResult,
+  'width' | 'height' | 'isDimensionsDetected'
+> & {
+  aspectRatio?: InputProbeResult['aspectRatio'];
+};
 
 /**
- * Dedicated tracking helper for SVG file ingestion (`file-load`).
- * Computes aspect ratio and animation detection internally.
+ * Dedicated tracking helper for animation file ingestion (`file-load`).
  */
 export function trackFileLoad(
   method: IngestionMethod,
-  dim: SvgDimensionInfo,
-  detectedDuration?: number
+  dim: DimensionProbeInfo,
+  detectedDuration?: number,
+  inputFormat?: string
 ): void {
-  const aspectRatio = calculateAspectRatio(
-    dim.width,
-    dim.height,
-    dim.isDimensionsDetected
-  );
+  const aspectRatio =
+    dim.aspectRatio ??
+    calculateAspectRatio(dim.width, dim.height, dim.isDimensionsDetected);
 
   const hasAnimation = detectedDuration !== undefined && detectedDuration > 0;
 
   trackEvent('file-load', {
     method,
+    ...(inputFormat ? { inputFormat } : {}),
     aspectRatio,
     hasAnimation,
     detectedDuration: detectedDuration ?? 0,

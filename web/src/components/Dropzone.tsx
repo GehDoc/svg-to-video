@@ -8,11 +8,15 @@ import {
 import { Button } from './Button/Button';
 import { FaUpload, FaFolderOpen } from 'react-icons/fa';
 import { ErrorView } from './ErrorView';
-import { isSvgFile } from '../utils/isSvgFile';
+import type { InputSource } from '@shared/inputFormats';
+import {
+  getAcceptedInputTypes,
+  isSupportedInputFile,
+} from '../utils/inputFiles';
 import './Dropzone.scss';
 
 interface DropzoneProps {
-  svgContent: string | null;
+  inputSource: InputSource | null;
   isDragging: boolean;
   setIsDragging: (dragging: boolean) => void;
   onFileChange: (e: ChangeEvent<HTMLInputElement>) => void;
@@ -21,7 +25,7 @@ interface DropzoneProps {
 }
 
 export const Dropzone = ({
-  svgContent,
+  inputSource,
   isDragging,
   setIsDragging,
   onFileChange,
@@ -65,7 +69,7 @@ export const Dropzone = ({
     setErrorMessage(null);
     const file = e.target.files?.[0];
     if (file) {
-      if (!isSvgFile(file)) {
+      if (!isSupportedInputFile(file)) {
         setErrorMessage('Only SVG files are supported.');
         e.target.value = '';
         return;
@@ -83,7 +87,7 @@ export const Dropzone = ({
 
     const file = e.dataTransfer.files?.[0];
     if (file) {
-      if (!isSvgFile(file)) {
+      if (!isSupportedInputFile(file)) {
         setErrorMessage('Only SVG files are supported.');
         return;
       }
@@ -91,10 +95,13 @@ export const Dropzone = ({
     }
   };
 
+  const hasContent = Boolean(inputSource);
+  const acceptedTypes = getAcceptedInputTypes();
+
   return (
     <>
       <div
-        className={`dropzone ${isDragging ? 'dragging' : ''} ${svgContent ? 'has-content' : ''} ${disabled ? 'disabled' : ''}`}
+        className={`dropzone ${isDragging ? 'dragging' : ''} ${hasContent ? 'has-content' : ''} ${disabled ? 'disabled' : ''}`}
         onClick={handleClick}
         onDragEnter={handleDrag}
         onDragOver={handleDrag}
@@ -104,7 +111,7 @@ export const Dropzone = ({
         <div className="dropzone__content">
           <FaUpload className="dropzone__icon" aria-hidden="true" />
           <label htmlFor="svg-upload" className="dropzone__label">
-            {svgContent ? 'Change SVG' : 'Drop SVG here or click to upload'}
+            {hasContent ? 'Change SVG' : 'Drop SVG here or click to upload'}
           </label>
           <div className="dropzone__action">
             <Button
@@ -114,20 +121,20 @@ export const Dropzone = ({
               type="button"
               onClick={handleButtonClick}
               aria-label={
-                svgContent
+                hasContent
                   ? 'Choose another SVG file'
                   : 'Browse SVG file to upload'
               }
             >
               <FaFolderOpen className="btn-icon" aria-hidden="true" />
-              {svgContent ? 'Choose Another File' : 'Browse Files'}
+              {hasContent ? 'Choose Another File' : 'Browse Files'}
             </Button>
           </div>
           <input
             type="file"
             id="svg-upload"
             ref={fileInputRef}
-            accept=".svg,image/svg+xml"
+            accept={acceptedTypes}
             onChange={handleInternalFileChange}
             disabled={disabled}
             className="dropzone__native-input"

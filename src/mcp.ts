@@ -12,10 +12,10 @@ import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { JSDOM } from 'jsdom';
 import {
-  analyzeSvgAnimation,
-  parseSvgDimensions,
-  calculateAspectRatio,
-} from '#shared/analyzeSvgAnimation.js';
+  inputFormatRegistry,
+  type InputData,
+} from '#shared/inputFormats/index.js';
+import { detectCliInputProvider } from './inputs/index.js';
 import { formatRegistry } from './formats/registry.js';
 import { isLoggerJsonOutput } from './utils/logger.js';
 import { trackEvent } from './utils/analytics.js';
@@ -238,9 +238,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       };
     }
 
-    let svgContent = params.svgContent;
+    let rawBuffer: Buffer | undefined;
+    let fileNameForDetect = 'input.svg';
 
-    if (!svgContent && params.svgFilePath) {
+    if (!params.svgContent && params.svgFilePath) {
       if (!fs.existsSync(params.svgFilePath)) {
         return {
           isError: true,
@@ -252,10 +253,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           ],
         };
       }
-      svgContent = fs.readFileSync(params.svgFilePath, 'utf-8');
+      rawBuffer = fs.readFileSync(params.svgFilePath);
+      fileNameForDetect = params.svgFilePath;
     }
 
-    if (!svgContent) {
+    if (!params.svgContent && !rawBuffer) {
       return {
         isError: true,
         content: [
@@ -267,23 +269,57 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       };
     }
 
-    const dom = new JSDOM('');
-    const duration = analyzeSvgAnimation(svgContent, dom.window.DOMParser);
-    const parsedDim = parseSvgDimensions(svgContent, dom.window.DOMParser);
+    const provider = params.svgContent
+      ? (inputFormatRegistry.detect({ contentSample: params.svgContent }) ??
+        inputFormatRegistry.get('svg'))
+      : detectCliInputProvider(fileNameForDetect, rawBuffer!);
 
-    const aspectRatio = calculateAspectRatio(
-      parsedDim.width,
-      parsedDim.height,
-      parsedDim.isDimensionsDetected
-    );
+    if (!provider) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: `Unsupported input format for: ${params.svgFilePath || 'inline content'}`,
+          },
+        ],
+      };
+    }
+
+    const inputData: InputData = params.svgContent
+      ? params.svgContent
+      : provider.capability.isBinary
+        ? new Uint8Array(rawBuffer!)
+        : rawBuffer!.toString('utf-8');
+
+    const dom = new JSDOM('');
+    const validation = provider.validate(inputData, {
+      domParser: dom.window.DOMParser,
+    });
+    if (!validation.valid) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: validation.reason || 'Invalid animation input.',
+          },
+        ],
+      };
+    }
+
+    const probeResult = provider.probe(inputData, {
+      domParser: dom.window.DOMParser,
+    });
 
     trackEvent(
       'file-load',
       {
-        detectedDuration: duration ?? 0,
-        hasAnimation: duration !== undefined && duration > 0,
-        aspectRatio,
-        isDimensionsDetected: parsedDim.isDimensionsDetected,
+        inputFormat: provider.capability.id,
+        detectedDuration: probeResult.duration ?? 0,
+        hasAnimation: probeResult.hasAnimation,
+        aspectRatio: probeResult.aspectRatio,
+        isDimensionsDetected: probeResult.isDimensionsDetected,
       },
       'mcp'
     );
@@ -294,12 +330,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           type: 'text',
           text: JSON.stringify(
             {
-              hasAnimation: duration !== undefined && duration > 0,
-              estimatedDurationSeconds: duration ?? null,
-              dimensions: parsedDim.isDimensionsDetected
-                ? { width: parsedDim.width, height: parsedDim.height }
+              hasAnimation: probeResult.hasAnimation,
+              estimatedDurationSeconds: probeResult.duration ?? null,
+              dimensions: probeResult.isDimensionsDetected
+                ? { width: probeResult.width, height: probeResult.height }
                 : null,
-              hasStyles: svgContent.includes('<style>'),
+              hasStyles: Boolean(probeResult.metadata?.hasStyles),
             },
             null,
             2
@@ -346,8 +382,39 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     try {
       if (!targetSvgPath && params.svgContent) {
+        const provider =
+          inputFormatRegistry.detect({ contentSample: params.svgContent }) ??
+          inputFormatRegistry.get('svg');
+        if (!provider) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: 'No input format provider available for raw content.',
+              },
+            ],
+          };
+        }
+        const dom = new JSDOM('');
+        const validation = provider.validate(params.svgContent, {
+          domParser: dom.window.DOMParser,
+        });
+        if (!validation.valid) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: validation.reason || 'Invalid animation input.',
+              },
+            ],
+          };
+        }
+
+        const ext = provider.capability.extensions[0] || '.svg';
         tempWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'svg2vid-mcp-'));
-        targetSvgPath = path.join(tempWorkDir, 'input.svg');
+        targetSvgPath = path.join(tempWorkDir, `input${ext}`);
         fs.writeFileSync(targetSvgPath, params.svgContent, 'utf-8');
       }
 

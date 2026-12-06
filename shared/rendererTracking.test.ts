@@ -79,4 +79,38 @@ describe('ConversionTracker', () => {
       })
     );
   });
+
+  it('should include inputFormat on all conversion events when provided', () => {
+    const trackFn = vi.fn();
+    const tracker = new ConversionTracker(
+      { ...dummyOptions, inputFormat: 'svg' },
+      trackFn
+    );
+
+    tracker.start();
+    tracker.success(120);
+    tracker.failed('boom');
+    tracker.cancel();
+
+    expect(trackFn).toHaveBeenNthCalledWith(
+      1,
+      'conversion-start',
+      expect.objectContaining({ inputFormat: 'svg' })
+    );
+    expect(trackFn).toHaveBeenNthCalledWith(
+      2,
+      'conversion-success',
+      expect.objectContaining({ inputFormat: 'svg' })
+    );
+    expect(trackFn).toHaveBeenNthCalledWith(
+      3,
+      'conversion-failed',
+      expect.objectContaining({ inputFormat: 'svg' })
+    );
+    expect(trackFn).toHaveBeenNthCalledWith(
+      4,
+      'conversion-cancel',
+      expect.objectContaining({ inputFormat: 'svg' })
+    );
+  });
 });
