@@ -6,18 +6,30 @@ You are an AI collaborator working on the `svg-to-video` project. To ensure cons
 
 1. **The Handshake**: Before starting any development, determine if the task is linked to a GitHub Issue:
    - **If linked to Issue #XX**:
-     - Create branch: `feat/XX-description`.
+     - Create branch: `feat/XX-description` or `fix/XX-description`.
      - Initialize spec: `specs/pending/XX-description.md`.
-     - Commit initial spec, push, and create a Pull Request (using `gh pr create`) immediately.
    - **If not linked to an issue**:
-     - Create branch: `feat/description`.
+     - Create branch: `feat/description`, `fix/description`, or `docs/description`.
      - Initialize spec: `specs/pending/description.md` (no number prefix).
-     - Commit initial spec, push, and create a Pull Request (using `gh pr create`) immediately.
 
+   Run the mandatory **Subagent Spec Review** (Directive 2), record it in the spec, then commit the initial spec, push, and create a Pull Request (using `gh pr create`) before asking the human developer for kickoff approval.
    NEVER use a random number to fill the gap if no issue number is available.
    All PR and Release titles MUST follow the Purpose-Driven Principle per [CONTRIBUTING.md](./CONTRIBUTING.md#-title--naming-standards-prs--releases) (expressing feature purpose/value rather than implementation details).
 
-2. **Spec-First Mentality**: Do not write functional code until a corresponding specification exists in `specs/pending/`.
+2. **Spec-First Mentality & Subagent Spec Review**:
+   - **No speculative coding**: Do not write functional code until a corresponding specification exists in `specs/pending/`.
+   - **Autonomous Subagent Spec Review (Spawned Subagent Mandatory)**: Before presenting the spec to the human developer for kickoff approval, you **MUST** spawn an independent, fresh-context, read-only review subagent (`invoke_subagent`) — never self-review inline within the authoring conversation — to critically evaluate the draft:
+     - **Persona Selection**: Dynamically match the reviewer to the spec's target components:
+       - _CLI / MCP / Puppeteer_: Senior Node.js & Systems Engineer (subprocess `execFileSync` safety, FFmpeg stdin backpressure, Puppeteer & temp-dir lifecycle cleanup, runtime type guards, MCP schema parity).
+       - _Web Studio / Rendering_: Senior Frontend & WebCodecs Engineer (WebCodecs/Canvas/`OffscreenCanvas`/Web Worker memory & `ImageBitmap.close()`, Bake & Clean DOM/CSS fidelity, state atomicity, UI layout stability, CSS hygiene, hermetic Playwright/Vitest tests).
+       - _Full-Stack / Shared Contracts_: Staff Full-Stack Architect (`shared/` single-source-of-truth contracts, CLI/MCP/Web symmetry, backwards compatibility, failure modes).
+       - _CI / Tooling / SEO_: Principal DevEx Engineer (CI workflow speed, hermetic tests, npm/Docker footprint, build-time SEO script contracts).
+     - **Review Feedback Tiers**: Categorize findings into:
+       - `🔴 Blockers`: Architectural flaws, memory/resource leaks, security gaps, or missing contract mandates.
+       - `🟡 Recommendations`: Practical improvements, edge-case handling, or test coverage additions.
+       - `💡 Suggestions`: Optional enhancements or future cleanups.
+     - Record the reviewer persona, subagent conversation ID, categorized findings, and verdict (`🟢 Approved` / `🟡 Approved with Recommendations` / `🔴 Needs Revision`) under `## 🕵️ Subagent Spec Review` in the spec. Address any `🔴 Blockers` before presenting the spec.
+   - **The Kickoff Transition**: Present the drafted spec and subagent review summary to the human developer. Only after explicit confirmation (`"yes"`, `"go"`, `"approved"`) do you change status from `🟠 Pending` to `🔵 In Progress` and begin implementation.
 3. **Link to GitHub**: If the feature is linked to a GitHub Issue, the spec MUST link to the issue URL at the top of the file.
 4. **Checklist Discipline**: Update the task list checkboxes `[x]` in the spec file immediately after completing a task and verifying it. Include documentation and SEO updates in your checklist if they apply.
 5. **State Persistence**: If the technical strategy changes during our conversation, your FIRST action is to update the `.md` file in `specs/pending/`.
@@ -35,15 +47,21 @@ You are an AI collaborator working on the `svg-to-video` project. To ensure cons
    - `mcp.json` (MCP server registry manifest description and metadata)
    - GitHub Repository Metadata (Description & Topics via `gh repo edit`)
    - **External surfaces** _(manual)_: Check HuggingFace Space README and Docker Hub overview per the [SEO & Metadata Audit Checklist in CONTRIBUTING.md](./CONTRIBUTING.md#-seo--metadata-audit-checklist).
-7. **Review Handover (`🟡 To be reviewed`)**: Once code, tests, documentation, and SEO audits are complete and verified:
+7. **Subagent PR Review & Review Handover (`🟡 To be reviewed`)**: Once code, tests, documentation, security, and SEO audits are complete and verified:
+   - **Autonomous Subagent PR Review (Spawned Subagent Mandatory)**: Before marking the spec `🟡 To be reviewed` or requesting human review, you **MUST** spawn an independent, fresh-context, read-only review subagent (`invoke_subagent`) — never self-review inline — to review the full `git diff main`:
+     - Verify scope strictly matches the approved spec and ensure debug logs and unnecessary diffs are removed.
+     - Audit against project architectural, security, and UI mandates (state atomicity, CSS hygiene / no inline styles or `!important`, `ImageBitmap`/Worker/Puppeteer/temp-dir cleanup, `execFileSync` & runtime type guards, hermetic tests).
+     - Verify Documentation, Security & SEO Pre-Flight completeness.
+     - Record the reviewer persona, subagent conversation ID, findings, and verdict (`🟢 Ready for Human Review` / `🔴 Action Required`) under `## 🕵️ Subagent PR Review` in the spec. Resolve any `🔴 Action Required` findings before handover.
    - Mark the active spec status as `🟡 To be reviewed` (keep file in `specs/pending/`).
    - Commit all changes and push the branch to `origin`.
-   - Update the Pull Request with verification evidence and indicate the spec is ready for human review.
-   - **Strict Non-Merge Policy**: Review is strictly on GitHub by the human developer. NEVER merge into `main` or archive the spec without explicit human approval.
+   - Update the Pull Request with the Subagent PR Review verdict and verification evidence, and indicate the spec is ready for human review.
+   - **Strict Non-Merge Policy**: Review is strictly on GitHub by the human developer. NEVER merge into `main` or archive the spec without explicit human approval and passing remote CI checks (`gh pr checks <PR-number> --watch`).
 8. **Post-Approval Archival & Release (`🟢 Completed`)**: Strictly AFTER the Pull Request has been approved by the human developer:
    - **Version Bump**: Increment version across root `package.json` and `web/package.json`, then run `npm install` for `package-lock.json` per [CONTRIBUTING.md](./CONTRIBUTING.md#-versioning-policy).
    - **Archive Spec**: Update spec status to `🟢 Completed` and move the file from `specs/pending/` to `specs/completed/`.
-   - **Commit Archival**: Commit on the branch with `chore(release): bump version to X.Y.Z and archive spec`.
+   - **Commit Archival**: Commit on the branch with `chore(release): bump version to X.Y.Z and archive spec`, and push to `origin`.
+   - **Wait for CI Completion (MANDATORY)**: Run `gh pr checks <PR-number> --watch` and verify all remote CI checks pass before merging.
    - **Post Release Notes**: Generate and post the Release Title and structured Release Notes as a PR comment per [CONTRIBUTING.md](./CONTRIBUTING.md#-release-note-best-practices). Never report routine test pass counts, and omit any categories that have no relevant updates.
    - **Merge & Publish**: The PR can now be merged to `main`, and release tag `vX.Y.Z` published per [CONTRIBUTING.md](./CONTRIBUTING.md#-automated-release-pipeline).
 
@@ -56,18 +74,19 @@ When asked to start a new feature:
    - **If linked to a GitHub Issue**: `[IssueID]-[feature-name].md`.
    - **If not linked**: `[feature-name].md` (no number prefix).
 3. Populate the **Objective** by scraping/reading the linked GitHub Issue (if applicable).
-4. Draft the **Technical Strategy** and **Task List**.
-5. Stop and ask for human approval of the plan before coding.
+4. Draft the **Technical Strategy**, **Task List**, and **Verification Plan**.
+5. Conduct the **Subagent Spec Review** (`invoke_subagent`) and record findings under `## 🕵️ Subagent Spec Review`.
+6. Commit, push, open the initial PR (`gh pr create`), and ask for human approval of the plan before coding.
 
 ### 📊 Spec Status Lifecycle
 
-| Status                  | Meaning & Next Action                                                                |
-| :---------------------- | :----------------------------------------------------------------------------------- |
-| **`🟠 Pending`**        | Spec is drafted, awaiting alignment / green light before implementation starts.      |
-| **`🔵 In Progress`**    | Actively being developed, tested, and verified on its branch.                        |
-| **`🟡 To be reviewed`** | Implementation and verification complete, branch pushed, PR ready for GitHub review. |
-| **`🟢 Completed`**      | PR approved, spec archived to `specs/completed/`, release notes posted.              |
-| **`🔴 Blocked`**        | Blocked by external dependency, environment issue, or technical question.            |
+| Status                  | Meaning & Next Action                                                                                     |
+| :---------------------- | :-------------------------------------------------------------------------------------------------------- |
+| **`🟠 Pending`**        | Spec is drafted, subagent spec review complete, awaiting alignment / green light before coding starts.    |
+| **`🔵 In Progress`**    | Actively being developed, tested, and verified on its branch.                                             |
+| **`🟡 To be reviewed`** | Implementation, verification, and subagent PR review complete, branch pushed, PR ready for GitHub review. |
+| **`🟢 Completed`**      | PR approved, spec archived to `specs/completed/`, release notes posted.                                   |
+| **`🔴 Blocked`**        | Blocked by external dependency, environment issue, or technical question.                                 |
 
 ## 📂 Folder Roles
 
