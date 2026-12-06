@@ -1,7 +1,7 @@
 # Spec: Autonomous Subagent Spec & PR Reviews in SDD Workflow
 
 **GitHub Issue**: None
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -74,3 +74,4 @@ _Reviewed by: Principal DevEx Engineer (`1bbad742-3548-4248-a0c0-6fa40bdf87fa`)_
 
 - 2026-12-06: Initial spec created to establish dual subagent review gates in `svg-to-video`.
 - 2026-12-06: Completed SDD updates, resolved subagent PR review findings, re-verified `npm run check:fast`, and marked `🟡 To be reviewed`.
+- 2026-12-06: Approved by human developer; bumped version to `0.44.3` and archived spec to `specs/completed/sdd-subagent-reviews.md`.
