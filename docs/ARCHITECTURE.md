@@ -156,6 +156,14 @@ screenshotOptions: {
 }
 ```
 
+## 📥 Input Format Contract & Registry (`shared/inputFormats/`)
+
+Just as `shared/formatCapabilities.ts` serves as the single source of truth for **output** formats, `shared/inputFormats/` defines the shared **input** format contract (`InputFormatProvider`, `InputCapability`, `InputProbeContext`, `InputProbeResult`) and `InputFormatRegistry` consumed across CLI, MCP, and Web Studio.
+
+- **Shared Probing & Validation**: Providers implement synchronous `canHandle`, `validate`, and `probe` methods, accepting optional environment hooks via `InputProbeContext` (such as `domParser` so Node uses `JSDOM` while the browser uses native `DOMParser`).
+- **Capability Flags**: Input providers declare format capabilities (`isBinary`, `supportsCaptureMethod`, `supportsLivePreview`, `hasNativeFps`) so format-specific features such as SVG's Bake & Clean capture selector stay isolated from future formats.
+- **Default Registry**: `inputFormatRegistry` pre-registers `SvgInputProvider`, which delegates SVG parsing and duration analysis to `shared/analyzeSvgAnimation.ts`.
+
 ## 🎥 Extending Output Formats and Transparency Support
 
 This section documents how to add new output formats and manage the alpha channel for transparency.
