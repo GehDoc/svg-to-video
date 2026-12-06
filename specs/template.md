@@ -9,8 +9,8 @@ _One-sentence summary of the user value and technical goal._
 
 ## 🛠 Technical Strategy
 
-- **Core Technologies**: (e.g., Mediabunny, WebCodecs)
-- **Architecture**: (e.g., Serverless, CLI, Background Worker)
+- **Core Technologies**: (e.g., Mediabunny, WebCodecs, Web Workers, Puppeteer)
+- **Architecture**: (e.g., Serverless Web Studio, CLI, MCP, Shared Contracts)
 - **Key Dependencies**: (e.g., mediabunny, vite)
 - **State Architecture & Source of Truth** (if applicable):
   - Declare the single source of truth (e.g., immutable `DEFAULT_*` constant, reducer / dedicated hook ownership).
@@ -20,8 +20,27 @@ _One-sentence summary of the user value and technical goal._
   - Motion constraints: Strict ban on unprompted `translateY` or `scale` hover bumping; limit animations to subtle opacity/color transitions.
   - CSS hygiene: Zero `!important`; use semantic design tokens from `web/src/index.scss` (e.g., `var(--panel)`, `var(--text)`, `var(--primary)`) instead of hardcoded hex values.
 
+## 🕵️ Subagent Spec Review
+
+_Reviewed by: [Selected Persona (`conversationId`)]_
+
+### 🎯 Architecture & Strategy Assessment
+
+- [Assessment of approach, modularity, shared contract symmetry, and alignment with project mandates]
+
+### 🔍 Identified Blindspots & Recommendations
+
+- [Categorized items: 🔴 Blocker / 🟡 Recommendation / 💡 Suggestion]
+
+### 🚦 Verdict
+
+- [🟢 Approved / 🟡 Approved with Recommendations / 🔴 Needs Revision]
+
 ## ✅ Task List
 
+- [ ] **Subagent Spec Review & Kickoff Preparation**
+  - [ ] Complete independent subagent spec review above
+  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
 - [ ] **Infrastructure & Setup**
   - [ ] [Task 1]
 - [ ] **Core Logic & State Management**
@@ -45,6 +64,9 @@ _One-sentence summary of the user value and technical goal._
   - [ ] CSS hygiene verified (zero `!important`, semantic variables from `index.scss`)
   - [ ] UI stability & motion verified (no layout shifting, no unprompted hover transforms)
   - [ ] Verification tests passing cleanly
+- [ ] **Subagent PR Review & Review Handover**
+  - [ ] Complete independent subagent PR review below (`git diff main`)
+  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
@@ -52,7 +74,31 @@ _How will we prove this works?_
 
 - [ ] Automated Test: `npm test` or `npm run test:[name]`
 - [ ] Visual & Interaction Inspection: [Describe UI/state checks, layout stability under stress]
-- [ ] Build & Lint: `npm run lint` and `npm run build`
+- [ ] Build & Lint: `npm run check:fast` and `npm run build`
+
+## 🕵️ Subagent PR Review
+
+_Reviewed by: [Selected Persona (`conversationId`)]_
+
+### 🎯 Scope & Diff Verification
+
+- [Assessment of `git diff main`, ensuring changes match approved spec and no debug logs or stray diffs remain]
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- [Verify resource cleanup (`ImageBitmap.close()`, Workers, Puppeteer, temp dirs), `execFileSync` / type guards, state atomicity, CSS hygiene, and hermetic tests]
+
+### 📝 Documentation, Security & SEO Audit
+
+- [Verify affected docs, architecture diagrams, security rules, and SEO metadata are synchronized]
+
+### 🔍 Findings
+
+- [Categorized items: 🔴 Action Required / 🟡 Recommendation / 💡 Suggestion]
+
+### 🚦 Verdict
+
+- [🟢 Ready for Human Review / 🔴 Action Required]
 
 ## 📝 Change Log
 
