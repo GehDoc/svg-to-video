@@ -1,0 +1,115 @@
+# Spec: Agnostic Renderer & CLI / MCP Pipeline Refactor
+
+**GitHub Issue**: None — Part of [Multi-Format Input Roadmap](./multi-format-input-roadmap.md) (PR 2 of 5, stacked on `feat/input-format-contract` / PR #292)
+**Status**: 🟠 Pending
+
+## 🎯 Objective
+
+Migrate the CLI (`src/index.ts`), MCP server (`src/mcp.ts`), and Web Studio (`web/src/`) onto the shared `shared/inputFormats/` contract (`InputFormatRegistry`, `InputFormatProvider`, `InputSource`) and abstract renderer strategies so the entire pipeline operates agnostically of SVG while preserving 100% existing SVG rendering, CLI/MCP compatibility, UI selectors, and visual fidelity.
+
+## 🛠 Technical Strategy
+
+- **Core Technologies**: TypeScript, Puppeteer, Next.js / React, Vitest, Playwright
+- **Architecture**:
+  - **CLI Input Strategy (`src/inputs/`)**:
+    - `CLISetupOptions`: `{ width: number; height: number; transparent: boolean; bgColor?: string }` (forward-compatible for PR 4's `LottieCLIStrategy`).
+    - `CLIRendererStrategy` (`src/inputs/types.ts`): `{ readonly formatId: string; setupPage(page: Page, source: InputSource, options: CLISetupOptions): Promise<void>; seekFrame(page: Page, timeMs: number): Promise<void> }`.
+    - `SvgCLIStrategy` (`src/inputs/SvgCLIStrategy.ts`): encapsulates `page.setContent`, SVG viewport CSS injection (`svg { width: 100%; height: 100%; display: block; }` + background/transparent styles), and `page.evaluate(seekAnimations, timeMs)`.
+    - `CLIInputStrategyRegistry` (`src/inputs/registry.ts`): resolves strategy by `provider.capability.id`, decoupled from `src/index.ts`.
+    - **Color-Keying Boundary**: `shouldKey` color-keying (`matte-canvas` + `compositeFrame`) remains inside `renderAndEncodeFrames` in `src/index.ts` outside `CLIRendererStrategy`, so all future strategies automatically inherit GIF/color-keyed transparency.
+    - **CLI Detection & Read Flow (`src/index.ts`)**:
+      1. Detect provider first by file extension (`inputFormatRegistry.detect({ fileName: inputPath })`, **without** passing raw `Buffer` as `contentSample` so `SvgInputProvider.canHandle()` does not reject binary buffers or skip `validate()` on malformed `.svg` files).
+      2. Read `rawBuffer = fs.readFileSync(inputPath)`. Only if extension detection returned `undefined`, inspect magic bytes before decoding a UTF-8 head slice as `contentSample` for `inputFormatRegistry.detect({ fileName: inputPath, contentSample })`.
+      3. Decode UTF-8 string when `!provider.capability.isBinary` (or pass `Uint8Array` when binary), run `provider.validate(data, { domParser: dom.window.DOMParser })` (exiting via `await logger.fatal(...)` if invalid), then `provider.probe(data, { domParser: dom.window.DOMParser })`.
+      4. Preserve exact `--duration` error parity (`'Could not detect duration. Please provide a duration using -d or --duration.'`) when `options.duration === undefined && (probeResult.duration === undefined || probeResult.duration <= 0)`.
+  - **MCP Server (`src/mcp.ts`)**:
+    - Keep `render_svg_to_video` and `inspect_svg_animation` tool names, descriptions, and `svgFilePath` / `svgContent` schemas unchanged for backwards compatibility (`tests/mcp.spec.ts`).
+    - In `inspect_svg_animation`, resolve via `inputFormatRegistry`, validate, and probe via `JSDOM` `DOMParser`, returning identical JSON keys (`hasAnimation`, `estimatedDurationSeconds`, `dimensions`, `hasStyles: Boolean(probeResult.metadata?.hasStyles)`).
+    - In `render_svg_to_video`, detect and validate `svgContent` via `inputFormatRegistry` **before** creating `tempWorkDir`, derive temp extension from `provider.capability.extensions[0]`, and keep `fs.rmSync(tempWorkDir, { recursive: true, force: true })` inside `finally`.
+  - **Web Studio Agnostic Renderer (`web/src/`)**:
+    - `AnimationRendererHandle` (`web/src/types/renderer.ts`): `{ loadSource(source: InputSource, width: number, height: number): Promise<void>; seek(timeMs: number): Promise<void>; capture(method: 'optimal' | 'high-fidelity', transparent: boolean): Promise<ImageBitmap>; isReady(): boolean }` (with `RendererHandle` alias exported from `SvgRenderer/index.tsx` only if needed, though all internal callers/stories/specs migrate to `AnimationRendererHandle`).
+    - `SvgRenderer` (`web/src/components/SvgRenderer/index.tsx` & `renderer.ts`):
+      - Props use `inputSource?: InputSource | null` instead of `svgContent`; `internalLoad(source: InputSource, width, height)` guards `source.formatId !== 'svg' || typeof source.data !== 'string'` before posting `LOAD_SOURCE` (`{ formatId: 'svg', content: source.data, width, height, timeMs }`) to the iframe.
+      - `SvgRenderer/renderer.ts` handles **both** `data.type === 'LOAD_SOURCE'` (verifying `data.payload.formatId === 'svg' && typeof data.payload.content === 'string'`) and legacy `data.type === 'LOAD_SVG'`.
+      - Keeps **Bake & Clean** strictly encapsulated inside `SvgRenderer` and preserves `iframe[title="svg-renderer"]`.
+    - `RendererMonitor` (`web/src/components/RendererMonitor.tsx`): dispatches on `inputSource?.formatId` (`'svg'` -> `<SvgRenderer />`; safe fallback when `null` or unknown).
+    - `Dropzone` & `web/src/utils/inputFiles.ts`: replaces `isSvgFile.ts` with `inputFormatRegistry`-driven `isSupportedInputFile(file)` and `getAcceptedInputTypes()`; `ConfigPanel.tsx` (`processFile` / `handleDrop`) uses `isSupportedInputFile(file)` (fixing the `file.type === 'image/svg+xml'` drop check that drops `.svg` files with empty MIME), reads `readAsArrayBuffer` vs `readAsText` via `provider.capability.isBinary`, strips generic extension, and appends active output format extension.
+    - `Studio.tsx`: runs `provider.validate()` before `provider.probe()` and surfaces validation errors cleanly instead of unhandled throws.
+    - `useRenderer.ts`: calls `inputFormatRegistry.get(source.formatId)` + `provider.probe(source.data)`, calls `rendererRef.current.loadSource(source, width, height)`, and removes the legacy `parseSvgDimensions` re-export.
+    - `fileTracking.ts`: updates `SvgDimensionInfo` / `calculateAspectRatio` integration to accept `InputProbeResult` / generic dimension info while keeping the `file-load` Umami payload identical.
+- **State Architecture & Source of Truth**:
+  - `DEFAULT_SOURCE_STATE` & `StudioSourceState` in `web/src/types/studio.ts`: canonical `inputSource: InputSource | null` replaces `svgContent: string | null` across `useStudioState.ts`, `useRenderer.ts`, `Studio.tsx`, `ConfigPanel.tsx`, `MonitorPanel.tsx`, `RenderingView.tsx`, `SampleCard.tsx`, and `samples.ts` (`SamplePreset` uses `formatId` + `data`; `SampleCard.tsx` guards SVG DOM preview on `sample.formatId === 'svg' && typeof sample.data === 'string'`).
+  - Atomic reset via `RESET_STUDIO` restores `DEFAULT_SOURCE_STATE` and `DEFAULT_STUDIO_CONFIG` cleanly with no duplicate loose setters.
+- **UI, Interaction & Motion Budget**:
+  - **Layout stability & Selector Parity**: Keep existing user-facing SVG UI labels/copy (`Drop SVG here or click to upload`, `Only SVG files are supported.`, `Browse sample SVG animations`, `Clear active SVG and return to home screen`) unchanged in PR 2 (until Lottie arrives in PR 4) so Playwright/visual baselines stay intact. `ConfigPanel` gates the `Capture Method` (`Optimal` / `High Fidelity` Bake & Clean) `<select>` with a persistent disabled state (`disabled={isOptionsDisabled || !supportsCaptureMethod}`) and hint text to prevent CLS.
+  - **Motion & CSS hygiene**: Zero new inline styles (`style={{ ... }}`), zero `!important`, semantic CSS variables from `web/src/index.scss`, and no unprompted hover transforms.
+- **Packaging Snapshot (`tests/pack.spec.ts`)**:
+  - Adding `src/inputs/{types,SvgCLIStrategy,registry,index}.ts` produces 4 compiled files in `dist/src/inputs/*.js`; update `REQUIRED_FILES` and expected package count **`35` → `39`**.
+- **Key Dependencies**: Consumes `shared/inputFormats/` (`#shared/inputFormats/index.js` in Node CLI/MCP, `@shared/inputFormats` in Web Studio) added in PR #292 (`feat/input-format-contract`).
+
+## 🕵️ Subagent Spec Review
+
+_Reviewed by: Staff Full-Stack Architect (`30498756-0e9e-4aea-a329-2958eaa0a6b8`)_
+
+### 🎯 Architecture & Strategy Assessment
+
+- Confirmed `CLIRendererStrategy` (`src/inputs/`) cleanly isolates Puppeteer page setup/seeking from FFmpeg stdin piping and `shouldKey` color-keying in `src/index.ts`.
+- Confirmed `AnimationRendererHandle` + `RendererMonitor` dispatch keeps **Bake & Clean** encapsulated in `SvgRenderer`, canonical `InputSource` in `StudioSourceState` enforces atomic state, and persistent `disabled` `Capture Method` prevents CLS.
+
+### 🔍 Identified Blindspots & Recommendations
+
+- 🔴 **Blocker** _(Resolved in spec)_: Added missing Web Studio test/story/component call sites (`SampleCard.tsx`, `SampleCard.test.tsx`, `SvgRenderer.stories.tsx`, `SvgRenderer.spec.tsx`, `Dropzone.stories.tsx`, `RenderingView.stories.tsx`, `Studio.spec.tsx`) to Technical Strategy and Task List.
+- 🔴 **Blocker** _(Resolved in spec)_: Fixed CLI two-step detection/read flow in `src/index.ts` so `inputFormatRegistry.detect({ fileName })` runs before reading `Buffer` (preventing `SvgInputProvider.canHandle(Buffer)` from returning `false` or skipping `validate()` on malformed `.svg` files).
+- 🔴 **Blocker** _(Resolved in spec)_: Specified `SvgRenderer/index.tsx` (`formatId === 'svg' && typeof data === 'string'`) guard and dual `LOAD_SOURCE` + `LOAD_SVG` handling in `SvgRenderer/renderer.ts`.
+- 🔴 **Blocker** _(Resolved in spec)_: Specified exact npm pack update in `tests/pack.spec.ts` (`REQUIRED_FILES` + count `35` → `39` for `dist/src/inputs/*.js`).
+- 🟡 **Recommendation** _(Adopted)_: Preserved user-facing SVG UI labels/`iframe[title="svg-renderer"]` until PR 4, preserved CLI `--duration` & `logger.fatal` error parity, fixed `ConfigPanel` `handleDrop` MIME check + binary `FileReader`, validated before `tempWorkDir` in `src/mcp.ts`, included `width`/`height` in `CLISetupOptions` + `shouldKey` boundary, and scheduled removal of `parseSvgDimensions` re-export from `useRenderer.ts`.
+- 💡 **Suggestion** _(Adopted)_: Included `fileTracking.ts` `InputProbeResult` alignment, `RendererMonitor.test.tsx` unit test, and `npm run test:storybook -w web` in Verification Plan.
+
+### 🚦 Verdict
+
+- 🟢 Approved (re-verified after resolving all 4 blockers and adopting recommendations)
+
+## ✅ Task List
+
+- [ ] **Subagent Spec Review & Kickoff Preparation**
+  - [x] Complete independent subagent spec review above (`🟢 Approved` / `🟡 Approved with Recommendations`)
+  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [ ] **CLI & MCP Pipeline Migration**
+  - [ ] Create `src/inputs/types.ts`, `src/inputs/SvgCLIStrategy.ts`, `src/inputs/registry.ts`, and `src/inputs/index.ts`
+  - [ ] Refactor `src/index.ts` to use two-step `inputFormatRegistry` detection/validation/probing (`JSDOM`), `logger.fatal` on invalid inputs, `--duration` parity, and `CLIRendererStrategy`
+  - [ ] Refactor `src/mcp.ts` (`inspect_svg_animation`, `render_svg_to_video`) to probe/validate via `inputFormatRegistry` before `tempWorkDir` creation while preserving schema parity and `MCP_HOSTED` path security
+  - [ ] Add CLI input strategy unit tests (`src/inputs/registry.test.ts`) and update `tests/pack.spec.ts` (`REQUIRED_FILES` and `35` → `39` count)
+- [ ] **Web Studio State, Components & Stories Migration**
+  - [ ] Define `AnimationRendererHandle` in `web/src/types/renderer.ts` and update `SvgRenderer` (`index.tsx` + `renderer.ts` handling `LOAD_SOURCE` & `LOAD_SVG`) keeping Bake & Clean isolated and `iframe[title="svg-renderer"]` intact
+  - [ ] Update `StudioSourceState` (`web/src/types/studio.ts`), `useStudioState.ts`, `useRenderer.ts` (removing `parseSvgDimensions` re-export), `fileTracking.ts`, and `samples.ts` to canonical `InputSource`
+  - [ ] Replace `isSvgFile.ts` with registry-driven `web/src/utils/inputFiles.ts` (`isSupportedInputFile`, `getAcceptedInputTypes`) and update `Dropzone.tsx`
+  - [ ] Update `Studio.tsx` (validate before probe), `ConfigPanel.tsx` (fix `handleDrop` MIME check, binary `FileReader`, capability-gated persistent disabled `Capture Method`), `MonitorPanel.tsx`, `RenderingView.tsx`, `RendererMonitor.tsx`, and `SampleCard.tsx`
+  - [ ] Update affected unit tests, Storybook stories, and visual/Playwright specs: `SampleCard.test.tsx`, `SvgRenderer.stories.tsx`, `SvgRenderer.spec.tsx`, `Dropzone.stories.tsx`, `Dropzone.test.tsx`, `RenderingView.stories.tsx`, `RenderingView.spec.tsx`, `ConfigPanel.stories.tsx`, `ConfigPanel.test.tsx`, `Studio.spec.tsx`, `useRenderer.test.ts`, `useRenderer.hook.test.ts`, `inputFiles.test.ts`, and add `RendererMonitor.test.tsx`
+- [ ] **Documentation, Security & SEO Pre-Flight**
+  - [ ] Audit `docs/ARCHITECTURE.md` (document `CLIRendererStrategy`, `AnimationRendererHandle`, and `RendererMonitor` decoupling)
+  - [ ] Audit `docs/SECURITY.md` (verify temp dir cleanup, `MCP_HOSTED` rejections, and `SvgRenderer` iframe isolation remain intact)
+  - [ ] Audit `docs/ANALYTICS.md` (no telemetry event schema changes)
+  - [ ] Confirm `README.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `mcp.json`, and `package.json` keywords require no user-facing format changes yet (Lottie arrives in PR 4)
+- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [ ] State atomicity verified (single `InputSource` source of truth, atomic `RESET_STUDIO`, no dual `svgContent` + `inputSource` duplication)
+  - [ ] CSS hygiene & UI stability verified (persistent disabled `Capture Method`, unchanged SVG selectors/copy, zero `!important`, zero new inline styles)
+  - [ ] Verification suites passing cleanly (`npm run check:fast`, `npm run test:unit`, `npm run test:pack`, `npm run test:cli`, `npm run test:mcp`, `npm run test:storybook -w web`, `npm run test:visual -w web`, `npm run test:web -w web`)
+- [ ] **Subagent PR Review & Review Handover**
+  - [ ] Complete independent subagent PR review below (`git diff feat/input-format-contract`)
+  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+
+## 🧪 Verification Plan
+
+- [ ] Fast Quality Check: `npm run check:fast` (lint, Prettier, TypeScript root & `web`)
+- [ ] Unit & Package Verification: `npm run test:unit` and `npm run test:pack` (`39` files)
+- [ ] CLI & MCP Integration: `npm run test:cli` and `npm run test:mcp`
+- [ ] Web Studio Build, Storybook, Visual & E2E: `npm run build -w web`, `npm run test:storybook -w web`, `npm run test:visual -w web`, and `npm run test:web -w web`
+
+## 🕵️ Subagent PR Review
+
+_Pending implementation completion._
+
+## 📝 Change Log
+
+- 2026-12-06: Initial spec drafted for PR 2 (Agnostic Renderer & CLI / MCP Pipeline Refactor, stacked on PR #292 `feat/input-format-contract`).
+- 2026-12-06: Resolved Staff Full-Stack Architect spec review blockers (all Web Studio story/spec call sites, CLI two-step detection/read flow, `SvgRenderer` `LOAD_SOURCE` validation, and `tests/pack.spec.ts` `35` → `39` count) and adopted recommendations/suggestions.
