@@ -37,7 +37,7 @@ Lottie animations frequently have larger dimensions, longer durations, or higher
 ### 3. Lottie Support (`.json`, `.lottie`, `.tgs`)
 
 - **Phase A (`.json`)**: Pure-JS Lottie schema validation & probing (`w`, `h`, `fr`, `ip`, `op`, `layers`), `lottie-web` canvas renderer in Web Studio (`goToAndStop` + `createImageBitmap`) and Puppeteer CLI harness, plus strict blocking/sanitization of external network `assets` URLs.
-- **Phase B (`.lottie` & `.tgs`)**: Decompress `.tgs` (gzip) and unpack `.lottie` (ZIP via lightweight `fflate`, resolving `manifest.json` + embedded `images/*` as `data:` URIs) into the Phase A Lottie `.json` pipeline.
+- **Phase B (`.lottie` & `.tgs`)**: Decompress `.tgs` (gzip) and unpack `.lottie` (ZIP) synchronously via lightweight `fflate` (`gunzipSync` / `unzipSync`) in both Node and browser—preserving the synchronous `InputFormatProvider` contract—and resolve `manifest.json` + embedded `images/*` as `data:` URIs into the Phase A Lottie `.json` pipeline.
 
 ---
 
