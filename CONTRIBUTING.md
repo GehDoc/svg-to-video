@@ -360,15 +360,17 @@ The Web Studio uses cookie-less [Umami Analytics](https://umami.is/) for privacy
 
 All significant modifications, refactoring tasks, or new features follow this flow:
 
-1. **Create Branch**: `feat/description` or `fix/description` (or `feat/XX-description` if linked to GitHub issue `#XX`).
-2. **Draft Spec**: Copy `specs/template.md` to `specs/pending/[name].md`. Detail the objective, technical strategy, task checkboxes, and verification plan (`🟠 Pending`). Commit the initial spec, push to origin, and open a Pull Request via `gh pr create`.
-3. **Kickoff**: Upon explicit alignment/confirmation ("yes", "go", "approved"), change spec status to `🔵 In Progress` and implement changes incrementally, ticking off `[x]` checkboxes in the spec as tasks are verified.
-4. **Documentation, Security & SEO Audit**: Systematically audit and update all public surfaces per the [SEO & Metadata Audit Checklist](#-seo--metadata-audit-checklist).
-5. **Review Handover**: Mark the spec status as `🟡 To be reviewed` (keep the file in `specs/pending/`), commit, push the branch, and update the Pull Request description with verification evidence and spec status ready for human review.
-6. **Post-Approval Archival & Release**: Once the Pull Request is approved on GitHub by the human developer:
+1. **Create Branch**: `feat/description`, `fix/description`, or `docs/description` (or `feat/XX-description` / `fix/XX-description` if linked to GitHub issue `#XX`).
+2. **Draft Spec**: Copy `specs/template.md` to `specs/pending/[name].md`. Detail the objective, technical strategy, task checkboxes, and verification plan (`🟠 Pending`).
+3. **Subagent Spec Review (Independent Spawned Subagent)**: Before presenting the spec to the human developer for kickoff, spawn an independent, fresh-context, read-only review subagent (matched to target components: Node.js/CLI/MCP, Frontend/WebCodecs, Full-Stack/Shared Contracts, or DevEx/CI) — never self-review inline — to critique the plan for architectural mandates, memory/resource safety, security, and blindspots. Record findings, persona, conversation ID, and verdict in `## 🕵️ Subagent Spec Review`, then commit the initial spec, push to origin, and open a Pull Request via `gh pr create`.
+4. **Kickoff**: Upon explicit alignment/confirmation ("yes", "go", "approved"), change status to `🔵 In Progress` and implement changes incrementally, ticking off `[x]` checkboxes in the spec as tasks are verified.
+5. **Documentation, Security & SEO Audit**: Systematically audit and update all public surfaces per the [SEO & Metadata Audit Checklist](#-seo--metadata-audit-checklist).
+6. **Subagent PR Review & Review Handover (Independent Spawned Subagent)**: Before requesting human code review, spawn an independent, fresh-context, read-only review subagent on `git diff main` to audit scope alignment, memory/resource lifecycles, security guards, CSS hygiene, debug logs, and test completeness. Record findings, persona, conversation ID, and verdict in `## 🕵️ Subagent PR Review`, mark the spec status `🟡 To be reviewed` (keep the file in `specs/pending/`), commit, push the branch, and update the Pull Request description with verification evidence and the Subagent PR Review verdict.
+7. **Post-Approval Archival & Release**: Once the Pull Request is approved on GitHub by the human developer:
    - Bump version across root `package.json` and `web/package.json`, then run `npm install` to synchronize `package-lock.json` per the [Versioning Policy](#-versioning-policy).
    - Update spec status to `🟢 Completed` and move the file from `specs/pending/[name].md` to `specs/completed/[name].md`.
-   - Commit the archival and version bump step on the branch (`chore(release): bump version to X.Y.Z and archive spec`).
+   - Commit the archival and version bump step on the branch (`chore(release): bump version to X.Y.Z and archive spec`) and push to origin.
+   - Wait for all remote CI checks to pass (`gh pr checks <PR-number> --watch`) before merging.
    - Compose and post the Release Title and Release Notes as a PR comment following the [Release Title & Note Guidelines](#-release-title--note-guidelines).
    - Merge the Pull Request to `main` (branch deletion is automatic on GitHub).
    - Tag `vX.Y.Z` is pushed to trigger the automated release pipeline, or published via `gh release create`.
@@ -405,12 +407,15 @@ Follow Conventional Commits: `<type>(<scope>): <purpose-driven title>`
 
 ### 💻 GitHub CLI PR Creation Workflow
 
-Create Pull Requests directly from the command line:
+Create Pull Requests directly from the command line (aligned with `.github/pull_request_template.md`), and update the PR body with `gh pr edit` when handing over for review (`🟡 To be reviewed`):
 
 ```bash
 gh pr create \
   --title "feat(cli): add animated GIF and aPNG export support" \
-  --body "## Summary
+  --body "## 🎯 Objective & Spec Link
+- **Spec File**: \`specs/pending/99-cli-gif-apng.md\`
+- **GitHub Issue**: Fixes #99
+
 Introduces high-fidelity aPNG and optimized GIF export capabilities to the CLI tool."
 ```
 
@@ -440,7 +445,7 @@ Use `npm version [patch|minor|major]` or update `package.json` and `web/package.
 <a id="when-to-bump"></a>
 <a id="-when-to-bump"></a>
 
-In the Spec-Driven Development cycle, version bumping is performed in **Step 6: Post-Approval Archival & Release**, strictly **after** the human developer approves the Pull Request on GitHub. This avoids version collisions across parallel feature branches and bundles the version bump cleanly with the spec archival and release notes.
+In the Spec-Driven Development cycle, version bumping is performed in **Step 7: Post-Approval Archival & Release**, strictly **after** the human developer approves the Pull Request on GitHub. This avoids version collisions across parallel feature branches and bundles the version bump cleanly with the spec archival and release notes.
 
 <a id="release-title--note-guidelines"></a>
 <a id="-release-title--note-guidelines"></a>
