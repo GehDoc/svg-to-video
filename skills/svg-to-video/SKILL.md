@@ -15,7 +15,7 @@ This skill enables AI agents to render animated vector graphics (SVGs with CSS a
 ## Capabilities
 
 1. **Format Export**: Converts SVGs and Lottie `.json` inputs into `mp4`, `webm`, `gif`, `apng`, `mkv`, and `mov`.
-2. **Transparent Backgrounds**: Supports full alpha-channel transparency for `webm`, `gif`, `apng`, and `mov`.
+2. **Transparent Backgrounds**: Supports full alpha-channel transparency for `webm`, `mkv`, `mov`, `gif`, and `apng`.
 3. **Configurable Animation Looping**: Supports loop control for animated formats (`gif`, `apng`) via `loop` parameter (0 = infinite [default], 1 or -1 / false = play once, N = loop count).
 4. **Auto-Duration Detection**: Automatically detects CSS/SMIL loop durations and Lottie `(op - ip) / fr` timing & `nativeFps`.
 5. **Resolution Presets & Custom Dimensions**: Supports `original`, `1080p`, `720p`, custom scaling factors (1x-4x), or formatted resolution strings (e.g., `WIDTHxHEIGHT` like `1080x1920`, `1080x1080`).
@@ -32,7 +32,11 @@ When asked to generate a video or GIF from an SVG or Lottie `.json` animation:
 2. **Option B: Via CLI Command**:
 
    ```bash
+   # Animated SVG to transparent WebM
    npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir -d 5 --resolution 1080x1920 --format webm --transparent --json
+
+   # Lottie (.json) to transparent GIF (auto-detected duration)
+   npx -y -p @gehdoc/svg-to-video svg-to-video animation.json 30 ./out-dir --format gif --transparent --json
    ```
 
 3. **Option C: Via Docker (Containerized SSE Server)**:

@@ -6,7 +6,7 @@ This document outlines the security architecture, sandboxing model, and pre-flig
 
 ## 🔒 Security Architecture & Sandboxing Model
 
-`svg-to-video` processes CSS/SMIL-animated SVG files and transforms them into video/image assets via Puppeteer and FFmpeg. Because SVG files may contain embedded JavaScript (`<script>`) or CSS styling, the system is designed with multiple layers of isolation:
+`svg-to-video` processes CSS/SMIL-animated SVG files and self-contained Lottie (`.json`) animations, transforming them into video/image assets via Puppeteer and FFmpeg. Because untrusted SVG or Lottie payloads may contain embedded scripts (`<script>`), expressions, or external URLs, the system is designed with multiple layers of isolation:
 
 ### 1. Subprocess Execution & Parameter Safety
 

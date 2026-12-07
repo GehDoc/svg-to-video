@@ -20,7 +20,7 @@ Most browser-based GIF tools either snap colors coarsely (causing color banding)
 
 ### Q: How do I preserve transparent backgrounds in exported videos?
 
-Select **WebM**, **aPNG**, or **GIF** as your output format, check the "Transparent Background" toggle, and ensure your SVG root element does not declare an opaque background rect.
+Select **WebM**, **MKV**, **MOV**, **aPNG**, or **GIF** as your output format, check the "Transparent Background" toggle, and ensure your source animation does not cover the viewport with an opaque background shape.
 
 ### Q: How do I disable looping for animated GIFs or aPNGs?
 
@@ -30,7 +30,7 @@ In the **Web Studio**, uncheck the **Loop Animation** toggle under the Output Fo
 
 ### Q: Can I automate conversions in CI/CD pipelines or AI agents?
 
-Yes! You can use the official CLI tool (`npx -y @gehdoc/svg-to-video`), the Docker image (`gehdoc/svg-to-video`), or connect to the Model Context Protocol (MCP) server for Claude Desktop, Cursor, and Antigravity.
+Yes! You can use the official CLI tool (`npx -y -p @gehdoc/svg-to-video svg-to-video`), the Docker image (`gehdoc/svg-to-video`), or connect to the Model Context Protocol (MCP) server for Claude Desktop, Cursor, and Antigravity.
 
 ### Q: Do I need to manually install FFmpeg to use the CLI?
 

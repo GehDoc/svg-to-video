@@ -4,7 +4,7 @@
   "features": [
     {
       "title": "Transparent Backgrounds",
-      "descriptionHtml": "Export your animations with a full alpha channel using <strong>WebM or aPNG</strong>, and optimized indexed transparency with <strong>GIF89a</strong>. Perfect for overlays in video editing tools or web use."
+      "descriptionHtml": "Export your animations with a full alpha channel using <strong>WebM, MKV, MOV, or aPNG</strong>, and optimized indexed transparency with <strong>GIF89a</strong>. Perfect for overlays in video editing tools or web use."
     },
     {
       "title": "Universal Animated Formats",
@@ -48,7 +48,7 @@
     }
   ],
   "quickStartSteps": [
-    "Open the <a href=\"https://gehdoc.github.io/svg-to-video/?utm_source=readme\">Web Studio</a>.",
+    "Open the <a href=\"https://gehdoc.github.io/svg-to-video/?utm_source=readme&amp;utm_medium=docs\">Web Studio</a>.",
     "Drag and drop your <code>.svg</code> or <code>.json</code> (Lottie) file, or test the engine instantly with 1-click built-in samples.",
     "Review auto-detected dimensions, duration, and (for Lottie) native FPS, adjusting settings as needed.",
     "Select your format, toggle <strong>Transparent Background</strong> if needed, and ensure <strong>High-Fidelity Capture</strong> is enabled for best results.",
@@ -68,7 +68,7 @@
       },
       {
         "id": "cli-cmd-2",
-        "label": "Auto-detect Duration",
+        "label": "Lottie (.json)",
         "comment": "Node.js (Lottie .json with auto-detected duration & transparent GIF)",
         "command": "npx -y -p @gehdoc/svg-to-video svg-to-video animation.json 30 ./out-dir --format gif --transparent"
       },
@@ -119,7 +119,7 @@
         "name": "HuggingFace Space Playground",
         "badge": "Interactive Demo",
         "url": "https://huggingface.co/spaces/GehDoc/svg-to-video-mcp",
-        "description": "Test SVG conversions live in an interactive web client with zero local installation."
+        "description": "Test SVG and Lottie conversions live in an interactive web client with zero local installation."
       },
       {
         "id": "glama",
@@ -184,7 +184,7 @@
     {
       "category": "Web Studio",
       "question": "How do I preserve transparent backgrounds in exported videos?",
-      "answerHtml": "Select <strong>WebM</strong>, <strong>aPNG</strong>, or <strong>GIF</strong> as your output format, check the &quot;Transparent Background&quot; toggle, and ensure your SVG root element does not declare an opaque background rect."
+      "answerHtml": "Select <strong>WebM</strong>, <strong>MKV</strong>, <strong>MOV</strong>, <strong>aPNG</strong>, or <strong>GIF</strong> as your output format, check the &quot;Transparent Background&quot; toggle, and ensure your source animation does not cover the viewport with an opaque background shape."
     },
     {
       "category": "Web Studio",
@@ -194,7 +194,7 @@
     {
       "category": "CLI, Docker & MCP Automation",
       "question": "Can I automate conversions in CI/CD pipelines or AI agents?",
-      "answerHtml": "Yes! You can use the official CLI tool (<code>npx -y @gehdoc/svg-to-video</code>), the Docker image (<code>gehdoc/svg-to-video</code>), or connect to the Model Context Protocol (MCP) server for Claude Desktop, Cursor, and Antigravity."
+      "answerHtml": "Yes! You can use the official CLI tool (<code>npx -y -p @gehdoc/svg-to-video svg-to-video</code>), the Docker image (<code>gehdoc/svg-to-video</code>), or connect to the Model Context Protocol (MCP) server for Claude Desktop, Cursor, and Antigravity."
     },
     {
       "category": "CLI, Docker & MCP Automation",
@@ -234,7 +234,7 @@
         {
           "category": "Web Studio",
           "question": "How do I preserve transparent backgrounds in exported videos?",
-          "answerHtml": "Select <strong>WebM</strong>, <strong>aPNG</strong>, or <strong>GIF</strong> as your output format, check the &quot;Transparent Background&quot; toggle, and ensure your SVG root element does not declare an opaque background rect."
+          "answerHtml": "Select <strong>WebM</strong>, <strong>MKV</strong>, <strong>MOV</strong>, <strong>aPNG</strong>, or <strong>GIF</strong> as your output format, check the &quot;Transparent Background&quot; toggle, and ensure your source animation does not cover the viewport with an opaque background shape."
         },
         {
           "category": "Web Studio",
@@ -249,7 +249,7 @@
         {
           "category": "CLI, Docker & MCP Automation",
           "question": "Can I automate conversions in CI/CD pipelines or AI agents?",
-          "answerHtml": "Yes! You can use the official CLI tool (<code>npx -y @gehdoc/svg-to-video</code>), the Docker image (<code>gehdoc/svg-to-video</code>), or connect to the Model Context Protocol (MCP) server for Claude Desktop, Cursor, and Antigravity."
+          "answerHtml": "Yes! You can use the official CLI tool (<code>npx -y -p @gehdoc/svg-to-video svg-to-video</code>), the Docker image (<code>gehdoc/svg-to-video</code>), or connect to the Model Context Protocol (MCP) server for Claude Desktop, Cursor, and Antigravity."
         },
         {
           "category": "CLI, Docker & MCP Automation",
@@ -264,5 +264,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-12-07T20:41:00.521Z"
+  "lastUpdated": "2026-12-07T22:08:21.160Z"
 }

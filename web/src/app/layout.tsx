@@ -103,7 +103,7 @@ const jsonLd = {
     'Granular encoding quality & bitrate control (CRF, target bitrate, GIF/aPNG quality)',
     'Transparent background support (WebM, aPNG, GIF89a)',
     'Metadata embedding across video and animated images',
-    'Frame-accurate Web Animations API scrubbing',
+    'Frame-accurate Web Animations API, SVG SMIL, and sandboxed Lottie canvas scrubbing',
     'Model Context Protocol (MCP) server & Agent Skill support',
     'HuggingFace hosted MCP server (zero-install demo)',
     '100% Client-side serverless browser rendering',

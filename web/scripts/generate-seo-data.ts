@@ -178,7 +178,9 @@ function parseCliSection(cliText: string): CliSectionData {
 
     if (command) {
       let label = comment;
-      if (label.toLowerCase().includes('auto-detected')) {
+      if (label.toLowerCase().includes('lottie')) {
+        label = 'Lottie (.json)';
+      } else if (label.toLowerCase().includes('auto-detected')) {
         label = 'Auto-detect Duration';
       } else if (label.toLowerCase().includes('gif output')) {
         label = 'Transparent GIF';

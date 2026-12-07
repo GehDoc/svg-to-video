@@ -41,7 +41,7 @@ Ask your agent to convert an SVG or Lottie `.json` file or generate a new animat
 
 ### Step 3: Receive Generated Media
 
-The AI assistant invokes `render_svg_to_video` in the background and returns the path to the rendered video file.
+The AI assistant invokes `render_svg_to_video` in the background and returns JSON metadata plus Base64 media in-band (`image` content for `gif`/`apng`, or an embedded `resource` at `urn:svg-to-video:media` for video formats). When `outDir` is supplied in local mode, the JSON payload also includes the saved `outputFile` path.
 
 ---
 
@@ -76,7 +76,7 @@ docker run --rm -p 8080:8080 --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" geh
 docker run -i --rm --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" gehdoc/svg-to-video mcp:stdio
 ```
 
-> **Note**: Chromium memory constraints in containerized environments require passing `--shm-size=2gb` and `-e PUPPETEER_ARGS="--no-sandbox"` to prevent browser crashes during heavy rendering. In SSE mode, the port defaults to `8080` (or dynamically matches `$PORT` if set by cloud container hosts). Both `mcp` and `--mcp` flags are supported.
+> **Note**: Chromium memory constraints in containerized environments require passing `--shm-size=2gb` and `-e PUPPETEER_ARGS="--no-sandbox"` to prevent browser crashes during heavy rendering. In SSE mode, the port defaults to `8080` (or dynamically matches `$PORT` if set by cloud container hosts). Docker `mcp`, `--mcp`, and `mcp:sse` automatically launch the server with `--hosted` (`MCP_HOSTED` path sandboxing), whereas `mcp:stdio` runs local stdio unless `--hosted` or `MCP_HOSTED=true` is set.
 
 ### 🛠 Local Development & Building (Contributors)
 
@@ -105,12 +105,13 @@ To test a local checkout of the repository as an MCP server:
 
 The MCP server respects the following environment variables (defined in `mcp.json`):
 
-| Environment Variable        | Format     | Description                                                                                       | Default |
-| :-------------------------- | :--------- | :------------------------------------------------------------------------------------------------ | :------ |
-| `DO_NOT_TRACK`              | `string`   | Set to `1` or `true` to opt out of anonymous telemetry collection.                                | `0`     |
-| `MCP_HOSTED`                | `boolean`  | Set to `true` or `1` (or pass `--hosted` CLI flag) to enforce path traversal security sandboxing. | `false` |
-| `PUPPETEER_EXECUTABLE_PATH` | `filepath` | Custom file path to a system Chromium or Chrome binary.                                           | —       |
-| `PUPPETEER_ARGS`            | `string`   | Additional command-line flags to pass to Puppeteer Chromium (e.g., `--no-sandbox`).               | —       |
+| Environment Variable        | Format     | Description                                                                                                          | Default |
+| :-------------------------- | :--------- | :------------------------------------------------------------------------------------------------------------------- | :------ |
+| `DO_NOT_TRACK`              | `string`   | Set to `1` or `true` to opt out of anonymous telemetry collection.                                                   | `0`     |
+| `MCP_HOSTED`                | `boolean`  | Set to `true` or `1` (or pass `--hosted` CLI flag) to enforce path traversal security sandboxing.                    | `false` |
+| `PUPPETEER_EXECUTABLE_PATH` | `filepath` | Custom file path to a system Chromium or Chrome binary.                                                              | —       |
+| `PUPPETEER_ARGS`            | `string`   | Additional command-line flags to pass to Puppeteer Chromium (e.g., `--no-sandbox`).                                  | —       |
+| `FFMPEG_PATH`               | `filepath` | Custom file path to an FFmpeg binary executable (overrides system `PATH`; CLI also checks `FFMPEG_EXECUTABLE_PATH`). | —       |
 
 ---
 
@@ -122,27 +123,27 @@ The MCP server (`src/mcp.ts`) exposes two primary tools over `stdio` (or SSE via
 
 Converts raw SVG or Lottie JSON content (or a local `.svg`/`.json` file path) into a video or animated image file.
 
-| Parameter       | Type                | Default            | Description                                                                                                                                                     |
-| :-------------- | :------------------ | :----------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `inputFilePath` | `string`            | —                  | Path to the input `.svg` or `.json` file (local mode only; `svgFilePath` remains supported as a deprecated alias).                                              |
-| `inputContent`  | `string`            | —                  | Raw SVG XML or Lottie JSON string (`svgContent` remains supported as a deprecated alias).                                                                       |
-| `outDir`        | `string`            | current dir        | Directory to save output file.                                                                                                                                  |
-| `fps`           | `number`            | `60`               | Frames per second.                                                                                                                                              |
-| `duration`      | `number`            | _auto-detected_    | Desired animation duration in seconds.                                                                                                                          |
-| `format`        | `string`            | `mp4` / `webm`     | Output format (`mp4`, `webm`, `gif`, `apng`, `mkv`, `mov`).                                                                                                     |
-| `transparent`   | `boolean`           | `false`            | Enable full alpha-channel background transparency. Can be used with `bgColor` for formats requiring color keying (e.g. `gif`).                                  |
-| `resolution`    | `string`            | `original`         | Resolution preset (`original`, `1080p`, `720p`) or custom formatted string (e.g. `1080x1080`, `1080x1920`).                                                     |
-| `scale`         | `number`            | `1`                | Scale factor (1-4) for original resolution.                                                                                                                     |
-| `bgColor`       | `string`            | —                  | Background hex color (e.g. `#ffffff`). Can be used with `transparent` for formats requiring color keying (e.g. `gif`).                                          |
-| `hold`          | `number`            | `0`                | Seconds to freeze the final frame.                                                                                                                              |
-| `bitrate`       | `string`            | —                  | Target video bitrate (e.g., `5M`, `2000k`) for video formats (`mp4`, `webm`, `mov`, `mkv`).                                                                     |
-| `crf`           | `number`            | `20` (mp4/mkv/mov) | Constant Rate Factor (`0`-`63`) for video formats (e.g., `18`-`28`).                                                                                            |
-| `quality`       | `number`            | —                  | Quality/compression level (`1`-`100`) for animated exports (`gif` palette max colors 16-256, `apng` zlib compression 1-9).                                      |
-| `loop`          | `number \| boolean` | `0` (infinite)     | Number of times to loop animated formats (`gif`, `apng`), or `false` to disable looping. `0` = infinite, `1` or `-1` / `false` = play once, `N` = loop N times. |
+| Parameter       | Type                | Default                              | Description                                                                                                                                                                                  |
+| :-------------- | :------------------ | :----------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inputFilePath` | `string`            | —                                    | Path to the input `.svg` or `.json` file (local mode only; `svgFilePath` remains supported as a deprecated alias).                                                                           |
+| `inputContent`  | `string`            | —                                    | Raw SVG XML or Lottie JSON string (`svgContent` remains supported as a deprecated alias).                                                                                                    |
+| `outDir`        | `string`            | _ephemeral (in-band Base64 only)_    | Local output directory to preserve the generated file. When omitted (or in hosted mode), renders to a purged temp directory, omits `outputFile`, and delivers Base64 media strictly in-band. |
+| `fps`           | `number`            | `60`                                 | Frames per second.                                                                                                                                                                           |
+| `duration`      | `number`            | _auto-detected_                      | Desired animation duration in seconds.                                                                                                                                                       |
+| `format`        | `string`            | `mp4` / `webm`                       | Output format (`mp4`, `webm`, `gif`, `apng`, `mkv`, `mov`).                                                                                                                                  |
+| `transparent`   | `boolean`           | `false`                              | Enable full alpha-channel background transparency (`webm`, `mkv`, `mov`, `gif`, `apng`). Can be used with `bgColor` for formats requiring color keying (e.g. `gif`).                         |
+| `resolution`    | `string`            | `original`                           | Resolution preset (`original`, `1080p`, `720p`) or custom formatted string (e.g. `1080x1080`, `1080x1920`).                                                                                  |
+| `scale`         | `number`            | `1`                                  | Scale factor (1-4) for original resolution.                                                                                                                                                  |
+| `bgColor`       | `string`            | —                                    | Background hex color (e.g. `#ffffff`). Can be used with `transparent` for formats requiring color keying (e.g. `gif`).                                                                       |
+| `hold`          | `number`            | `0`                                  | Seconds to freeze the final frame.                                                                                                                                                           |
+| `bitrate`       | `string`            | —                                    | Target video bitrate (e.g., `5M`, `2000k`) for video formats (`mp4`, `webm`, `mov`, `mkv`).                                                                                                  |
+| `crf`           | `number`            | `20` (opaque `libx264`: mp4/mkv/mov) | Constant Rate Factor (`0`-`63`) for video formats (e.g., `18`-`28`).                                                                                                                         |
+| `quality`       | `number`            | —                                    | Quality/compression level (`1`-`100`) for animated exports (`gif` palette max colors 16-256, `apng` zlib compression 1-9).                                                                   |
+| `loop`          | `number \| boolean` | `0` (infinite)                       | Number of times to loop animated formats (`gif`, `apng`), or `false` to disable looping. `0` = infinite, `1` or `-1` / `false` = play once, `N` = loop N times.                              |
 
 ### 2. `inspect_svg_animation`
 
-Inspects an SVG or Lottie JSON string/file to estimate duration, CSS/SMIL keyframes or Lottie layers, dimensions, and native FPS.
+Inspects an SVG or Lottie JSON string/file and returns `{ hasAnimation, estimatedDurationSeconds, dimensions, hasStyles, inputFormat, nativeFps }` (omitting file paths in hosted mode).
 
 | Parameter       | Type     | Description                                                                                                                                            |
 | :-------------- | :------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -197,7 +198,11 @@ Once connected, agent operators can use natural prompts to trigger media renderi
   > _"Take `assets/banner.svg` and export it as an optimized 3-second animated GIF with a transparent background and 1200x630 banner dimensions for GitHub documentation."_
 
 - **Inspect Animation Metadata**:
-  > _"Inspect `animation.svg` using `inspect_svg_animation` and tell me its detected duration and resolution."_
+
+  > _"Inspect `animation.svg` or `orbit.json` using `inspect_svg_animation` and tell me its detected `inputFormat`, `estimatedDurationSeconds`, `dimensions`, and `nativeFps`."_
+
+- **Convert Lottie JSON**:
+  > _"Convert `animation.json` using `render_svg_to_video` into an animated GIF preserving transparency."_
 
 ## 🌐 Online Playgrounds & Hosted Sandboxes
 

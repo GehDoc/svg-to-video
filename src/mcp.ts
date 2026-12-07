@@ -156,7 +156,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             transparent: {
               type: 'boolean',
               description:
-                'Render with full alpha-channel transparency (supported for webm, gif, apng, mov).',
+                'Render with full alpha-channel transparency (supported for webm, mkv, mov, gif, apng).',
               default: false,
             },
             resolution: {

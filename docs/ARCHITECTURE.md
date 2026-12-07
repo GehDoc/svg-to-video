@@ -59,7 +59,7 @@ Standard methods like `cloneNode` and `XMLSerializer` often fail to capture the 
 
 ### The Solution: Bake & Clean
 
-The renderer (implemented in `web/src/components/SvgRenderer/renderer.js`) follows these steps for every frame capture:
+The renderer (implemented in `web/src/components/SvgRenderer/renderer.ts`) follows these steps for every frame capture:
 
 1.  **Baking**:
     - Iterate through all elements in the live SVG.
@@ -83,23 +83,23 @@ The landing page's structured content (headlines, features, FAQ, format table, c
 ```mermaid
 flowchart LR
     A["README.md"] --> S["web/scripts/generate-seo-data.ts\n(predev / prebuild via tsx)"]
-    B["docs/FAQ.md\n(## Q: … convention)"] --> S
+    B["docs/FAQ.md\n(## <Category> + ### Q: …)"] --> S
     S --> J["web/src/data/seoDocumentation.json"]
     J --> C["web/src/components/SeoContent.tsx\n(dangerouslySetInnerHTML)"]
 ```
 
 ### Source files and their roles
 
-| Source                                           | Field(s) populated    | Parser                                   |
-| ------------------------------------------------ | --------------------- | ---------------------------------------- |
-| Script inline (`headline`)                       | `headline`            | Hardcoded UI copy — **update in script** |
-| Script inline (`tagline`)                        | `tagline`             | Hardcoded UI copy — **update in script** |
-| Script inline (`formatComparisons`)              | `formatComparisons[]` | Hardcoded (pending `docs/FORMATS.md`)    |
-| `README.md → ## 🌟 Why SVG to Video?`            | `features[]`          | `parseWhySection()`                      |
-| `README.md → ## 🌐 Web Studio → ### Quick Start` | `quickStartSteps[]`   | `parseQuickStart()`                      |
-| `README.md → ## 🚀 CLI / Docker Tool`            | `cliSnippet`          | `parseCliCommands()`                     |
-| `README.md → ## 🤖 AI Agent & MCP Integration`   | `mcpSnippet`          | `parseMcpConfig()`                       |
-| `docs/FAQ.md` (heading convention `## Q: …`)     | `faq[]`               | `parseFaq()`                             |
+| Source                                           | Field(s) populated         | Parser                                   |
+| ------------------------------------------------ | -------------------------- | ---------------------------------------- |
+| Script inline (`headline`)                       | `headline`                 | Hardcoded UI copy — **update in script** |
+| Script inline (`tagline`)                        | `tagline`                  | Hardcoded UI copy — **update in script** |
+| Script inline (`formatComparisons`)              | `formatComparisons[]`      | Hardcoded (pending `docs/FORMATS.md`)    |
+| `README.md → ## 🌟 Why SVG to Video?`            | `features[]`               | `parseWhySection()`                      |
+| `README.md → ## 🌐 Web Studio → ### Quick Start` | `quickStartSteps[]`        | `parseQuickStart()`                      |
+| `README.md → ## 🚀 CLI / Docker Tool`            | `cliSnippet`               | `parseCliCommands()`                     |
+| `README.md → ## 🤖 AI Agent & MCP Integration`   | `mcpSnippet`               | `parseMcpConfig()`                       |
+| `docs/FAQ.md` (`### Q: …` / `## Q: …`)           | `faq[]`, `faqCategories[]` | `parseFaq()`                             |
 
 ### Hardcoded UI copy in the script
 
@@ -113,15 +113,17 @@ Fields that contain markdown (`features[].descriptionHtml`, `faq[].answerHtml`, 
 
 ### Adding or editing FAQ entries
 
-Edit [`docs/FAQ.md`](../docs/FAQ.md). Each entry must follow the heading convention:
+Edit [`docs/FAQ.md`](../docs/FAQ.md). Group entries under `## <Category>` headings (or flat) with each question using `### Q:` (or legacy `## Q:`):
 
 ```markdown
-## Q: Your question here?
+## Category Name
+
+### Q: Your question here?
 
 Your answer in plain text or inline markdown (bold, code, links).
 ```
 
-The script splits on `## Q:` headings and converts each answer paragraph to HTML automatically.
+The script splits on `### Q:` / `## Q:` headings, groups them under active `## <Category>` sections, and converts each answer paragraph to HTML automatically.
 
 ## 📸 Visual Regression Testing
 
@@ -261,12 +263,12 @@ Web Studio keeps the React UI thread responsive during long exports by offloadin
 
 ### UI Dependency Logic
 
-The `ConfigPanel` implements a two-way dependency:
+`FormatSelector` always renders both `Supports Alpha` and `Standard` `<optgroup>` sections without hiding formats, while `ConfigPanel` enforces transparency compatibility:
 
-- **Format Change**: Changing format to one that doesn't support transparency disables the "Transparent Background" checkbox.
-- **Transparency Toggle**: Checking "Transparent Background" filters the format dropdown to only show supported formats.
+- **Format Change**: Changing format to one that does not support transparency automatically resets `isTransparent` to `false` and disables the "Transparent Background" checkbox.
+- **Transparency Toggle**: Users can toggle transparency whenever the currently selected format declares `supportsAlpha: true`.
 
-Use the `ConfigPanel.test.tsx` to verify this logic.
+Use `FormatSelector.test.tsx` and `ConfigPanel.test.tsx` to verify this logic.
 
 ## 🚀 CI/CD Pipeline Design
 
@@ -281,8 +283,7 @@ The `svg-to-video` CI/CD pipeline is designed for high-performance and reliable 
 
 ### Workflow Orchestration
 
-- **`ci.yml`**: Defines the parallel test matrix. The `build-web` job acts as a production-build smoke-test (skipped on `main` to avoid redundant builds during deployment).
-- **`deploy.yml`**: Triggers only on `main` merges. It builds the project from source and deploys the assets only after all CI test jobs have successfully passed.
+- **`.github/workflows/ci.yml`**: Runs the parallel test jobs (`check-fast`, `test-unit`, `test-cli`, `test-mcp`, `test-visual`, `test-web`, `test-storybook`), `build-pages` (builds the static Web Studio + Storybook export and generates the automated demo), and `deploy-pages` (deploys to GitHub Pages on `main` only after all required jobs pass).
 
 ## 🤖 Model Context Protocol (MCP) & Agent Skill Architecture
 
@@ -295,7 +296,7 @@ The MCP implementation (`src/mcp.ts`) bridges AI coding assistants (Claude Deskt
        │  (stdio JSON-RPC)
        ▼
 [ src/mcp.ts (MCP Server) ]
-   ├── inspect_svg_animation ──> [ analyzeSvgAnimation (shared) ]
+   ├── inspect_svg_animation ──> [ inputFormatRegistry (shared) ]
    └── render_svg_to_video ────> [ src/index.ts CLI (--json --quiet) ]
                                         │
                                         ▼
@@ -320,7 +321,7 @@ The CLI and MCP server are compiled into standalone, runnable ES Modules in `dis
 
 The CLI uses standard `puppeteer.launch` with optional environment configuration:
 
-1. **Default**: Launches Puppeteer's Chrome instance.
+1. **Default**: Launches Puppeteer's managed Chrome instance, falling back to `channel: 'chrome'` (system Chrome) if the managed binary is unavailable.
 2. **Environment Variable**: Respects `process.env.PUPPETEER_EXECUTABLE_PATH` if provided (e.g. for custom system Chromium binaries in CI/Docker environments).
 
 ### Process Signals & Telemetry Flushing
@@ -354,7 +355,7 @@ Puppeteer (headless Chrome)
 3. **`writeFrameToStdin(stdin, buffer)`** — a thin wrapper around `stdin.write()`. Resolves/rejects exclusively via the write callback (the callback always fires once data is accepted, regardless of backpressure). The return value of `write()` is intentionally ignored for resolution — it is only a flow-control hint.
 4. **`stdin.end()`** after the loop — signals EOF to FFmpeg, causing it to finalize the output container and exit cleanly.
 5. **`--keep-frames` flag** — when set, each frame buffer is _also_ written to `outDir/%05d.png` before being piped to FFmpeg. This preserves the previous behavior for debugging. On failure, any partially written frames are left on disk (intentional — useful as a debugging aid).
-6. **`postProcess` hook** — called after FFmpeg exits cleanly (exit code 0). Used by the GIF generator to inject metadata via `injectGifMetadata`.
+6. **`postProcess` hook** — called after FFmpeg exits cleanly (exit code 0). Used by `GifFormatGenerator` (`injectGifMetadata`) and `ApngFormatGenerator` (`injectApngMetadata`) to inject attribution metadata and loop configuration (`num_plays`).
 
 > [!NOTE]
 > **FFmpeg Resolution Architecture**: Executable resolution follows a Puppeteer-style priority:
