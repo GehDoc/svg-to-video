@@ -39,3 +39,15 @@ export function getAcceptedInputTypes(): string {
   }
   return Array.from(tokens).join(',');
 }
+
+/**
+ * Formats registered input format labels (e.g. "SVG and Lottie JSON") for UI messaging.
+ */
+export function getSupportedInputLabelsText(): string {
+  const labels = inputFormatRegistry
+    .getAllCapabilities()
+    .map((cap) => cap.label);
+  if (labels.length === 0) return 'animation';
+  if (labels.length === 1) return labels[0];
+  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+}

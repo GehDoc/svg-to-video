@@ -5,6 +5,7 @@ import {
 } from '#shared/inputFormats/index.js';
 import type { CLIRendererStrategy } from './types.js';
 import { SvgCLIStrategy } from './SvgCLIStrategy.js';
+import { LottieCLIStrategy } from './LottieCLIStrategy.js';
 
 /**
  * Detects an input format provider from a filename and raw file buffer.
@@ -28,7 +29,7 @@ export function detectCliInputProvider(
   const contentSample: InputData =
     isGzip || isZip
       ? new Uint8Array(rawBuffer.subarray(0, 512))
-      : rawBuffer.subarray(0, 4096).toString('utf-8');
+      : rawBuffer.toString('utf-8');
 
   return inputFormatRegistry.detect({ fileName: inputPath, contentSample });
 }
@@ -55,7 +56,7 @@ export class CLIInputStrategyRegistry {
   }
 
   private registerDefaults(): void {
-    this.register(new SvgCLIStrategy());
+    this.register(new SvgCLIStrategy()).register(new LottieCLIStrategy());
   }
 }
 

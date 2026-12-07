@@ -172,6 +172,7 @@ export const useRenderer = (
           format: settings.format,
           mimeType: format.mimeType,
           loop: settings.loop,
+          sourceLabel: inputProvider.capability.label,
         });
 
         setState((s) => ({

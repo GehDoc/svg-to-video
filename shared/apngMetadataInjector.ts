@@ -10,7 +10,8 @@ export interface ApngMetadataOptions {
 export function injectApngMetadata(
   buffer: Uint8Array<ArrayBuffer>,
   metadata?: ApngMetadataOptions,
-  version?: string
+  version?: string,
+  sourceLabel?: string
 ): Uint8Array<ArrayBuffer> {
   if (!metadata || (!metadata.title && !metadata.comment)) {
     return buffer;
@@ -48,7 +49,8 @@ export function injectApngMetadata(
   if (metadata.title) addTextChunk('Title', metadata.title.trim());
   const descriptionText = mergeMetadataComments(
     metadata.comment?.trim(),
-    version
+    version,
+    sourceLabel
   );
   addTextChunk('Description', descriptionText);
 

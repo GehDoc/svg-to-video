@@ -61,7 +61,8 @@ export class ApngEncoder implements VideoEncoder {
     if (!this.options) throw new Error('Encoder not initialized');
     if (this.frames.length === 0) throw new Error('No frames added');
 
-    const { width, height, mimeType, metadata, loop } = this.options;
+    const { width, height, mimeType, metadata, loop, sourceLabel } =
+      this.options;
 
     let buffer: Uint8Array<ArrayBuffer>;
     try {
@@ -82,7 +83,7 @@ export class ApngEncoder implements VideoEncoder {
     }
 
     if (metadata) {
-      buffer = injectApngMetadata(buffer, metadata);
+      buffer = injectApngMetadata(buffer, metadata, sourceLabel);
     }
 
     return new Blob([buffer], { type: mimeType });
@@ -101,9 +102,10 @@ export class ApngEncoder implements VideoEncoder {
 }
 export function injectApngMetadata(
   buffer: Uint8Array<ArrayBuffer>,
-  metadata?: EncoderOptions['metadata']
+  metadata?: EncoderOptions['metadata'],
+  sourceLabel?: string
 ): Uint8Array<ArrayBuffer> {
-  return sharedInjectApngMetadata(buffer, metadata, pkg.version);
+  return sharedInjectApngMetadata(buffer, metadata, pkg.version, sourceLabel);
 }
 
 export function setApngNumPlays(

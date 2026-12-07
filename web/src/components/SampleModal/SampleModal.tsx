@@ -57,7 +57,7 @@ export const SampleModal = ({
               Sample Animations
             </h2>
             <p className="sample-modal-subtitle">
-              Select a sample SVG animation to test the rendering engine and
+              Select a sample animation to test the rendering engine and
               presets.
             </p>
           </div>

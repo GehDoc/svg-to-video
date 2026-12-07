@@ -2,9 +2,9 @@
 
 ## Web Studio
 
-### Q: Are my SVG files uploaded to any external server?
+### Q: Are my SVG or Lottie files uploaded to any external server?
 
-No. The Web Studio runs 100% client-side inside your browser using WebCodecs and the Web Animations API. Your SVG source code and exported video frames never leave your local device.
+No. The Web Studio runs 100% client-side inside your browser using WebCodecs, Dedicated Web Workers, the Web Animations API, and a sandboxed Lottie canvas renderer (`lottie_light_canvas`). Your source files and exported video frames never leave your local device.
 
 ### Q: How does frame scrubbing work for CSS and SMIL animations?
 

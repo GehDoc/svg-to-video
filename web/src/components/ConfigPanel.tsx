@@ -249,7 +249,7 @@ export const ConfigPanel = ({
                 onClick={onOpenSamples}
                 disabled={isRenderingOrSuccess}
                 type="button"
-                aria-label="Browse sample SVG animations"
+                aria-label="Browse sample animations"
               >
                 <FaLayerGroup size={12} className="btn-icon" /> Browse Samples
               </Button>
@@ -261,9 +261,9 @@ export const ConfigPanel = ({
                 onClick={onClearSvg}
                 disabled={!hasSource || isRenderingOrSuccess}
                 type="button"
-                aria-label="Clear active SVG and return to home screen"
+                aria-label="Clear active animation and return to home screen"
               >
-                <FaTimes size={12} className="btn-icon" /> Clear SVG
+                <FaTimes size={12} className="btn-icon" /> Clear File
               </Button>
             )}
           </div>
@@ -342,7 +342,7 @@ export const ConfigPanel = ({
                   isOptionsDisabled || !originalDim.isDimensionsDetected
                 }
               >
-                Warning: Could not detect SVG dimensions. Defaulting to 1080p.
+                Warning: Could not detect input dimensions. Defaulting to 1080p.
               </p>
             )}
           </div>

@@ -8,7 +8,7 @@
 [![MCP Registry](https://img.shields.io/badge/MCP-io.github.GehDoc%2Fsvg--to--video-purple?logo=modelcontextprotocol&logoColor=white)](https://registry.modelcontextprotocol.io/?q=io.github.GehDoc%2Fsvg-to-video)
 [![llms.txt](https://img.shields.io/badge/llms.txt-available-blue)](https://gehdoc.github.io/svg-to-video/llms.txt)
 
-A high-fidelity tool to transform your CSS- and SMIL-animated SVGs into high-quality videos (MP4, WebM, MKV, MOV) or lightweight animated formats (aPNG, GIF) with perfect alpha-channel transparency directly in your browser or via CLI/MCP server.
+A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`) animations into high-quality videos (MP4, WebM, MKV, MOV) or lightweight animated formats (aPNG, GIF) with perfect alpha-channel transparency directly in your browser or via CLI/MCP server.
 
 <div align="center">
   <a href="https://gehdoc.github.io/svg-to-video/?utm_source=readme"><img src="https://gehdoc.github.io/svg-to-video/assets/demo.gif" width="800" alt="SVG to Video Demo"></a>
@@ -23,7 +23,8 @@ A high-fidelity tool to transform your CSS- and SMIL-animated SVGs into high-qua
 
 - **Transparent Backgrounds**: Export your animations with a full alpha channel using **WebM or aPNG**, and optimized indexed transparency with **GIF89a**. Perfect for overlays in video editing tools or web use.
 - **Universal Animated Formats**: Beyond video, generate lightweight **Animated PNGs (aPNG)** and **GIFs** with deterministic 8x8 Bayer ordered dithering to eliminate temporal fluttering on animated gradients, with full control over background transparency.
-- **Frame-Accurate**: Our engine scrubs both the **Web Animations API** and native **SVG SMIL**, ensuring every frame is captured exactly as rendered.
+- **Multi-Format Input (SVG & Lottie JSON)**: Convert CSS/SMIL SVGs or self-contained Lottie (`.json`) animations seamlessly across Web Studio, CLI, and MCP with native frame-rate and duration detection.
+- **Frame-Accurate**: Our engine scrubs the **Web Animations API**, native **SVG SMIL**, and sandboxed **Lottie canvas** timelines frame by frame, ensuring every frame is captured as rendered.
 
 ### ⚙️ Granular Control & Ergonomics
 
@@ -35,7 +36,7 @@ A high-fidelity tool to transform your CSS- and SMIL-animated SVGs into high-qua
 ### 🤖 AI Agents & Architecture
 
 - **AI Agent Native**: Native **Model Context Protocol (MCP)** server and **Agent Skill (`SKILL.md`)** support indexed on the official [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.GehDoc%2Fsvg-to-video) (`mcp.json`) and hosted on interactive online playgrounds across [HuggingFace Spaces](https://huggingface.co/spaces/GehDoc/svg-to-video-mcp) and [Glama.ai](https://glama.ai/mcp/servers/GehDoc/svg-to-video).
-- **Privacy-First**: The Web Studio runs entirely in your browser using **WebCodecs** and WebAssembly—your SVG files never leave your computer.
+- **Privacy-First**: The Web Studio runs entirely in your browser using **WebCodecs**, Dedicated Web Workers, and WebAssembly—your animation files never leave your computer.
 - **Multi-Surface Flexibility**: Whether you need an accessible [Web Studio](#-web-studio) for quick conversions or a powerful [CLI tool](#-cli--docker-tool) for batch automation and CI/CD pipelines, this project has you covered.
 
 ---
@@ -44,7 +45,7 @@ A high-fidelity tool to transform your CSS- and SMIL-animated SVGs into high-qua
 
 Choose the entry point that matches your needs:
 
-- **[Web Studio](https://gehdoc.github.io/svg-to-video/?utm_source=readme)**: The easiest way to convert SVGs to video, **high-fidelity aPNG, or optimized GIF** in your browser without any installation.
+- **[Web Studio](https://gehdoc.github.io/svg-to-video/?utm_source=readme)**: The easiest way to convert SVGs and Lottie animations to video, **high-fidelity aPNG, or optimized GIF** in your browser without any installation.
 - **[CLI / Docker Tool](#-cli--docker-tool)**: For batch processing, server-side automation, and CI/CD integration.
 - **[AI Agent & MCP Server](#-ai-agent--mcp-integration)**: For Claude Desktop, Cursor, Antigravity, and autonomous LLM workflows.
 - **[Interactive MCP Playgrounds](#-interactive-mcp-playgrounds)**: Explore tool schemas and test SVG conversions online via HuggingFace Spaces and Glama.ai.
@@ -66,7 +67,7 @@ Explore our **[Visual Gallery (Storybook)](https://gehdoc.github.io/svg-to-video
 ### Quick Start
 
 1. Open the [Web Studio](https://gehdoc.github.io/svg-to-video/?utm_source=readme).
-2. Drag and drop your `.svg` file, or test the engine instantly with 1-click built-in samples.
+2. Drag and drop your `.svg` or `.json` (Lottie) file, or test the engine instantly with 1-click built-in samples.
 3. Adjust resolution, duration, and FPS.
 4. Select your format, toggle **Transparent Background** if needed, and ensure **High-Fidelity Capture** is enabled for best results.
 5. Click **Export**.
@@ -84,6 +85,9 @@ Ensure [Node.js](https://nodejs.org/) is installed. Chrome/Chromium is managed a
 ```bash
 # Node.js (auto-detected duration)
 npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir
+
+# Node.js (Lottie .json with auto-detected duration & transparent GIF)
+npx -y -p @gehdoc/svg-to-video svg-to-video animation.json 30 ./out-dir --format gif --transparent
 
 # Node.js (explicit duration & GIF output)
 npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir -d 5 --format gif --transparent

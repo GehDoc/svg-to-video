@@ -222,7 +222,7 @@ test('ConfigPanel renders Browse Samples button and triggers onOpenSamples', asy
   });
 
   const browseBtn = screen.getByRole('button', {
-    name: /browse sample svg animations/i,
+    name: /browse sample animations/i,
   });
   expect(browseBtn).toBeInTheDocument();
 
@@ -238,7 +238,7 @@ test('ConfigPanel renders Clear SVG button, disabled when inputSource is absent 
     <ConfigPanel {...defaultProps} inputSource={null} onClearSvg={onClearSvg} />
   );
   const clearBtn = screen.getByRole('button', {
-    name: /clear active svg and return to home screen/i,
+    name: /clear active animation and return to home screen/i,
   });
   expect(clearBtn).toBeInTheDocument();
   expect(clearBtn).toBeDisabled();

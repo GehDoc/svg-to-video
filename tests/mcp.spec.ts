@@ -375,6 +375,67 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
     const data = JSON.parse(contentText.text);
     assert.strictEqual(typeof data.hasAnimation, 'boolean');
   });
+
+  test('inspect_svg_animation and render_svg_to_video should support valid inline Lottie JSON and reject malicious assets when MCP_HOSTED=true', async () => {
+    const rawLottie = fs.readFileSync(
+      path.resolve('tests/fixtures/lottie-dot.json'),
+      'utf-8'
+    );
+    const inspectRes = await hostedClient.callTool({
+      name: 'inspect_svg_animation',
+      arguments: { svgContent: rawLottie },
+    });
+    assert.strictEqual(inspectRes.isError, undefined);
+    const inspectData = JSON.parse(
+      (inspectRes.content as Array<{ text: string }>)[0].text
+    );
+    assert.strictEqual(inspectData.inputFormat, 'lottie-json');
+    assert.strictEqual(inspectData.hasAnimation, true);
+    assert.strictEqual(inspectData.nativeFps, 20);
+    assert.deepStrictEqual(inspectData.dimensions, { width: 200, height: 200 });
+
+    const renderRes = await hostedClient.callTool({
+      name: 'render_svg_to_video',
+      arguments: {
+        svgContent: rawLottie,
+        fps: 10,
+        format: 'mp4',
+      },
+    });
+    assert.strictEqual(renderRes.isError, undefined);
+
+    const invalidLottieRes = await hostedClient.callTool({
+      name: 'inspect_svg_animation',
+      arguments: { svgContent: '{"w":100,"h":100}' },
+    });
+    assert.strictEqual(invalidLottieRes.isError, true);
+    assert.match(
+      (invalidLottieRes.content as Array<{ text: string }>)[0].text,
+      /Invalid Lottie JSON/i
+    );
+
+    const ssrfRes = await hostedClient.callTool({
+      name: 'render_svg_to_video',
+      arguments: {
+        svgContent: JSON.stringify({
+          fr: 20,
+          ip: 0,
+          op: 20,
+          w: 100,
+          h: 100,
+          assets: [
+            { id: 'x', u: 'http://169.254.169.254/latest', p: 'a.png', e: 0 },
+          ],
+          layers: [],
+        }),
+      },
+    });
+    assert.strictEqual(ssrfRes.isError, true);
+    assert.match(
+      (ssrfRes.content as Array<{ text: string }>)[0].text,
+      /blocked for security reasons/i
+    );
+  });
 });
 
 describe('mcp.json Manifest Contract Verification', () => {

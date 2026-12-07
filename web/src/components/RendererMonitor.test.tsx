@@ -18,6 +18,18 @@ vi.mock('./SvgRenderer', () => ({
   ),
 }));
 
+vi.mock('./LottieRenderer', () => ({
+  default: ({
+    inputSource,
+  }: {
+    inputSource?: { formatId: string; data: string | ArrayBuffer } | null;
+  }) => (
+    <div data-testid="mock-lottie-renderer">
+      {inputSource ? inputSource.formatId : 'empty'}
+    </div>
+  ),
+}));
+
 afterEach(cleanup);
 
 describe('RendererMonitor', () => {
@@ -35,6 +47,19 @@ describe('RendererMonitor', () => {
       />
     );
     expect(screen.getByTestId('mock-svg-renderer')).toHaveTextContent('svg');
+  });
+
+  test('mounts LottieRenderer when formatId is lottie-json', () => {
+    const ref = createRef<AnimationRendererHandle>();
+    render(
+      <RendererMonitor
+        rendererRef={ref}
+        inputSource={{ formatId: 'lottie-json', data: '{}' }}
+      />
+    );
+    expect(screen.getByTestId('mock-lottie-renderer')).toHaveTextContent(
+      'lottie-json'
+    );
   });
 
   test('renders unsupported fallback for unknown input formatId', () => {

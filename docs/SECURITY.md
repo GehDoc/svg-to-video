@@ -14,10 +14,14 @@ This document outlines the security architecture, sandboxing model, and pre-flig
 - **FFmpeg Executable Validation**: Custom FFmpeg paths supplied via `--ffmpeg-path` or `FFMPEG_PATH` / `FFMPEG_EXECUTABLE_PATH` are validated to exist on disk via `fs.existsSync()` before spawning, and are executed directly via typed argument arrays without shell interpolation.
 - **Machine Payload Boundaries**: Machine interfaces (`--json`) enforce closed, typed JSON payloads (`LoggerJsonOutput`) validated at runtime with type guards (`isLoggerJsonOutput`) to prevent improper data deserialization.
 
-### 2. Browser & Rendering Context Isolation
+### 2. Browser, Lottie & Rendering Context Isolation
 
 - **Headless Page Lifecycle**: Each conversion session creates an ephemeral Puppeteer page context (`browser.newPage()`) that is closed upon completion.
-- **Temporary Asset Sanitization**: Raw SVG strings ingested via MCP or API endpoints are written to isolated temporary directories (`fs.mkdtempSync`) and purged immediately after render completion.
+- **Lottie (`lottie_light_canvas`) Expression & SSRF Isolation**:
+  - Both Web Studio (`LottieRenderer`) and CLI (`LottieCLIStrategy`) exclusively load `lottie-web`'s `lottie_light_canvas` player (which omits `ExpressionManager` so untrusted Lottie `"x"` expressions are never evaluated with `eval`/`new Function`).
+  - `LottieInputProvider.validate()` rejects external network/file asset URLs (`assets[].u`, non-embedded `assets[].p`), rejects `data:image/svg+xml` payloads (permitting only raster base64 data URIs), and blocks external font paths (`fonts.list[].fPath`).
+  - `LottieCLIStrategy.setupPage()` enables `page.setRequestInterception(true)` to abort external network/file requests inside Chromium and passes Lottie JSON & background options cleanly as structured arguments to `page.evaluate(...)` (avoiding HTML/script interpolation).
+- **Temporary Asset Sanitization**: Raw SVG or Lottie JSON strings ingested via MCP or API endpoints are written to isolated temporary directories (`fs.mkdtempSync`) and purged immediately after render completion.
 
 ### 3. Transport, Network & Hosted Security (`MCP_HOSTED=true`)
 

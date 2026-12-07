@@ -1,7 +1,7 @@
 # Spec: Lottie (.json) Support (Web Studio, CLI & MCP)
 
 **GitHub Issue**: None — Part of [Multi-Format Input Roadmap](./multi-format-input-roadmap.md) (PR 4 of 5, stacked on `feat/encoding-worker` / [PR #295](https://github.com/GehDoc/svg-to-video/pull/295))
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -75,64 +75,70 @@ _Reviewed by: Staff Full-Stack Architect (`f8b75182-0b4a-42c5-98a6-5ff64e693c22`
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above (`🟢 Approved`)
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Shared Lottie Provider & Metadata Attribution**
-  - [ ] Implement `shared/inputFormats/providers/LottieInputProvider.ts` (`canHandle` disambiguation, strict asset/font SSRF & dimension guardrails, expression/3D/audio warnings, `probe` supporting `ip !== 0` & `op === ip`) and register in `shared/inputFormats/registry.ts` + `index.ts`
-  - [ ] Parameterize `mergeMetadataComments(..., sourceLabel = 'SVG')` (`shared/metadata.ts`) and forward `sourceLabel` through `shared/gifMetadataInjector.ts` & `shared/apngMetadataInjector.ts`
-  - [ ] Add unit tests in `shared/inputFormats/providers/LottieInputProvider.test.ts` and update `shared/inputFormats/registry.test.ts`
-- [ ] **CLI, Packaging & MCP Lottie Pipeline**
-  - [ ] Add `lottie-web` dependency to `package.json` & `web/package.json`, verify `lottie_light_canvas` resolution, and update `tests/pack.spec.ts` (`REQUIRED_FILES` & count)
-  - [ ] Implement `src/inputs/LottieCLIStrategy.ts` (`lottie_light_canvas`, `page.setRequestInterception(true)`, argument-passed `page.evaluate`, `width x height` 2D context scaling, `rAF` flush on `seekFrame`) and register in `src/inputs/registry.ts`
-  - [ ] Wire `sourceLabel` through `CLIFormatOptions` (`src/formats/types.ts` & all 6 formats) and update `src/index.ts` CLI help/options & `src/inputs/registry.test.ts`
-  - [ ] Harden `src/mcp.ts` (JSON fallback fix, `isFile()` guard, `maxPayloadBytes`, `inspect_svg_animation` `anyOf` schema + `inputFormat`/`nativeFps` fields, SVG+Lottie descriptions) and add CLI + MCP (`MCP_HOSTED=true` & SSRF) integration tests
-- [ ] **Web Studio `LottieRenderer`, Samples & UI Copy Generalization**
-  - [ ] Forward `sourceLabel` across `EncoderOptions` (`types.ts`, `MediaBunnyEncoder.ts`, `GifEncoder.ts`, `ApngEncoder.ts`, `encoding.worker.ts`) and `useRenderer.ts`
-  - [ ] Implement `web/src/components/LottieRenderer/` (`lottie_light_canvas`, serialized `loadQueueRef`, `width x height` 2D context scaling, unmatted RGBA `ImageBitmap` capture, `destroy()`) and wire into `RendererMonitor.tsx`
-  - [ ] Update `useStudioState.ts` (`nativeFps` clamping) and surface upload validation errors visibly above the fold for invalid `.json` drops (`Dropzone.tsx` / `Studio.tsx`)
-  - [ ] Add built-in Lottie `.json` sample (`web/src/utils/samples.ts`) and JSDOM-safe Lottie preview + input badge (`SampleCard.tsx`)
-  - [ ] Dynamically generalize user-visible `"SVG"`-only copy across `Dropzone.tsx` (`#svg-upload` preserved), `ConfigPanel.tsx` (`252`, `264-266`, `345`, keeping `524`), `LandingView.tsx`, `SampleModal.tsx`, and `HeroStrip.tsx` / `generate-seo-data.ts:418-421`
-  - [ ] Update affected unit tests, visual baselines, and Playwright E2E tests (`smoke.spec.ts`, `demo.spec.ts`, Lottie export & SSRF E2E)
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `README.md` (preserving `generate-seo-data.ts` heading contracts), `docs/ARCHITECTURE.md`, `docs/CLI.md`, `docs/MCP.md`, `docs/FAQ.md`, `docs/SECURITY.md`, and `skills/svg-to-video/SKILL.md`
-  - [ ] Update `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx` (preserving required phrases), `web/public/llms.txt`, `package.json` (`keywords` & `description`), `web/package.json` (`25..158` chars), and `mcp.json` (`<= 100` chars)
-- [ ] **Subagent PR Review & Review Handover (`🟡 To be reviewed`)**
-  - [ ] Complete independent subagent PR review below (`git diff feat/encoding-worker`)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Shared Lottie Provider & Metadata Attribution**
+  - [x] Implement `shared/inputFormats/providers/LottieInputProvider.ts` (`canHandle` disambiguation, strict asset/font SSRF & dimension guardrails, expression/3D/audio warnings, `probe` supporting `ip !== 0` & `op === ip`) and register in `shared/inputFormats/registry.ts` + `index.ts`
+  - [x] Parameterize `mergeMetadataComments(..., sourceLabel = 'SVG')` (`shared/metadata.ts`) and forward `sourceLabel` through `shared/gifMetadataInjector.ts` & `shared/apngMetadataInjector.ts`
+  - [x] Add unit tests in `shared/inputFormats/providers/LottieInputProvider.test.ts` and update `shared/inputFormats/registry.test.ts`
+- [x] **CLI, Packaging & MCP Lottie Pipeline**
+  - [x] Add `lottie-web` dependency to `package.json` & `web/package.json`, verify `lottie_light_canvas` resolution, and update `tests/pack.spec.ts` (`REQUIRED_FILES` & count)
+  - [x] Implement `src/inputs/LottieCLIStrategy.ts` (`lottie_light_canvas`, `page.setRequestInterception(true)`, argument-passed `page.evaluate`, `width x height` 2D context scaling, `rAF` flush on `seekFrame`) and register in `src/inputs/registry.ts`
+  - [x] Wire `sourceLabel` through `CLIFormatOptions` (`src/formats/types.ts` & all 6 formats) and update `src/index.ts` CLI help/options & `src/inputs/registry.test.ts`
+  - [x] Harden `src/mcp.ts` (JSON fallback fix, `isFile()` guard, `maxPayloadBytes`, `inspect_svg_animation` `anyOf` schema + `inputFormat`/`nativeFps` fields, SVG+Lottie descriptions) and add CLI + MCP (`MCP_HOSTED=true` & SSRF) integration tests
+- [x] **Web Studio `LottieRenderer`, Samples & UI Copy Generalization**
+  - [x] Forward `sourceLabel` across `EncoderOptions` (`types.ts`, `MediaBunnyEncoder.ts`, `GifEncoder.ts`, `ApngEncoder.ts`, `encoding.worker.ts`) and `useRenderer.ts`
+  - [x] Implement `web/src/components/LottieRenderer/` (`lottie_light_canvas`, serialized `loadQueueRef`, `width x height` 2D context scaling, unmatted RGBA `ImageBitmap` capture, `destroy()`) and wire into `RendererMonitor.tsx`
+  - [x] Update `useStudioState.ts` (`nativeFps` clamping) and surface upload validation errors visibly above the fold for invalid `.json` drops (`Dropzone.tsx` / `Studio.tsx`)
+  - [x] Add built-in Lottie `.json` sample (`web/src/utils/samples.ts`) and JSDOM-safe Lottie preview + input badge (`SampleCard.tsx`)
+  - [x] Dynamically generalize user-visible `"SVG"`-only copy across `Dropzone.tsx` (`#svg-upload` preserved), `ConfigPanel.tsx` (`252`, `264-266`, `345`, keeping `524`), `LandingView.tsx`, `SampleModal.tsx`, and `HeroStrip.tsx` / `generate-seo-data.ts:418-421`
+  - [x] Update affected unit tests, visual baselines, and Playwright E2E tests (`smoke.spec.ts`, `demo.spec.ts`, Lottie export & SSRF E2E)
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Update `README.md` (preserving `generate-seo-data.ts` heading contracts), `docs/ARCHITECTURE.md`, `docs/CLI.md`, `docs/MCP.md`, `docs/FAQ.md`, `docs/SECURITY.md`, and `skills/svg-to-video/SKILL.md`
+  - [x] Update `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx` (preserving required phrases), `web/public/llms.txt`, `package.json` (`keywords` & `description`), `web/package.json` (`25..158` chars), and `mcp.json` (`<= 100` chars)
+- [x] **Subagent PR Review & Review Handover (`🟡 To be reviewed`)**
+  - [x] Complete independent subagent PR review below (`git diff feat/encoding-worker`)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Fast Quality Check: `npm run check:fast`
-- [ ] Unit Tests: `npm run test:unit` (Shared `LottieInputProvider`, CLI strategy/registry, Web Studio components & hooks)
-- [ ] Pack, CLI & MCP Integration Tests: `npm run test:pack && npm run test:cli && npm run test:mcp`
-- [ ] Production Static Build, Storybook, Visual & E2E: `NODE_ENV=production npm run build -w web && npm run test:storybook -w web && npm run test:visual -w web && npx playwright test --config=web/playwright.config.ts --workers=1 --reporter=list`
+- [x] Fast Quality Check: `npm run check:fast`
+- [x] Unit Tests: `npm run test:unit` (Shared `LottieInputProvider`, CLI strategy/registry, Web Studio components & hooks)
+- [x] Pack, CLI & MCP Integration Tests: `npm run test:pack && npm run test:cli && npm run test:mcp`
+- [x] Production Static Build, Storybook, Visual & E2E: `NODE_ENV=production npm run build -w web && npm run test:storybook -w web && npm run test:visual -w web && npx playwright test --config=web/playwright.config.ts --workers=1 --reporter=list`
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: [Pending post-implementation PR review]_
+_Reviewed by: Staff Full-Stack Architect (`bca32afe-4c32-4346-b3b3-f95b538dc426`)_
 
 ### 🎯 Scope & Diff Verification
 
-- Pending review.
+- Audited the full diff against `feat/encoding-worker` (`git diff feat/encoding-worker -- ':!package-lock.json' ':!web/src/data/seoDocumentation.json'`, 72 files changed). Confirmed strict scope adherence, zero debug `console.*` logs, zero `!important` in new CSS, and clean design-token usage.
 
 ### 🛡️ Runtime Safety, Memory & Security
 
-- Pending review.
+- Confirmed exclusive use of `lottie_light_canvas` (no JS expression `eval`) with lazy JSDOM-safe dynamic import across `LottieRenderer` and `SampleCard`.
+- Verified complete SSRF & input validation in `LottieInputProvider` and `LottieCLIStrategy` (`assets[].u`/`p` raster-only `data:image/...;base64`, `fonts.list[].fPath`, `page.setRequestInterception(true)`, argument-passed `page.evaluate`, `MCP_HOSTED` `MAX_HOSTED_PAYLOAD_BYTES` & `isFile()`, `detectInlineInputProvider` `{`/`[` routing), cross-layer `sourceLabel` plumbing, explicit `width x height` 2D canvas scaling + unmatted RGBA capture, and atomic `useStudioState` (`uploadError`, `detectedFps`).
 
 ### 📝 Documentation, Security & SEO Audit
 
-- Pending review.
+- Verified `mcp.json` (87 chars `<= 100`), `web/package.json` (143 chars in `25..158`), `SeoFallback.tsx`, `web/src/app/layout.tsx`, `web/public/llms.txt`, `README.md`, `docs/{ARCHITECTURE,CLI,FAQ,MCP,SECURITY}.md`, `skills/svg-to-video/SKILL.md`, and `tests/pack.spec.ts` (`41` shipped files).
 
 ### 🔍 Findings
 
-- Pending review.
+- 🔴 **Action Required**: None.
+- 🟡 **Recommendation** _(Addressed)_: Separated the two `npx` examples in `README.md` with a blank line + standalone comment and regenerated `web/src/data/seoDocumentation.json` so `DevCard` renders clean copy-pasteable CLI commands.
+- 🟡 **Recommendation** _(Addressed)_: Added `mountedRef` guard across async dynamic import and `DOMLoaded` waits in `web/src/components/LottieRenderer/index.tsx` plus a rapid-unmount unit test in `LottieRenderer.test.tsx`.
+- 🟡 **Recommendation** _(Addressed)_: Completed checklist boxes, recorded this PR review, and transitioned status to `🟡 To be reviewed`.
+- 💡 **Suggestion** _(Addressed)_: Added the rapid-unmount load test in `LottieRenderer.test.tsx`.
 
 ### 🚦 Verdict
 
-- Pending review.
+- 🟢 Ready for Human Review (0 blockers remaining; all recommendations addressed and re-verified)
 
 ## 📝 Change Log
 
 - 2026-12-07: Initial spec drafted for PR 4 (Lottie `.json` Support across Web Studio, CLI, and MCP), stacked on `feat/encoding-worker` (PR #295).
 - 2026-12-07: Resolved all 6 Staff Full-Stack Architect spec blockers (`lottie_light_canvas` expression sandboxing, full SSRF/font/data-URI/Puppeteer guardrails, `.json` routing/error UX in `src/mcp.ts` & `Studio`, cross-layer `sourceLabel` metadata plumbing, `width x height` canvas scaling & unmatted RGBA capture, and `tests/pack.spec.ts` manifest updates) and adopted all recommendations/suggestions; re-verified as `🟢 Approved`.
+- 2026-12-07: Implemented `LottieInputProvider`, `sourceLabel` attribution plumbing, `LottieCLIStrategy`, `src/mcp.ts` hardening, `LottieRenderer`, `Orbit Rings` sample & `SampleCard` preview, UI/Docs/SEO updates, and addressed all subagent PR review recommendations (`README.md` snippet separation, `LottieRenderer` `mountedRef` async unmount guard).

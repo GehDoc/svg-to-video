@@ -31,11 +31,11 @@ export const SeoFallback = ({ isHidden }: SeoFallbackProps) => {
           SVG to Video <small className="badge">STUDIO</small>
         </h1>
         <p className="description">
-          Convert SVG animations to high-quality videos (MP4, WebM, MKV, MOV) or
-          optimized animated images (aPNG, GIF) with granular quality and
-          bitrate control, perfect alpha-channel transparency, and custom
-          metadata directly in your browser, via CLI, or through Model Context
-          Protocol (MCP) AI agent integrations.
+          Convert animated SVGs and Lottie (.json) animations into high-quality
+          videos (MP4, WebM, MKV, MOV) or optimized animated images (aPNG, GIF)
+          with granular quality and bitrate control, perfect alpha-channel
+          transparency, and custom metadata directly in your browser, via CLI,
+          or through Model Context Protocol (MCP) AI agent integrations.
         </p>
 
         <div className="loader">

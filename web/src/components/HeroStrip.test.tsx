@@ -11,12 +11,12 @@ test('HeroStrip renders headline and tagline', () => {
 
   expect(
     screen.getByRole('heading', {
-      name: /High-Fidelity SVG Animation to Video/i,
+      name: /High-Fidelity SVG & Lottie Animation to Video/i,
       level: 1,
     })
   ).toBeInTheDocument();
 
   expect(
-    screen.getByText(/Transform animated SVGs \(CSS & SMIL\)/i)
+    screen.getByText(/Transform animated SVGs \(CSS & SMIL\) and Lottie/i)
   ).toBeInTheDocument();
 });

@@ -13,6 +13,7 @@ export interface CLIFormatOptions {
   quality?: number;
   loop?: number | boolean;
   noLoop?: boolean;
+  sourceLabel?: string;
 }
 
 export interface CLIFormatGenerator {

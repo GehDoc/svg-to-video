@@ -11,6 +11,7 @@ import { ErrorView } from './ErrorView';
 import type { InputSource } from '@shared/inputFormats';
 import {
   getAcceptedInputTypes,
+  getSupportedInputLabelsText,
   isSupportedInputFile,
 } from '../utils/inputFiles';
 import './Dropzone.scss';
@@ -70,7 +71,9 @@ export const Dropzone = ({
     const file = e.target.files?.[0];
     if (file) {
       if (!isSupportedInputFile(file)) {
-        setErrorMessage('Only SVG files are supported.');
+        setErrorMessage(
+          `Only ${getSupportedInputLabelsText()} files are supported.`
+        );
         e.target.value = '';
         return;
       }
@@ -88,7 +91,9 @@ export const Dropzone = ({
     const file = e.dataTransfer.files?.[0];
     if (file) {
       if (!isSupportedInputFile(file)) {
-        setErrorMessage('Only SVG files are supported.');
+        setErrorMessage(
+          `Only ${getSupportedInputLabelsText()} files are supported.`
+        );
         return;
       }
       onDrop(e);
@@ -111,7 +116,9 @@ export const Dropzone = ({
         <div className="dropzone__content">
           <FaUpload className="dropzone__icon" aria-hidden="true" />
           <label htmlFor="svg-upload" className="dropzone__label">
-            {hasContent ? 'Change SVG' : 'Drop SVG here or click to upload'}
+            {hasContent
+              ? 'Change Animation'
+              : 'Drop SVG or Lottie here or click to upload'}
           </label>
           <div className="dropzone__action">
             <Button
@@ -122,8 +129,8 @@ export const Dropzone = ({
               onClick={handleButtonClick}
               aria-label={
                 hasContent
-                  ? 'Choose another SVG file'
-                  : 'Browse SVG file to upload'
+                  ? 'Choose another animation file'
+                  : 'Browse animation file to upload'
               }
             >
               <FaFolderOpen className="btn-icon" aria-hidden="true" />

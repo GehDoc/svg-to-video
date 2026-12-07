@@ -6,9 +6,9 @@ This document describes how to connect `svg-to-video` to AI Assistants (Claude D
 
 ## 🌟 Overview
 
-AI coding assistants frequently generate complex animated vector graphics (SVGs with CSS keyframes, SMIL, or Web Animations API). However, running in text/headless contexts, LLMs lack native tools to compile these SVGs into downloadable video or animated image assets (`.mp4`, `.webm`, `.gif`, `.apng`).
+AI coding assistants frequently generate or process animated vector graphics (SVGs with CSS keyframes/SMIL and Lottie `.json` animations). However, running in text/headless contexts, LLMs lack native tools to compile these animations into downloadable video or animated image assets (`.mp4`, `.webm`, `.gif`, `.apng`).
 
-`svg-to-video` provides a standard Model Context Protocol (MCP) server and file-based agent skill (`SKILL.md`) that allow AI assistants to render their SVG animations programmatically with high fidelity, background transparency, and auto-detected durations.
+`svg-to-video` provides a standard Model Context Protocol (MCP) server and file-based agent skill (`SKILL.md`) that allow AI assistants to render SVG and Lottie `.json` animations programmatically with high fidelity, background transparency, native FPS reporting, and auto-detected durations.
 
 Official package metadata is published to the [Model Context Protocol Registry](https://registry.modelcontextprotocol.io/?q=io.github.GehDoc%2Fsvg-to-video) via `mcp.json`.
 
@@ -35,7 +35,7 @@ Add `svg-to-video` to your assistant's MCP configuration file (e.g. `claude_desk
 
 ### Step 2: Prompt Your AI Assistant
 
-Ask your agent to convert an SVG file or generate a new animated vector graphic:
+Ask your agent to convert an SVG or Lottie `.json` file or generate a new animated vector graphic:
 
 > _"Convert `examples/example.svg` into a 60fps transparent WebM video with custom resolution 1080x1920."_
 

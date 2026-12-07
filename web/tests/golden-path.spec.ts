@@ -150,4 +150,51 @@ test.describe('SVG to Video Golden Path', () => {
       /^Web Comment \| Converted from SVG by svg-to-video v\d+\.\d+\.\d+ \(https:\/\/gehdoc\.github\.io\/svg-to-video\/\)$/
     );
   });
+
+  test('should render a Lottie (.json) file into MP4 with native FPS, disabled capture method, and Lottie attribution', async ({
+    page,
+  }, testInfo) => {
+    await gotoIsolated(page);
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+    await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
+
+    const lottiePath = path.resolve(
+      __dirname,
+      '../../tests/fixtures/lottie-dot.json'
+    );
+    await page.setInputFiles('input[type="file"]', lottiePath);
+
+    await expect(page.getByTestId('lottie-renderer')).toBeVisible();
+    await expect(page.getByLabel(/Capture Method/i)).toBeDisabled();
+    await expect(page.locator('#fps')).toHaveValue('20');
+    await expect(page.locator('#duration')).toHaveValue('1');
+
+    await page.fill('#meta-title', 'Lottie Web');
+    const exportButton = page.getByRole('button', { name: /Export MP4/i });
+    await expect(exportButton).toBeEnabled();
+    await exportButton.click();
+
+    const successCard = page.locator('.success-card');
+    await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+
+    const downloadPromise = page.waitForEvent('download');
+    await successCard
+      .getByRole('button', { name: 'Download', exact: true })
+      .click();
+    const download = await downloadPromise;
+
+    const suggestedName = download.suggestedFilename();
+    expect(suggestedName).toBe('lottie-dot.mp4');
+
+    const downloadPath = getTestOutputPath(testInfo, suggestedName);
+    await download.saveAs(downloadPath);
+
+    const data = getProbeMetadata(downloadPath);
+    expect(data['TAG:title']).toBe('Lottie Web');
+    expect(data['TAG:comment']).toMatch(
+      /^Converted from Lottie JSON by svg-to-video v\d+\.\d+\.\d+ \(https:\/\/gehdoc\.github\.io\/svg-to-video\/\)$/
+    );
+  });
 });

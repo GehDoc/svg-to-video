@@ -13,7 +13,7 @@ import { Providers } from '../components/Providers';
 
 const siteName = 'SVG to Video';
 const title =
-  'SVG to Video Converter (MP4, WebM, GIF, aPNG) – Free Online Studio';
+  'SVG to Video – Free SVG & Lottie Converter (MP4, WebM, GIF, aPNG)';
 const description = pkg.description;
 const url = pkg.homepage;
 const imageUrl = `${url}assets/social-preview.svg`;
@@ -23,6 +23,10 @@ export const metadata: Metadata = {
   description,
   keywords: [
     'animated svg',
+    'lottie json',
+    'lottie to video',
+    'lottie to mp4',
+    'lottie to gif',
     'svg to video',
     'svg to mp4',
     'svg to webm',
@@ -92,7 +96,7 @@ const jsonLd = {
   ],
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
   featureList: [
-    'High-fidelity SVG to video conversion (MP4, WebM, MKV, MOV)',
+    'High-fidelity SVG & Lottie (.json) to video conversion (MP4, WebM, MKV, MOV)',
     'Optimized animated image export (aPNG, GIF)',
     'Configurable animation looping (infinite or play-once for GIF and aPNG)',
     'Granular encoding quality & bitrate control (CRF, target bitrate, GIF/aPNG quality)',

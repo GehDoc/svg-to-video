@@ -21,3 +21,7 @@ export {
   SVG_INPUT_CAPABILITY,
   SvgInputProvider,
 } from './providers/SvgInputProvider.js';
+export {
+  LOTTIE_INPUT_CAPABILITY,
+  LottieInputProvider,
+} from './providers/LottieInputProvider.js';

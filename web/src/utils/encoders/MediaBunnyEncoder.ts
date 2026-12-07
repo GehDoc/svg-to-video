@@ -46,7 +46,8 @@ export class MediaBunnyEncoder implements VideoEncoder {
     }
     metadata.comment = mergeMetadataComments(
       options.metadata?.comment?.trim(),
-      pkg.version
+      pkg.version,
+      options.sourceLabel
     );
     this.output.setMetadataTags(metadata);
 

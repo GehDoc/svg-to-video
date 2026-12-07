@@ -32,15 +32,27 @@ const isHosted =
   process.env.MCP_HOSTED === '1' ||
   process.argv.includes('--hosted');
 
+const MAX_HOSTED_PAYLOAD_BYTES = 10 * 1024 * 1024;
+
+function detectInlineInputProvider(content: string) {
+  const detected = inputFormatRegistry.detect({ contentSample: content });
+  if (detected) return detected;
+  const trimmed = content.trimStart();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    return inputFormatRegistry.get('lottie-json');
+  }
+  return inputFormatRegistry.get('svg');
+}
+
 const SVG_FILE_PATH_PARAM = {
   type: 'string',
   description:
-    'Path to the input .svg file (required if svgContent is not provided).',
+    'Path to the input animation file (.svg or .json; required if svgContent is not provided).',
 };
 
 const SVG_CONTENT_PARAM = {
   type: 'string',
-  description: 'Raw SVG XML string content.',
+  description: 'Raw SVG XML or Lottie JSON string content.',
 };
 
 type McpToolResponseContentBlock =
@@ -92,7 +104,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'render_svg_to_video',
         description:
-          'Render an animated SVG (from raw SVG code or file path) into a high-quality video (MP4, WebM, MKV, MOV) or animated image (aPNG, GIF) with in-band Base64 media delivery. Use this tool when you need to convert animated SVG graphics into video or image files. First use inspect_svg_animation to detect duration and dimensions if unknown. Specify svgContent for raw XML input or svgFilePath for local files. Pass transparent: true for WebM/GIF/aPNG transparency.',
+          'Render an animated SVG (CSS/SMIL) or Lottie (.json) animation (from raw content or file path) into a high-quality video (MP4, WebM, MKV, MOV) or animated image (aPNG, GIF) with in-band Base64 media delivery. Use inspect_svg_animation first to detect duration, dimensions, and native FPS (if available). Specify svgContent for raw SVG/JSON input or svgFilePath for local files. Pass transparent: true for WebM/GIF/aPNG transparency.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -203,14 +215,21 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'inspect_svg_animation',
         description:
-          'Analyze an SVG file or raw SVG content to detect CSS keyframe animations, estimate duration, and extract viewBox dimensions. Call this tool first before rendering to discover animation parameters and calculate optimal resolution.',
+          'Analyze an animated SVG or Lottie (.json) file or raw content to detect animations, estimate duration, extract dimensions, and report native FPS when available. Call this tool first before rendering to discover animation parameters and calculate optimal resolution.',
         inputSchema: {
           type: 'object',
           properties: {
             ...(isHosted ? {} : { svgFilePath: SVG_FILE_PATH_PARAM }),
             svgContent: SVG_CONTENT_PARAM,
           },
-          required: ['svgContent'],
+          ...(isHosted
+            ? { required: ['svgContent'] }
+            : {
+                anyOf: [
+                  { required: ['svgContent'] },
+                  { required: ['svgFilePath'] },
+                ],
+              }),
         },
       },
     ],
@@ -243,13 +262,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     let fileNameForDetect = 'input.svg';
 
     if (!params.svgContent && params.svgFilePath) {
-      if (!fs.existsSync(params.svgFilePath)) {
+      if (
+        !fs.existsSync(params.svgFilePath) ||
+        !fs.statSync(params.svgFilePath).isFile()
+      ) {
         return {
           isError: true,
           content: [
             {
               type: 'text',
-              text: `File not found: ${params.svgFilePath}`,
+              text: `File not found or not a regular file: ${params.svgFilePath}`,
             },
           ],
         };
@@ -271,8 +293,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
 
     const provider = params.svgContent
-      ? (inputFormatRegistry.detect({ contentSample: params.svgContent }) ??
-        inputFormatRegistry.get('svg'))
+      ? detectInlineInputProvider(params.svgContent)
       : detectCliInputProvider(fileNameForDetect, rawBuffer!);
 
     if (!provider) {
@@ -294,9 +315,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         : rawBuffer!.toString('utf-8');
 
     const dom = new JSDOM('');
-    const validation = provider.validate(inputData, {
+    const probeContext = {
       domParser: dom.window.DOMParser,
-    });
+      ...(isHosted ? { maxPayloadBytes: MAX_HOSTED_PAYLOAD_BYTES } : {}),
+    };
+    const validation = provider.validate(inputData, probeContext);
     if (!validation.valid) {
       return {
         isError: true,
@@ -309,9 +332,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       };
     }
 
-    const probeResult = provider.probe(inputData, {
-      domParser: dom.window.DOMParser,
-    });
+    const probeResult = provider.probe(inputData, probeContext);
 
     trackEvent(
       'file-load',
@@ -337,6 +358,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 ? { width: probeResult.width, height: probeResult.height }
                 : null,
               hasStyles: Boolean(probeResult.metadata?.hasStyles),
+              inputFormat: provider.capability.id,
+              nativeFps: probeResult.nativeFps ?? null,
             },
             null,
             2
@@ -383,9 +406,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     try {
       if (!targetSvgPath && params.svgContent) {
-        const provider =
-          inputFormatRegistry.detect({ contentSample: params.svgContent }) ??
-          inputFormatRegistry.get('svg');
+        const provider = detectInlineInputProvider(params.svgContent);
         if (!provider) {
           return {
             isError: true,
@@ -400,6 +421,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const dom = new JSDOM('');
         const validation = provider.validate(params.svgContent, {
           domParser: dom.window.DOMParser,
+          ...(isHosted ? { maxPayloadBytes: MAX_HOSTED_PAYLOAD_BYTES } : {}),
         });
         if (!validation.valid) {
           return {
@@ -419,13 +441,17 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         fs.writeFileSync(targetSvgPath, params.svgContent, 'utf-8');
       }
 
-      if (!targetSvgPath || !fs.existsSync(targetSvgPath)) {
+      if (
+        !targetSvgPath ||
+        !fs.existsSync(targetSvgPath) ||
+        !fs.statSync(targetSvgPath).isFile()
+      ) {
         return {
           isError: true,
           content: [
             {
               type: 'text',
-              text: `Input SVG not found or not provided: ${targetSvgPath || 'N/A'}`,
+              text: `Input file not found or not a regular file: ${targetSvgPath || 'N/A'}`,
             },
           ],
         };

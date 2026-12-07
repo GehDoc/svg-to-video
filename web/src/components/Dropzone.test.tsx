@@ -23,7 +23,9 @@ test('Dropzone handles file drop and drag states for valid SVG file', () => {
     />
   );
 
-  const dropzoneLabel = screen.getByText(/Drop SVG here or click to upload/i);
+  const dropzoneLabel = screen.getByText(
+    /Drop SVG or Lottie here or click to upload/i
+  );
   const dropzone = dropzoneLabel.closest('.dropzone') as HTMLElement;
 
   fireEvent.dragEnter(dropzone);
@@ -52,7 +54,9 @@ test('Dropzone triggers file input click on container click', () => {
     />
   );
 
-  const dropzoneLabel = screen.getByText(/Drop SVG here or click to upload/i);
+  const dropzoneLabel = screen.getByText(
+    /Drop SVG or Lottie here or click to upload/i
+  );
   const dropzone = dropzoneLabel.closest('.dropzone') as HTMLElement;
   const fileInput = dropzone.querySelector(
     'input[type="file"]'
@@ -75,7 +79,7 @@ test('Dropzone triggers file input click on custom browse button click', () => {
   );
 
   const browseBtn = screen.getByRole('button', {
-    name: /browse svg file to upload/i,
+    name: /browse animation file to upload/i,
   });
   expect(browseBtn).toBeInTheDocument();
 
@@ -102,7 +106,9 @@ test('Dropzone displays ErrorView popup when a non-SVG file is dropped or select
     />
   );
 
-  const dropzoneLabel = screen.getByText(/Drop SVG here or click to upload/i);
+  const dropzoneLabel = screen.getByText(
+    /Drop SVG or Lottie here or click to upload/i
+  );
   const dropzone = dropzoneLabel.closest('.dropzone') as HTMLElement;
   const pngFile = new File(['png data'], 'test.png', { type: 'image/png' });
 
@@ -111,13 +117,15 @@ test('Dropzone displays ErrorView popup when a non-SVG file is dropped or select
     dataTransfer: { files: [pngFile] },
   });
   expect(mockOnDrop).not.toHaveBeenCalled();
-  expect(screen.getByText('Only SVG files are supported.')).toBeInTheDocument();
+  expect(
+    screen.getByText('Only SVG and Lottie JSON files are supported.')
+  ).toBeInTheDocument();
 
   // Close ErrorView modal
   const closeButton = screen.getByRole('button', { name: /Close/i });
   fireEvent.click(closeButton);
   expect(
-    screen.queryByText('Only SVG files are supported.')
+    screen.queryByText('Only SVG and Lottie JSON files are supported.')
   ).not.toBeInTheDocument();
 
   // Test non-SVG file input selection
@@ -126,5 +134,7 @@ test('Dropzone displays ErrorView popup when a non-SVG file is dropped or select
   ) as HTMLInputElement;
   fireEvent.change(fileInput, { target: { files: [pngFile] } });
   expect(mockOnFileChange).not.toHaveBeenCalled();
-  expect(screen.getByText('Only SVG files are supported.')).toBeInTheDocument();
+  expect(
+    screen.getByText('Only SVG and Lottie JSON files are supported.')
+  ).toBeInTheDocument();
 });

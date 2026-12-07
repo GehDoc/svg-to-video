@@ -32,17 +32,17 @@ npx tsx src/index.ts <svgPath> <fps> <outDir> [options]
 
 ## Arguments
 
-| Argument  | Description                         |
-| --------- | ----------------------------------- |
-| `svgPath` | Path to the input `.svg` file.      |
-| `fps`     | Frames per second (e.g., 60).       |
-| `outDir`  | Directory to save frames and video. |
+| Argument    | Description                               |
+| ----------- | ----------------------------------------- |
+| `inputPath` | Path to the input `.svg` or `.json` file. |
+| `fps`       | Frames per second (e.g., 60).             |
+| `outDir`    | Directory to save frames and video.       |
 
 ## Options
 
 | Option                  | Default                           | Description                                                                                                                                                                             |
 | ----------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-d, --duration <secs>` | _auto-detected_                   | Desired animation duration in seconds. If omitted, duration is auto-detected from SVG styles/attributes.                                                                                |
+| `-d, --duration <secs>` | _auto-detected_                   | Desired animation duration in seconds. If omitted, duration is auto-detected from SVG styles/attributes or Lottie timing (`(op - ip) / fr`).                                            |
 | `--format <format>`     | `mp4` (`webm` if `--transparent`) | Output format: `mp4`, `webm`, `mkv`, `mov`, `gif`, `apng`, or `png`.                                                                                                                    |
 | `-h, --hold <seconds>`  | `0`                               | Number of seconds to freeze the last frame at the end of the video.                                                                                                                     |
 | `-f, --force`           | `false`                           | Overwrite the output video if it already exists.                                                                                                                                        |

@@ -4,15 +4,20 @@ import {
   CLIInputStrategyRegistry,
   cliInputStrategyRegistry,
   detectCliInputProvider,
+  LottieCLIStrategy,
   SvgCLIStrategy,
   type CLIRendererStrategy,
 } from './index.js';
 
 describe('CLIInputStrategyRegistry', () => {
-  it('registers default SvgCLIStrategy', () => {
-    const strategy = cliInputStrategyRegistry.get('svg');
-    assert.ok(strategy instanceof SvgCLIStrategy);
-    assert.strictEqual(strategy.formatId, 'svg');
+  it('registers default SvgCLIStrategy and LottieCLIStrategy', () => {
+    const svgStrategy = cliInputStrategyRegistry.get('svg');
+    assert.ok(svgStrategy instanceof SvgCLIStrategy);
+    assert.strictEqual(svgStrategy.formatId, 'svg');
+
+    const lottieStrategy = cliInputStrategyRegistry.get('lottie-json');
+    assert.ok(lottieStrategy instanceof LottieCLIStrategy);
+    assert.strictEqual(lottieStrategy.formatId, 'lottie-json');
   });
 
   it('resolves strategies case-insensitively and handles missing ids', () => {
@@ -67,6 +72,21 @@ describe('CLIInputStrategyRegistry', () => {
       Buffer.from('<svg width="10" height="10"></svg>', 'utf-8')
     );
     assert.strictEqual(byContent?.capability.id, 'svg');
+
+    const byJsonExt = detectCliInputProvider(
+      'sample.json',
+      Buffer.from('{}', 'utf-8')
+    );
+    assert.strictEqual(byJsonExt?.capability.id, 'lottie-json');
+
+    const byLottieContent = detectCliInputProvider(
+      'inline-no-ext',
+      Buffer.from(
+        '{"v":"5.7.4","fr":30,"ip":0,"op":30,"w":100,"h":100,"layers":[]}',
+        'utf-8'
+      )
+    );
+    assert.strictEqual(byLottieContent?.capability.id, 'lottie-json');
 
     const binaryUnknown = detectCliInputProvider(
       'archive.bin',

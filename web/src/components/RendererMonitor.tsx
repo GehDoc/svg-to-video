@@ -2,6 +2,7 @@ import { type RefObject } from 'react';
 import type { InputSource } from '@shared/inputFormats';
 import type { AnimationRendererHandle } from '../types/renderer';
 import SvgRenderer from './SvgRenderer';
+import LottieRenderer from './LottieRenderer';
 
 export const RendererMonitor = ({
   rendererRef,
@@ -26,6 +27,22 @@ export const RendererMonitor = ({
     return (
       <div className="monitor-wrapper">
         <SvgRenderer
+          ref={rendererRef}
+          inputSource={inputSource}
+          width={width}
+          height={height}
+          backgroundColor={backgroundColor}
+          isTransparent={isTransparent}
+          isRendering={isRendering}
+        />
+      </div>
+    );
+  }
+
+  if (formatId === 'lottie-json') {
+    return (
+      <div className="monitor-wrapper">
+        <LottieRenderer
           ref={rendererRef}
           inputSource={inputSource}
           width={width}
