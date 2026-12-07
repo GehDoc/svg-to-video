@@ -5,6 +5,7 @@ import type {
 
 export interface ConversionTrackerOptions {
   format: string;
+  inputFormat: string;
   isTransparent: boolean;
   captureMethod: CaptureMethodType;
   fps: number;
@@ -44,6 +45,7 @@ export class ConversionTracker {
   start(): void | Promise<unknown> {
     return this.trackFn('conversion-start', {
       format: this.options.format,
+      inputFormat: this.options.inputFormat,
       isTransparent: this.options.isTransparent,
       captureMethod: this.options.captureMethod,
       fps: this.options.fps,
@@ -55,6 +57,7 @@ export class ConversionTracker {
     const processDurationSec = calculateElapsedSec(this.startTimeMs);
     return this.trackFn('conversion-success', {
       format: this.options.format,
+      inputFormat: this.options.inputFormat,
       isTransparent: this.options.isTransparent,
       captureMethod: this.options.captureMethod,
       fps: this.options.fps,
@@ -70,6 +73,7 @@ export class ConversionTracker {
     return this.trackFn('conversion-failed', {
       error: errorMessage,
       format: this.options.format,
+      inputFormat: this.options.inputFormat,
       isTransparent: this.options.isTransparent,
       captureMethod: this.options.captureMethod,
       processDurationSec,
@@ -80,6 +84,7 @@ export class ConversionTracker {
     const processDurationSec = calculateElapsedSec(this.startTimeMs);
     return this.trackFn('conversion-cancel', {
       format: this.options.format,
+      inputFormat: this.options.inputFormat,
       isTransparent: this.options.isTransparent,
       captureMethod: this.options.captureMethod,
       processDurationSec,

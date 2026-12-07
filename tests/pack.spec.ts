@@ -11,8 +11,16 @@ const REQUIRED_FILES = [
   'dist/src/utils/logger.js',
   'dist/src/utils/ffmpegResolver.js',
   'dist/src/formats/BaseCLIFormatGenerator.js',
+  'dist/src/inputs/index.js',
+  'dist/src/inputs/registry.js',
+  'dist/src/inputs/SvgCLIStrategy.js',
+  'dist/src/inputs/types.js',
   'dist/shared/canvasCompositing.js',
   'dist/shared/formatCapabilities.js',
+  'dist/shared/inputFormats/index.js',
+  'dist/shared/inputFormats/registry.js',
+  'dist/shared/inputFormats/types.js',
+  'dist/shared/inputFormats/providers/SvgInputProvider.js',
   'skills/svg-to-video/SKILL.md',
 ];
 
@@ -105,8 +113,8 @@ describe('npm pack & compiled dist smoke verification', () => {
     // 3. Assert exact match against expected file count
     assert.strictEqual(
       shippedPaths.length,
-      31,
-      `Expected exactly 31 files in npm package, found ${shippedPaths.length}: ${JSON.stringify(shippedPaths)}`
+      39,
+      `Expected exactly 39 files in npm package, found ${shippedPaths.length}: ${JSON.stringify(shippedPaths)}`
     );
   });
 

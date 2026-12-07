@@ -11,26 +11,20 @@ import {
 import { seekAnimations } from '@shared/animation-engine';
 import {
   isRendererMessage,
-  type LoadSvgPayload,
+  type LoadSourcePayload,
   type SeekPayload,
   type CapturePayload,
 } from '@shared/types';
+import type { InputSource } from '@shared/inputFormats';
+import type { AnimationRendererHandle } from '../../types/renderer';
 import { getRendererScript } from './renderer';
 import rendererTemplate from './renderer.html?raw';
 import './SvgRenderer.scss';
 
-export interface RendererHandle {
-  loadSvg: (svgContent: string, width: number, height: number) => Promise<void>;
-  seek: (timeMs: number) => Promise<void>;
-  capture: (
-    method: 'optimal' | 'high-fidelity',
-    transparent: boolean
-  ) => Promise<ImageBitmap>;
-  isReady: () => boolean;
-}
+export type RendererHandle = AnimationRendererHandle;
 
 interface SvgRendererProps {
-  svgContent?: string | null;
+  inputSource?: InputSource | null;
   width?: number;
   height?: number;
   backgroundColor?: string;
@@ -39,10 +33,10 @@ interface SvgRendererProps {
 }
 
 const SvgRenderer = memo(
-  forwardRef<RendererHandle, SvgRendererProps>(
+  forwardRef<AnimationRendererHandle, SvgRendererProps>(
     (
       {
-        svgContent,
+        inputSource,
         width,
         height,
         backgroundColor,
@@ -103,11 +97,16 @@ const SvgRenderer = memo(
       }, []);
 
       const internalLoad = useCallback(
-        (
-          targetSvgcontent: string,
-          targetWidth: number,
-          targetHeight: number
-        ) => {
+        (source: InputSource, targetWidth: number, targetHeight: number) => {
+          if (source.formatId !== 'svg' || typeof source.data !== 'string') {
+            return Promise.reject(
+              new Error(
+                'SvgRenderer only supports text SVG InputSource payloads.'
+              )
+            );
+          }
+
+          const svgText = source.data;
           const runLoad = async () => {
             setReady(false);
             setDimensions({ width: targetWidth, height: targetHeight });
@@ -158,15 +157,16 @@ const SvgRenderer = memo(
                 }
               };
               window.addEventListener('message', handler);
-              const loadPayload: LoadSvgPayload = {
-                svgContent: targetSvgcontent,
+              const loadPayload: LoadSourcePayload = {
+                formatId: 'svg',
+                content: svgText,
                 width: targetWidth,
                 height: targetHeight,
                 timeMs: 0,
               };
               iframe.contentWindow?.postMessage(
                 {
-                  type: 'LOAD_SVG',
+                  type: 'LOAD_SOURCE',
                   payload: loadPayload,
                 },
                 '*'
@@ -184,7 +184,9 @@ const SvgRenderer = memo(
       // Sync from Props (Debounced Preview)
       useEffect(() => {
         if (
-          svgContent &&
+          inputSource &&
+          inputSource.formatId === 'svg' &&
+          typeof inputSource.data === 'string' &&
           width &&
           height &&
           (!isRendering || dimensions.width === 0)
@@ -192,12 +194,12 @@ const SvgRenderer = memo(
           // No delay on first load to make it feel snappier, 100ms delay for subsequent updates (e.g. scale slider)
           const delay = dimensions.width === 0 ? 0 : 100;
           const timeoutId = setTimeout(() => {
-            internalLoad(svgContent, width, height);
+            void internalLoad(inputSource, width, height).catch(() => {});
           }, delay);
           return () => clearTimeout(timeoutId);
         }
       }, [
-        svgContent,
+        inputSource,
         width,
         height,
         isRendering,
@@ -206,7 +208,7 @@ const SvgRenderer = memo(
       ]);
 
       useImperativeHandle(ref, () => ({
-        loadSvg: internalLoad,
+        loadSource: internalLoad,
 
         seek: async (timeMs: number) => {
           return new Promise<void>((resolve) => {

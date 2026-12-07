@@ -156,6 +156,17 @@ screenshotOptions: {
 }
 ```
 
+## 📥 Input Format Contract & Registry (`shared/inputFormats/`)
+
+Just as `shared/formatCapabilities.ts` serves as the single source of truth for **output** formats, `shared/inputFormats/` defines the shared **input** format contract (`InputFormatProvider`, `InputCapability`, `InputProbeContext`, `InputProbeResult`) and `InputFormatRegistry` consumed across CLI, MCP, and Web Studio.
+
+- **Shared Probing, Validation & Base Names**: Providers implement synchronous `canHandle`, `getBaseName`, `validate`, and `probe` methods, accepting optional environment hooks via `InputProbeContext` (such as `domParser` so Node uses `JSDOM` while the browser uses native `DOMParser`). `getBaseName` (backed by `extractInputBaseName`) strips format-declared extensions—including compound extensions such as `.lottie.json`—so CLI and Web Studio derive identical output filenames.
+- **Capability Flags**: Input providers declare format capabilities (`isBinary`, `supportsCaptureMethod`, `defaultTelemetryCaptureMethod`, `supportsLivePreview`, `hasNativeFps`). `supportsCaptureMethod` indicates whether the Web Studio exposes the DOM/canvas **Bake & Clean** capture mode selector (`optimal` SVG-inlining vs `high-fidelity` foreignObject): set `true` for SVG and `false` for direct-canvas formats such as Lottie or Rive, which report `defaultTelemetryCaptureMethod` (default `'canvas'`) in `ConversionTracker` telemetry instead of SVG-specific capture modes.
+- **Default Registry**: `inputFormatRegistry` pre-registers `SvgInputProvider`, which delegates SVG parsing and duration analysis to `shared/analyzeSvgAnimation.ts`.
+- **CLI & Web Rendering Strategies**:
+  - **CLI (`src/inputs/`)**: `CLIInputStrategyRegistry` resolves `CLIRendererStrategy` implementations (such as `SvgCLIStrategy`) by `provider.capability.id`, isolating Puppeteer page setup and frame seeking from FFmpeg piping and `shouldKey` color-keying in `src/index.ts`.
+  - **Web Studio (`RendererMonitor` & `AnimationRendererHandle`)**: `RendererMonitor` dispatches on `inputSource.formatId` to mount the format-specific renderer implementing `AnimationRendererHandle` (`loadSource`, `seek`, `capture`, `isReady`). SVG's Bake & Clean algorithm stays isolated inside `SvgRenderer` and is gated in `ConfigPanel` via `supportsCaptureMethod`.
+
 ## 🎥 Extending Output Formats and Transparency Support
 
 This section documents how to add new output formats and manage the alpha channel for transparency.

@@ -1,4 +1,5 @@
 import type { ResolutionPreset } from '../hooks/useRenderer';
+import type { InputData } from '@shared/inputFormats';
 import rocketSvg from '../assets/samples/rocket.svg?raw';
 import spinnerSvg from '../assets/samples/spinner.svg?raw';
 import gearSvg from '../assets/samples/gear.svg?raw';
@@ -9,7 +10,8 @@ export interface SamplePreset {
   name: string;
   description: string;
   category: string;
-  svgContent: string;
+  formatId: string;
+  data: InputData;
   // Target capture settings
   duration: number;
   fps: number;
@@ -32,7 +34,8 @@ export const SAMPLES: SamplePreset[] = [
     isTransparent: false,
     preset: 'original',
     scale: 1,
-    svgContent: rocketSvg,
+    formatId: 'svg',
+    data: rocketSvg,
   },
   {
     id: 'loading-spinner',
@@ -45,7 +48,8 @@ export const SAMPLES: SamplePreset[] = [
     isTransparent: true,
     preset: 'original',
     scale: 1,
-    svgContent: spinnerSvg,
+    formatId: 'svg',
+    data: spinnerSvg,
   },
   {
     id: 'mechanical-gear',
@@ -59,7 +63,8 @@ export const SAMPLES: SamplePreset[] = [
     isTransparent: true,
     preset: 'original',
     scale: 1,
-    svgContent: gearSvg,
+    formatId: 'svg',
+    data: gearSvg,
   },
   {
     id: 'radar-scanner',
@@ -73,6 +78,7 @@ export const SAMPLES: SamplePreset[] = [
     isTransparent: false,
     preset: 'original',
     scale: 1,
-    svgContent: radarSvg,
+    formatId: 'svg',
+    data: radarSvg,
   },
 ];

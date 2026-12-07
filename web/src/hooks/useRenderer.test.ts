@@ -2,7 +2,8 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect } from 'vitest';
-import { parseSvgDimensions, calculateFinalDimensions } from './useRenderer';
+import { calculateFinalDimensions } from './useRenderer';
+import { parseSvgDimensions } from '@shared/analyzeSvgAnimation.js';
 
 describe('useRenderer helpers', () => {
   describe('parseSvgDimensions', () => {

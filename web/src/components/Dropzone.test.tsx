@@ -44,7 +44,7 @@ test('Dropzone handles file drop and drag states for valid SVG file', () => {
 test('Dropzone triggers file input click on container click', () => {
   render(
     <Dropzone
-      svgContent={null}
+      inputSource={null}
       isDragging={false}
       setIsDragging={vi.fn()}
       onFileChange={vi.fn()}
@@ -66,7 +66,7 @@ test('Dropzone triggers file input click on container click', () => {
 test('Dropzone triggers file input click on custom browse button click', () => {
   render(
     <Dropzone
-      svgContent={null}
+      inputSource={null}
       isDragging={false}
       setIsDragging={vi.fn()}
       onFileChange={vi.fn()}
@@ -94,7 +94,7 @@ test('Dropzone displays ErrorView popup when a non-SVG file is dropped or select
 
   render(
     <Dropzone
-      svgContent={null}
+      inputSource={null}
       isDragging={false}
       setIsDragging={vi.fn()}
       onFileChange={mockOnFileChange}

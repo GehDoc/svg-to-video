@@ -10,6 +10,10 @@ export interface SampleCardProps {
 
 export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
   const previewRef = useRef<HTMLDivElement>(null);
+  const svgHtml =
+    sample.formatId === 'svg' && typeof sample.data === 'string'
+      ? sample.data
+      : null;
 
   useEffect(() => {
     const svg = previewRef.current?.querySelector('svg');
@@ -20,7 +24,7 @@ export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
         /* ignored */
       }
     }
-  }, [sample.svgContent]);
+  }, [svgHtml]);
 
   const handleStart = () => {
     const svg = previewRef.current?.querySelector('svg');
@@ -52,12 +56,16 @@ export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
       onFocus={handleStart}
       onBlur={handleStop}
     >
-      <div
-        ref={previewRef}
-        className="sample-preview"
-        dangerouslySetInnerHTML={{ __html: sample.svgContent }}
-        aria-hidden="true"
-      />
+      {svgHtml ? (
+        <div
+          ref={previewRef}
+          className="sample-preview"
+          dangerouslySetInnerHTML={{ __html: svgHtml }}
+          aria-hidden="true"
+        />
+      ) : (
+        <div ref={previewRef} className="sample-preview" aria-hidden="true" />
+      )}
       <div className="sample-info">
         <div className="sample-header">
           <h3 className="sample-name">{sample.name}</h3>

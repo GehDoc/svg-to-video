@@ -1,0 +1,205 @@
+import { describe, it, expect } from 'vitest';
+import { isRendererMessage } from './types.js';
+
+describe('isRendererMessage', () => {
+  it('validates lifecycle messages without payload', () => {
+    expect(isRendererMessage({ type: 'READY' })).toBe(true);
+    expect(isRendererMessage({ type: 'SEEKED' })).toBe(true);
+    expect(isRendererMessage({ type: 'SCRIPT_LOADED' })).toBe(true);
+  });
+
+  it('validates LOAD_SVG and rejects malformed LOAD_SVG payloads', () => {
+    expect(
+      isRendererMessage({
+        type: 'LOAD_SVG',
+        payload: { svgContent: '<svg/>', width: 100, height: 100, timeMs: 0 },
+      })
+    ).toBe(true);
+
+    expect(
+      isRendererMessage({
+        type: 'LOAD_SVG',
+        payload: { svgContent: 123, width: 100, height: 100, timeMs: 0 },
+      })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'LOAD_SVG',
+        payload: { svgContent: '<svg/>', width: NaN, height: 100, timeMs: 0 },
+      })
+    ).toBe(false);
+  });
+
+  it('validates LOAD_SOURCE with string, ArrayBuffer, and Uint8Array payloads', () => {
+    expect(
+      isRendererMessage({
+        type: 'LOAD_SOURCE',
+        payload: {
+          formatId: 'svg',
+          content: '<svg/>',
+          width: 300,
+          height: 200,
+          timeMs: 0,
+        },
+      })
+    ).toBe(true);
+
+    expect(
+      isRendererMessage({
+        type: 'LOAD_SOURCE',
+        payload: {
+          formatId: 'lottie-archive',
+          content: new ArrayBuffer(8),
+          width: 512,
+          height: 512,
+          timeMs: 0,
+        },
+      })
+    ).toBe(true);
+
+    expect(
+      isRendererMessage({
+        type: 'LOAD_SOURCE',
+        payload: {
+          formatId: 'tgs',
+          content: new Uint8Array([0x1f, 0x8b]),
+          width: 512,
+          height: 512,
+          timeMs: 0,
+        },
+      })
+    ).toBe(true);
+
+    expect(
+      isRendererMessage({
+        type: 'LOAD_SOURCE',
+        payload: {
+          formatId: '  ',
+          content: '<svg/>',
+          width: 100,
+          height: 100,
+          timeMs: 0,
+        },
+      })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'LOAD_SOURCE',
+        payload: {
+          formatId: 'svg',
+          content: new Int32Array([1, 2]),
+          width: 100,
+          height: 100,
+          timeMs: 0,
+        },
+      })
+    ).toBe(false);
+  });
+
+  it('validates SEEK, CAPTURE, and CAPTURE_RESULT safely in Node without global ImageBitmap', () => {
+    expect(isRendererMessage({ type: 'SEEK', payload: { timeMs: 250 } })).toBe(
+      true
+    );
+    expect(
+      isRendererMessage({ type: 'SEEK', payload: { timeMs: Infinity } })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE',
+        payload: { method: 'high-fidelity', transparent: true },
+      })
+    ).toBe(true);
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE',
+        payload: { method: 'invalid', transparent: true },
+      })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT',
+        payload: { close: () => {} },
+      })
+    ).toBe(true);
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT',
+        payload: null,
+      })
+    ).toBe(false);
+  });
+
+  it('validates CAPTURE_RESULT via instanceof and cross-realm tag when ImageBitmap is defined', () => {
+    class MockImageBitmap {
+      close() {}
+    }
+    const g = globalThis as { ImageBitmap?: unknown };
+    const originalImageBitmap = g.ImageBitmap;
+    g.ImageBitmap = MockImageBitmap;
+    try {
+      expect(
+        isRendererMessage({
+          type: 'CAPTURE_RESULT',
+          payload: new MockImageBitmap(),
+        })
+      ).toBe(true);
+
+      const crossRealmBitmap = {
+        [Symbol.toStringTag]: 'ImageBitmap',
+        close: () => {},
+      };
+      expect(
+        isRendererMessage({
+          type: 'CAPTURE_RESULT',
+          payload: crossRealmBitmap,
+        })
+      ).toBe(true);
+
+      expect(
+        isRendererMessage({
+          type: 'CAPTURE_RESULT',
+          payload: { close: () => {} },
+        })
+      ).toBe(false);
+    } finally {
+      if (originalImageBitmap === undefined) {
+        delete g.ImageBitmap;
+      } else {
+        g.ImageBitmap = originalImageBitmap;
+      }
+    }
+  });
+
+  it('rejects unknown types and non-object values', () => {
+    expect(isRendererMessage(null)).toBe(false);
+    expect(isRendererMessage('LOAD_SVG')).toBe(false);
+    expect(isRendererMessage({ type: 'UNKNOWN' })).toBe(false);
+  });
+
+  it('remains 100% self-contained when serialized into an isolated function scope (iframe injection)', () => {
+    const isolatedGuard = new Function(
+      `return (${isRendererMessage.toString()})`
+    )() as (data: unknown) => boolean;
+
+    expect(
+      isolatedGuard({
+        type: 'LOAD_SOURCE',
+        payload: {
+          formatId: 'svg',
+          content: '<svg/>',
+          width: 100,
+          height: 100,
+          timeMs: 0,
+        },
+      })
+    ).toBe(true);
+    expect(isolatedGuard({ type: 'READY' })).toBe(true);
+    expect(isolatedGuard({ type: 'SEEK', payload: { timeMs: 'bad' } })).toBe(
+      false
+    );
+  });
+});

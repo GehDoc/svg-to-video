@@ -101,6 +101,7 @@ describe('analytics', () => {
 
   describe('sendEvent', () => {
     const dummyFileLoad = {
+      inputFormat: 'svg',
       detectedDuration: 5,
       hasAnimation: true,
       aspectRatio: 'landscape' as const,
@@ -174,6 +175,7 @@ describe('analytics', () => {
       const result = await sendEvent('conversion-failed', {
         error: 'Failed',
         format: 'webm',
+        inputFormat: 'svg',
         isTransparent: false,
         captureMethod: 'puppeteer',
         processDurationSec: 2,
@@ -199,6 +201,7 @@ describe('analytics', () => {
       }) as typeof fetch;
 
       const trackPromise = trackEvent('file-load', {
+        inputFormat: 'svg',
         detectedDuration: 5,
         hasAnimation: true,
         aspectRatio: 'landscape',

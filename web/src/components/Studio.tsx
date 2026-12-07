@@ -1,15 +1,12 @@
 import { useCallback, useMemo, useRef, useEffect } from 'react';
-import type { RendererHandle } from './SvgRenderer/index';
+import type { AnimationRendererHandle } from '../types/renderer';
 import {
   useRenderer,
   calculateFinalDimensions,
   type RenderSettings,
 } from '../hooks/useRenderer';
 import { getMimeTypeById } from '../utils/discoverFormats';
-import {
-  analyzeSvgAnimation,
-  parseSvgDimensions,
-} from '@shared/analyzeSvgAnimation.js';
+import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 import type { SamplePreset } from '../utils/samples';
 import { formatRegistry } from '../utils/encoders/Registry';
 import { Header } from './Header';
@@ -24,7 +21,7 @@ import { trackFileLoad } from '../utils/tracking/fileTracking';
 import { useStudioState } from '../hooks/useStudioState';
 
 export const Studio = () => {
-  const rendererRef = useRef<RendererHandle>(null);
+  const rendererRef = useRef<AnimationRendererHandle>(null);
   const {
     state: studioState,
     resetStudio,
@@ -47,7 +44,7 @@ export const Studio = () => {
     isDragging,
     supportError,
   } = studioState;
-  const { svgContent, fileName, originalDim } = source;
+  const { inputSource, fileName, originalDim } = source;
   const {
     duration,
     hold,
@@ -76,12 +73,7 @@ export const Studio = () => {
   useEffect(() => {
     let ignore = false;
 
-    if (!svgContent) {
-      if (supportError) {
-        Promise.resolve().then(() => {
-          if (!ignore) setSupportError(null);
-        });
-      }
+    if (!inputSource) {
       return;
     }
 
@@ -105,18 +97,18 @@ export const Studio = () => {
     return () => {
       ignore = true;
     };
-  }, [format, targetDim, svgContent, supportError, setSupportError]);
+  }, [format, targetDim, inputSource, setSupportError]);
 
   const validationError = useMemo(() => {
-    if (!svgContent) return null;
+    if (!inputSource) return supportError;
     if (duration <= 0) return 'Duration must be greater than 0s';
     if (fps <= 0) return 'FPS must be at least 1';
     if (fps > 60) return 'FPS cannot exceed 60';
     return supportError;
-  }, [svgContent, duration, fps, supportError]);
+  }, [inputSource, duration, fps, supportError]);
 
   const handleStartRender = useCallback(async () => {
-    if (!svgContent || validationError) return;
+    if (!inputSource || validationError) return;
     setRenderResult(null, null);
 
     const settings: RenderSettings = {
@@ -133,7 +125,7 @@ export const Studio = () => {
       loop,
     };
     try {
-      const url = await render(svgContent, settings);
+      const url = await render(inputSource, settings);
       if (url) {
         const response = await fetch(url);
         const blob = await response.blob();
@@ -143,7 +135,7 @@ export const Studio = () => {
       /* error handled by state */
     }
   }, [
-    svgContent,
+    inputSource,
     validationError,
     duration,
     fps,
@@ -162,13 +154,17 @@ export const Studio = () => {
 
   const handleDownload = useCallback(() => {
     if (renderedUrl) {
-      trackEvent('download-result', { format, isTransparent });
+      trackEvent('download-result', {
+        format,
+        inputFormat: inputSource?.formatId ?? 'unknown',
+        isTransparent,
+      });
       const a = document.createElement('a');
       a.href = renderedUrl;
       a.download = fileName;
       a.click();
     }
-  }, [renderedUrl, fileName, format, isTransparent]);
+  }, [renderedUrl, fileName, format, inputSource, isTransparent]);
 
   const handleBack = useCallback(() => {
     trackEvent('back-to-studio', { format, isTransparent });
@@ -207,46 +203,92 @@ export const Studio = () => {
 
   const handleSelectSample = useCallback(
     (sample: SamplePreset) => {
-      let dim;
-      try {
-        dim = parseSvgDimensions(sample.svgContent);
-      } catch {
-        dim = {
-          width: 0,
-          height: 0,
-          isDimensionsDetected: false,
-        };
+      const provider = inputFormatRegistry.get(sample.formatId);
+      let dim: {
+        width: number;
+        height: number;
+        isDimensionsDetected: boolean;
+        aspectRatio?: 'square' | 'landscape' | 'portrait' | 'unknown';
+      } = {
+        width: 0,
+        height: 0,
+        isDimensionsDetected: false,
+      };
+      let detectedDuration: number | undefined;
+
+      if (provider) {
+        try {
+          const probeResult = provider.probe(sample.data);
+          dim = {
+            width: probeResult.width,
+            height: probeResult.height,
+            isDimensionsDetected: probeResult.isDimensionsDetected,
+            aspectRatio: probeResult.aspectRatio,
+          };
+          detectedDuration = probeResult.duration;
+        } catch {
+          /* fallback to zero dims */
+        }
       }
 
-      const detectedDuration = analyzeSvgAnimation(sample.svgContent);
       loadSample(sample, dim);
-      trackFileLoad('sample', dim, detectedDuration ?? sample.duration);
+      trackFileLoad(
+        'sample',
+        dim,
+        detectedDuration ?? sample.duration,
+        sample.formatId
+      );
     },
     [loadSample]
   );
 
-  const handleSvgContentChange = useCallback(
+  const handleInputSourceChange = useCallback(
     (
-      content: string,
+      nextSource: InputSource,
       name: string,
       method: 'file-picker' | 'drag-and-drop'
     ) => {
-      let dim;
-      try {
-        dim = parseSvgDimensions(content);
-      } catch {
-        dim = {
-          width: 0,
-          height: 0,
-          isDimensionsDetected: false,
-        };
+      const provider = inputFormatRegistry.get(nextSource.formatId);
+      if (!provider) {
+        setSupportError(`Unsupported input format: ${nextSource.formatId}`);
+        return;
       }
 
-      const detectedDuration = analyzeSvgAnimation(content);
-      loadSource(content, name, dim, detectedDuration);
-      trackFileLoad(method, dim, detectedDuration);
+      const validation = provider.validate(nextSource.data);
+      if (!validation.valid) {
+        setSupportError(validation.reason || 'Invalid animation input.');
+        return;
+      }
+
+      let dim: {
+        width: number;
+        height: number;
+        isDimensionsDetected: boolean;
+        aspectRatio?: 'square' | 'landscape' | 'portrait' | 'unknown';
+      } = {
+        width: 0,
+        height: 0,
+        isDimensionsDetected: false,
+      };
+      let detectedDuration: number | undefined;
+
+      try {
+        const probeResult = provider.probe(nextSource.data);
+        dim = {
+          width: probeResult.width,
+          height: probeResult.height,
+          isDimensionsDetected: probeResult.isDimensionsDetected,
+          aspectRatio: probeResult.aspectRatio,
+        };
+        detectedDuration = probeResult.duration;
+      } catch {
+        /* fallback to zero dims */
+      }
+
+      loadSource(nextSource, name, dim, detectedDuration);
+      trackFileLoad(method, dim, detectedDuration, nextSource.formatId);
     },
-    [loadSource]
+    [loadSource, setSupportError]
   );
 
   return (
@@ -264,8 +306,8 @@ export const Studio = () => {
             aria-label="Web Studio Workspace"
           >
             <ConfigPanel
-              svgContent={svgContent}
-              onSvgContentChange={handleSvgContentChange}
+              inputSource={inputSource}
+              onInputSourceChange={handleInputSourceChange}
               fileName={fileName}
               onFileNameChange={setFileName}
               duration={duration}
@@ -305,7 +347,7 @@ export const Studio = () => {
               onClearSvg={() => handleHome('config-source')}
             />
             <MonitorPanel
-              svgContent={svgContent}
+              inputSource={inputSource}
               renderedUrl={renderedUrl}
               state={state}
               fileName={fileName}
