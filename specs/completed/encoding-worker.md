@@ -1,7 +1,7 @@
 # Spec: Web Studio Encoding Worker & Memory Optimization
 
-**GitHub Issue**: None — Part of [Multi-Format Input Roadmap](./multi-format-input-roadmap.md) (PR 3 of 5)
-**Status**: 🟡 To be reviewed
+**GitHub Issue**: None — Part of [Multi-Format Input Roadmap](../pending/multi-format-input-roadmap.md) (PR 3 of 5)
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -144,3 +144,4 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`f075c020-2201-4198-bb74-59a
 - 2026-12-07: Initial spec drafted for PR 3 (Web Studio Encoding Worker & Memory Optimization).
 - 2026-12-07: Resolved all 3 Senior Frontend & WebCodecs Engineer spec blockers (`gifenc.quantize` buffer aliasing, `WorkerSelf` TS typing, and `FINALIZE_OK`/`PREPARE_HOLD` protocol + `useRenderer` cancellation race) and adopted all recommendations/suggestions.
 - 2026-12-07: Implemented Dedicated Worker pipeline with `READY` handshake and runtime `document === undefined` scope check, refactored `GifEncoder`/`ApngEncoder`/`MediaBunnyEncoder`, addressed all subagent PR review recommendations, and verified full unit, Storybook, visual, production static build, and Playwright E2E suites.
+- 2026-12-07: PR #295 approved; bumped package version to `0.46.0` and archived spec to `specs/completed/encoding-worker.md`.
