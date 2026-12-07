@@ -278,6 +278,83 @@ describe('GifEncoder', () => {
       expect.objectContaining({ repeat: 0 })
     );
   });
+
+  it('should stream frames immediately during addFrame and emit per-frame palettes without repeat after frame 0', async () => {
+    const mockWriteFrame = vi.fn();
+    const mockFinish = vi.fn();
+    const expectedBytes = new Uint8Array([
+      0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x3b,
+    ]);
+    vi.mocked(gifenc.GIFEncoder).mockImplementation(() => ({
+      writeFrame: mockWriteFrame,
+      finish: mockFinish,
+      buffer: new ArrayBuffer(64),
+      bytes: vi.fn().mockReturnValue(expectedBytes),
+      bytesView: vi.fn(),
+      writeHeader: vi.fn(),
+      reset: vi.fn(),
+      stream: vi.fn() as never,
+    }));
+
+    const transparentFrame = new Uint8ClampedArray(10 * 10 * 4);
+    const opaqueFrame = new Uint8ClampedArray(10 * 10 * 4).fill(255);
+    const mockGetImageData = vi
+      .fn()
+      .mockReturnValueOnce({ data: transparentFrame })
+      .mockReturnValueOnce({ data: opaqueFrame });
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData: mockGetImageData,
+    });
+
+    vi.mocked(gifenc.quantize).mockReturnValue([[255, 255, 255, 255]]);
+
+    const canvas = document.createElement('canvas');
+    await encoder.init({ ...mockOptions, loop: false }, canvas);
+
+    // Frame 0: completely transparent -> streamed immediately before finalize()
+    await encoder.addFrame(0, 100);
+    expect(mockWriteFrame).toHaveBeenCalledTimes(1);
+    expect(mockWriteFrame).toHaveBeenNthCalledWith(
+      1,
+      expect.any(Uint8Array),
+      10,
+      10,
+      expect.objectContaining({
+        palette: [[0, 0, 0, 0]],
+        repeat: -1,
+        transparent: true,
+        transparentIndex: 0,
+      })
+    );
+
+    // Frame 1: opaque -> gets its own local palette without repeating netscape ext
+    await encoder.addFrame(100, 100);
+    expect(mockWriteFrame).toHaveBeenCalledTimes(2);
+    expect(gifenc.quantize).toHaveBeenCalledTimes(1);
+    const secondCallOpts = mockWriteFrame.mock.calls[1][3];
+    expect(secondCallOpts.palette).toEqual([
+      [0, 0, 0, 0],
+      [255, 255, 255, 255],
+    ]);
+    expect(secondCallOpts.repeat).toBeUndefined();
+
+    const blob = await encoder.finalize();
+    expect(mockFinish).toHaveBeenCalledTimes(1);
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(expectedBytes);
+  });
+
+  it('should throw in finalize when no frames were added and reset state on cancel', async () => {
+    const canvas = document.createElement('canvas');
+    await encoder.init(mockOptions, canvas);
+
+    await expect(encoder.finalize()).rejects.toThrow('No frames added');
+
+    await encoder.init(mockOptions, canvas);
+    await encoder.addFrame(0, 100);
+    encoder.cancel();
+
+    await expect(encoder.finalize()).rejects.toThrow('Encoder not initialized');
+  });
 });
 
 describe('applyBayerPalette', () => {

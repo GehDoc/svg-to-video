@@ -226,8 +226,8 @@ Animated image formats (`gif`, `apng`) declare `supportsLoop: true` in `shared/f
 
 - **Canvas Initialization**: Always use `canvas.getContext('2d', { alpha: true })` for transparency support. For non-transparent exports, explicitly fill the background with the chosen color.
 - **Encoder Configuration**: When using transparency, ensure `alpha: 'keep'` is passed to the `CanvasSource` configuration.
-- **GIF Transparency & Dithering**: The Web Studio's `GifEncoder` uses an optimal palette reservation and dithering strategy:
-  - **Palette Quantization**: When transparency is enabled, opaque pixels ($\alpha \ge 128$) across all frames are quantized using high-precision `rgb565` into up to 255 color slots, reserving index 0 for fully transparent `rgba(0,0,0,0)`. Transparent pixels ($\alpha < 128$) map directly to index 0, eliminating intermediate semi-transparent alpha pollution and edge flickering.
+- **GIF Transparency & Dithering**: The Web Studio's `GifEncoder` streams frames with an optimal palette reservation and dithering strategy:
+  - **Streaming Palette Quantization ($O(1)$ Frame RAM)**: Rather than buffering all decoded RGBA frames in memory, `GifEncoder` quantizes and encodes each frame incrementally during `addFrame()`. When transparency is enabled, opaque pixels ($\alpha \ge 128$) for the current frame are quantized using `rgb565` into up to 255 color slots, reserving index 0 for fully transparent `rgba(0,0,0,0)`. Transparent pixels ($\alpha < 128$) map directly to index 0, eliminating intermediate semi-transparent alpha pollution and edge flickering. Frame 0 writes the Global Color Table while subsequent frames attach per-frame Local Color Tables using a fresh per-frame `colorCache`—trading a small per-frame palette header for bounded $O(1)$ frame memory on long or high-resolution exports.
   - **Deterministic Bayer Ordered Dithering**: `GifEncoder` implements `applyBayerPalette` using an 8x8 Bayer dithering matrix and RGB memoization cache. Unlike Floyd-Steinberg error diffusion (which causes temporal flickering and crawling pixels in animations), ordered Bayer dithering applies deterministic spatial dispersion to smooth subtle gradients without frame-to-frame noise.
   - **CLI Parity**: CLI FFmpeg rendering mirrors this exact temporal stability via `paletteuse=dither=bayer:bayer_scale=3`.
 - **Renderer Script**: The internal renderer iframe must clear the canvas (`ctx.clearRect`) instead of filling it when `isTransparent` is true.
@@ -250,6 +250,14 @@ The project supports embedding custom Title and Comment/Description metadata acr
 - **Video Formats (MP4, WebM, MKV, MOV)**: Managed via `MediaBunnyEncoder.ts`, passing metadata tags directly to the Mediabunny container multiplexer.
 - **Animated PNG (aPNG)**: Implemented in `injectApngMetadata` (`ApngEncoder.ts`). Injects standard PNG `tEXt` chunks (`Title` and `Description`) into the binary buffer immediately after the `IHDR` chunk, calculating IEEE 802.3 CRC-32 checksums for each chunk.
 - **GIF**: Implemented in `injectGifMetadata` (`GifEncoder.ts`). Combines Title and Comment into a single text payload and injects a GIF89a Comment Extension block (`0x21 0xFE` with 255-byte sub-block chunking) directly before the GIF trailer byte (`0x3B`).
+
+### Dedicated Encoding Worker & Memory Management
+
+Web Studio keeps the React UI thread responsive during long exports by offloading frame compositing and video/image encoding via `createEncodingSession()` (`web/src/utils/encodingWorkerClient.ts`):
+
+- **Dedicated Worker Pipeline (`web/src/workers/encoding.worker.ts`)**: When `Worker` and `OffscreenCanvas` are available, `WorkerEncodingSession` spawns a module Worker (`type: 'module'`), registers formats via the DOM-free `registerFormats()` helper (`web/src/utils/discoverFormats.ts`), and transfers each captured `ImageBitmap` zero-copy into the Worker (`ADD_FRAME`). The Worker composites frames onto an `OffscreenCanvas` using the shared pure `compositeFrame` helper and closes every `ImageBitmap` in a `finally` block.
+- **Hold Frame Reuse**: For trailing hold frames, `useRenderer` sends `PREPARE_HOLD` once with the final `ImageBitmap` (composited onto `OffscreenCanvas` and immediately closed) followed by lightweight `ADD_HOLD_FRAME` requests with zero extra IPC bitmap transfers.
+- **Finalize & Deterministic Teardown**: `FINALIZE` transfers the finished output `ArrayBuffer` zero-copy back to the main thread (`FINALIZE_OK`), shrinks `OffscreenCanvas` to `0x0`, and terminates the Worker. Cancellation (`cancel()`), errors, or React hook unmount (`dispose()`) reject pending IPC requests cleanly and invoke `worker.terminate()` plus `MediaBunnyEncoder` `Output.cancel()` / `ApngEncoder` buffer clearing so GPU bitmaps and codecs never leak. When Workers or `OffscreenCanvas` are unavailable (such as JSDOM unit tests), `createEncodingSession()` falls back transparently to `MainThreadEncodingSession`.
 
 ### UI Dependency Logic
 

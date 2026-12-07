@@ -249,4 +249,73 @@ describe('useRenderer hook', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('handles cancellation while encoding is in-flight without surfacing an error', async () => {
+    const rendererRef = { current: mockRenderer };
+    let rejectFrame!: (err: Error) => void;
+    vi.mocked(mockEncoder.addFrame).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectFrame = reject;
+        })
+    );
+
+    const { result } = renderHook(() =>
+      useRenderer(rendererRef as React.RefObject<AnimationRendererHandle>)
+    );
+
+    let url: string | undefined = 'unset';
+    await act(async () => {
+      const renderPromise = result.current.render(
+        sampleSource,
+        defaultSettings
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      result.current.cancel();
+      rejectFrame(new Error('Encoding cancelled'));
+      url = await renderPromise;
+    });
+
+    expect(url).toBeUndefined();
+    expect(mockEncoder.cancel).toHaveBeenCalled();
+    expect(result.current.state.status).toBe('Cancelled');
+    expect(result.current.state.isRendering).toBe(false);
+  });
+
+  it('disposes active encoding session on hook unmount without emitting failure telemetry', async () => {
+    const trackMock = vi.fn();
+    vi.stubGlobal('umami', { track: trackMock });
+    try {
+      const rendererRef = { current: mockRenderer };
+      let rejectFrame!: (err: Error) => void;
+      vi.mocked(mockEncoder.addFrame).mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectFrame = reject;
+          })
+      );
+
+      const { result, unmount } = renderHook(() =>
+        useRenderer(rendererRef as React.RefObject<AnimationRendererHandle>)
+      );
+
+      let renderPromise!: Promise<string | undefined>;
+      act(() => {
+        renderPromise = result.current.render(sampleSource, defaultSettings);
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      unmount();
+      rejectFrame(new Error('Encoding cancelled'));
+      await expect(renderPromise).resolves.toBeUndefined();
+
+      expect(mockEncoder.cancel).toHaveBeenCalled();
+      expect(trackMock).not.toHaveBeenCalledWith(
+        'conversion-failed',
+        expect.anything()
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

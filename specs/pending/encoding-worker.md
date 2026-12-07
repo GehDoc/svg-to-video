@@ -1,7 +1,7 @@
 # Spec: Web Studio Encoding Worker & Memory Optimization
 
 **GitHub Issue**: None — Part of [Multi-Format Input Roadmap](./multi-format-input-roadmap.md) (PR 3 of 5)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -77,64 +77,70 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`e544272f-ddf2-4410-8a38-5e9
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above (`🟢 Approved` / `🟡 Approved with Recommendations`)
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Shared Compositing & Streaming Encoder Refactors**
-  - [ ] Widen `shared/canvasCompositing.ts` (`CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D`, preserving self-contained `toString()` body for CLI) and define `EncoderCanvas` in `web/src/utils/encoders/types.ts`
-  - [ ] Extract DOM-free `registerFormats()` helper in `web/src/utils/discoverFormats.ts`
-  - [ ] Refactor `web/src/utils/encoders/GifEncoder.ts` to streaming $O(1)$ frame encoding (exact-sized per-frame buffer for `gifenc.quantize`, fresh per-frame `colorCache`, cached `ctx`, transparency index `0`, `frameIndex === 0` `repeat`, `bytes()`/`buffer` support) and update `GifEncoder.test.ts`
-  - [ ] Tighten `web/src/utils/encoders/ApngEncoder.ts` (`ArrayBufferLike` narrowing, 0-frame guard, cached `ctx`, `try ... finally` release before metadata injection) and verify `ApngEncoder.test.ts`
-  - [ ] Update `MediaBunnyEncoder.ts` (`EncoderCanvas`, `Output.cancel()` in `cancel()`, `finally` reference cleanup)
-- [ ] **Dedicated Encoding Worker & Client Session**
-  - [ ] Define `EncodingWorkerRequest` / `EncodingWorkerResponse` in `web/src/workers/encodingWorkerTypes.ts`
-  - [ ] Implement `web/src/workers/encoding.worker.ts` (local `WorkerSelf` interface, `registerFormats()`, `OffscreenCanvas`, `bitmap.close()` in `try ... finally`, `PREPARE_HOLD` / `ADD_HOLD_FRAME`, zero-copy `FINALIZE_OK` `ArrayBuffer` transfer, `CANCEL` & cleanup)
-  - [ ] Implement `web/src/utils/encodingWorkerClient.ts` (`WorkerEncodingSession` + `MainThreadEncodingSession` fallback)
-  - [ ] Refactor `web/src/hooks/useRenderer.ts` onto `EncodingSession` with `cancelRef.current` catch guard, `try ... finally { bitmap.close() }`, and unmount `dispose()`
-- [ ] **Unit, Build & E2E Verification**
-  - [ ] Add unit tests for `encodingWorkerClient.ts` / `encoding.worker.ts` protocol, cancellation/unmount disposal, `MainThreadEncodingSession` parity, and `GifEncoder` streaming + `ApngEncoder` cleanup
-  - [ ] Verify production static build (`NODE_ENV=production npm run build -w web`) bundles the Worker chunk cleanly with `basePath`
-  - [ ] Run full verification suite (`check:fast`, `test:unit`, `test:visual -w web`, `test:storybook -w web`, `test:web -w web`)
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `docs/ARCHITECTURE.md` (Dedicated Web Worker encoding pipeline, `OffscreenCanvas`, hold-frame flow, and `GifEncoder` $O(1)$ streaming palette trade-off)
-  - [ ] Audit `docs/SECURITY.md` (Worker isolation & message validation) & `docs/ANALYTICS.md` (no telemetry regression)
-  - [ ] Confirm `README.md`, `package.json`, `mcp.json`, and SEO metadata require no user-facing format changes (internal worker/memory optimization only)
-- [ ] **Subagent PR Review & Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Shared Compositing & Streaming Encoder Refactors**
+  - [x] Widen `shared/canvasCompositing.ts` (`CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D`, preserving self-contained `toString()` body for CLI) and define `EncoderCanvas` in `web/src/utils/encoders/types.ts`
+  - [x] Extract DOM-free `registerFormats()` helper in `web/src/utils/discoverFormats.ts`
+  - [x] Refactor `web/src/utils/encoders/GifEncoder.ts` to streaming $O(1)$ frame encoding (exact-sized per-frame buffer for `gifenc.quantize`, fresh per-frame `colorCache`, cached `ctx`, transparency index `0`, `frameIndex === 0` `repeat`, `bytes()`/`buffer` support) and update `GifEncoder.test.ts`
+  - [x] Tighten `web/src/utils/encoders/ApngEncoder.ts` (`ArrayBufferLike` narrowing, 0-frame guard, cached `ctx`, `try ... finally` release before metadata injection) and verify `ApngEncoder.test.ts`
+  - [x] Update `MediaBunnyEncoder.ts` (`EncoderCanvas`, `Output.cancel()` in `cancel()`, `finally` reference cleanup)
+- [x] **Dedicated Encoding Worker & Client Session**
+  - [x] Define `EncodingWorkerRequest` / `EncodingWorkerResponse` in `web/src/workers/encodingWorkerTypes.ts`
+  - [x] Implement `web/src/workers/encoding.worker.ts` (local `WorkerSelf` interface, `registerFormats()`, `OffscreenCanvas`, `bitmap.close()` in `try ... finally`, `PREPARE_HOLD` / `ADD_HOLD_FRAME`, zero-copy `FINALIZE_OK` `ArrayBuffer` transfer, `CANCEL` & cleanup)
+  - [x] Implement `web/src/utils/encodingWorkerClient.ts` (`WorkerEncodingSession` + `MainThreadEncodingSession` fallback)
+  - [x] Refactor `web/src/hooks/useRenderer.ts` onto `EncodingSession` with `cancelRef.current` catch guard, `try ... finally { bitmap.close() }`, and unmount `dispose()`
+- [x] **Unit, Build & E2E Verification**
+  - [x] Add unit tests for `encodingWorkerClient.ts` / `encoding.worker.ts` protocol, cancellation/unmount disposal, `MainThreadEncodingSession` parity, and `GifEncoder` streaming + `ApngEncoder` cleanup
+  - [x] Verify production static build (`NODE_ENV=production npm run build -w web`) bundles the Worker chunk cleanly with `basePath`
+  - [x] Run full verification suite (`check:fast`, `test:unit`, `test:visual -w web`, `test:storybook -w web`, `test:web -w web`)
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Update `docs/ARCHITECTURE.md` (Dedicated Web Worker encoding pipeline, `OffscreenCanvas`, hold-frame flow, and `GifEncoder` $O(1)$ streaming palette trade-off)
+  - [x] Audit `docs/SECURITY.md` (Worker isolation & message validation) & `docs/ANALYTICS.md` (no telemetry regression)
+  - [x] Confirm `README.md`, `package.json`, `mcp.json`, and SEO metadata require no user-facing format changes (internal worker/memory optimization only)
+- [x] **Subagent PR Review & Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Fast Quality Check: `npm run check:fast` (lint, Prettier, TypeScript root & `web`)
-- [ ] Unit Tests: `npm run test:unit` (including Worker protocol/client, `GifEncoder` streaming, `ApngEncoder` cleanup, `useRenderer.hook.test.ts`)
-- [ ] Production Static Export Build: `NODE_ENV=production npm run build -w web` (verifying Webpack Worker chunk bundling with `basePath`)
-- [ ] Browser E2E, Storybook & Visual Suite: `npm run test:storybook -w web`, `npm run test:visual -w web`, and `npm run test:web -w web`
+- [x] Fast Quality Check: `npm run check:fast` (lint, Prettier, TypeScript root & `web`)
+- [x] Unit Tests: `npm run test:unit` (including Worker protocol/client, `GifEncoder` streaming, `ApngEncoder` cleanup, `useRenderer.hook.test.ts`)
+- [x] Production Static Export Build: `NODE_ENV=production npm run build -w web` (verifying Webpack Worker chunk bundling with `basePath`)
+- [x] Browser E2E, Storybook & Visual Suite: `npm run test:storybook -w web`, `npm run test:visual -w web`, and `npm run test:web -w web`
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: [Pending post-implementation PR review]_
+_Reviewed by: Senior Frontend & WebCodecs Engineer (`f075c020-2201-4198-bb74-59a45097240c`)_
 
 ### 🎯 Scope & Diff Verification
 
-- Pending review.
+- Verified strict scope adherence across all 16 modified/added files against `specs/pending/encoding-worker.md` with zero stray debug logs or unrelated edits.
+- Confirmed `shared/canvasCompositing.ts` (`compositeFrame`) runtime body remains pure and self-contained for CLI `toString()` serialization into Puppeteer.
 
 ### 🛡️ Runtime Safety, Memory & Security
 
-- Pending review.
+- Verified Dedicated Worker spawning, `READY` handshake, `typeof globalRecord.document === 'undefined'` guard (immune to Next.js `DefinePlugin`), zero-copy `ImageBitmap` + `FINALIZE_OK` `ArrayBuffer` transfers, `bitmap.close()` in `try ... finally`, and `OffscreenCanvas` (`0x0`) + `worker.terminate()` cleanup.
+- Verified `GifEncoder` $O(1)$ streaming quantization with exact-sized `Uint8ClampedArray` buffers (`gifenc.quantize` safety) and fresh per-frame `colorCache`, plus `ApngEncoder` and `MediaBunnyEncoder` buffer/encoder teardown.
 
 ### 📝 Documentation, Security & SEO Audit
 
-- Pending review.
+- Verified `docs/ARCHITECTURE.md` covers the Dedicated Worker + `OffscreenCanvas` pipeline, hold-frame reuse, and `GifEncoder` streaming palette trade-off; confirmed `docs/SECURITY.md` and `docs/ANALYTICS.md` require no changes.
 
 ### 🔍 Findings
 
-- Pending review.
+- 🔴 **Action Required**: None.
+- 🟡 **Recommendation** _(Addressed)_: Set `cancelRef.current = true` inside `useRenderer.ts` unmount `useEffect` cleanup and checked `cancelRef.current` before `createEncodingSession()` so unmount/early-cancel rejections never emit false-positive `conversion-failed` telemetry.
+- 🟡 **Recommendation** _(Addressed)_: Called `this.terminateWorker()` inside `worker.onerror` and `worker.onmessageerror` in `encodingWorkerClient.ts` for immediate Worker teardown on crash.
+- 💡 **Suggestion** _(Addressed)_: Guarded `activeTrackerRef` against duplicate `conversion-cancel` events and added a direct `MainThreadEncodingSession` test in `encodingWorkerClient.test.ts`.
 
 ### 🚦 Verdict
 
-- Pending review.
+- 🟢 Ready for Human Review (0 blockers remaining; all recommendations addressed and re-verified)
 
 ## 📝 Change Log
 
 - 2026-12-07: Initial spec drafted for PR 3 (Web Studio Encoding Worker & Memory Optimization).
 - 2026-12-07: Resolved all 3 Senior Frontend & WebCodecs Engineer spec blockers (`gifenc.quantize` buffer aliasing, `WorkerSelf` TS typing, and `FINALIZE_OK`/`PREPARE_HOLD` protocol + `useRenderer` cancellation race) and adopted all recommendations/suggestions.
+- 2026-12-07: Implemented Dedicated Worker pipeline with `READY` handshake and runtime `document === undefined` scope check, refactored `GifEncoder`/`ApngEncoder`/`MediaBunnyEncoder`, addressed all subagent PR review recommendations, and verified full unit, Storybook, visual, production static build, and Playwright E2E suites.

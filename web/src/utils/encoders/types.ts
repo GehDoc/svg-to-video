@@ -14,8 +14,12 @@ export interface EncoderOptions {
   loop?: boolean;
 }
 
+export type EncoderCanvas = HTMLCanvasElement | OffscreenCanvas;
+export type EncoderCanvasContext =
+  CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
 export interface VideoEncoder {
-  init(options: EncoderOptions, canvas: HTMLCanvasElement): Promise<void>;
+  init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void>;
   addFrame(timestampMs: number, durationMs: number): Promise<void>;
   finalize(): Promise<Blob>;
   cancel(): void;

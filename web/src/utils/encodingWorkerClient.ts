@@ -1,0 +1,371 @@
+import { compositeFrame } from '@shared/canvasCompositing';
+import { registerFormats } from './discoverFormats';
+import { formatRegistry } from './encoders/Registry';
+import type { EncoderOptions, VideoEncoder } from './encoders/types';
+import type {
+  EncodingWorkerRequest,
+  EncodingWorkerResponse,
+} from '../workers/encodingWorkerTypes';
+
+export interface EncodingSession {
+  readonly needsColorKeying: boolean;
+  init(options: EncoderOptions): Promise<{ needsColorKeying: boolean }>;
+  addFrame(
+    bitmap: ImageBitmap,
+    timeMs: number,
+    durationMs: number
+  ): Promise<void>;
+  prepareHold(bitmap: ImageBitmap): Promise<void>;
+  addHoldFrame(timeMs: number, durationMs: number): Promise<void>;
+  finalize(): Promise<Blob>;
+  cancel(): void;
+  dispose(): void;
+}
+
+interface PendingRequest {
+  resolve: (response: EncodingWorkerResponse) => void;
+  reject: (error: Error) => void;
+}
+
+function defaultWorkerFactory(): Worker {
+  return new Worker(new URL('../workers/encoding.worker.ts', import.meta.url), {
+    type: 'module',
+  });
+}
+
+/**
+ * Offloads frame compositing and video/image encoding into a Dedicated Web Worker.
+ */
+export class WorkerEncodingSession implements EncodingSession {
+  private worker: Worker | null = null;
+  private nextId = 1;
+  private pending = new Map<number, PendingRequest>();
+  private readyReject: ((error: Error) => void) | null = null;
+  private _needsColorKeying = false;
+  private disposed = false;
+
+  constructor(
+    private readonly workerFactory: () => Worker = defaultWorkerFactory
+  ) {}
+
+  get needsColorKeying(): boolean {
+    return this._needsColorKeying;
+  }
+
+  async init(options: EncoderOptions): Promise<{ needsColorKeying: boolean }> {
+    if (this.disposed) {
+      throw new Error('Encoding session has been disposed');
+    }
+
+    const worker = this.workerFactory();
+    this.worker = worker;
+
+    await new Promise<void>((resolveReady, rejectReady) => {
+      let settled = false;
+      const settleResolve = () => {
+        if (settled) return;
+        settled = true;
+        this.readyReject = null;
+        resolveReady();
+      };
+      const settleReject = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        this.readyReject = null;
+        rejectReady(err);
+      };
+
+      this.readyReject = settleReject;
+
+      worker.onmessage = (event: MessageEvent<EncodingWorkerResponse>) => {
+        const response = event.data;
+        if (response.type === 'READY') {
+          settleResolve();
+          return;
+        }
+
+        const entry = this.pending.get(response.id);
+        if (!entry) return;
+        this.pending.delete(response.id);
+
+        if (response.type === 'ERROR') {
+          entry.reject(new Error(response.message));
+        } else {
+          entry.resolve(response);
+        }
+      };
+
+      worker.onerror = (event: ErrorEvent) => {
+        const err = new Error(
+          event.message || 'Encoding worker failed unexpectedly'
+        );
+        settleReject(err);
+        this.rejectAllPending(err);
+        this.terminateWorker();
+      };
+
+      worker.onmessageerror = () => {
+        const err = new Error('Encoding worker failed to deserialize message');
+        settleReject(err);
+        this.rejectAllPending(err);
+        this.terminateWorker();
+      };
+    });
+
+    const res = await this.sendRequest(
+      (id) => ({ id, type: 'INIT', options }),
+      'INIT_OK'
+    );
+    this._needsColorKeying = res.needsColorKeying;
+    return { needsColorKeying: res.needsColorKeying };
+  }
+
+  async addFrame(
+    bitmap: ImageBitmap,
+    timeMs: number,
+    durationMs: number
+  ): Promise<void> {
+    await this.sendRequest(
+      (id) => ({ id, type: 'ADD_FRAME', bitmap, timeMs, durationMs }),
+      'FRAME_OK',
+      [bitmap]
+    );
+  }
+
+  async prepareHold(bitmap: ImageBitmap): Promise<void> {
+    await this.sendRequest(
+      (id) => ({ id, type: 'PREPARE_HOLD', bitmap }),
+      'HOLD_READY',
+      [bitmap]
+    );
+  }
+
+  async addHoldFrame(timeMs: number, durationMs: number): Promise<void> {
+    await this.sendRequest(
+      (id) => ({ id, type: 'ADD_HOLD_FRAME', timeMs, durationMs }),
+      'FRAME_OK'
+    );
+  }
+
+  async finalize(): Promise<Blob> {
+    try {
+      const res = await this.sendRequest(
+        (id) => ({ id, type: 'FINALIZE' }),
+        'FINALIZE_OK'
+      );
+      return new Blob([res.buffer], { type: res.mimeType });
+    } finally {
+      this.terminateWorker();
+    }
+  }
+
+  cancel(): void {
+    this.disposed = true;
+    this.readyReject?.(new Error('Encoding cancelled'));
+    this.readyReject = null;
+    this.rejectAllPending(new Error('Encoding cancelled'));
+    this.terminateWorker();
+  }
+
+  dispose(): void {
+    this.cancel();
+  }
+
+  private terminateWorker(): void {
+    if (this.worker) {
+      this.worker.onmessage = null;
+      this.worker.onerror = null;
+      this.worker.onmessageerror = null;
+      this.worker.terminate();
+      this.worker = null;
+    }
+  }
+
+  private rejectAllPending(error: Error): void {
+    for (const entry of this.pending.values()) {
+      entry.reject(error);
+    }
+    this.pending.clear();
+  }
+
+  private sendRequest<T extends EncodingWorkerResponse['type']>(
+    buildMessage: (id: number) => EncodingWorkerRequest,
+    expectedType: T,
+    transfer?: Transferable[]
+  ): Promise<Extract<EncodingWorkerResponse, { type: T }>> {
+    if (this.disposed || !this.worker) {
+      return Promise.reject(new Error('Encoding session is not active'));
+    }
+
+    const id = this.nextId++;
+    const message = buildMessage(id);
+
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, {
+        resolve: (response) => {
+          if (response.type !== expectedType) {
+            reject(
+              new Error(
+                `Unexpected worker response "${response.type}" (expected "${expectedType}")`
+              )
+            );
+            return;
+          }
+          resolve(response as Extract<EncodingWorkerResponse, { type: T }>);
+        },
+        reject,
+      });
+
+      try {
+        if (transfer && transfer.length > 0) {
+          this.worker!.postMessage(message, transfer);
+        } else {
+          this.worker!.postMessage(message);
+        }
+      } catch (err) {
+        this.pending.delete(id);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
+    });
+  }
+}
+
+/**
+ * Fallback encoding session on the main thread when Dedicated Workers or OffscreenCanvas
+ * are unavailable (e.g., JSDOM unit tests or restricted browser environments).
+ */
+export class MainThreadEncodingSession implements EncodingSession {
+  private encoder: VideoEncoder | null = null;
+  private canvas: HTMLCanvasElement | null = null;
+  private ctx: CanvasRenderingContext2D | null = null;
+  private backgroundColor: string | undefined;
+  private disposed = false;
+
+  get needsColorKeying(): boolean {
+    return this.encoder?.needsColorKeying ?? false;
+  }
+
+  async init(options: EncoderOptions): Promise<{ needsColorKeying: boolean }> {
+    if (this.disposed) {
+      throw new Error('Encoding session has been disposed');
+    }
+
+    registerFormats();
+    const format = formatRegistry.getFormat(options.format);
+    if (!format) {
+      throw new Error(`Format "${options.format}" is not supported.`);
+    }
+
+    const encoder = format.createEncoder();
+    const canvas = document.createElement('canvas');
+    canvas.width = options.width;
+    canvas.height = options.height;
+    const ctx = canvas.getContext('2d', { alpha: options.isTransparent });
+    if (!ctx) {
+      canvas.width = 0;
+      canvas.height = 0;
+      throw new Error('Could not get 2D context');
+    }
+
+    this.encoder = encoder;
+    this.canvas = canvas;
+    this.ctx = ctx;
+
+    await encoder.init(options, canvas);
+
+    this.backgroundColor =
+      !options.isTransparent || encoder.needsColorKeying
+        ? options.backgroundColor
+        : undefined;
+
+    return { needsColorKeying: Boolean(encoder.needsColorKeying) };
+  }
+
+  async addFrame(
+    bitmap: ImageBitmap,
+    timeMs: number,
+    durationMs: number
+  ): Promise<void> {
+    if (this.disposed || !this.encoder || !this.ctx || !this.canvas) {
+      throw new Error('Encoding session is not active');
+    }
+
+    compositeFrame(
+      this.ctx,
+      bitmap,
+      this.canvas.width,
+      this.canvas.height,
+      this.backgroundColor,
+      this.encoder.needsColorKeying
+    );
+
+    await this.encoder.addFrame(timeMs, durationMs);
+  }
+
+  async prepareHold(bitmap: ImageBitmap): Promise<void> {
+    if (this.disposed || !this.encoder || !this.ctx || !this.canvas) {
+      throw new Error('Encoding session is not active');
+    }
+
+    compositeFrame(
+      this.ctx,
+      bitmap,
+      this.canvas.width,
+      this.canvas.height,
+      this.backgroundColor,
+      this.encoder.needsColorKeying
+    );
+  }
+
+  async addHoldFrame(timeMs: number, durationMs: number): Promise<void> {
+    if (this.disposed || !this.encoder) {
+      throw new Error('Encoding session is not active');
+    }
+
+    await this.encoder.addFrame(timeMs, durationMs);
+  }
+
+  async finalize(): Promise<Blob> {
+    if (this.disposed || !this.encoder) {
+      throw new Error('Encoding session is not active');
+    }
+
+    try {
+      return await this.encoder.finalize();
+    } finally {
+      this.cleanup(false);
+    }
+  }
+
+  cancel(): void {
+    this.disposed = true;
+    this.cleanup(true);
+  }
+
+  dispose(): void {
+    this.cancel();
+  }
+
+  private cleanup(cancelEncoder: boolean): void {
+    if (cancelEncoder) {
+      this.encoder?.cancel();
+    }
+    if (this.canvas) {
+      this.canvas.width = 0;
+      this.canvas.height = 0;
+    }
+    this.encoder = null;
+    this.canvas = null;
+    this.ctx = null;
+    this.backgroundColor = undefined;
+  }
+}
+
+export function createEncodingSession(
+  workerFactory?: () => Worker
+): EncodingSession {
+  if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
+    return new WorkerEncodingSession(workerFactory);
+  }
+  return new MainThreadEncodingSession();
+}

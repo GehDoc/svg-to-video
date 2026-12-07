@@ -1,11 +1,14 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import type { AnimationRendererHandle } from '../types/renderer';
 import { formatRegistry } from '../utils/encoders/Registry';
 import type { VideoMetadata } from '@shared/metadata';
 import { ConversionTracker } from '@shared/rendererTracking';
 import { trackEvent } from '../utils/analytics';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
-import { compositeFrame } from '@shared/canvasCompositing';
+import {
+  createEncodingSession,
+  type EncodingSession,
+} from '../utils/encodingWorkerClient';
 
 export type ResolutionPreset = 'original' | '720p' | '1080p';
 export type CaptureMethod = 'optimal' | 'high-fidelity';
@@ -63,8 +66,6 @@ export const calculateFinalDimensions = (
   return { width, height };
 };
 
-import { VideoEncoder } from '../utils/encoders/types';
-
 export const useRenderer = (
   rendererRef: React.RefObject<AnimationRendererHandle | null>
 ) => {
@@ -75,8 +76,16 @@ export const useRenderer = (
   });
 
   const cancelRef = useRef(false);
-  const activeEncoderRef = useRef<VideoEncoder | null>(null);
+  const activeSessionRef = useRef<EncodingSession | null>(null);
   const activeTrackerRef = useRef<ConversionTracker | null>(null);
+
+  useEffect(() => {
+    return () => {
+      cancelRef.current = true;
+      activeSessionRef.current?.dispose();
+      activeSessionRef.current = null;
+    };
+  }, []);
 
   const render = useCallback(
     async (source: InputSource, settings: RenderSettings) => {
@@ -115,6 +124,16 @@ export const useRenderer = (
 
       setState({ isRendering: true, progress: 0, status: 'Initializing...' });
 
+      let session: EncodingSession | null = null;
+      const handleCancellation = () => {
+        session?.cancel();
+        if (activeTrackerRef.current === tracker) {
+          tracker.cancel();
+          activeTrackerRef.current = null;
+        }
+        setState({ isRendering: false, progress: 0, status: 'Cancelled' });
+      };
+
       try {
         const { width: origWidth, height: origHeight } = inputProvider.probe(
           source.data
@@ -134,37 +153,26 @@ export const useRenderer = (
           );
         }
 
-        const encoder = format.createEncoder();
-        activeEncoderRef.current = encoder;
+        if (cancelRef.current) {
+          handleCancellation();
+          return;
+        }
 
-        const backgroundColor =
-          !settings.isTransparent || encoder.needsColorKeying
-            ? settings.backgroundColor
-            : undefined;
+        session = createEncodingSession();
+        activeSessionRef.current = session;
 
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d', {
-          alpha: settings.isTransparent,
+        await session.init({
+          width,
+          height,
+          fps: settings.fps,
+          duration: settings.duration,
+          backgroundColor: settings.backgroundColor,
+          isTransparent: settings.isTransparent,
+          metadata: settings.metadata,
+          format: settings.format,
+          mimeType: format.mimeType,
+          loop: settings.loop,
         });
-        if (!ctx) throw new Error('Could not get 2D context');
-
-        await encoder.init(
-          {
-            width,
-            height,
-            fps: settings.fps,
-            duration: settings.duration,
-            backgroundColor,
-            isTransparent: settings.isTransparent,
-            metadata: settings.metadata,
-            format: settings.format,
-            mimeType: format.mimeType,
-            loop: settings.loop,
-          },
-          canvas
-        );
 
         setState((s) => ({
           ...s,
@@ -182,9 +190,7 @@ export const useRenderer = (
         // 1. Animation Loop
         for (let frame = 1; frame <= totalAnimationFrames; frame++) {
           if (cancelRef.current) {
-            encoder.cancel();
-            tracker.cancel();
-            setState({ isRendering: false, progress: 0, status: 'Cancelled' });
+            handleCancellation();
             return;
           }
 
@@ -196,26 +202,11 @@ export const useRenderer = (
           );
           try {
             if (cancelRef.current) {
-              encoder.cancel();
-              tracker.cancel();
-              setState({
-                isRendering: false,
-                progress: 0,
-                status: 'Cancelled',
-              });
+              handleCancellation();
               return;
             }
 
-            compositeFrame(
-              ctx,
-              bitmap,
-              width,
-              height,
-              backgroundColor,
-              encoder.needsColorKeying
-            );
-
-            await encoder.addFrame(timeMs, frameDuration);
+            await session.addFrame(bitmap, timeMs, frameDuration);
           } finally {
             bitmap.close();
           }
@@ -246,51 +237,43 @@ export const useRenderer = (
           );
 
           try {
-            for (let frame = 1; frame <= totalHoldFrames; frame++) {
-              if (cancelRef.current) {
-                encoder.cancel();
-                tracker.cancel();
-                setState({
-                  isRendering: false,
-                  progress: 0,
-                  status: 'Cancelled',
-                });
-                return;
-              }
-              const currentFrame = totalAnimationFrames + frame;
-              const timeMs = (currentFrame - 1) * frameDuration;
-
-              compositeFrame(
-                ctx,
-                finalBitmap,
-                width,
-                height,
-                backgroundColor,
-                encoder.needsColorKeying
-              );
-
-              await encoder.addFrame(timeMs, frameDuration);
-
-              const elapsedTime = (performance.now() - startTime) / 1000;
-              const eta = Math.round(
-                (totalFrames - currentFrame) * (elapsedTime / currentFrame)
-              );
-
-              setState((prevState) => ({
-                ...prevState,
-                isRendering: true,
-                progress: Math.round((currentFrame / totalFrames) * 100),
-                status: `Adding hold frame ${frame}/${totalHoldFrames}...`,
-                meta: {
-                  originalSize: prevState.meta?.originalSize || '',
-                  finalSize: prevState.meta?.finalSize || '',
-                  codec: prevState.meta?.codec || '',
-                  eta,
-                },
-              }));
+            if (cancelRef.current) {
+              handleCancellation();
+              return;
             }
+
+            await session.prepareHold(finalBitmap);
           } finally {
             finalBitmap.close();
+          }
+
+          for (let frame = 1; frame <= totalHoldFrames; frame++) {
+            if (cancelRef.current) {
+              handleCancellation();
+              return;
+            }
+            const currentFrame = totalAnimationFrames + frame;
+            const timeMs = (currentFrame - 1) * frameDuration;
+
+            await session.addHoldFrame(timeMs, frameDuration);
+
+            const elapsedTime = (performance.now() - startTime) / 1000;
+            const eta = Math.round(
+              (totalFrames - currentFrame) * (elapsedTime / currentFrame)
+            );
+
+            setState((prevState) => ({
+              ...prevState,
+              isRendering: true,
+              progress: Math.round((currentFrame / totalFrames) * 100),
+              status: `Adding hold frame ${frame}/${totalHoldFrames}...`,
+              meta: {
+                originalSize: prevState.meta?.originalSize || '',
+                finalSize: prevState.meta?.finalSize || '',
+                codec: prevState.meta?.codec || '',
+                eta,
+              },
+            }));
           }
         }
 
@@ -300,7 +283,7 @@ export const useRenderer = (
           status: 'Finalizing video...',
         });
 
-        const blob = await encoder.finalize();
+        const blob = await session.finalize();
         const url = URL.createObjectURL(blob);
         setState({ isRendering: false, progress: 100, status: 'Done!' });
 
@@ -308,6 +291,12 @@ export const useRenderer = (
 
         return url;
       } catch (err) {
+        if (cancelRef.current) {
+          handleCancellation();
+          return;
+        }
+
+        session?.dispose();
         const error = err as Error;
         setState({
           isRendering: false,
@@ -318,6 +307,13 @@ export const useRenderer = (
         tracker.failed(error);
 
         throw error;
+      } finally {
+        if (activeSessionRef.current === session) {
+          activeSessionRef.current = null;
+        }
+        if (activeTrackerRef.current === tracker) {
+          activeTrackerRef.current = null;
+        }
       }
     },
     [rendererRef]
@@ -325,11 +321,12 @@ export const useRenderer = (
 
   const cancel = useCallback(() => {
     cancelRef.current = true;
-    if (activeEncoderRef.current) {
-      activeEncoderRef.current.cancel();
+    if (activeSessionRef.current) {
+      activeSessionRef.current.cancel();
     }
     if (activeTrackerRef.current) {
       activeTrackerRef.current.cancel();
+      activeTrackerRef.current = null;
     }
     setState({ isRendering: false, progress: 0, status: 'Ready' });
   }, []);
