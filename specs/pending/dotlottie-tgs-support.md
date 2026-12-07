@@ -36,12 +36,13 @@ Extend `svg-to-video` across **Web Studio**, **CLI**, and **MCP** to natively ac
     - Preserve `CLIRendererStrategy.formatId: string` contract (`src/inputs/types.ts`, `src/inputs/registry.test.ts`): parameterize `LottieCLIStrategy` (`constructor(readonly formatId: string = 'lottie-json')`) to register `'lottie-json'`, `'dotlottie'`, and `'tgs'` in `CLIInputStrategyRegistry.registerDefaults()`, resolving JSON via `resolveLottieJsonData(source)` and passing UTF-8 JSON to `lottie_light_canvas` with `setRequestInterception(true)` still enabled.
     - Avoid redundant buffer copying (`new Uint8Array(rawBuffer.buffer, rawBuffer.byteOffset, rawBuffer.byteLength)`) in `src/index.ts` and `src/mcp.ts`.
     - Update `detectCliInputProvider` in `src/inputs/registry.ts`: because ZIP EOCD sits at EOF and `.tgs` JSON shape sniffing needs complete JSON, pass `rawBuffer.subarray(0, MAX_COMPRESSED_BYTES)` (up to `MAX_COMPRESSED_BYTES`) instead of a 512-byte prefix whenever ZIP (`0x50 0x4b`) or Gzip (`0x1f 0x8b`) magic bytes are detected on extensionless/ambiguous files.
-  - **MCP Server Binary Support (`src/mcp.ts` & `mcp.json`)**:
-    - Support local file paths (`inputFilePath` / `svgFilePath`) for `.lottie` and `.tgs` in both `inspect_svg_animation` and `render_svg_to_video`.
-    - Support **inline binary delivery via `inputContent`** (for hosted & stdio JSON-RPC clients): add `decodeInlineInputData(content, maxPayloadBytes?)` enforcing a pre-decode encoded string ceiling (`<= Math.ceil(MAX_HOSTED_PAYLOAD_BYTES * 4 / 3) + 256` in hosted mode) BEFORE decoding to avoid pre-decode DoS allocations, validating strict Base64 syntax when a `data:...;base64,...` URI or Gzip (`H4sI` -> `0x1f 0x8b`) / ZIP (`UEsD` / `UEsF` -> `0x50 0x4b`) Base64 payload is provided, and returning `{ data: Uint8Array | string; isBinary: boolean }`.
-    - Update `detectInlineInputProvider(inputData)` so binary `Uint8Array` payloads **never** fall back to `'svg'` when `inputFormatRegistry.detect()` returns `undefined` (ensuring corrupt `.lottie`/`.tgs` archives fail with an actionable archive/format error instead of `"SVG input must be UTF-8 text"`).
-    - Pass decoded `inputData` (`Uint8Array` or `string`) to both `provider.validate` and `provider.probe` in `inspect_svg_animation` and `render_svg_to_video`, include non-empty `warnings` in `inspect_svg_animation` output when present, write binary payloads in `render_svg_to_video` via `fs.writeFileSync(targetInputPath, bytes)` with extension `.lottie` or `.tgs`, and preserve `MAX_HOSTED_PAYLOAD_BYTES` limits.
-    - Update `mcp.json` description (`<= 100` chars): `"Convert animated SVG (CSS/SMIL) & Lottie (.json/.lottie/.tgs) to video or image."` (82 chars).
+  - **MCP Server Parameter Strategy — Option 2: File Path Native + Text Inline (`src/mcp.ts` & `mcp.json`)**:
+    - **`inputFilePath` / `svgFilePath` (local stdio mode)**: Natively supports `.svg`, `.json`, `.lottie`, and `.tgs` file paths in both `inspect_svg_animation` and `render_svg_to_video` (`fs.readFileSync` -> `detectCliInputProvider` -> zero-copy `Uint8Array` passed directly to `provider.validate`/`probe` and `src/index.ts`). Include non-empty `warnings` in `inspect_svg_animation` JSON output when present.
+    - **`inputContent` / `svgContent` (inline & `MCP_HOSTED=true`)**: Kept strictly UTF-8 text (SVG XML or Lottie JSON) with **no** Base64 binary decoding in `src/mcp.ts`, preserving hosted safety against pre-decode Base64 DoS and keeping the JSON-RPC schema clean.
+    - **Explicit LLM Guidance**:
+      - Parameter descriptions (`INPUT_FILE_PATH_PARAM`, `INPUT_CONTENT_PARAM`), `docs/MCP.md`, and `skills/svg-to-video/SKILL.md` state clearly: use `inputFilePath` for `.lottie`/`.tgs` in local mode, or extract/decompress the inner Lottie JSON string first (`gzip -dc sticker.tgs` for `.tgs`, or extracting `animations/*.json` / `a/*.json` from `.lottie` ZIP) before passing UTF-8 JSON to `inputContent` in hosted/inline-only mode.
+      - Update `detectInlineInputProvider` so any archive/binary signature (`PK\x03\x04`, `\x1f\x8b`, `UEsDB`, `H4sI`, or `data:application/...;base64,...`) passed to `inputContent` never falls back to `'svg'` and instead returns a clear, LLM-actionable error instructing either `inputFilePath` (local mode) or extracting the inner Lottie JSON string (`hosted`/inline mode).
+    - **Manifest (`mcp.json`)**: Keep description `<= 100` chars (`"Convert animated SVG (CSS/SMIL) and Lottie (.json/.lottie/.tgs) to video or image."` — 84 chars; note inline hosted MCP uses `.json` while local CLI/MCP accepts `.lottie`/`.tgs` files).
   - **Web Studio Reuse (`web/src/`)**:
     - Register `dotlottie` (`badgeLabel: 'DOTLOTTIE'`, `testId: 'lottie-renderer'`) and `tgs` (`badgeLabel: 'TGS'`, `testId: 'lottie-renderer'`) adapters in `web/src/inputs/registry.ts`, both backed by `LottieRenderer` and `LottieSamplePreview`.
     - Extend `UseViewportPreviewOptions` (`web/src/hooks/useViewportPreview.ts`) with `formatIds?: readonly string[]` (falling back to `formatId`) so `LottieRenderer` (`LottieRenderer/index.tsx`) accepts `['lottie-json', 'dotlottie', 'tgs']`, remove the `typeof inputSource.data !== 'string'` restriction, and compute binary-safe `previewKey`s using `WeakMap<InputBinaryData, number>` object identity + `formatId` + `byteLength` + `width` + `height` (never `${inputSource.data}`).
@@ -66,7 +67,7 @@ _Reviewed by: Staff Full-Stack Architect (`609fb362-21b7-41d8-bcfa-551acd018173`
 - 🔴 **Blockers** _(All Resolved in Spec)_:
   1. `useViewportPreview.ts:52-63` & `LottieRenderer/index.tsx:18-24`: Updated spec to support `formatIds` (`['lottie-json', 'dotlottie', 'tgs']`), remove `typeof data !== 'string'` guard, and fingerprint binary payloads safely without `[object ArrayBuffer]` collisions.
   2. `SamplePreviewProps` (`web/src/inputs/types.ts:13-16`) & `SampleCard.tsx:25`: Added optional `formatId?: string` so `LottieSamplePreview` can call `resolveLottieJsonData`.
-  3. `src/mcp.ts`: Added pre-decode Base64 string ceiling before Base64 decoding under `MCP_HOSTED`, strict Base64 validation, removal of the `'svg'` fallback for binary payloads, and passing decoded `Uint8Array` directly to `validate`/`probe`/`writeFileSync`.
+  3. `src/mcp.ts`: Simplified per maintainer Option 2 choice — `.lottie` and `.tgs` are natively supported via `inputFilePath` (local mode), while `inputContent` stays UTF-8 text (`SVG` / `Lottie JSON`) with LLM extraction guidance in schemas, `SKILL.md`, and archive error messages (removing `'svg'` fallback on archive signatures and Base64 decoding risk).
   4. `detectCliInputProvider` (`src/inputs/registry.ts:24-35`): Changed sniff slice for ZIP/Gzip magic bytes to `rawBuffer.subarray(0, MAX_COMPRESSED_BYTES)` so EOCD/JSON sniffing never truncates valid archives.
 - 🟡 **Recommendations** _(Adopted in Spec)_:
   1. Preserve `CLIRendererStrategy.formatId: string` contract (`src/inputs/types.ts:12`, `src/inputs/registry.test.ts:20`) by parameterizing `LottieCLIStrategy` constructor.
@@ -84,7 +85,8 @@ _Reviewed by: Staff Full-Stack Architect (`609fb362-21b7-41d8-bcfa-551acd018173`
 
 - [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Commit initial spec, push branch, open PR (`gh pr create`), and obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+  - [x] Commit initial spec, push branch, and open PR (`gh pr create` — PR #301)
+  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
 - [ ] **Infrastructure & Dependencies**
   - [ ] Add `fflate` to root `package.json`, `web/package.json`, and `package-lock.json` (`npm install`); verify `npm run test:pack`
   - [ ] Create bounded fixture `.lottie` (v1/v2 with embedded raster asset) and `.tgs` samples in `tests/fixtures/`
@@ -94,8 +96,8 @@ _Reviewed by: Staff Full-Stack Architect (`609fb362-21b7-41d8-bcfa-551acd018173`
   - [ ] Add thorough unit tests (`lottieContainer.test.ts`, `DotLottieInputProvider.test.ts`, `TgsInputProvider.test.ts`, `registry.test.ts`) covering v1/v2 dotLottie, embedded PNG assets, `.tgs`, zip-bomb/gzip-bomb size caps, path traversal (`../`), blocked `.svg` / `http:` assets, and `.lottie.json` vs `.lottie` precedence
 - [ ] **CLI & MCP Integration (`src/`)**
   - [ ] Register `'dotlottie'` and `'tgs'` in `CLIInputStrategyRegistry` (`src/inputs/registry.ts`) using `LottieCLIStrategy` + `resolveLottieJsonData`, and widen binary archive magic-byte sniffing in `detectCliInputProvider`
-  - [ ] Support binary `.lottie` & `.tgs` file paths and Base64 / `data:...;base64,...` inline `inputContent` payloads in `src/mcp.ts` (preserving `MCP_HOSTED` byte limits & sandboxing)
-  - [ ] Add CLI (`tests/cli.spec.ts`) and MCP (`tests/mcp.spec.ts`) integration tests verifying `.lottie` and `.tgs` conversion, `inspect_svg_animation` (`inputFormat`, `nativeFps`), hosted Base64 inline conversion, and security rejection of malicious archives
+  - [ ] Support `.lottie` & `.tgs` file paths natively via `inputFilePath` in `src/mcp.ts`, keep `inputContent` strict UTF-8 text with explicit LLM extraction guidance in schemas/`SKILL.md`/runtime errors, and surface non-fatal `warnings` in `inspect_svg_animation`
+  - [ ] Add CLI (`tests/cli.spec.ts`) and MCP (`tests/mcp.spec.ts`) integration tests verifying `.lottie` and `.tgs` conversion, `inspect_svg_animation` (`inputFormat`, `nativeFps`, `warnings`), actionable inline archive guidance errors, and security rejection of malicious archives
 - [ ] **Web Studio Integration (`web/`)**
   - [ ] Register `'dotlottie'` and `'tgs'` in `web/src/inputs/registry.ts` and generalize `LottieEngine` (`LottieEngine.ts`), `LottieSamplePreview.tsx`, and `useViewportPreview.ts` cleanly for binary `InputSource` payloads
   - [ ] Verify binary `ConfigPanel` / `Dropzone` / `Studio` handling (`ArrayBuffer` / `Uint8Array`), `sourceLabel` attribution, and Playwright E2E coverage (`web/tests/golden-path.spec.ts`) uploading real `.lottie` and `.tgs` files
@@ -121,3 +123,4 @@ _Reviewed by: Staff Full-Stack Architect (`609fb362-21b7-41d8-bcfa-551acd018173`
 
 - 2026-12-08: Initial spec drafted for PR 5 (`.lottie` & `.tgs` Support across Web Studio, CLI, and MCP) on branch `feat/dotlottie-tgs-support`.
 - 2026-12-08: Addressed all 4 Staff Full-Stack Architect spec blockers (`609fb362-21b7-41d8-bcfa-551acd018173`) — `useViewportPreview` multi-format & binary cache key, `SamplePreviewProps.formatId`, `MCP_HOSTED` pre-decode Base64 caps + binary fallback removal, and `detectCliInputProvider` archive sniff ceiling — and incorporated all recommendations/suggestions (`🟢 Approved`).
+- 2026-12-08: Updated MCP strategy to Option 2 per maintainer decision (`inputFilePath` accepts `.lottie`/`.tgs` natively; `inputContent` remains UTF-8 text with explicit LLM extraction guidance in schemas, `SKILL.md`, and archive errors).
