@@ -1,7 +1,7 @@
 # Spec: Agnostic Renderer & CLI / MCP Pipeline Refactor
 
 **GitHub Issue**: None — Part of [Multi-Format Input Roadmap](./multi-format-input-roadmap.md) (PR 2 of 5, stacked on `feat/input-format-contract` / PR #292)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -145,3 +145,4 @@ _Reviewed by: Staff Full-Stack Architect (`2cbf0667-f361-4616-a204-439f092d5b43`
 - 2026-12-06: Kickoff approved (`🔵 In Progress`) with added requirement to include `inputFormat` across `file-load`, `conversion-*`, `copy-data-url`, and `download-result` Umami telemetry events.
 - 2026-12-06: Migrated CLI, MCP, Web Studio, and telemetry onto `shared/inputFormats/`, resolved initial PR review findings, passed all verification suites (`check:fast`, `test:unit`, `test:pack`, `test:cli`, `test:mcp`, `test:visual`, `test:storybook`, `test:web`), obtained `🟢 Ready for Human Review`, and marked `🟡 To be reviewed`.
 - 2026-12-07: Addressed PR #294 human review feedback (`🔵 In Progress`): making `inputFormat` mandatory across all Umami schemas, adding `getBaseName` to `InputFormatProvider`, documenting `supportsCaptureMethod=false`, scheduling user-visible copy generalization in PR 4, passing full verification, and re-marking `🟡 To be reviewed` after Staff Full-Stack Architect PR review (`7e781412-5062-45b9-b15a-62ec1504e60a`).
+- 2026-12-07: Squash-merged PR #294 into PR #292, approved for `main` release `v0.45.0`, and archived to `specs/completed/agnostic-renderer-pipeline.md`.

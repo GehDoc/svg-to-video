@@ -1,7 +1,7 @@
 # Spec: Shared Input Format Contract & Registry
 
 **GitHub Issue**: None — Part of [Multi-Format Input Roadmap](./multi-format-input-roadmap.md) (PR 1 of 5)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -128,3 +128,4 @@ _Reviewed by: Staff Full-Stack Architect (`c27c95ec-6c20-402d-aba2-de9294a02a20`
 - 2026-12-06: Merged `main` (`v0.44.3` SDD subagent review process) and updated spec structure before Subagent Spec Review.
 - 2026-12-06: Addressed Staff Full-Stack Architect spec review blockers (`tests/pack.spec.ts`, quoted `"shared/**/*.test.ts"`, self-contained `isRendererMessage` iframe invariant) and adopted contract recommendations (`Uint8Array` support, sync `fflate` alignment, `detect` precedence, `SvgInputProvider` edge cases).
 - 2026-12-06: Implemented PR 1, verified `check:fast`, `test:unit`, and `test:pack`, completed Subagent PR Review (`🟢 Ready for Human Review`), adopted all review suggestions, and marked `🟡 To be reviewed`.
+- 2026-12-07: Approved via combined PR #292 / PR #294 review (`v0.45.0`) and archived to `specs/completed/input-format-contract.md`.

@@ -1,7 +1,7 @@
 # Roadmap: Multi-Format Input Architecture, Workerized Encoding & Lottie Support
 
 **GitHub Issue**: None (Multi-PR Architectural Epic)
-**Status**: 🔵 In Progress (PR 1 of 5)
+**Status**: 🔵 In Progress (PR 2 of 5 completed; ready for PR 3)
 
 ## 🎯 Objective
 
@@ -44,12 +44,12 @@ Lottie animations frequently have larger dimensions, longer durations, or higher
 
 ## 📦 Iterative PR Breakdown
 
-- [ ] **PR 1 — Shared Input Format Contract & Registry** (`specs/pending/input-format-contract.md`)
+- [x] **PR 1 — Shared Input Format Contract & Registry** (`specs/completed/input-format-contract.md`)
   - Define `InputCapability`, `InputSource`, `InputProbeContext`, `InputProbeResult`, and `InputFormatProvider` in `shared/inputFormats/`.
   - Implement `InputFormatRegistry` and `SvgInputProvider` wrapping `shared/analyzeSvgAnimation.ts`.
   - Generalize `shared/types.ts` renderer message payloads (`LOAD_SOURCE` alongside backwards-compatible `LOAD_SVG`).
-- [ ] **PR 2 — Agnostic Renderer & CLI / MCP Pipeline Refactor**
-  - Web Studio: Replace `SvgRenderer`-coupled state/hooks (`svgContent`, `loadSvg`, `isSvgFile`) with `AnimationRendererHandle`, `RendererHost`, and `InputFormatRegistry` lookups; gate Bake & Clean UI on `supportsCaptureMethod`.
+- [x] **PR 2 — Agnostic Renderer & CLI / MCP Pipeline Refactor** (`specs/completed/agnostic-renderer-pipeline.md`)
+  - Web Studio: Replace `SvgRenderer`-coupled state/hooks (`svgContent`, `loadSvg`, `isSvgFile`) with `AnimationRendererHandle`, `RendererMonitor`, and `InputFormatRegistry` lookups; gate Bake & Clean UI on `supportsCaptureMethod` and use `provider.getBaseName()` + mandatory `inputFormat` telemetry.
   - CLI & MCP: Extract `CLIRendererStrategy` (`SvgCLIStrategy`) from `src/index.ts` and `src/mcp.ts` while preserving `svgPath`/`svgContent` compatibility.
 - [ ] **PR 3 — Web Studio Encoding Worker & Memory Optimization**
   - Move `compositeFrame` + encoders (`MediaBunnyEncoder`, `GifEncoder`, `ApngEncoder`) into a Dedicated Web Worker backed by `OffscreenCanvas` and transferable `ImageBitmap`s.
@@ -67,3 +67,4 @@ Lottie animations frequently have larger dimensions, longer durations, or higher
 ## 📝 Change Log
 
 - 2026-12-06: Initial 5-PR roadmap established and saved in `specs/pending/multi-format-input-roadmap.md`.
+- 2026-12-07: Completed PR 1 & PR 2 (merged PR #294 into PR #292, archived both specs to `specs/completed/`, released `v0.45.0`); updated PR 4 scope for user-visible copy generalization.
