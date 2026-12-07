@@ -1,13 +1,20 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { InputSource } from '@shared/inputFormats';
 import './ConfigPanel.stories.scss';
 import { ConfigPanel } from './ConfigPanel';
+
+const SAMPLE_SVG_SOURCE: InputSource = {
+  formatId: 'svg',
+  data: '<svg></svg>',
+  fileName: 'animation.svg',
+};
 
 const meta: Meta<typeof ConfigPanel> = {
   title: 'Components/ConfigPanel',
   component: ConfigPanel,
   args: {
-    svgContent: null,
-    onSvgContentChange: (_c, n) => console.log('SVG content change', n),
+    inputSource: null,
+    onInputSourceChange: (_s, n) => console.log('Input source change', n),
     fileName: 'animation.mp4',
     onFileNameChange: (n) => console.log('File name change', n),
     duration: 5,
@@ -56,7 +63,7 @@ export const Default: Story = {};
 
 export const WithSvg: Story = {
   args: {
-    svgContent: '<svg></svg>',
+    inputSource: SAMPLE_SVG_SOURCE,
     originalDim: { width: 1920, height: 1080, isDimensionsDetected: true },
     targetDim: { width: 1920, height: 1080 },
   },
@@ -64,7 +71,7 @@ export const WithSvg: Story = {
 
 export const TransparentEnabled: Story = {
   args: {
-    svgContent: '<svg></svg>',
+    inputSource: SAMPLE_SVG_SOURCE,
     format: 'webm',
     isTransparent: true,
     originalDim: { width: 1920, height: 1080, isDimensionsDetected: true },
@@ -74,7 +81,7 @@ export const TransparentEnabled: Story = {
 
 export const TransparentDisabled: Story = {
   args: {
-    svgContent: '<svg></svg>',
+    inputSource: SAMPLE_SVG_SOURCE,
     format: 'mp4',
     isTransparent: false,
     originalDim: { width: 1920, height: 1080, isDimensionsDetected: true },
@@ -85,7 +92,7 @@ export const TransparentDisabled: Story = {
 export const Rendering: Story = {
   args: {
     state: { isRendering: true, status: 'Processing...', progress: 45 },
-    svgContent: '<svg></svg>',
+    inputSource: SAMPLE_SVG_SOURCE,
     originalDim: { width: 1920, height: 1080, isDimensionsDetected: true },
     targetDim: { width: 1920, height: 1080 },
   },
@@ -93,14 +100,14 @@ export const Rendering: Story = {
 
 export const WithError: Story = {
   args: {
-    svgContent: '<svg></svg>',
+    inputSource: SAMPLE_SVG_SOURCE,
     originalDim: { isDimensionsDetected: false },
   },
 };
 
 export const LoopSupportedAnimated: Story = {
   args: {
-    svgContent: '<svg></svg>',
+    inputSource: SAMPLE_SVG_SOURCE,
     format: 'gif',
     loop: true,
     originalDim: { width: 1920, height: 1080, isDimensionsDetected: true },
@@ -110,7 +117,7 @@ export const LoopSupportedAnimated: Story = {
 
 export const LoopDisabledVideo: Story = {
   args: {
-    svgContent: '<svg></svg>',
+    inputSource: SAMPLE_SVG_SOURCE,
     format: 'mp4',
     loop: true,
     originalDim: { width: 1920, height: 1080, isDimensionsDetected: true },
@@ -120,7 +127,7 @@ export const LoopDisabledVideo: Story = {
 
 export const WithDurationWarning: Story = {
   args: {
-    svgContent: '<svg></svg>',
+    inputSource: SAMPLE_SVG_SOURCE,
     duration: 350,
     detectedDuration: 350,
     originalDim: { width: 1920, height: 1080, isDimensionsDetected: true },
@@ -130,7 +137,7 @@ export const WithDurationWarning: Story = {
 
 export const WithCustomDuration: Story = {
   args: {
-    svgContent: '<svg></svg>',
+    inputSource: SAMPLE_SVG_SOURCE,
     duration: 10,
     detectedDuration: 3.5,
     originalDim: { width: 1920, height: 1080, isDimensionsDetected: true },

@@ -1,4 +1,5 @@
-import { type RendererHandle } from './SvgRenderer';
+import type { InputSource } from '@shared/inputFormats';
+import type { AnimationRendererHandle } from '../types/renderer';
 import { SuccessView } from './SuccessView';
 import { RenderingView } from './RenderingView';
 import { LandingView } from './LandingView';
@@ -7,7 +8,7 @@ import { type SamplePreset } from '../utils/samples';
 import './MonitorPanel.scss';
 
 interface MonitorPanelProps {
-  svgContent: string | null;
+  inputSource: InputSource | null;
   renderedUrl: string | null;
   state: RenderState;
   fileName: string;
@@ -19,7 +20,7 @@ interface MonitorPanelProps {
   onBack: () => void;
   originalDim: { width: number; height: number };
   targetDim: { width: number; height: number };
-  rendererRef: React.RefObject<RendererHandle | null>;
+  rendererRef: React.RefObject<AnimationRendererHandle | null>;
   backgroundColor: string;
   isTransparent: boolean;
   onCancel: () => void;
@@ -28,7 +29,7 @@ interface MonitorPanelProps {
 }
 
 export const MonitorPanel = ({
-  svgContent,
+  inputSource,
   renderedUrl,
   state,
   fileName,
@@ -56,15 +57,16 @@ export const MonitorPanel = ({
           renderedUrl={renderedUrl}
           mimeType={mimeType}
           format={format}
+          inputFormat={inputSource?.formatId ?? 'unknown'}
           isTransparent={isTransparent}
           loop={loop}
           onDownload={onDownload}
           onBack={onBack}
         />
-      ) : svgContent || state.isRendering ? (
+      ) : inputSource || state.isRendering ? (
         <RenderingView
           state={state}
-          svgContent={svgContent}
+          inputSource={inputSource}
           originalDim={originalDim}
           targetDim={targetDim}
           rendererRef={rendererRef}

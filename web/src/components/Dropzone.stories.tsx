@@ -1,5 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Dropzone } from './Dropzone';
+import type { InputSource } from '@shared/inputFormats';
+
+const SAMPLE_SVG_SOURCE: InputSource = {
+  formatId: 'svg',
+  data: '<svg></svg>',
+  fileName: 'sample.svg',
+};
 
 const meta: Meta<typeof Dropzone> = {
   title: 'Components/Dropzone',
@@ -11,28 +18,28 @@ type Story = StoryObj<typeof Dropzone>;
 
 export const Default: Story = {
   args: {
-    svgContent: null,
+    inputSource: null,
     isDragging: false,
   },
 };
 
 export const HasContent: Story = {
   args: {
-    svgContent: '<svg></svg>',
+    inputSource: SAMPLE_SVG_SOURCE,
     isDragging: false,
   },
 };
 
 export const Disabled: Story = {
   args: {
-    svgContent: null,
+    inputSource: null,
     disabled: true,
   },
 };
 
 export const DisabledWithContent: Story = {
   args: {
-    svgContent: '<svg></svg>',
+    inputSource: SAMPLE_SVG_SOURCE,
     disabled: true,
   },
 };

@@ -16,8 +16,8 @@ const mockSample: SamplePreset = {
   duration: 3,
   fps: 30,
   isTransparent: true,
-  svgContent:
-    '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" /></svg>',
+  formatId: 'svg',
+  data: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" /></svg>',
 };
 
 test('SampleCard renders sample name, format tag, description, and preview', () => {

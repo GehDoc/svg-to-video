@@ -1,4 +1,5 @@
-import type { RendererHandle } from './SvgRenderer';
+import type { InputSource } from '@shared/inputFormats';
+import type { AnimationRendererHandle } from '../types/renderer';
 import { RendererMonitor } from './RendererMonitor';
 import { ProgressOverlay } from './ProgressOverlay';
 import { MetaDisplay } from './MetaDisplay';
@@ -8,10 +9,10 @@ import './RenderingView.scss';
 
 interface RenderingViewProps {
   state: RenderState;
-  svgContent: string | null;
+  inputSource: InputSource | null;
   originalDim: { width: number; height: number };
   targetDim: { width: number; height: number };
-  rendererRef: React.RefObject<RendererHandle | null>;
+  rendererRef: React.RefObject<AnimationRendererHandle | null>;
   backgroundColor: string;
   isTransparent: boolean;
   onCancel: () => void;
@@ -20,7 +21,7 @@ interface RenderingViewProps {
 
 export const RenderingView = ({
   state,
-  svgContent,
+  inputSource,
   originalDim,
   targetDim,
   rendererRef,
@@ -39,7 +40,7 @@ export const RenderingView = ({
         <>
           <RendererMonitor
             rendererRef={rendererRef}
-            svgContent={svgContent}
+            inputSource={inputSource}
             width={targetDim.width}
             height={targetDim.height}
             backgroundColor={backgroundColor}

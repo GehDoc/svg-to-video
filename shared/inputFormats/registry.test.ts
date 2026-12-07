@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   createDefaultInputFormatRegistry,
+  extractInputBaseName,
   inputFormatRegistry,
   InputFormatRegistry,
   SvgInputProvider,
@@ -12,11 +13,12 @@ function createMockProvider(
   overrides: Partial<InputCapability> & { id: string },
   canHandleFn: InputFormatProvider['canHandle'] = () => true
 ): InputFormatProvider {
+  const extensions = overrides.extensions ?? [`.${overrides.id}`];
   return {
     capability: {
       id: overrides.id,
       label: overrides.label ?? overrides.id.toUpperCase(),
-      extensions: overrides.extensions ?? [`.${overrides.id}`],
+      extensions,
       mimeTypes: overrides.mimeTypes ?? [`application/${overrides.id}`],
       isBinary: overrides.isBinary ?? false,
       supportsCaptureMethod: overrides.supportsCaptureMethod ?? false,
@@ -24,6 +26,7 @@ function createMockProvider(
       hasNativeFps: overrides.hasNativeFps ?? false,
     },
     canHandle: canHandleFn,
+    getBaseName: (fileName) => extractInputBaseName(fileName, extensions),
     validate: () => ({ valid: true }),
     probe: () => ({
       width: 100,
@@ -136,5 +139,16 @@ describe('InputFormatRegistry', () => {
         '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
     });
     expect(detected?.capability.id).toBe('svg');
+  });
+
+  it('extracts base names with compound extension precedence and path normalization', () => {
+    expect(
+      extractInputBaseName('/tmp/dir/hero.tgs', ['.tgs', '.lottie.json'])
+    ).toBe('hero');
+    expect(
+      extractInputBaseName('C:\\assets\\hero.lottie.json', ['.lottie.json'])
+    ).toBe('hero');
+    expect(extractInputBaseName('archive.tar.svg')).toBe('archive.tar');
+    expect(extractInputBaseName('.hidden', ['.svg'])).toBe('.hidden');
   });
 });

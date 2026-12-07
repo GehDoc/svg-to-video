@@ -1,4 +1,5 @@
 export {
+  extractInputBaseName,
   getInputByteLength,
   isInputBinaryData,
   type InputBinaryData,

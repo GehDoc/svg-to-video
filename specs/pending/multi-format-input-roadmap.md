@@ -14,7 +14,8 @@ Generalize `svg-to-video` from an SVG-only pipeline into an input-format-agnosti
 Mirroring `shared/formatCapabilities.ts` (which serves as the single source of truth for _output_ formats), `shared/inputFormats/` defines the single source of truth for _input_ formats:
 
 - **Shared Contract (`InputFormatProvider`)**:
-  - `capability`: `id`, `label`, `extensions`, `mimeTypes`, `isBinary`, and format-specific feature flags (`supportsCaptureMethod`, `supportsLivePreview`, `hasNativeFps`).
+  - `capability`: `id`, `label`, `extensions`, `mimeTypes`, `isBinary`, and format-specific feature flags (`supportsCaptureMethod`, `supportsLivePreview`, `hasNativeFps`, `defaultTelemetryCaptureMethod?`).
+  - `getBaseName(fileName)`: shared extension-aware base filename extraction across Web Studio and CLI.
   - `validate(data, context?)`: Strict schema/structural validation and security checks (e.g., blocking unsafe SVG payloads or external non-`data:` Lottie asset URLs).
   - `probe(data, context?)`: Extracts intrinsic `width`, `height`, `isDimensionsDetected`, `duration`, `hasAnimation`, `nativeFps`, and non-fatal `warnings`.
 - **Environment-Specific Hooks**:
@@ -56,6 +57,7 @@ Lottie animations frequently have larger dimensions, longer durations, or higher
 - [ ] **PR 4 — Lottie (`.json`) Support (Web Studio, CLI & MCP)**
   - Implement `LottieInputProvider` in `shared/inputFormats/` (with external asset SSRF/privacy guardrails).
   - Implement `LottieRenderer` (Web Studio `lottie-web` canvas renderer) and `LottieCLIStrategy` (Puppeteer harness).
+  - Generalize user-visible `"SVG"`-only copy across Web Studio (`Dropzone`, `ConfigPanel`, `LandingView`, `HeroStrip` using dynamic `inputFormatRegistry` labels/extensions), CLI/MCP descriptions, and update affected test selectors and visual baselines.
   - Add built-in Lottie sample(s), unit/CLI/MCP/E2E tests, and full Documentation, Security & SEO updates.
 - [ ] **PR 5 — `.lottie` (dotLottie) & `.tgs` Support**
   - Add ZIP (`.lottie`) and gzip (`.tgs`) unpacking layers feeding into `LottieInputProvider` across CLI, MCP, and Web Studio.

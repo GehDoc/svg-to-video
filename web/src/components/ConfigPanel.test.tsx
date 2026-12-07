@@ -11,8 +11,15 @@ import '@testing-library/jest-dom/vitest';
 import { ConfigPanel } from './ConfigPanel';
 import * as discoverFormats from '../utils/discoverFormats';
 import * as isTransparencySupported from '../utils/isTransparencySupported';
+import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 
 afterEach(cleanup);
+
+const SVG_SOURCE: InputSource = {
+  formatId: 'svg',
+  data: '<svg></svg>',
+  fileName: 'animation.svg',
+};
 
 vi.mock('../utils/discoverFormats', () => ({
   getFormatById: vi.fn(),
@@ -24,8 +31,8 @@ vi.mock('../utils/isTransparencySupported', () => ({
 }));
 
 const defaultProps = {
-  svgContent: null,
-  onSvgContentChange: vi.fn(),
+  inputSource: null,
+  onInputSourceChange: vi.fn(),
   fileName: 'animation.mp4',
   onFileNameChange: vi.fn(),
   duration: 5,
@@ -76,7 +83,7 @@ test('ConfigPanel: GIF with transparent background enables background color sele
     render(
       <ConfigPanel
         {...defaultProps}
-        svgContent="<svg></svg>"
+        inputSource={SVG_SOURCE}
         format="gif"
         isTransparent={true}
       />
@@ -95,7 +102,7 @@ test('ConfigPanel dependency: MP4 disables transparency toggle', async () => {
     render(
       <ConfigPanel
         {...defaultProps}
-        svgContent="<svg></svg>"
+        inputSource={SVG_SOURCE}
         format="mp4"
         isTransparent={false}
       />
@@ -114,7 +121,7 @@ test('ConfigPanel dependency: WebM enables transparency toggle', async () => {
     render(
       <ConfigPanel
         {...defaultProps}
-        svgContent="<svg></svg>"
+        inputSource={SVG_SOURCE}
         format="webm"
         isTransparent={false}
       />
@@ -130,7 +137,7 @@ test('ConfigPanel: displays validation error and disables export button', async 
     render(
       <ConfigPanel
         {...defaultProps}
-        svgContent="<svg></svg>"
+        inputSource={SVG_SOURCE}
         validationError="Format not supported"
       />
     );
@@ -147,7 +154,7 @@ test('ConfigPanel: duration input handles empty/invalid values by calling onDura
     render(
       <ConfigPanel
         {...defaultProps}
-        svgContent="<svg></svg>"
+        inputSource={SVG_SOURCE}
         onDurationChange={onDurationChange}
       />
     );
@@ -159,12 +166,12 @@ test('ConfigPanel: duration input handles empty/invalid values by calling onDura
   expect(onDurationChange).toHaveBeenCalledWith(0);
 });
 
-test('ConfigPanel: displays calculated target resolution when svgContent and detected dimensions are provided', async () => {
+test('ConfigPanel: displays calculated target resolution when inputSource and detected dimensions are provided', async () => {
   await act(async () => {
     render(
       <ConfigPanel
         {...defaultProps}
-        svgContent="<svg></svg>"
+        inputSource={SVG_SOURCE}
         originalDim={{ width: 1920, height: 1080, isDimensionsDetected: true }}
         targetDim={{ width: 1920, height: 1080 }}
       />
@@ -182,7 +189,7 @@ test('ConfigPanel: displays Capture Method helper text for Optimal and High Fide
     const { rerender } = render(
       <ConfigPanel
         {...defaultProps}
-        svgContent="<svg></svg>"
+        inputSource={SVG_SOURCE}
         captureMethod="optimal"
       />
     );
@@ -197,7 +204,7 @@ test('ConfigPanel: displays Capture Method helper text for Optimal and High Fide
     rerenderFn(
       <ConfigPanel
         {...defaultProps}
-        svgContent="<svg></svg>"
+        inputSource={SVG_SOURCE}
         captureMethod="high-fidelity"
       />
     );
@@ -223,12 +230,12 @@ test('ConfigPanel renders Browse Samples button and triggers onOpenSamples', asy
   expect(onOpenSamples).toHaveBeenCalledTimes(1);
 });
 
-test('ConfigPanel renders Clear SVG button, disabled when svgContent is absent and enabled when present', async () => {
+test('ConfigPanel renders Clear SVG button, disabled when inputSource is absent and enabled when present', async () => {
   const onClearSvg = vi.fn();
 
-  // 1. Without svgContent: button is present but disabled
+  // 1. Without inputSource: button is present but disabled
   const { rerender } = render(
-    <ConfigPanel {...defaultProps} svgContent={null} onClearSvg={onClearSvg} />
+    <ConfigPanel {...defaultProps} inputSource={null} onClearSvg={onClearSvg} />
   );
   const clearBtn = screen.getByRole('button', {
     name: /clear active svg and return to home screen/i,
@@ -236,11 +243,11 @@ test('ConfigPanel renders Clear SVG button, disabled when svgContent is absent a
   expect(clearBtn).toBeInTheDocument();
   expect(clearBtn).toBeDisabled();
 
-  // 2. With svgContent: button is enabled and actionable
+  // 2. With inputSource: button is enabled and actionable
   rerender(
     <ConfigPanel
       {...defaultProps}
-      svgContent="<svg></svg>"
+      inputSource={SVG_SOURCE}
       onClearSvg={onClearSvg}
     />
   );
@@ -266,7 +273,7 @@ test('ConfigPanel renders Loop Animation toggle for formats supporting loop', as
   render(
     <ConfigPanel
       {...defaultProps}
-      svgContent="<svg></svg>"
+      inputSource={SVG_SOURCE}
       format="gif"
       loop={true}
       onLoopChange={onLoopChange}
@@ -298,7 +305,7 @@ test('ConfigPanel renders disabled Loop Animation toggle for formats without loo
   render(
     <ConfigPanel
       {...defaultProps}
-      svgContent="<svg></svg>"
+      inputSource={SVG_SOURCE}
       format="mp4"
       loop={true}
       onLoopChange={vi.fn()}
@@ -318,7 +325,7 @@ test('ConfigPanel renders duration reset button when detectedDuration differs fr
   render(
     <ConfigPanel
       {...defaultProps}
-      svgContent="<svg></svg>"
+      inputSource={SVG_SOURCE}
       duration={10}
       detectedDuration={3.5}
       onDurationChange={onDurationChange}
@@ -336,7 +343,7 @@ test('ConfigPanel renders warning indicator and border when duration exceeds 5 m
   const { rerender } = render(
     <ConfigPanel
       {...defaultProps}
-      svgContent="<svg></svg>"
+      inputSource={SVG_SOURCE}
       duration={200}
       detectedDuration={200}
     />
@@ -349,7 +356,7 @@ test('ConfigPanel renders warning indicator and border when duration exceeds 5 m
   rerender(
     <ConfigPanel
       {...defaultProps}
-      svgContent="<svg></svg>"
+      inputSource={SVG_SOURCE}
       duration={350}
       detectedDuration={350}
     />
@@ -361,7 +368,7 @@ test('ConfigPanel renders warning indicator and border when duration exceeds 5 m
   rerender(
     <ConfigPanel
       {...defaultProps}
-      svgContent="<svg></svg>"
+      inputSource={SVG_SOURCE}
       duration={10}
       detectedDuration={350}
     />
@@ -369,4 +376,94 @@ test('ConfigPanel renders warning indicator and border when duration exceeds 5 m
 
   expect(screen.queryByText(/long duration/i)).not.toBeInTheDocument();
   expect(durationInput).not.toHaveClass('input-warning');
+});
+
+test('ConfigPanel disables Capture Method when active input format has supportsCaptureMethod=false', () => {
+  const spy = vi.spyOn(inputFormatRegistry, 'get').mockReturnValue({
+    capability: {
+      id: 'lottie-json',
+      label: 'Lottie',
+      extensions: ['.json'],
+      mimeTypes: ['application/json'],
+      isBinary: false,
+      supportsCaptureMethod: false,
+      supportsLivePreview: true,
+      hasNativeFps: true,
+    },
+    canHandle: () => true,
+    getBaseName: (name) => name.replace(/\.json$/i, ''),
+    validate: () => ({ valid: true }),
+    probe: () => ({
+      width: 512,
+      height: 512,
+      isDimensionsDetected: true,
+      hasAnimation: true,
+      aspectRatio: 'square',
+    }),
+  });
+
+  try {
+    render(
+      <ConfigPanel
+        {...defaultProps}
+        inputSource={{ formatId: 'lottie-json', data: '{}' }}
+      />
+    );
+
+    const captureSelect = screen.getByLabelText(/Capture Method/i);
+    expect(captureSelect).toBeDisabled();
+    expect(
+      screen.getByText(/Capture Method only applies to SVG inputs/i)
+    ).toBeInTheDocument();
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test('ConfigPanel derives output fileName via provider.getBaseName on file upload', () => {
+  const onInputSourceChange = vi.fn();
+  const originalFileReader = globalThis.FileReader;
+
+  class MockFileReader {
+    result: string | ArrayBuffer | null = null;
+    onload: ((event: ProgressEvent<FileReader>) => void) | null = null;
+    readAsText() {
+      this.result = '<svg width="10" height="10"></svg>';
+      this.onload?.({
+        target: { result: this.result },
+      } as ProgressEvent<FileReader>);
+    }
+  }
+
+  vi.stubGlobal('FileReader', MockFileReader);
+  try {
+    render(
+      <ConfigPanel
+        {...defaultProps}
+        onInputSourceChange={onInputSourceChange}
+      />
+    );
+
+    const fileInput = document.querySelector(
+      'input[type="file"]'
+    ) as HTMLInputElement;
+    const file = new File(
+      ['<svg width="10" height="10"></svg>'],
+      'My.Hero.SVG',
+      { type: 'image/svg+xml' }
+    );
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    expect(onInputSourceChange).toHaveBeenCalledWith(
+      {
+        formatId: 'svg',
+        data: '<svg width="10" height="10"></svg>',
+        fileName: 'My.Hero.SVG',
+      },
+      'My.Hero.mp4',
+      'file-picker'
+    );
+  } finally {
+    vi.stubGlobal('FileReader', originalFileReader);
+  }
 });

@@ -50,6 +50,7 @@ test('SuccessView renders MP4 success state correctly', () => {
       fileSize="1.2 MB"
       renderedUrl="blob:test"
       mimeType="video/mp4"
+      inputFormat="svg"
       onDownload={vi.fn()}
       onBack={vi.fn()}
     />
@@ -67,6 +68,7 @@ test('SuccessView video preview respects loop setting', () => {
       fileSize="1.2 MB"
       renderedUrl="blob:test"
       mimeType="video/mp4"
+      inputFormat="svg"
       loop={false}
       onDownload={vi.fn()}
       onBack={vi.fn()}
@@ -82,6 +84,7 @@ test('SuccessView video preview respects loop setting', () => {
       fileSize="1.2 MB"
       renderedUrl="blob:test"
       mimeType="video/mp4"
+      inputFormat="svg"
       loop={true}
       onDownload={vi.fn()}
       onBack={vi.fn()}
@@ -100,6 +103,7 @@ test('SuccessView handles copy action', async () => {
       renderedUrl="blob:test"
       mimeType="video/mp4"
       format="mp4"
+      inputFormat="svg"
       isTransparent={false}
       onDownload={vi.fn()}
       onBack={vi.fn()}
@@ -115,6 +119,7 @@ test('SuccessView handles copy action', async () => {
     expect(trackMock).toHaveBeenCalledWith('copy-data-url', {
       success: true,
       format: 'mp4',
+      inputFormat: 'svg',
       isTransparent: false,
       version: pkg.version,
     })
@@ -133,6 +138,7 @@ test('SuccessView renders GitHub Star and Sponsor links and tracks clicks', () =
       fileSize="1.2 MB"
       renderedUrl="blob:test"
       mimeType="video/mp4"
+      inputFormat="svg"
       onDownload={vi.fn()}
       onBack={vi.fn()}
     />
@@ -177,6 +183,7 @@ test('SuccessView applies checkerboard class when isTransparent is true', () => 
       fileSize="100 KB"
       renderedUrl="blob:test.png"
       mimeType="image/png"
+      inputFormat="svg"
       isTransparent={true}
       onDownload={vi.fn()}
       onBack={vi.fn()}
@@ -192,6 +199,7 @@ test('SuccessView applies checkerboard class when isTransparent is true', () => 
       fileSize="100 KB"
       renderedUrl="blob:test.png"
       mimeType="image/png"
+      inputFormat="svg"
       isTransparent={false}
       onDownload={vi.fn()}
       onBack={vi.fn()}
@@ -207,6 +215,7 @@ test('SuccessView renders img tag for png/gif (image/ MIME types)', () => {
       fileSize="100 KB"
       renderedUrl="blob:test.png"
       mimeType="image/png"
+      inputFormat="svg"
       onDownload={vi.fn()}
       onBack={vi.fn()}
     />
@@ -221,6 +230,7 @@ test('SuccessView renders img tag for png/gif (image/ MIME types)', () => {
       fileSize="100 KB"
       renderedUrl="blob:test.gif"
       mimeType="image/gif"
+      inputFormat="svg"
       onDownload={vi.fn()}
       onBack={vi.fn()}
     />

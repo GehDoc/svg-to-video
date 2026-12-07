@@ -12,6 +12,7 @@ export type CaptureMethodType =
 
 export interface FileLoadEventProperties {
   method?: 'file-picker' | 'drag-and-drop' | 'sample';
+  inputFormat: string;
   aspectRatio: 'square' | 'landscape' | 'portrait' | 'unknown';
   hasAnimation: boolean;
   detectedDuration?: number;
@@ -22,6 +23,7 @@ export interface FileLoadEventProperties {
 
 export interface ConversionStartEventProperties {
   format: string;
+  inputFormat: string;
   isTransparent: boolean;
   captureMethod: CaptureMethodType;
   fps: number;
@@ -30,6 +32,7 @@ export interface ConversionStartEventProperties {
 
 export interface ConversionSuccessEventProperties {
   format: string;
+  inputFormat: string;
   isTransparent: boolean;
   captureMethod: CaptureMethodType;
   fps: number;
@@ -41,6 +44,7 @@ export interface ConversionSuccessEventProperties {
 export interface ConversionFailedEventProperties {
   error: string;
   format: string;
+  inputFormat: string;
   isTransparent: boolean;
   captureMethod: CaptureMethodType;
   processDurationSec: number;
@@ -48,6 +52,7 @@ export interface ConversionFailedEventProperties {
 
 export interface ConversionCancelEventProperties {
   format: string;
+  inputFormat: string;
   isTransparent: boolean;
   captureMethod: CaptureMethodType;
   processDurationSec: number;
@@ -61,11 +66,13 @@ export interface ClickSponsorEventProperties {
 export interface CopyDataUrlEventProperties {
   success: boolean;
   format?: string;
+  inputFormat: string;
   isTransparent?: boolean;
 }
 
 export interface DownloadResultEventProperties {
   format?: string;
+  inputFormat: string;
   isTransparent?: boolean;
 }
 

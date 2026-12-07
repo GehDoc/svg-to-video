@@ -1,13 +1,11 @@
 import { useState, useCallback, useRef } from 'react';
-import type { RendererHandle } from '../components/SvgRenderer';
+import type { AnimationRendererHandle } from '../types/renderer';
 import { formatRegistry } from '../utils/encoders/Registry';
 import type { VideoMetadata } from '@shared/metadata';
 import { ConversionTracker } from '@shared/rendererTracking';
 import { trackEvent } from '../utils/analytics';
-import { parseSvgDimensions } from '@shared/analyzeSvgAnimation.js';
+import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 import { compositeFrame } from '@shared/canvasCompositing';
-
-export { parseSvgDimensions };
 
 export type ResolutionPreset = 'original' | '720p' | '1080p';
 export type CaptureMethod = 'optimal' | 'high-fidelity';
@@ -68,7 +66,7 @@ export const calculateFinalDimensions = (
 import { VideoEncoder } from '../utils/encoders/types';
 
 export const useRenderer = (
-  rendererRef: React.RefObject<RendererHandle | null>
+  rendererRef: React.RefObject<AnimationRendererHandle | null>
 ) => {
   const [state, setState] = useState<RenderState>({
     isRendering: false,
@@ -81,8 +79,13 @@ export const useRenderer = (
   const activeTrackerRef = useRef<ConversionTracker | null>(null);
 
   const render = useCallback(
-    async (svgContent: string, settings: RenderSettings) => {
+    async (source: InputSource, settings: RenderSettings) => {
       if (!rendererRef.current) return;
+
+      const inputProvider = inputFormatRegistry.get(source.formatId);
+      if (!inputProvider) {
+        throw new Error(`Unsupported input format: ${source.formatId}`);
+      }
 
       const format = formatRegistry.getFormat(settings.format);
       if (!format) throw new Error(`Unknown format: ${settings.format}`);
@@ -96,8 +99,12 @@ export const useRenderer = (
       const tracker = new ConversionTracker(
         {
           format: settings.format,
+          inputFormat: source.formatId,
           isTransparent: settings.isTransparent,
-          captureMethod: settings.captureMethod,
+          captureMethod: inputProvider.capability.supportsCaptureMethod
+            ? settings.captureMethod
+            : (inputProvider.capability.defaultTelemetryCaptureMethod ??
+              'canvas'),
           fps: settings.fps,
           videoDurationSec,
         },
@@ -109,15 +116,16 @@ export const useRenderer = (
       setState({ isRendering: true, progress: 0, status: 'Initializing...' });
 
       try {
-        const { width: origWidth, height: origHeight } =
-          parseSvgDimensions(svgContent);
+        const { width: origWidth, height: origHeight } = inputProvider.probe(
+          source.data
+        );
         const { width, height } = calculateFinalDimensions(
           origWidth,
           origHeight,
           settings
         );
 
-        await rendererRef.current.loadSvg(svgContent, width, height);
+        await rendererRef.current.loadSource(source, width, height);
 
         const isSupported = await format.isSupported({ width, height });
         if (!isSupported) {
@@ -186,17 +194,31 @@ export const useRenderer = (
             settings.captureMethod,
             settings.isTransparent
           );
-          compositeFrame(
-            ctx,
-            bitmap,
-            width,
-            height,
-            backgroundColor,
-            encoder.needsColorKeying
-          );
+          try {
+            if (cancelRef.current) {
+              encoder.cancel();
+              tracker.cancel();
+              setState({
+                isRendering: false,
+                progress: 0,
+                status: 'Cancelled',
+              });
+              return;
+            }
 
-          await encoder.addFrame(timeMs, frameDuration);
-          bitmap.close();
+            compositeFrame(
+              ctx,
+              bitmap,
+              width,
+              height,
+              backgroundColor,
+              encoder.needsColorKeying
+            );
+
+            await encoder.addFrame(timeMs, frameDuration);
+          } finally {
+            bitmap.close();
+          }
 
           const elapsedTime = (performance.now() - startTime) / 1000;
           const eta = Math.round((totalFrames - frame) * (elapsedTime / frame));
@@ -223,50 +245,53 @@ export const useRenderer = (
             settings.isTransparent
           );
 
-          for (let frame = 1; frame <= totalHoldFrames; frame++) {
-            if (cancelRef.current) {
-              encoder.cancel();
-              tracker.cancel();
-              setState({
-                isRendering: false,
-                progress: 0,
-                status: 'Cancelled',
-              });
-              return;
+          try {
+            for (let frame = 1; frame <= totalHoldFrames; frame++) {
+              if (cancelRef.current) {
+                encoder.cancel();
+                tracker.cancel();
+                setState({
+                  isRendering: false,
+                  progress: 0,
+                  status: 'Cancelled',
+                });
+                return;
+              }
+              const currentFrame = totalAnimationFrames + frame;
+              const timeMs = (currentFrame - 1) * frameDuration;
+
+              compositeFrame(
+                ctx,
+                finalBitmap,
+                width,
+                height,
+                backgroundColor,
+                encoder.needsColorKeying
+              );
+
+              await encoder.addFrame(timeMs, frameDuration);
+
+              const elapsedTime = (performance.now() - startTime) / 1000;
+              const eta = Math.round(
+                (totalFrames - currentFrame) * (elapsedTime / currentFrame)
+              );
+
+              setState((prevState) => ({
+                ...prevState,
+                isRendering: true,
+                progress: Math.round((currentFrame / totalFrames) * 100),
+                status: `Adding hold frame ${frame}/${totalHoldFrames}...`,
+                meta: {
+                  originalSize: prevState.meta?.originalSize || '',
+                  finalSize: prevState.meta?.finalSize || '',
+                  codec: prevState.meta?.codec || '',
+                  eta,
+                },
+              }));
             }
-            const currentFrame = totalAnimationFrames + frame;
-            const timeMs = (currentFrame - 1) * frameDuration;
-
-            compositeFrame(
-              ctx,
-              finalBitmap,
-              width,
-              height,
-              backgroundColor,
-              encoder.needsColorKeying
-            );
-
-            await encoder.addFrame(timeMs, frameDuration);
-
-            const elapsedTime = (performance.now() - startTime) / 1000;
-            const eta = Math.round(
-              (totalFrames - currentFrame) * (elapsedTime / currentFrame)
-            );
-
-            setState((prevState) => ({
-              ...prevState,
-              isRendering: true,
-              progress: Math.round((currentFrame / totalFrames) * 100),
-              status: `Adding hold frame ${frame}/${totalHoldFrames}...`,
-              meta: {
-                originalSize: prevState.meta?.originalSize || '',
-                finalSize: prevState.meta?.finalSize || '',
-                codec: prevState.meta?.codec || '',
-                eta,
-              },
-            }));
+          } finally {
+            finalBitmap.close();
           }
-          finalBitmap.close();
         }
 
         setState({

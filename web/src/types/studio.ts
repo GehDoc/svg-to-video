@@ -1,5 +1,6 @@
 import type { ResolutionPreset } from '../hooks/useRenderer';
 import type { VideoMetadata } from '../../../shared/metadata';
+import type { InputSource } from '@shared/inputFormats';
 
 export interface StudioConfig {
   duration: number;
@@ -33,7 +34,7 @@ export const DEFAULT_STUDIO_CONFIG: Readonly<StudioConfig> = Object.freeze({
 });
 
 export interface StudioSourceState {
-  svgContent: string | null;
+  inputSource: InputSource | null;
   fileName: string;
   detectedDuration?: number;
   originalDim: {
@@ -44,7 +45,7 @@ export interface StudioSourceState {
 }
 
 export const DEFAULT_SOURCE_STATE: Readonly<StudioSourceState> = Object.freeze({
-  svgContent: null,
+  inputSource: null,
   fileName: 'animation.mp4',
   detectedDuration: undefined,
   originalDim: Object.freeze({

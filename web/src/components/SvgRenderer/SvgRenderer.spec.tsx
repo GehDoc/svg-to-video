@@ -4,7 +4,7 @@ import '@testing-library/jest-dom/vitest';
 import { composeStories } from '@storybook/react';
 import * as stories from './SvgRenderer.stories';
 import { createRef } from 'react';
-import type { RendererHandle } from '.';
+import type { AnimationRendererHandle } from '../../types/renderer';
 
 afterEach(cleanup);
 
@@ -24,7 +24,7 @@ const DEFAULT_TEST_TIMEOUT = 10000;
  * Handles ImageBitmap transfer to canvas and cleanup.
  */
 async function captureFrameAsDataUrl(
-  ref: React.RefObject<RendererHandle | null>,
+  ref: React.RefObject<AnimationRendererHandle | null>,
   method: 'optimal' | 'high-fidelity' = 'optimal',
   transparent: boolean = false
 ): Promise<string> {
@@ -42,7 +42,7 @@ async function captureFrameAsDataUrl(
 }
 
 test('SMIL Animation - Frame Comparison and Visual Regression', async () => {
-  const ref = createRef<RendererHandle>();
+  const ref = createRef<AnimationRendererHandle>();
 
   render(<SMILAnimation ref={ref} />);
 
@@ -66,7 +66,7 @@ test('SMIL Animation - Frame Comparison and Visual Regression', async () => {
 });
 
 test('Animation Stress Test - Visual Regression', async () => {
-  const ref = createRef<RendererHandle>();
+  const ref = createRef<AnimationRendererHandle>();
 
   render(<AnimationStressTest ref={ref} />);
 
@@ -84,7 +84,7 @@ test('Animation Stress Test - Visual Regression', async () => {
 });
 
 test('Filter Fidelity - Visual Regression', async () => {
-  const ref = createRef<RendererHandle>();
+  const ref = createRef<AnimationRendererHandle>();
 
   render(<FilterFidelity ref={ref} />);
 
@@ -98,7 +98,7 @@ test('Filter Fidelity - Visual Regression', async () => {
 });
 
 test('Transparent Background Test - Visual Regression', async () => {
-  const ref = createRef<RendererHandle>();
+  const ref = createRef<AnimationRendererHandle>();
 
   render(<TransparentBackgroundTest ref={ref} />);
 
@@ -113,7 +113,7 @@ test('Transparent Background Test - Visual Regression', async () => {
 });
 
 test('CSS Animation Test - Frame Comparison and Visual Regression', async () => {
-  const ref = createRef<RendererHandle>();
+  const ref = createRef<AnimationRendererHandle>();
 
   render(<CSSAnimation ref={ref} />);
 
@@ -135,7 +135,7 @@ test('CSS Animation Test - Frame Comparison and Visual Regression', async () => 
 });
 
 test('Stripped Tags Animation (set, animateMotion) - Frame Comparison', async () => {
-  const ref = createRef<RendererHandle>();
+  const ref = createRef<AnimationRendererHandle>();
 
   render(<StrippedTagsAnimation ref={ref} />);
 

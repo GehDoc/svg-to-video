@@ -2,7 +2,8 @@ import { useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { within, expect, waitFor } from 'storybook/test';
 import './SvgRenderer.stories.scss';
-import SvgRenderer, { type RendererHandle } from './index';
+import SvgRenderer from './index';
+import type { AnimationRendererHandle } from '../../types/renderer';
 
 interface WrapperProps {
   backgroundColor: string;
@@ -13,15 +14,15 @@ interface WrapperProps {
   isTransparent?: boolean;
 }
 
-const Wrapper = forwardRef<RendererHandle, WrapperProps>(
+const Wrapper = forwardRef<AnimationRendererHandle, WrapperProps>(
   (
     { backgroundColor, svgContent, width, height, seekTime, isTransparent },
     ref
   ) => {
-    const rendererRef = useRef<RendererHandle>(null);
+    const rendererRef = useRef<AnimationRendererHandle>(null);
 
     useImperativeHandle(ref, () => ({
-      loadSvg: (s, w, h) => rendererRef.current!.loadSvg(s, w, h),
+      loadSource: (s, w, h) => rendererRef.current!.loadSource(s, w, h),
       seek: (t) => rendererRef.current!.seek(t),
       capture: (m) => rendererRef.current!.capture(m, false),
       isReady: () => rendererRef.current!.isReady(),
@@ -29,7 +30,11 @@ const Wrapper = forwardRef<RendererHandle, WrapperProps>(
 
     useEffect(() => {
       if (rendererRef.current) {
-        rendererRef.current.loadSvg(svgContent, width, height);
+        void rendererRef.current.loadSource(
+          { formatId: 'svg', data: svgContent },
+          width,
+          height
+        );
       }
     }, [svgContent, width, height]);
 
