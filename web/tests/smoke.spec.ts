@@ -106,7 +106,7 @@ test.describe('SVG to Video Web Smoke Test', () => {
 
     // 1. Click Browse Samples button in ConfigPanel
     const browseBtn = page.getByRole('button', {
-      name: /Browse sample SVG animations/i,
+      name: /Browse sample animations/i,
     });
     await expect(browseBtn).toBeVisible();
     await browseBtn.click();
@@ -125,7 +125,7 @@ test.describe('SVG to Video Web Smoke Test', () => {
     await expect(modal).toBeHidden();
     await expect(landingView).toBeHidden();
     const clearBtn = page.getByRole('button', {
-      name: /Clear active SVG and return to home screen/i,
+      name: /Clear active animation and return to home screen/i,
     });
     await expect(clearBtn).toBeEnabled();
 
@@ -148,7 +148,7 @@ test.describe('SVG to Video Web Smoke Test', () => {
     await expect(landingView).toBeVisible();
 
     const clearBtn = page.getByRole('button', {
-      name: /Clear active SVG and return to home screen/i,
+      name: /Clear active animation and return to home screen/i,
     });
     await expect(clearBtn).toBeDisabled();
 

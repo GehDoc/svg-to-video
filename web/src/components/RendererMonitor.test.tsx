@@ -18,6 +18,18 @@ vi.mock('./SvgRenderer', () => ({
   ),
 }));
 
+vi.mock('./LottieRenderer', () => ({
+  default: ({
+    inputSource,
+  }: {
+    inputSource?: { formatId: string; data: string | ArrayBuffer } | null;
+  }) => (
+    <div data-testid="mock-lottie-renderer">
+      {inputSource ? inputSource.formatId : 'empty'}
+    </div>
+  ),
+}));
+
 afterEach(cleanup);
 
 describe('RendererMonitor', () => {
@@ -35,6 +47,29 @@ describe('RendererMonitor', () => {
       />
     );
     expect(screen.getByTestId('mock-svg-renderer')).toHaveTextContent('svg');
+  });
+
+  test('mounts LottieRenderer when formatId is lottie-json', () => {
+    const ref = createRef<AnimationRendererHandle>();
+    render(
+      <RendererMonitor
+        rendererRef={ref}
+        inputSource={{ formatId: 'lottie-json', data: '{}' }}
+        width={400}
+        height={200}
+        backgroundColor="#123456"
+      />
+    );
+    expect(screen.getByTestId('mock-lottie-renderer')).toHaveTextContent(
+      'lottie-json'
+    );
+    const viewport = document.querySelector('.monitor-viewport') as HTMLElement;
+    expect(viewport.style.getPropertyValue('--monitor-bg')).toBe('#123456');
+    expect(viewport.style.getPropertyValue('--monitor-w')).toBe('400px');
+    expect(viewport.style.getPropertyValue('--monitor-aspect')).toBe(
+      '400 / 200'
+    );
+    expect(viewport.style.getPropertyValue('--monitor-ratio')).toBe('2');
   });
 
   test('renders unsupported fallback for unknown input formatId', () => {

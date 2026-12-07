@@ -202,7 +202,7 @@ export class GifEncoder implements VideoEncoder {
       throw new Error('No frames added');
     }
 
-    const { metadata, mimeType } = this.options;
+    const { metadata, mimeType, sourceLabel } = this.options;
     const encoder = this.encoder;
 
     try {
@@ -221,7 +221,7 @@ export class GifEncoder implements VideoEncoder {
       this.frameIndex = 0;
 
       if (metadata) {
-        gifBytes = injectGifMetadata(gifBytes, metadata);
+        gifBytes = injectGifMetadata(gifBytes, metadata, sourceLabel);
       }
 
       return new Blob([gifBytes], { type: mimeType || 'image/gif' });
@@ -248,9 +248,10 @@ export class GifEncoder implements VideoEncoder {
 }
 export function injectGifMetadata(
   gifBytes: Uint8Array<ArrayBuffer>,
-  metadata?: EncoderOptions['metadata']
+  metadata?: EncoderOptions['metadata'],
+  sourceLabel?: string
 ): Uint8Array<ArrayBuffer> {
-  return sharedInjectGifMetadata(gifBytes, metadata, pkg.version);
+  return sharedInjectGifMetadata(gifBytes, metadata, pkg.version, sourceLabel);
 }
 
 export class GifFormat extends BaseFormat {

@@ -18,6 +18,7 @@ export class WebmFormatGenerator extends BaseCLIFormatGenerator {
       inputPattern,
       pkgVersion,
       outputFileName,
+      sourceLabel,
     } = options;
 
     const args = ['-hide_banner', '-loglevel', 'warning', '-y'];
@@ -39,7 +40,11 @@ export class WebmFormatGenerator extends BaseCLIFormatGenerator {
       });
     }
 
-    const finalComment = mergeMetadataComments(userComment, pkgVersion);
+    const finalComment = mergeMetadataComments(
+      userComment,
+      pkgVersion,
+      sourceLabel
+    );
 
     const filters: string[] = [];
     if (hold && hold > 0) {

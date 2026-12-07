@@ -39,11 +39,17 @@ function createMockProvider(
 }
 
 describe('InputFormatRegistry', () => {
-  it('registers default SVG provider in inputFormatRegistry', () => {
+  it('registers default SVG and Lottie JSON providers in inputFormatRegistry', () => {
     const svg = inputFormatRegistry.get('svg');
     expect(svg).toBeInstanceOf(SvgInputProvider);
-    expect(inputFormatRegistry.getAllCapabilities()).toHaveLength(1);
-    expect(inputFormatRegistry.getSupportedExtensions()).toEqual(['.svg']);
+    expect(inputFormatRegistry.get('lottie-json')?.capability.id).toBe(
+      'lottie-json'
+    );
+    expect(inputFormatRegistry.getAllCapabilities()).toHaveLength(2);
+    expect(inputFormatRegistry.getSupportedExtensions()).toEqual([
+      '.svg',
+      '.json',
+    ]);
   });
 
   it('supports fluent registration and overwrites existing provider with same id', () => {
@@ -134,11 +140,17 @@ describe('InputFormatRegistry', () => {
 
   it('falls back to content sniffing across all providers when extension and MIME are missing', () => {
     const registry = createDefaultInputFormatRegistry();
-    const detected = registry.detect({
+    const detectedSvg = registry.detect({
       contentSample:
         '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
     });
-    expect(detected?.capability.id).toBe('svg');
+    expect(detectedSvg?.capability.id).toBe('svg');
+
+    const detectedLottie = registry.detect({
+      contentSample:
+        '{"v":"5.7.4","fr":30,"ip":0,"op":60,"w":200,"h":200,"layers":[]}',
+    });
+    expect(detectedLottie?.capability.id).toBe('lottie-json');
   });
 
   it('extracts base names with compound extension precedence and path normalization', () => {

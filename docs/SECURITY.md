@@ -6,7 +6,7 @@ This document outlines the security architecture, sandboxing model, and pre-flig
 
 ## 🔒 Security Architecture & Sandboxing Model
 
-`svg-to-video` processes CSS/SMIL-animated SVG files and transforms them into video/image assets via Puppeteer and FFmpeg. Because SVG files may contain embedded JavaScript (`<script>`) or CSS styling, the system is designed with multiple layers of isolation:
+`svg-to-video` processes CSS/SMIL-animated SVG files and self-contained Lottie (`.json`) animations, transforming them into video/image assets via Puppeteer and FFmpeg. Because untrusted SVG or Lottie payloads may contain embedded scripts (`<script>`), expressions, or external URLs, the system is designed with multiple layers of isolation:
 
 ### 1. Subprocess Execution & Parameter Safety
 
@@ -14,18 +14,22 @@ This document outlines the security architecture, sandboxing model, and pre-flig
 - **FFmpeg Executable Validation**: Custom FFmpeg paths supplied via `--ffmpeg-path` or `FFMPEG_PATH` / `FFMPEG_EXECUTABLE_PATH` are validated to exist on disk via `fs.existsSync()` before spawning, and are executed directly via typed argument arrays without shell interpolation.
 - **Machine Payload Boundaries**: Machine interfaces (`--json`) enforce closed, typed JSON payloads (`LoggerJsonOutput`) validated at runtime with type guards (`isLoggerJsonOutput`) to prevent improper data deserialization.
 
-### 2. Browser & Rendering Context Isolation
+### 2. Browser, Lottie & Rendering Context Isolation
 
 - **Headless Page Lifecycle**: Each conversion session creates an ephemeral Puppeteer page context (`browser.newPage()`) that is closed upon completion.
-- **Temporary Asset Sanitization**: Raw SVG strings ingested via MCP or API endpoints are written to isolated temporary directories (`fs.mkdtempSync`) and purged immediately after render completion.
+- **Lottie (`lottie_light_canvas`) Expression & SSRF Isolation**:
+  - Both Web Studio (`LottieRenderer`) and CLI (`LottieCLIStrategy`) exclusively load `lottie-web`'s `lottie_light_canvas` player (which omits `ExpressionManager` so untrusted Lottie `"x"` expressions are never evaluated with `eval`/`new Function`).
+  - `LottieInputProvider.validate()` rejects external network/file asset URLs (`assets[].u`, non-embedded `assets[].p`), rejects `data:image/svg+xml` payloads (permitting only raster base64 data URIs), and blocks external font paths (`fonts.list[].fPath`).
+  - `LottieCLIStrategy.setupPage()` enables `page.setRequestInterception(true)` to abort external network/file requests inside Chromium and passes Lottie JSON & background options cleanly as structured arguments to `page.evaluate(...)` (avoiding HTML/script interpolation).
+- **Temporary Asset Sanitization**: Raw SVG or Lottie JSON strings ingested via MCP or API endpoints are written to isolated temporary directories (`fs.mkdtempSync`) and purged immediately after render completion.
 
 ### 3. Transport, Network & Hosted Security (`MCP_HOSTED=true`)
 
 - **Stdio & SSE Transports**: The Model Context Protocol (MCP) server operates over standard I/O (`stdio`) by default in local environments, or containerized HTTP/SSE mode via `supergateway` (launched via `docker run gehdoc/svg-to-video mcp`, `docker run gehdoc/svg-to-video --mcp`, or `npm run mcp:sse`) to avoid container stdio corruption and isolate network workloads.
 - **Hosted Sandboxing Mode (`MCP_HOSTED=true`)**: When running in hosted or multi-tenant environments, setting `MCP_HOSTED=true` (or passing `--hosted`) automatically enforces path traversal rejection:
-  - Omits local filesystem path parameters (`svgFilePath` and `outDir`) from the MCP tool schemas exposed to clients.
-  - Rejects any requests providing local filesystem paths (`svgFilePath` or custom `outDir`).
-  - Restricts rendering input strictly to raw `svgContent`.
+  - Omits local filesystem path parameters (`inputFilePath`, `svgFilePath`, and `outDir`) from the MCP tool schemas exposed to clients.
+  - Rejects any requests providing local filesystem paths (`inputFilePath`, `svgFilePath`, or custom `outDir`).
+  - Restricts rendering input strictly to raw inline `inputContent` (or legacy `svgContent` alias).
   - Cleans up ephemeral `/tmp/` processing directories immediately after generating base64 in-band media responses.
   - Telemetry logs security path rejections under the `file-load` Umami event with `rejectionReason: "path-traversal-blocked"`.
 - **Docker Sandboxing**: For cloud agents or untrusted third-party SVG processing, running `svg-to-video` inside Docker (`docker run --rm -p 8080:8080 --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" gehdoc/svg-to-video --mcp`) provides complete OS-level container isolation.

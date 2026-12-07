@@ -45,6 +45,7 @@ const baseOptions: EncoderOptions = {
   isTransparent: false,
   format: 'gif',
   mimeType: 'image/gif',
+  sourceLabel: 'SVG',
 };
 
 describe('encodingWorkerClient & worker protocol', () => {

@@ -84,10 +84,6 @@
   &:focus-within {
     transform: translateY(-2px);
     border-color: var(--primary);
-
-    .sample-preview svg * {
-      animation-play-state: running !important;
-    }
   }
 
   .sample-preview {
@@ -100,14 +96,19 @@
     padding: 0.75rem;
     box-sizing: border-box;
 
-    svg {
+    svg,
+    canvas {
       max-height: 100%;
       max-width: 100%;
       display: block;
+    }
 
-      * {
-        animation-play-state: paused !important;
-      }
+    &[data-playing='false'] svg * {
+      animation-play-state: paused;
+    }
+
+    &[data-playing='true'] svg * {
+      animation-play-state: running;
     }
   }
 
@@ -131,6 +132,23 @@
     font-weight: 600;
     color: var(--text-h);
     margin: 0;
+  }
+
+  .sample-tags {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+  }
+
+  .sample-input-tag {
+    font-size: 0.65rem;
+    font-weight: 600;
+    padding: 0.15rem 0.35rem;
+    border-radius: 4px;
+    background: var(--panel);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
   }
 
   .sample-tag {

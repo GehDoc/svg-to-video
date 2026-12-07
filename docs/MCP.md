@@ -6,9 +6,9 @@ This document describes how to connect `svg-to-video` to AI Assistants (Claude D
 
 ## 🌟 Overview
 
-AI coding assistants frequently generate complex animated vector graphics (SVGs with CSS keyframes, SMIL, or Web Animations API). However, running in text/headless contexts, LLMs lack native tools to compile these SVGs into downloadable video or animated image assets (`.mp4`, `.webm`, `.gif`, `.apng`).
+AI coding assistants frequently generate or process animated vector graphics (SVGs with CSS keyframes/SMIL and Lottie `.json` animations). However, running in text/headless contexts, LLMs lack native tools to compile these animations into downloadable video or animated image assets (`.mp4`, `.webm`, `.gif`, `.apng`).
 
-`svg-to-video` provides a standard Model Context Protocol (MCP) server and file-based agent skill (`SKILL.md`) that allow AI assistants to render their SVG animations programmatically with high fidelity, background transparency, and auto-detected durations.
+`svg-to-video` provides a standard Model Context Protocol (MCP) server and file-based agent skill (`SKILL.md`) that allow AI assistants to render SVG and Lottie `.json` animations programmatically with high fidelity, background transparency, native FPS reporting, and auto-detected durations.
 
 Official package metadata is published to the [Model Context Protocol Registry](https://registry.modelcontextprotocol.io/?q=io.github.GehDoc%2Fsvg-to-video) via `mcp.json`.
 
@@ -35,13 +35,13 @@ Add `svg-to-video` to your assistant's MCP configuration file (e.g. `claude_desk
 
 ### Step 2: Prompt Your AI Assistant
 
-Ask your agent to convert an SVG file or generate a new animated vector graphic:
+Ask your agent to convert an SVG or Lottie `.json` file or generate a new animated vector graphic:
 
 > _"Convert `examples/example.svg` into a 60fps transparent WebM video with custom resolution 1080x1920."_
 
 ### Step 3: Receive Generated Media
 
-The AI assistant invokes `render_svg_to_video` in the background and returns the path to the rendered video file.
+The AI assistant invokes `render_svg_to_video` in the background and returns JSON metadata plus Base64 media in-band (`image` content for `gif`/`apng`, or an embedded `resource` at `urn:svg-to-video:media` for video formats). When `outDir` is supplied in local mode, the JSON payload also includes the saved `outputFile` path.
 
 ---
 
@@ -76,7 +76,7 @@ docker run --rm -p 8080:8080 --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" geh
 docker run -i --rm --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" gehdoc/svg-to-video mcp:stdio
 ```
 
-> **Note**: Chromium memory constraints in containerized environments require passing `--shm-size=2gb` and `-e PUPPETEER_ARGS="--no-sandbox"` to prevent browser crashes during heavy rendering. In SSE mode, the port defaults to `8080` (or dynamically matches `$PORT` if set by cloud container hosts). Both `mcp` and `--mcp` flags are supported.
+> **Note**: Chromium memory constraints in containerized environments require passing `--shm-size=2gb` and `-e PUPPETEER_ARGS="--no-sandbox"` to prevent browser crashes during heavy rendering. In SSE mode, the port defaults to `8080` (or dynamically matches `$PORT` if set by cloud container hosts). Docker `mcp`, `--mcp`, and `mcp:sse` automatically launch the server with `--hosted` (`MCP_HOSTED` path sandboxing), whereas `mcp:stdio` runs local stdio unless `--hosted` or `MCP_HOSTED=true` is set.
 
 ### 🛠 Local Development & Building (Contributors)
 
@@ -98,19 +98,20 @@ To test a local checkout of the repository as an MCP server:
 ### 🔒 Security, Telemetry & Privacy
 
 - **Stdio & SSE Transports**: The MCP server supports standard `stdio` (preferred for local shells and agents via `npx` or `node` for lightweight, zero-port execution) or containerized HTTP/SSE mode via `supergateway` (preferred for Docker to prevent stdio stream corruption, accessible at `http://localhost:8080/sse`).
-- **Hosted Sandboxing (`MCP_HOSTED=true` / `--hosted`)**: Enforces path traversal security by omitting local filesystem parameters (`svgFilePath` and `outDir`) from tool schemas and rejecting any local path arguments in multi-tenant or web environments, ensuring pure in-band media delivery. Activated via `MCP_HOSTED=true` environment variable or `--hosted` CLI flag. For details, see **[docs/SECURITY.md](./SECURITY.md)**.
+- **Hosted Sandboxing (`MCP_HOSTED=true` / `--hosted`)**: Enforces path traversal security by omitting local filesystem parameters (`inputFilePath`, `svgFilePath`, and `outDir`) from tool schemas and rejecting any local path arguments in multi-tenant or web environments, ensuring Base64 media delivery. Activated via `MCP_HOSTED=true` environment variable or `--hosted` CLI flag. For details, see **[docs/SECURITY.md](./SECURITY.md)**.
 - **Anonymous Telemetry**: Standard usage events (`file-load`, `conversion-start`, `conversion-success`) are reported anonymously to Umami for feature improvement without collecting file contents or PII. To opt out, set `DO_NOT_TRACK=1` in your environment. See **[docs/ANALYTICS.md](./ANALYTICS.md)** for full event schemas and opt-out details.
 
 ### 🌿 Environment Variables
 
 The MCP server respects the following environment variables (defined in `mcp.json`):
 
-| Environment Variable        | Format     | Description                                                                                       | Default |
-| :-------------------------- | :--------- | :------------------------------------------------------------------------------------------------ | :------ |
-| `DO_NOT_TRACK`              | `string`   | Set to `1` or `true` to opt out of anonymous telemetry collection.                                | `0`     |
-| `MCP_HOSTED`                | `boolean`  | Set to `true` or `1` (or pass `--hosted` CLI flag) to enforce path traversal security sandboxing. | `false` |
-| `PUPPETEER_EXECUTABLE_PATH` | `filepath` | Custom file path to a system Chromium or Chrome binary.                                           | —       |
-| `PUPPETEER_ARGS`            | `string`   | Additional command-line flags to pass to Puppeteer Chromium (e.g., `--no-sandbox`).               | —       |
+| Environment Variable        | Format     | Description                                                                                                          | Default |
+| :-------------------------- | :--------- | :------------------------------------------------------------------------------------------------------------------- | :------ |
+| `DO_NOT_TRACK`              | `string`   | Set to `1` or `true` to opt out of anonymous telemetry collection.                                                   | `0`     |
+| `MCP_HOSTED`                | `boolean`  | Set to `true` or `1` (or pass `--hosted` CLI flag) to enforce path traversal security sandboxing.                    | `false` |
+| `PUPPETEER_EXECUTABLE_PATH` | `filepath` | Custom file path to a system Chromium or Chrome binary.                                                              | —       |
+| `PUPPETEER_ARGS`            | `string`   | Additional command-line flags to pass to Puppeteer Chromium (e.g., `--no-sandbox`).                                  | —       |
+| `FFMPEG_PATH`               | `filepath` | Custom file path to an FFmpeg binary executable (overrides system `PATH`; CLI also checks `FFMPEG_EXECUTABLE_PATH`). | —       |
 
 ---
 
@@ -120,34 +121,34 @@ The MCP server (`src/mcp.ts`) exposes two primary tools over `stdio` (or SSE via
 
 ### 1. `render_svg_to_video`
 
-Converts raw SVG content or an SVG file path into a video or animated image file.
+Converts raw SVG or Lottie JSON content (or a local `.svg`/`.json` file path) into a video or animated image file.
 
-| Parameter     | Type                | Default            | Description                                                                                                                                                     |
-| :------------ | :------------------ | :----------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `svgFilePath` | `string`            | —                  | Path to the input `.svg` file.                                                                                                                                  |
-| `svgContent`  | `string`            | —                  | Raw SVG XML string (if `svgFilePath` is not provided).                                                                                                          |
-| `outDir`      | `string`            | current dir        | Directory to save output file.                                                                                                                                  |
-| `fps`         | `number`            | `60`               | Frames per second.                                                                                                                                              |
-| `duration`    | `number`            | _auto-detected_    | Desired animation duration in seconds.                                                                                                                          |
-| `format`      | `string`            | `mp4` / `webm`     | Output format (`mp4`, `webm`, `gif`, `apng`, `mkv`, `mov`).                                                                                                     |
-| `transparent` | `boolean`           | `false`            | Enable full alpha-channel background transparency. Can be used with `bgColor` for formats requiring color keying (e.g. `gif`).                                  |
-| `resolution`  | `string`            | `original`         | Resolution preset (`original`, `1080p`, `720p`) or custom formatted string (e.g. `1080x1080`, `1080x1920`).                                                     |
-| `scale`       | `number`            | `1`                | Scale factor (1-4) for original resolution.                                                                                                                     |
-| `bgColor`     | `string`            | —                  | Background hex color (e.g. `#ffffff`). Can be used with `transparent` for formats requiring color keying (e.g. `gif`).                                          |
-| `hold`        | `number`            | `0`                | Seconds to freeze the final frame.                                                                                                                              |
-| `bitrate`     | `string`            | —                  | Target video bitrate (e.g., `5M`, `2000k`) for video formats (`mp4`, `webm`, `mov`, `mkv`).                                                                     |
-| `crf`         | `number`            | `20` (mp4/mkv/mov) | Constant Rate Factor (`0`-`63`) for video formats (e.g., `18`-`28`).                                                                                            |
-| `quality`     | `number`            | —                  | Quality/compression level (`1`-`100`) for animated exports (`gif` palette max colors 16-256, `apng` zlib compression 1-9).                                      |
-| `loop`        | `number \| boolean` | `0` (infinite)     | Number of times to loop animated formats (`gif`, `apng`), or `false` to disable looping. `0` = infinite, `1` or `-1` / `false` = play once, `N` = loop N times. |
+| Parameter       | Type                | Default                              | Description                                                                                                                                                                                  |
+| :-------------- | :------------------ | :----------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inputFilePath` | `string`            | —                                    | Path to the input `.svg` or `.json` file (local mode only; `svgFilePath` remains supported as a deprecated alias).                                                                           |
+| `inputContent`  | `string`            | —                                    | Raw SVG XML or Lottie JSON string (`svgContent` remains supported as a deprecated alias).                                                                                                    |
+| `outDir`        | `string`            | _ephemeral (in-band Base64 only)_    | Local output directory to preserve the generated file. When omitted (or in hosted mode), renders to a purged temp directory, omits `outputFile`, and delivers Base64 media strictly in-band. |
+| `fps`           | `number`            | `60`                                 | Frames per second.                                                                                                                                                                           |
+| `duration`      | `number`            | _auto-detected_                      | Desired animation duration in seconds.                                                                                                                                                       |
+| `format`        | `string`            | `mp4` / `webm`                       | Output format (`mp4`, `webm`, `gif`, `apng`, `mkv`, `mov`).                                                                                                                                  |
+| `transparent`   | `boolean`           | `false`                              | Enable full alpha-channel background transparency (`webm`, `mkv`, `mov`, `gif`, `apng`). Can be used with `bgColor` for formats requiring color keying (e.g. `gif`).                         |
+| `resolution`    | `string`            | `original`                           | Resolution preset (`original`, `1080p`, `720p`) or custom formatted string (e.g. `1080x1080`, `1080x1920`).                                                                                  |
+| `scale`         | `number`            | `1`                                  | Scale factor (1-4) for original resolution.                                                                                                                                                  |
+| `bgColor`       | `string`            | —                                    | Background hex color (e.g. `#ffffff`). Can be used with `transparent` for formats requiring color keying (e.g. `gif`).                                                                       |
+| `hold`          | `number`            | `0`                                  | Seconds to freeze the final frame.                                                                                                                                                           |
+| `bitrate`       | `string`            | —                                    | Target video bitrate (e.g., `5M`, `2000k`) for video formats (`mp4`, `webm`, `mov`, `mkv`).                                                                                                  |
+| `crf`           | `number`            | `20` (opaque `libx264`: mp4/mkv/mov) | Constant Rate Factor (`0`-`63`) for video formats (e.g., `18`-`28`).                                                                                                                         |
+| `quality`       | `number`            | —                                    | Quality/compression level (`1`-`100`) for animated exports (`gif` palette max colors 16-256, `apng` zlib compression 1-9).                                                                   |
+| `loop`          | `number \| boolean` | `0` (infinite)                       | Number of times to loop animated formats (`gif`, `apng`), or `false` to disable looping. `0` = infinite, `1` or `-1` / `false` = play once, `N` = loop N times.                              |
 
 ### 2. `inspect_svg_animation`
 
-Inspects an SVG string or file to estimate animation duration, CSS keyframes, and dimensions.
+Inspects an SVG or Lottie JSON string/file and returns `{ hasAnimation, estimatedDurationSeconds, dimensions, hasStyles, inputFormat, nativeFps }` (omitting file paths in hosted mode).
 
-| Parameter     | Type     | Description                                                                                                                |
-| :------------ | :------- | :------------------------------------------------------------------------------------------------------------------------- |
-| `svgFilePath` | `string` | Path to the input `.svg` file (required if `svgContent` is not provided; local mode only, omitted when `MCP_HOSTED=true`). |
-| `svgContent`  | `string` | Raw SVG XML string content.                                                                                                |
+| Parameter       | Type     | Description                                                                                                                                            |
+| :-------------- | :------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inputFilePath` | `string` | Path to the input `.svg` or `.json` file (required if `inputContent` is not provided; omitted when `MCP_HOSTED=true`; deprecated alias `svgFilePath`). |
+| `inputContent`  | `string` | Raw SVG XML or Lottie JSON string content (deprecated alias `svgContent`).                                                                             |
 
 ### 📐 Schema Declaration Guidelines for Future Parameters
 
@@ -197,7 +198,11 @@ Once connected, agent operators can use natural prompts to trigger media renderi
   > _"Take `assets/banner.svg` and export it as an optimized 3-second animated GIF with a transparent background and 1200x630 banner dimensions for GitHub documentation."_
 
 - **Inspect Animation Metadata**:
-  > _"Inspect `animation.svg` using `inspect_svg_animation` and tell me its detected duration and resolution."_
+
+  > _"Inspect `animation.svg` or `orbit.json` using `inspect_svg_animation` and tell me its detected `inputFormat`, `estimatedDurationSeconds`, `dimensions`, and `nativeFps`."_
+
+- **Convert Lottie JSON**:
+  > _"Convert `animation.json` using `render_svg_to_video` into an animated GIF preserving transparency."_
 
 ## 🌐 Online Playgrounds & Hosted Sandboxes
 

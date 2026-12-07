@@ -15,13 +15,14 @@ test('LandingView renders welcome prompt, sample cards, and trust badges', () =>
 
   expect(
     screen.getByText(
-      /Upload your animated SVG on the left, or test the engine instantly/i
+      /Upload your animated SVG or Lottie JSON on the left, or test the engine instantly/i
     )
   ).toBeInTheDocument();
   expect(screen.getByText(/Rocket Launch/i)).toBeInTheDocument();
   expect(screen.getByText(/Loading Spinner/i)).toBeInTheDocument();
   expect(screen.getByText(/Mechanical Gear/i)).toBeInTheDocument();
   expect(screen.getByText(/Radar Scanner/i)).toBeInTheDocument();
+  expect(screen.getByText(/Orbit Rings/i)).toBeInTheDocument();
   expect(screen.getByText(/100% Local & Private/i)).toBeInTheDocument();
   expect(screen.getByText(/Alpha Channel Transparency/i)).toBeInTheDocument();
   expect(

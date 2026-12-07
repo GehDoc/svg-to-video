@@ -31,16 +31,14 @@ vi.mock('./SvgRenderer', () => ({
     inputSource,
     width,
     height,
-    backgroundColor,
   }: {
     inputSource?: { formatId: string; data: string | ArrayBuffer } | null;
     width: number;
     height: number;
-    backgroundColor: string;
   }) => (
     <div data-testid="mock-svg-renderer">
       {typeof inputSource?.data === 'string' ? inputSource.data : ''} {width}x
-      {height} {backgroundColor}
+      {height}
     </div>
   ),
 }));
@@ -58,7 +56,9 @@ test('Studio triggers preview on SvgRenderer when svgContent is set via upload',
   const file = new File(['<svg><rect /></svg>'], 'test.svg', {
     type: 'image/svg+xml',
   });
-  const input = screen.getByLabelText(/Drop SVG here or click to upload/i);
+  const input = screen.getByLabelText(
+    /Drop SVG or Lottie here or click to upload/i
+  );
 
   fireEvent.change(input, { target: { files: [file] } });
 
@@ -68,7 +68,10 @@ test('Studio triggers preview on SvgRenderer when svgContent is set via upload',
       const renderer = screen.getByTestId('mock-svg-renderer');
       expect(renderer).toHaveTextContent('<svg><rect /></svg>');
       expect(renderer).toHaveTextContent('1920x1080'); // Default for unknown dimensions
-      expect(renderer).toHaveTextContent('#ffffff');
+      const viewport = document.querySelector(
+        '.monitor-viewport'
+      ) as HTMLElement;
+      expect(viewport?.style.getPropertyValue('--monitor-bg')).toBe('#ffffff');
     },
     { timeout: 1500 }
   );
@@ -83,7 +86,9 @@ test('Studio updates preview when backgroundColor changes', async () => {
 
   // 1. Initial SVG set via upload
   const file = new File(['<svg />'], 'test.svg', { type: 'image/svg+xml' });
-  const input = screen.getByLabelText(/Drop SVG here or click to upload/i);
+  const input = screen.getByLabelText(
+    /Drop SVG or Lottie here or click to upload/i
+  );
   fireEvent.change(input, { target: { files: [file] } });
 
   await waitFor(() => {
@@ -99,9 +104,10 @@ test('Studio updates preview when backgroundColor changes', async () => {
   // Wait for debounce and verify color update
   await waitFor(
     () => {
-      expect(screen.getByTestId('mock-svg-renderer')).toHaveTextContent(
-        '#ff0000'
-      );
+      const viewport = document.querySelector(
+        '.monitor-viewport'
+      ) as HTMLElement;
+      expect(viewport?.style.getPropertyValue('--monitor-bg')).toBe('#ff0000');
     },
     { timeout: 1500 }
   );
@@ -125,7 +131,9 @@ test('Studio automatically updates duration when animated SVG is uploaded', asyn
   const file = new File([animatedSvg], 'animated.svg', {
     type: 'image/svg+xml',
   });
-  const input = screen.getByLabelText(/Drop SVG here or click to upload/i);
+  const input = screen.getByLabelText(
+    /Drop SVG or Lottie here or click to upload/i
+  );
 
   fireEvent.change(input, { target: { files: [file] } });
 
@@ -187,7 +195,7 @@ test('Studio resets state and returns to landing view when clicking header home 
 
   // 1. Initially LandingView is shown
   expect(
-    screen.getByText(/Upload your animated SVG on the left/i)
+    screen.getByText(/Upload your animated SVG or Lottie JSON on the left/i)
   ).toBeInTheDocument();
 
   // 2. Select a sample to transition to RenderingView
@@ -200,7 +208,7 @@ test('Studio resets state and returns to landing view when clicking header home 
     expect(screen.getByTestId('mock-svg-renderer')).toBeInTheDocument();
   });
   expect(
-    screen.queryByText(/Upload your animated SVG on the left/i)
+    screen.queryByText(/Upload your animated SVG or Lottie JSON on the left/i)
   ).not.toBeInTheDocument();
 
   // 3. Click the header home button
@@ -210,7 +218,7 @@ test('Studio resets state and returns to landing view when clicking header home 
   // 4. Verify landing view is restored and mock renderer is gone
   await waitFor(() => {
     expect(
-      screen.getByText(/Upload your animated SVG on the left/i)
+      screen.getByText(/Upload your animated SVG or Lottie JSON on the left/i)
     ).toBeInTheDocument();
   });
   expect(screen.queryByTestId('mock-svg-renderer')).not.toBeInTheDocument();
@@ -236,9 +244,9 @@ test('Studio resets state and returns to landing view when clicking Clear SVG in
     </Providers>
   );
 
-  // Clear SVG button is initially present but disabled
+  // Clear button is initially present but disabled
   const initialClearBtn = screen.getByRole('button', {
-    name: /clear active svg and return to home screen/i,
+    name: /clear active animation and return to home screen/i,
   });
   expect(initialClearBtn).toBeDisabled();
 
@@ -252,15 +260,15 @@ test('Studio resets state and returns to landing view when clicking Clear SVG in
     expect(screen.getByTestId('mock-svg-renderer')).toBeInTheDocument();
   });
 
-  // Click Clear SVG button
+  // Click Clear button
   const clearBtn = screen.getByRole('button', {
-    name: /clear active svg and return to home screen/i,
+    name: /clear active animation and return to home screen/i,
   });
   fireEvent.click(clearBtn);
 
   await waitFor(() => {
     expect(
-      screen.getByText(/Upload your animated SVG on the left/i)
+      screen.getByText(/Upload your animated SVG or Lottie JSON on the left/i)
     ).toBeInTheDocument();
   });
   expect(screen.queryByTestId('mock-svg-renderer')).not.toBeInTheDocument();
@@ -288,7 +296,7 @@ test('Studio opens SampleModal via Browse Samples and loads selected sample', as
 
   // 1. Click Browse Samples button in ConfigPanel
   const browseBtn = screen.getByRole('button', {
-    name: /browse sample svg animations/i,
+    name: /browse sample animations/i,
   });
   fireEvent.click(browseBtn);
 
@@ -325,7 +333,9 @@ test('Studio preserves validation error when replacing a loaded source with inva
   const validFile = new File(['<svg><rect /></svg>'], 'valid.svg', {
     type: 'image/svg+xml',
   });
-  const input = screen.getByLabelText(/Drop SVG here or click to upload/i);
+  const input = screen.getByLabelText(
+    /Drop SVG or Lottie here or click to upload/i
+  );
   fireEvent.change(input, { target: { files: [validFile] } });
 
   await waitFor(() => {
@@ -353,4 +363,29 @@ test('Studio preserves validation error when replacing a loaded source with inva
   expect(screen.getByTestId('mock-svg-renderer')).toHaveTextContent(
     '<svg><rect /></svg>'
   );
+});
+
+test('Studio surfaces above-the-fold alert when uploading a non-Lottie JSON file on LandingView', async () => {
+  render(
+    <Providers queryClient={createHermeticQueryClient()}>
+      <Studio />
+    </Providers>
+  );
+
+  const packageJsonFile = new File(
+    ['{"name":"not-lottie","version":"1.0.0"}'],
+    'package.json',
+    { type: 'application/json' }
+  );
+  const input = screen.getByLabelText(
+    /Drop SVG or Lottie here or click to upload/i
+  );
+  fireEvent.change(input, { target: { files: [packageJsonFile] } });
+
+  await waitFor(() => {
+    expect(screen.getByRole('alert')).toHaveTextContent(/Invalid Lottie JSON/i);
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: /Close/i }));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

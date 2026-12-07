@@ -2,13 +2,17 @@
 
 ## Web Studio
 
-### Q: Are my SVG files uploaded to any external server?
+### Q: Are my SVG or Lottie files uploaded to any external server?
 
-No. The Web Studio runs 100% client-side inside your browser using WebCodecs and the Web Animations API. Your SVG source code and exported video frames never leave your local device.
+No. The Web Studio runs 100% client-side inside your browser using WebCodecs, Dedicated Web Workers, the Web Animations API, and a sandboxed Lottie canvas renderer (`lottie_light_canvas`). Your source files and exported video frames never leave your local device.
 
 ### Q: How does frame scrubbing work for CSS and SMIL animations?
 
 The engine mounts your SVG in an isolated offscreen canvas, programmatically pauses all CSS and SMIL animations, and advances the animation timeline frame by frame (e.g. at 24, 30, or 60 FPS) to guarantee 100% frame accuracy without skipped frames.
+
+### Q: Are duration and frame rate (FPS) detected automatically?
+
+Yes. For CSS and SMIL SVGs, the tool estimates total animation duration and intrinsic dimensions automatically. For Lottie (`.json`) files, it also reads the composition's embedded frame rate (`fr`) and pre-fills the Studio FPS control (clamped cleanly for browser export) and MCP `inspect_svg_animation` `nativeFps` field.
 
 ### Q: How does the Web Studio render high-quality, flicker-free GIFs without a server?
 
@@ -16,7 +20,7 @@ Most browser-based GIF tools either snap colors coarsely (causing color banding)
 
 ### Q: How do I preserve transparent backgrounds in exported videos?
 
-Select **WebM**, **aPNG**, or **GIF** as your output format, check the "Transparent Background" toggle, and ensure your SVG root element does not declare an opaque background rect.
+Select **WebM**, **MKV**, **MOV**, **aPNG**, or **GIF** as your output format, check the "Transparent Background" toggle, and ensure your source animation does not cover the viewport with an opaque background shape.
 
 ### Q: How do I disable looping for animated GIFs or aPNGs?
 
@@ -26,7 +30,7 @@ In the **Web Studio**, uncheck the **Loop Animation** toggle under the Output Fo
 
 ### Q: Can I automate conversions in CI/CD pipelines or AI agents?
 
-Yes! You can use the official CLI tool (`npx -y @gehdoc/svg-to-video`), the Docker image (`gehdoc/svg-to-video`), or connect to the Model Context Protocol (MCP) server for Claude Desktop, Cursor, and Antigravity.
+Yes! You can use the official CLI tool (`npx -y -p @gehdoc/svg-to-video svg-to-video`), the Docker image (`gehdoc/svg-to-video`), or connect to the Model Context Protocol (MCP) server for Claude Desktop, Cursor, and Antigravity.
 
 ### Q: Do I need to manually install FFmpeg to use the CLI?
 

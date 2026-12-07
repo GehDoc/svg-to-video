@@ -1,7 +1,18 @@
-import { type RefObject } from 'react';
+import { type CSSProperties, type RefObject } from 'react';
 import type { InputSource } from '@shared/inputFormats';
 import type { AnimationRendererHandle } from '../types/renderer';
-import SvgRenderer from './SvgRenderer';
+import { getWebInputAdapter } from '../inputs/registry';
+import './RendererMonitor.scss';
+
+export interface RendererMonitorProps {
+  rendererRef: RefObject<AnimationRendererHandle | null>;
+  inputSource?: InputSource | null;
+  width?: number;
+  height?: number;
+  backgroundColor?: string;
+  isTransparent?: boolean;
+  isRendering?: boolean;
+}
 
 export const RendererMonitor = ({
   rendererRef,
@@ -11,36 +22,49 @@ export const RendererMonitor = ({
   backgroundColor,
   isTransparent,
   isRendering,
-}: {
-  rendererRef: RefObject<AnimationRendererHandle | null>;
-  inputSource?: InputSource | null;
-  width?: number;
-  height?: number;
-  backgroundColor?: string;
-  isTransparent?: boolean;
-  isRendering?: boolean;
-}) => {
-  const formatId = inputSource?.formatId;
+}: RendererMonitorProps) => {
+  const formatId = inputSource?.formatId ?? 'svg';
+  const adapter = getWebInputAdapter(formatId);
 
-  if (!inputSource || formatId === 'svg') {
+  if (!adapter) {
     return (
-      <div className="monitor-wrapper">
-        <SvgRenderer
-          ref={rendererRef}
-          inputSource={inputSource}
-          width={width}
-          height={height}
-          backgroundColor={backgroundColor}
-          isTransparent={isTransparent}
-          isRendering={isRendering}
-        />
+      <div className="monitor-wrapper" data-testid="unsupported-renderer">
+        <p>Unsupported input format: {formatId}</p>
       </div>
     );
   }
 
+  const resolvedWidth = width || 0;
+  const resolvedHeight = height || 0;
+  const hasDimensions = resolvedWidth > 0 && resolvedHeight > 0;
+  const viewportStyle = {
+    '--monitor-bg': backgroundColor || 'var(--bg)',
+    '--monitor-w': `${resolvedWidth}px`,
+    '--monitor-aspect': hasDimensions
+      ? `${resolvedWidth} / ${resolvedHeight}`
+      : '1',
+    '--monitor-ratio': hasDimensions
+      ? `${resolvedWidth / resolvedHeight}`
+      : '1',
+  } as CSSProperties;
+
   return (
-    <div className="monitor-wrapper" data-testid="unsupported-renderer">
-      <p>Unsupported input format: {formatId}</p>
+    <div className="monitor-wrapper">
+      <div className="renderer-monitor" data-testid={adapter.testId}>
+        <p className="monitor-label">Live Monitor</p>
+        <div
+          className={`monitor-viewport ${isTransparent ? 'monitor-viewport--transparent' : ''}`.trim()}
+          style={viewportStyle}
+        >
+          <adapter.MonitorViewport
+            ref={rendererRef}
+            inputSource={inputSource}
+            width={width}
+            height={height}
+            isRendering={isRendering}
+          />
+        </div>
+      </div>
     </div>
   );
 };

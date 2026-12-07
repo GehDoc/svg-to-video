@@ -30,7 +30,7 @@ test('SeoContent renders headings, format table, CLI snippets, and FAQ', () => {
 
   expect(
     screen.getByRole('heading', {
-      name: /How to Convert Animated SVGs/i,
+      name: /How to Convert Animated SVGs \(CSS & SMIL\) & Lottie/i,
       level: 2,
     })
   ).toBeInTheDocument();

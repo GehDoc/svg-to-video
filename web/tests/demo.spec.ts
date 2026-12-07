@@ -141,11 +141,11 @@ test('Generate Demo Video - Web Studio', async ({ page }) => {
   // 2. SCENARIO
   // =========================================================================
 
-  // Step 1: Import SVG
+  // Step 1: Import animation
   await spotlight(
     'input[type="file"]',
-    'Drop your animated SVG',
-    'Start by dropping your file here.'
+    'Drop your animated file',
+    'Start by dropping your SVG or Lottie JSON file here.'
   );
   const svgPath = path.resolve(
     __dirname,
@@ -167,7 +167,7 @@ test('Generate Demo Video - Web Studio', async ({ page }) => {
   await spotlight(
     '#duration',
     'Smart auto-detection',
-    'Duration is automatically extracted from your SVG.',
+    'Duration is automatically extracted from your animation.',
     'top'
   );
   await page.locator('#duration').fill('2');

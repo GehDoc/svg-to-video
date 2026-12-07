@@ -26,8 +26,12 @@
       container-type: size;
     }
 
-    .monitor-iframe {
-      width: min(var(--svg-w, 0px), 100cqw, calc(100cqh * var(--svg-ratio, 1)));
+    .monitor-surface {
+      width: min(
+        var(--monitor-w, 0px),
+        100cqw,
+        calc(100cqh * var(--monitor-ratio, 1))
+      );
     }
   }
 

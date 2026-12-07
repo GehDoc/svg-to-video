@@ -13,7 +13,7 @@ import { Providers } from '../components/Providers';
 
 const siteName = 'SVG to Video';
 const title =
-  'SVG to Video Converter (MP4, WebM, GIF, aPNG) – Free Online Studio';
+  'SVG to Video – Free SVG & Lottie Converter (MP4, WebM, GIF, aPNG)';
 const description = pkg.description;
 const url = pkg.homepage;
 const imageUrl = `${url}assets/social-preview.svg`;
@@ -23,6 +23,10 @@ export const metadata: Metadata = {
   description,
   keywords: [
     'animated svg',
+    'lottie json',
+    'lottie to video',
+    'lottie to mp4',
+    'lottie to gif',
     'svg to video',
     'svg to mp4',
     'svg to webm',
@@ -92,13 +96,14 @@ const jsonLd = {
   ],
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
   featureList: [
-    'High-fidelity SVG to video conversion (MP4, WebM, MKV, MOV)',
+    'High-fidelity animated SVG (CSS & SMIL) and Lottie (.json) to video conversion (MP4, WebM, MKV, MOV)',
     'Optimized animated image export (aPNG, GIF)',
+    'Automatic duration, viewport dimension, and native Lottie FPS detection',
     'Configurable animation looping (infinite or play-once for GIF and aPNG)',
     'Granular encoding quality & bitrate control (CRF, target bitrate, GIF/aPNG quality)',
     'Transparent background support (WebM, aPNG, GIF89a)',
     'Metadata embedding across video and animated images',
-    'Frame-accurate Web Animations API scrubbing',
+    'Frame-accurate Web Animations API, SVG SMIL, and sandboxed Lottie canvas scrubbing',
     'Model Context Protocol (MCP) server & Agent Skill support',
     'HuggingFace hosted MCP server (zero-install demo)',
     '100% Client-side serverless browser rendering',

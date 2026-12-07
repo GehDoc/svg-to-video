@@ -24,5 +24,13 @@ test('isSupportedInputFile returns false for unsupported files', () => {
 });
 
 test('getAcceptedInputTypes builds accept string from registered input capabilities', () => {
-  expect(getAcceptedInputTypes()).toBe('.svg,image/svg+xml');
+  expect(getAcceptedInputTypes()).toBe(
+    '.svg,image/svg+xml,.json,application/json'
+  );
+});
+
+test('isSupportedInputFile detects .json Lottie candidate files', () => {
+  const file = new File(['{}'], 'anim.json', { type: 'application/json' });
+  expect(isSupportedInputFile(file)).toBe(true);
+  expect(detectInputProviderForFile(file)?.capability.id).toBe('lottie-json');
 });

@@ -9,7 +9,8 @@ export interface GifMetadataOptions {
 export function injectGifMetadata(
   gifBytes: Uint8Array<ArrayBuffer>,
   metadata?: GifMetadataOptions,
-  version?: string
+  version?: string,
+  sourceLabel?: string
 ): Uint8Array<ArrayBuffer> {
   if (!metadata || (!metadata.title && !metadata.comment)) {
     return gifBytes;
@@ -17,7 +18,11 @@ export function injectGifMetadata(
 
   const title = metadata.title?.trim();
   const rawComment = metadata.comment?.trim();
-  const commentWithAttribution = mergeMetadataComments(rawComment, version);
+  const commentWithAttribution = mergeMetadataComments(
+    rawComment,
+    version,
+    sourceLabel
+  );
 
   const commentText = title
     ? `${title} - ${commentWithAttribution}`

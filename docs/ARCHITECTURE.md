@@ -59,7 +59,7 @@ Standard methods like `cloneNode` and `XMLSerializer` often fail to capture the 
 
 ### The Solution: Bake & Clean
 
-The renderer (implemented in `web/src/components/SvgRenderer/renderer.js`) follows these steps for every frame capture:
+The renderer (implemented in `web/src/components/SvgRenderer/renderer.ts`) follows these steps for every frame capture:
 
 1.  **Baking**:
     - Iterate through all elements in the live SVG.
@@ -83,23 +83,23 @@ The landing page's structured content (headlines, features, FAQ, format table, c
 ```mermaid
 flowchart LR
     A["README.md"] --> S["web/scripts/generate-seo-data.ts\n(predev / prebuild via tsx)"]
-    B["docs/FAQ.md\n(## Q: … convention)"] --> S
+    B["docs/FAQ.md\n(## <Category> + ### Q: …)"] --> S
     S --> J["web/src/data/seoDocumentation.json"]
     J --> C["web/src/components/SeoContent.tsx\n(dangerouslySetInnerHTML)"]
 ```
 
 ### Source files and their roles
 
-| Source                                           | Field(s) populated    | Parser                                   |
-| ------------------------------------------------ | --------------------- | ---------------------------------------- |
-| Script inline (`headline`)                       | `headline`            | Hardcoded UI copy — **update in script** |
-| Script inline (`tagline`)                        | `tagline`             | Hardcoded UI copy — **update in script** |
-| Script inline (`formatComparisons`)              | `formatComparisons[]` | Hardcoded (pending `docs/FORMATS.md`)    |
-| `README.md → ## 🌟 Why SVG to Video?`            | `features[]`          | `parseWhySection()`                      |
-| `README.md → ## 🌐 Web Studio → ### Quick Start` | `quickStartSteps[]`   | `parseQuickStart()`                      |
-| `README.md → ## 🚀 CLI / Docker Tool`            | `cliSnippet`          | `parseCliCommands()`                     |
-| `README.md → ## 🤖 AI Agent & MCP Integration`   | `mcpSnippet`          | `parseMcpConfig()`                       |
-| `docs/FAQ.md` (heading convention `## Q: …`)     | `faq[]`               | `parseFaq()`                             |
+| Source                                           | Field(s) populated         | Parser                                   |
+| ------------------------------------------------ | -------------------------- | ---------------------------------------- |
+| Script inline (`headline`)                       | `headline`                 | Hardcoded UI copy — **update in script** |
+| Script inline (`tagline`)                        | `tagline`                  | Hardcoded UI copy — **update in script** |
+| Script inline (`formatComparisons`)              | `formatComparisons[]`      | Hardcoded (pending `docs/FORMATS.md`)    |
+| `README.md → ## 🌟 Why SVG to Video?`            | `features[]`               | `parseWhySection()`                      |
+| `README.md → ## 🌐 Web Studio → ### Quick Start` | `quickStartSteps[]`        | `parseQuickStart()`                      |
+| `README.md → ## 🚀 CLI / Docker Tool`            | `cliSnippet`               | `parseCliCommands()`                     |
+| `README.md → ## 🤖 AI Agent & MCP Integration`   | `mcpSnippet`               | `parseMcpConfig()`                       |
+| `docs/FAQ.md` (`### Q: …` / `## Q: …`)           | `faq[]`, `faqCategories[]` | `parseFaq()`                             |
 
 ### Hardcoded UI copy in the script
 
@@ -113,15 +113,17 @@ Fields that contain markdown (`features[].descriptionHtml`, `faq[].answerHtml`, 
 
 ### Adding or editing FAQ entries
 
-Edit [`docs/FAQ.md`](../docs/FAQ.md). Each entry must follow the heading convention:
+Edit [`docs/FAQ.md`](../docs/FAQ.md). Group entries under `## <Category>` headings (or flat) with each question using `### Q:` (or legacy `## Q:`):
 
 ```markdown
-## Q: Your question here?
+## Category Name
+
+### Q: Your question here?
 
 Your answer in plain text or inline markdown (bold, code, links).
 ```
 
-The script splits on `## Q:` headings and converts each answer paragraph to HTML automatically.
+The script splits on `### Q:` / `## Q:` headings, groups them under active `## <Category>` sections, and converts each answer paragraph to HTML automatically.
 
 ## 📸 Visual Regression Testing
 
@@ -162,10 +164,10 @@ Just as `shared/formatCapabilities.ts` serves as the single source of truth for 
 
 - **Shared Probing, Validation & Base Names**: Providers implement synchronous `canHandle`, `getBaseName`, `validate`, and `probe` methods, accepting optional environment hooks via `InputProbeContext` (such as `domParser` so Node uses `JSDOM` while the browser uses native `DOMParser`). `getBaseName` (backed by `extractInputBaseName`) strips format-declared extensions—including compound extensions such as `.lottie.json`—so CLI and Web Studio derive identical output filenames.
 - **Capability Flags**: Input providers declare format capabilities (`isBinary`, `supportsCaptureMethod`, `defaultTelemetryCaptureMethod`, `supportsLivePreview`, `hasNativeFps`). `supportsCaptureMethod` indicates whether the Web Studio exposes the DOM/canvas **Bake & Clean** capture mode selector (`optimal` SVG-inlining vs `high-fidelity` foreignObject): set `true` for SVG and `false` for direct-canvas formats such as Lottie or Rive, which report `defaultTelemetryCaptureMethod` (default `'canvas'`) in `ConversionTracker` telemetry instead of SVG-specific capture modes.
-- **Default Registry**: `inputFormatRegistry` pre-registers `SvgInputProvider`, which delegates SVG parsing and duration analysis to `shared/analyzeSvgAnimation.ts`.
+- **Default Registry**: `inputFormatRegistry` pre-registers `SvgInputProvider` (`id: 'svg'`) and `LottieInputProvider` (`id: 'lottie-json'`). When `contentSample` is present (e.g., inline MCP input), `InputFormatRegistry.detect()` invokes `canHandle(meta)` to disambiguate valid Lottie `.json` payloads from non-Lottie JSON files (`package.json`, `tsconfig.json`), while `LottieInputProvider.validate()` enforces strict raster-only embedded asset URIs, font checks, bounded dimensions, and warnings for stripped JS expressions (`"x"`).
 - **CLI & Web Rendering Strategies**:
-  - **CLI (`src/inputs/`)**: `CLIInputStrategyRegistry` resolves `CLIRendererStrategy` implementations (such as `SvgCLIStrategy`) by `provider.capability.id`, isolating Puppeteer page setup and frame seeking from FFmpeg piping and `shouldKey` color-keying in `src/index.ts`.
-  - **Web Studio (`RendererMonitor` & `AnimationRendererHandle`)**: `RendererMonitor` dispatches on `inputSource.formatId` to mount the format-specific renderer implementing `AnimationRendererHandle` (`loadSource`, `seek`, `capture`, `isReady`). SVG's Bake & Clean algorithm stays isolated inside `SvgRenderer` and is gated in `ConfigPanel` via `supportsCaptureMethod`.
+  - **CLI (`src/inputs/`)**: `CLIInputStrategyRegistry` resolves `CLIRendererStrategy` implementations (`SvgCLIStrategy` and `LottieCLIStrategy` backed by offline `lottie_light_canvas` + Puppeteer `setRequestInterception(true)`) by `provider.capability.id`, isolating Puppeteer page setup and frame seeking from FFmpeg piping and `shouldKey` color-keying in `src/index.ts`.
+  - **Web Studio (`web/src/inputs/`, `RendererMonitor`, & Pure TS Engines)**: Keeping `@shared/inputFormats` free of React/JSX for Node CLI/MCP distribution, `web/src/inputs/` (`WebInputAdapter` & `webInputRegistry`) mirrors `src/inputs/` by registering each format's `MonitorViewport` (`SvgRenderer` backed by `SvgEngine`, `LottieRenderer` backed by `LottieEngine` using `lottie_light_canvas` onto an explicit `width x height` 2D context emitting unmatted RGBA `ImageBitmap`s), `SamplePreview`, `testId`, and `badgeLabel`. `RendererMonitor` owns the shared monitor shell (`.monitor-viewport`, `.monitor-surface` responsive desktop/mobile sizing, `--monitor-*` variables) without format `if/else` trees, while `useViewportPreview` bridges each engine to `AnimationRendererHandle`. SVG's Bake & Clean algorithm stays isolated inside `SvgEngine`/`renderer.ts` and is gated in `ConfigPanel` via `supportsCaptureMethod`.
 
 ## 🎥 Extending Output Formats and Transparency Support
 
@@ -261,12 +263,12 @@ Web Studio keeps the React UI thread responsive during long exports by offloadin
 
 ### UI Dependency Logic
 
-The `ConfigPanel` implements a two-way dependency:
+`FormatSelector` always renders both `Supports Alpha` and `Standard` `<optgroup>` sections without hiding formats, while `ConfigPanel` enforces transparency compatibility:
 
-- **Format Change**: Changing format to one that doesn't support transparency disables the "Transparent Background" checkbox.
-- **Transparency Toggle**: Checking "Transparent Background" filters the format dropdown to only show supported formats.
+- **Format Change**: Changing format to one that does not support transparency automatically resets `isTransparent` to `false` and disables the "Transparent Background" checkbox.
+- **Transparency Toggle**: Users can toggle transparency whenever the currently selected format declares `supportsAlpha: true`.
 
-Use the `ConfigPanel.test.tsx` to verify this logic.
+Use `FormatSelector.test.tsx` and `ConfigPanel.test.tsx` to verify this logic.
 
 ## 🚀 CI/CD Pipeline Design
 
@@ -281,8 +283,7 @@ The `svg-to-video` CI/CD pipeline is designed for high-performance and reliable 
 
 ### Workflow Orchestration
 
-- **`ci.yml`**: Defines the parallel test matrix. The `build-web` job acts as a production-build smoke-test (skipped on `main` to avoid redundant builds during deployment).
-- **`deploy.yml`**: Triggers only on `main` merges. It builds the project from source and deploys the assets only after all CI test jobs have successfully passed.
+- **`.github/workflows/ci.yml`**: Runs the parallel test jobs (`check-fast`, `test-unit`, `test-cli`, `test-mcp`, `test-visual`, `test-web`, `test-storybook`), `build-pages` (builds the static Web Studio + Storybook export and generates the automated demo), and `deploy-pages` (deploys to GitHub Pages on `main` only after all required jobs pass).
 
 ## 🤖 Model Context Protocol (MCP) & Agent Skill Architecture
 
@@ -295,7 +296,7 @@ The MCP implementation (`src/mcp.ts`) bridges AI coding assistants (Claude Deskt
        │  (stdio JSON-RPC)
        ▼
 [ src/mcp.ts (MCP Server) ]
-   ├── inspect_svg_animation ──> [ analyzeSvgAnimation (shared) ]
+   ├── inspect_svg_animation ──> [ inputFormatRegistry (shared) ]
    └── render_svg_to_video ────> [ src/index.ts CLI (--json --quiet) ]
                                         │
                                         ▼
@@ -320,7 +321,7 @@ The CLI and MCP server are compiled into standalone, runnable ES Modules in `dis
 
 The CLI uses standard `puppeteer.launch` with optional environment configuration:
 
-1. **Default**: Launches Puppeteer's Chrome instance.
+1. **Default**: Launches Puppeteer's managed Chrome instance, falling back to `channel: 'chrome'` (system Chrome) if the managed binary is unavailable.
 2. **Environment Variable**: Respects `process.env.PUPPETEER_EXECUTABLE_PATH` if provided (e.g. for custom system Chromium binaries in CI/Docker environments).
 
 ### Process Signals & Telemetry Flushing
@@ -354,7 +355,7 @@ Puppeteer (headless Chrome)
 3. **`writeFrameToStdin(stdin, buffer)`** — a thin wrapper around `stdin.write()`. Resolves/rejects exclusively via the write callback (the callback always fires once data is accepted, regardless of backpressure). The return value of `write()` is intentionally ignored for resolution — it is only a flow-control hint.
 4. **`stdin.end()`** after the loop — signals EOF to FFmpeg, causing it to finalize the output container and exit cleanly.
 5. **`--keep-frames` flag** — when set, each frame buffer is _also_ written to `outDir/%05d.png` before being piped to FFmpeg. This preserves the previous behavior for debugging. On failure, any partially written frames are left on disk (intentional — useful as a debugging aid).
-6. **`postProcess` hook** — called after FFmpeg exits cleanly (exit code 0). Used by the GIF generator to inject metadata via `injectGifMetadata`.
+6. **`postProcess` hook** — called after FFmpeg exits cleanly (exit code 0). Used by `GifFormatGenerator` (`injectGifMetadata`) and `ApngFormatGenerator` (`injectApngMetadata`) to inject attribution metadata and loop configuration (`num_plays`).
 
 > [!NOTE]
 > **FFmpeg Resolution Architecture**: Executable resolution follows a Puppeteer-style priority:

@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  extractFrame,
+  getPixelRGBA,
   getProbeMetadata,
   SUCCESS_TIMEOUT,
   ensureOutputDir,
@@ -149,5 +151,283 @@ test.describe('SVG to Video Golden Path', () => {
     expect(data['TAG:comment']).toMatch(
       /^Web Comment \| Converted from SVG by svg-to-video v\d+\.\d+\.\d+ \(https:\/\/gehdoc\.github\.io\/svg-to-video\/\)$/
     );
+  });
+
+  test('should render a Lottie (.json) file into MP4 with native FPS, disabled capture method, and Lottie attribution', async ({
+    page,
+  }, testInfo) => {
+    await gotoIsolated(page);
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+    await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
+
+    const lottiePath = path.resolve(
+      __dirname,
+      '../../tests/fixtures/lottie-dot.json'
+    );
+    await page.setInputFiles('input[type="file"]', lottiePath);
+
+    await expect(page.getByTestId('lottie-renderer')).toBeVisible();
+    await expect(page.getByLabel(/Capture Method/i)).toBeDisabled();
+    await expect(page.locator('#fps')).toHaveValue('20');
+    await expect(page.locator('#duration')).toHaveValue('1');
+
+    await page.fill('#meta-title', 'Lottie Web');
+    const exportButton = page.getByRole('button', { name: /Export MP4/i });
+    await expect(exportButton).toBeEnabled();
+    await exportButton.click();
+
+    const successCard = page.locator('.success-card');
+    await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+
+    const downloadPromise = page.waitForEvent('download');
+    await successCard
+      .getByRole('button', { name: 'Download', exact: true })
+      .click();
+    const download = await downloadPromise;
+
+    const suggestedName = download.suggestedFilename();
+    expect(suggestedName).toBe('lottie-dot.mp4');
+
+    const downloadPath = getTestOutputPath(testInfo, suggestedName);
+    await download.saveAs(downloadPath);
+
+    const data = getProbeMetadata(downloadPath);
+    expect(data['TAG:title']).toBe('Lottie Web');
+    expect(data['TAG:comment']).toMatch(
+      /^Converted from Lottie JSON by svg-to-video v\d+\.\d+\.\d+ \(https:\/\/gehdoc\.github\.io\/svg-to-video\/\)$/
+    );
+
+    const framePath = getTestOutputPath(testInfo, 'lottie-dot-frame-start.png');
+    extractFrame(downloadPath, framePath, 0);
+    const center = getPixelRGBA(framePath, 100, 100);
+    expect(center.b).toBeGreaterThan(180);
+    expect(center.b).toBeGreaterThan(center.r + 80);
+    const outerStart = getPixelRGBA(framePath, 132, 100);
+    expect(outerStart.b - outerStart.r).toBeLessThan(30);
+
+    const laterFramePath = getTestOutputPath(
+      testInfo,
+      'lottie-dot-frame-later.png'
+    );
+    extractFrame(downloadPath, laterFramePath, 0.8);
+    const outerLater = getPixelRGBA(laterFramePath, 132, 100);
+    expect(outerLater.b).toBeGreaterThan(180);
+    expect(outerLater.b).toBeGreaterThan(outerLater.r + 80);
+  });
+
+  test('should render the Orbit Rings Lottie sample card, live preview, and animated GIF export with non-blank pixels', async ({
+    page,
+  }, testInfo) => {
+    await gotoIsolated(page);
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+    await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
+
+    const orbitCard = page.locator('.sample-card', {
+      hasText: 'Orbit Rings',
+    });
+    await expect(orbitCard).toBeVisible();
+    const cardCanvas = orbitCard.locator('canvas');
+    await expect(cardCanvas).toBeVisible();
+
+    const getCanvasDigest = async (locator: typeof cardCanvas) =>
+      locator.evaluate((canvas: HTMLCanvasElement) => {
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return { nonZero: 0, hash: 0 };
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let nonZero = 0;
+        let hash = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i + 3] > 0) {
+            nonZero += 1;
+            hash =
+              (hash * 31 +
+                pixels[i] +
+                pixels[i + 1] +
+                pixels[i + 2] +
+                (i % 97)) >>>
+              0;
+          }
+        }
+        return { nonZero, hash };
+      });
+
+    await expect
+      .poll(async () => (await getCanvasDigest(cardCanvas)).nonZero, {
+        timeout: 10000,
+      })
+      .toBeGreaterThan(1000);
+
+    const cardStaticDigest = await getCanvasDigest(cardCanvas);
+    await orbitCard.hover();
+    await expect
+      .poll(async () => (await getCanvasDigest(cardCanvas)).hash, {
+        timeout: 5000,
+      })
+      .not.toBe(cardStaticDigest.hash);
+
+    // Move mouse away: sample card must pause on its current frame, not reset to frame 0
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(150);
+    const pausedDigest = await getCanvasDigest(cardCanvas);
+    expect(pausedDigest.hash).not.toBe(cardStaticDigest.hash);
+    await page.waitForTimeout(250);
+    const pausedLaterDigest = await getCanvasDigest(cardCanvas);
+    expect(pausedLaterDigest.hash).toBe(pausedDigest.hash);
+
+    await orbitCard.locator('button.sample-btn').click();
+
+    const previewCanvas = page.locator(
+      '[data-testid="lottie-renderer"] canvas'
+    );
+    await expect(previewCanvas).toBeVisible();
+
+    await expect
+      .poll(async () => (await getCanvasDigest(previewCanvas)).nonZero, {
+        timeout: 10000,
+      })
+      .toBeGreaterThan(1000);
+
+    // Studio preview should stay paused on frame 0 until deterministic frame-by-frame export capture
+    const firstDigest = await getCanvasDigest(previewCanvas);
+    await page.waitForTimeout(350);
+    const heldDigest = await getCanvasDigest(previewCanvas);
+    expect(heldDigest.hash).toBe(firstDigest.hash);
+
+    await page.selectOption('#format', 'gif');
+    await page.fill('#duration', '1');
+    const exportButton = page.getByRole('button', { name: /Export GIF/i });
+    await expect(exportButton).toBeEnabled();
+    await exportButton.click();
+
+    const successCard = page.locator('.success-card');
+    await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+
+    const downloadPromise = page.waitForEvent('download');
+    await successCard
+      .getByRole('button', { name: 'Download', exact: true })
+      .click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('orbit-rings.gif');
+
+    const gifPath = getTestOutputPath(testInfo, 'orbit-rings.gif');
+    await download.saveAs(gifPath);
+
+    const framePath = getTestOutputPath(
+      testInfo,
+      'orbit-rings-frame-start.png'
+    );
+    extractFrame(gifPath, framePath, 0);
+    const center = getPixelRGBA(framePath, 200, 200);
+    expect(center.b).toBeGreaterThan(180);
+    expect(center.b).toBeGreaterThan(center.r + 80);
+    // Core Pulse starts at scale 80% (radius 44px), so (250, 200) is uncovered at t=0
+    const pulseEdgeStart = getPixelRGBA(framePath, 250, 200);
+    expect(pulseEdgeStart.b - pulseEdgeStart.r).toBeLessThan(30);
+
+    const laterFramePath = getTestOutputPath(
+      testInfo,
+      'orbit-rings-frame-later.png'
+    );
+    extractFrame(gifPath, laterFramePath, 0.75);
+    // By t=0.75s Core Pulse expands past 50px radius to cover (250, 200) in indigo
+    const pulseEdgeLater = getPixelRGBA(laterFramePath, 250, 200);
+    expect(pulseEdgeLater.b).toBeGreaterThan(180);
+    expect(pulseEdgeLater.b).toBeGreaterThan(pulseEdgeLater.r + 80);
+  });
+
+  test('should render animated SVG progression across frames in Web Studio', async ({
+    page,
+  }, testInfo) => {
+    await gotoIsolated(page);
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+    await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
+
+    const svgPath = path.resolve(
+      __dirname,
+      '../../tests/fixtures/transparent-loop-test.svg'
+    );
+    await page.setInputFiles('input[type="file"]', svgPath);
+
+    await page.selectOption('#format', 'gif');
+    await page.fill('#duration', '1');
+    await page.fill('#fps', '10');
+    const exportButton = page.getByRole('button', { name: /Export GIF/i });
+    await expect(exportButton).toBeEnabled();
+    await exportButton.click();
+
+    const successCard = page.locator('.success-card');
+    await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+
+    const downloadPromise = page.waitForEvent('download');
+    await successCard
+      .getByRole('button', { name: 'Download', exact: true })
+      .click();
+    const download = await downloadPromise;
+
+    const gifPath = getTestOutputPath(testInfo, 'transparent-loop-test.gif');
+    await download.saveAs(gifPath);
+
+    const frameStart = getTestOutputPath(testInfo, 'svg-loop-start.png');
+    const frameLater = getTestOutputPath(testInfo, 'svg-loop-later.png');
+    extractFrame(gifPath, frameStart, 0);
+    extractFrame(gifPath, frameLater, 0.9);
+
+    // Circle moves right from cx=50 at t=0 to cx=185 at t=0.9s
+    const startCenter = getPixelRGBA(frameStart, 50, 50);
+    expect(startCenter.b).toBeGreaterThan(180);
+    expect(startCenter.b).toBeGreaterThan(startCenter.r + 80);
+    const startTarget = getPixelRGBA(frameStart, 185, 50);
+    expect(startTarget.b - startTarget.r).toBeLessThan(30);
+
+    const laterTarget = getPixelRGBA(frameLater, 185, 50);
+    expect(laterTarget.b).toBeGreaterThan(180);
+    expect(laterTarget.b).toBeGreaterThan(laterTarget.r + 80);
+    const laterOrigin = getPixelRGBA(frameLater, 50, 50);
+    expect(laterOrigin.b - laterOrigin.r).toBeLessThan(30);
+  });
+
+  test('should preserve portrait aspect ratio for Lottie canvas on desktop monitor viewport', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await gotoIsolated(page);
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+    await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
+
+    const portraitLottie = JSON.stringify({
+      v: '5.7.4',
+      nm: 'Portrait Dot',
+      fr: 24,
+      ip: 0,
+      op: 24,
+      w: 500,
+      h: 1000,
+      ddd: 0,
+      assets: [],
+      layers: [],
+    });
+
+    await page.setInputFiles('input[type="file"]', {
+      name: 'portrait.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(portraitLottie),
+    });
+
+    const canvas = page.locator('[data-testid="lottie-renderer"] canvas');
+    await expect(canvas).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = await canvas.boundingBox();
+        return box && box.width > 0 ? box.height / box.width : 0;
+      })
+      .toBeCloseTo(2, 1);
   });
 });

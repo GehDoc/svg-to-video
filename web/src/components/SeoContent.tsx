@@ -81,7 +81,7 @@ export const SeoContent = () => {
           <StickyHeader className="block-header">
             <FaCogs className="block-icon" />
             <h2 id="how-title">
-              How to Convert Animated SVGs (CSS &amp; SMIL)
+              How to Convert Animated SVGs (CSS &amp; SMIL) &amp; Lottie
             </h2>
           </StickyHeader>
           <ol className="steps-container">
@@ -423,10 +423,11 @@ export const SeoContent = () => {
               <h3>Sponsor Development</h3>
               <p className="support-text">
                 SVG to Video is 100% free, open source, and released under the
-                MIT License. It runs entirely in your browser without tracking
-                or data collection. Your sponsorship directly fuels development,
-                helps maintain cross-browser format support, and keeps this tool
-                accessible to creators worldwide.
+                MIT License. It runs entirely in your browser without server
+                uploads, cookies, or personal data collection (see our privacy
+                and cookie-less analytics policy). Your sponsorship directly
+                fuels development, helps maintain cross-browser format support,
+                and keeps this tool accessible to creators worldwide.
               </p>
               <div className="support-action">
                 <a

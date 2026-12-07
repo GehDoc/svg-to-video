@@ -116,13 +116,29 @@ export function getRendererScript(
     if (data.type === 'LOAD_SOURCE') {
       const { formatId, content, width, height, timeMs } = data.payload;
       if (formatId !== 'svg' || typeof content !== 'string') {
+        window.parent.postMessage(
+          {
+            type: 'RENDER_ERROR',
+            payload: 'SvgRenderer only supports text SVG inputs.',
+          },
+          parentOrigin
+        );
         return;
       }
       loadSvgIntoContainer(content, width, height, timeMs);
     }
 
     if (data.type === 'SEEK') {
-      if (!isReady) return;
+      if (!isReady) {
+        window.parent.postMessage(
+          {
+            type: 'RENDER_ERROR',
+            payload: 'SVG renderer is not ready to seek.',
+          },
+          parentOrigin
+        );
+        return;
+      }
       const { timeMs } = data.payload;
       seekAnimations(timeMs);
       await new Promise((r) => requestAnimationFrame(r));
@@ -130,15 +146,39 @@ export function getRendererScript(
     }
 
     if (data.type === 'CAPTURE') {
-      if (!isReady) return;
+      if (!isReady) {
+        window.parent.postMessage(
+          {
+            type: 'RENDER_ERROR',
+            payload: 'SVG renderer is not ready to capture.',
+          },
+          parentOrigin
+        );
+        return;
+      }
       const { method } = data.payload;
       const svg = svgContainer.querySelector('svg');
       const ctx = captureCanvas.getContext('2d');
-      if (!svg || !ctx) return;
+      if (!svg || !ctx) {
+        window.parent.postMessage(
+          {
+            type: 'RENDER_ERROR',
+            payload: 'SVG element or 2D canvas context missing.',
+          },
+          parentOrigin
+        );
+        return;
+      }
 
       // 1. CLONE THE SVG
       const cloneNode = svg.cloneNode(true);
-      if (!(cloneNode instanceof Element)) return;
+      if (!(cloneNode instanceof Element)) {
+        window.parent.postMessage(
+          { type: 'RENDER_ERROR', payload: 'Failed to clone SVG element.' },
+          parentOrigin
+        );
+        return;
+      }
       const clone = cloneNode as HTMLElement | SVGElement;
 
       // 2. MAP ELEMENTS BETWEEN ORIGINAL AND CLONE
@@ -148,6 +188,10 @@ export function getRendererScript(
 
       if (svgElements.length !== cloneElements.length) {
         console.error('[Renderer] Clone structure mismatch');
+        window.parent.postMessage(
+          { type: 'RENDER_ERROR', payload: 'SVG clone structure mismatch.' },
+          parentOrigin
+        );
         return;
       }
 
@@ -230,6 +274,13 @@ export function getRendererScript(
         );
       } catch (err) {
         console.error('[Renderer] Capture failed:', err);
+        window.parent.postMessage(
+          {
+            type: 'RENDER_ERROR',
+            payload: err instanceof Error ? err.message : 'SVG capture failed.',
+          },
+          parentOrigin
+        );
       } finally {
         URL.revokeObjectURL(url);
       }

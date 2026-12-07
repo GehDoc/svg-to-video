@@ -13,6 +13,7 @@ describe('CLIFormatRegistry', () => {
     transparent: false,
     inputPattern: './out-dir-test/%05d.png',
     pkgVersion: '1.0.0',
+    sourceLabel: 'SVG',
   };
 
   test('should retrieve format generators by id and extension', () => {

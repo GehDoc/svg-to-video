@@ -1,6 +1,6 @@
 # SVG to Video Studio
 
-> High-fidelity, browser-based SVG to video Studio and CLI converter. Transforms CSS- and SMIL-animated SVGs into MP4, WebM, GIF, and aPNG with alpha-channel transparency.
+> High-fidelity, browser-based SVG & Lottie (.json) to video Studio and CLI converter. Transforms CSS/SMIL SVGs and Lottie animations into MP4, WebM, MKV, MOV, GIF, and aPNG with alpha-channel transparency.
 
 ## Core Resources
 
@@ -14,14 +14,15 @@
 ## Documentation & Guides
 
 - [README Documentation](https://raw.githubusercontent.com/GehDoc/svg-to-video/main/README.md): Complete usage guide, CLI arguments, and options.
-- [MCP Integration Guide](https://github.com/GehDoc/svg-to-video#model-context-protocol-mcp-server): How to connect the agent skill to Claude Desktop or Cursor.
+- [MCP Integration Guide](https://github.com/GehDoc/svg-to-video/blob/main/docs/MCP.md): How to connect the agent skill to Claude Desktop or Cursor.
 
 ## Key Capabilities
 
+- Multi-format input support for animated SVGs (CSS & SMIL) and Lottie (`.json`) animations with automatic duration, dimension, and native Lottie FPS detection.
 - Supports MP4, WebM, MKV, MOV, aPNG, and GIF exports.
 - Configurable animation looping (infinite, play-once, or custom count for GIF/aPNG).
-- Full alpha-channel transparency support for WebM, aPNG, and GIF.
+- Full alpha-channel transparency support for WebM, MKV, MOV, aPNG, and GIF.
 - Granular quality and bitrate control (custom bitrate, CRF, and quality levels).
-- Frame-accurate Web Animations API (CSS) and SVG DOM (SMIL) scrubbing.
+- Frame-accurate Web Animations API (CSS), SVG DOM (SMIL), and sandboxed Lottie canvas scrubbing.
 - Metadata injection (Title and Comment) into exported video files.
 - 100% serverless, client-side rendering privacy in the browser.

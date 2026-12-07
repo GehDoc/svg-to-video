@@ -4,6 +4,7 @@ import rocketSvg from '../assets/samples/rocket.svg?raw';
 import spinnerSvg from '../assets/samples/spinner.svg?raw';
 import gearSvg from '../assets/samples/gear.svg?raw';
 import radarSvg from '../assets/samples/radar.svg?raw';
+import orbitLottie from '../assets/samples/orbit.json?raw';
 
 export interface SamplePreset {
   id: string;
@@ -80,5 +81,20 @@ export const SAMPLES: SamplePreset[] = [
     scale: 1,
     formatId: 'svg',
     data: radarSvg,
+  },
+  {
+    id: 'orbit-rings',
+    name: 'Orbit Rings',
+    description:
+      'Self-contained Lottie vector animation with synchronized orbiting rings and pulsing core.',
+    category: 'Lottie JSON',
+    duration: 3,
+    fps: 30,
+    format: 'gif',
+    isTransparent: true,
+    preset: 'original',
+    scale: 1,
+    formatId: 'lottie-json',
+    data: orbitLottie,
   },
 ];

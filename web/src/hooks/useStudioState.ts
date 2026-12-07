@@ -16,6 +16,7 @@ export interface StudioState {
   isSampleModalOpen: boolean;
   isDragging: boolean;
   supportError: string | null;
+  uploadError: string | null;
 }
 
 type StudioAction =
@@ -27,6 +28,7 @@ type StudioAction =
       inputSource: InputSource;
       fileName: string;
       detectedDuration?: number;
+      detectedFps?: number;
       originalDim: {
         width: number;
         height: number;
@@ -45,7 +47,8 @@ type StudioAction =
   | { type: 'SET_RENDER_RESULT'; url: string | null; size: string | null }
   | { type: 'SET_SAMPLE_MODAL'; open: boolean }
   | { type: 'SET_DRAGGING'; isDragging: boolean }
-  | { type: 'SET_SUPPORT_ERROR'; error: string | null };
+  | { type: 'SET_SUPPORT_ERROR'; error: string | null }
+  | { type: 'SET_UPLOAD_ERROR'; error: string | null };
 
 const initialStudioState: StudioState = {
   source: { ...DEFAULT_SOURCE_STATE },
@@ -55,6 +58,7 @@ const initialStudioState: StudioState = {
   isSampleModalOpen: false,
   isDragging: false,
   supportError: null,
+  uploadError: null,
 };
 
 function studioReducer(state: StudioState, action: StudioAction): StudioState {
@@ -68,6 +72,7 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         isSampleModalOpen: false,
         isDragging: false,
         supportError: null,
+        uploadError: null,
       };
 
     case 'UPDATE_CONFIG':
@@ -88,7 +93,13 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         },
       };
 
-    case 'LOAD_SOURCE':
+    case 'LOAD_SOURCE': {
+      const resolvedFps =
+        action.detectedFps !== undefined &&
+        Number.isFinite(action.detectedFps) &&
+        action.detectedFps > 0
+          ? Math.min(60, Math.max(1, Math.round(action.detectedFps)))
+          : state.config.fps;
       return {
         ...state,
         source: {
@@ -103,11 +114,14 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
             action.detectedDuration && action.detectedDuration > 0
               ? action.detectedDuration
               : state.config.duration,
+          fps: resolvedFps,
         },
         renderedUrl: null,
         fileSize: null,
         supportError: null,
+        uploadError: null,
       };
+    }
 
     case 'LOAD_SAMPLE': {
       const { sample, originalDim } = action;
@@ -139,6 +153,7 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         fileSize: null,
         isSampleModalOpen: false,
         supportError: null,
+        uploadError: null,
       };
     }
 
@@ -165,6 +180,12 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
       return {
         ...state,
         supportError: action.error,
+      };
+
+    case 'SET_UPLOAD_ERROR':
+      return {
+        ...state,
+        uploadError: action.error,
       };
 
     default:
@@ -194,7 +215,8 @@ export function useStudioState() {
         height: number;
         isDimensionsDetected: boolean;
       },
-      detectedDuration?: number
+      detectedDuration?: number,
+      detectedFps?: number
     ) =>
       dispatch({
         type: 'LOAD_SOURCE',
@@ -202,6 +224,7 @@ export function useStudioState() {
         fileName,
         originalDim,
         detectedDuration,
+        detectedFps,
       }),
     []
   );
@@ -233,6 +256,10 @@ export function useStudioState() {
     (error: string | null) => dispatch({ type: 'SET_SUPPORT_ERROR', error }),
     []
   );
+  const setUploadError = useCallback(
+    (error: string | null) => dispatch({ type: 'SET_UPLOAD_ERROR', error }),
+    []
+  );
 
   return {
     state,
@@ -245,5 +272,6 @@ export function useStudioState() {
     setSampleModalOpen,
     setIsDragging,
     setSupportError,
+    setUploadError,
   };
 }

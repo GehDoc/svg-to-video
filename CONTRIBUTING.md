@@ -171,23 +171,23 @@ npx --package ./gehdoc-svg-to-video-0.26.0.tgz svg-to-video --version
 
 Navigate to `web/` (`cd web`) to run studio commands:
 
-| Command                      | Description                                                                 |
-| :--------------------------- | :-------------------------------------------------------------------------- |
-| `npm run dev`                | Starts Web Studio Next.js development server on `http://localhost:3000`.    |
-| `npm run build`              | Builds Web Studio static export into `web/dist` (with root `/` by default). |
-| `npm run start`              | Serves production web build locally.                                        |
-| `npm run storybook`          | Starts interactive Storybook component workbench.                           |
-| `npm run build-storybook`    | Builds static Storybook site for GitHub Pages deployment.                   |
-| `npm run test:demo`          | Records automated demo video using Playwright & Driver.js.                  |
-| `npm run test:web`           | Runs Web Studio E2E Playwright test suite against local static/dev server.  |
-| `npm run test:storybook`     | Runs Storybook component interaction tests via Vitest.                      |
-| `npm run test:visual`        | Runs visual regression tests (pixel snapshot matching).                     |
-| `npm run test:visual:update` | Updates baseline visual regression screenshot snapshots.                    |
+| Command                      | Description                                                                                    |
+| :--------------------------- | :--------------------------------------------------------------------------------------------- |
+| `npm run dev`                | Starts Web Studio Next.js development server on `http://localhost:3000`.                       |
+| `npm run build`              | Builds Web Studio static export into `web/out` (with base path `/svg-to-video` in production). |
+| `npm run start`              | Serves production web build locally.                                                           |
+| `npm run storybook`          | Starts interactive Storybook component workbench.                                              |
+| `npm run build-storybook`    | Builds static Storybook site for GitHub Pages deployment.                                      |
+| `npm run test:demo`          | Records automated demo video using Playwright & Driver.js.                                     |
+| `npm run test:web`           | Runs Web Studio E2E Playwright test suite against local static/dev server.                     |
+| `npm run test:storybook`     | Runs Storybook component interaction tests via Vitest.                                         |
+| `npm run test:visual`        | Runs visual regression tests (pixel snapshot matching).                                        |
+| `npm run test:visual:update` | Updates baseline visual regression screenshot snapshots.                                       |
 
 > [!NOTE]
 > **Base Path & Deployment Configuration**:
 >
-> - `npm run build -w web` creates a static production build in `web/dist` with base path `/svg-to-video` when `NODE_ENV=production` (the default for `next build`). For local E2E testing against the built output, run `NODE_ENV=development npm run build -w web` to build with root base path (`/`), then serve with `serve dist -l 3000`.
+> - `npm run build -w web` creates a static production build in `web/out` with base path `/svg-to-video` when `NODE_ENV=production` (the default for `next build`). For local E2E testing against the built output, run `NODE_ENV=development npm run build -w web` to build with root base path (`/`), then serve with `serve out -l 3000`.
 > - The `basePath` and `assetPrefix` are controlled by `isProd = process.env.NODE_ENV === 'production'` in `web/next.config.js`. The CI deployment workflow runs `next build` in production mode, which automatically sets the correct GitHub Pages sub-path.
 
 ### 🧪 Multi-Tiered Testing Strategy
@@ -271,7 +271,7 @@ docker build -t gehdoc/svg-to-video .
 docker run --rm --user $(id -u):$(id -g) --shm-size=2gb -v $(pwd):/data:Z gehdoc/svg-to-video /data/input.svg 60 /data/output --format webm
 
 # Convert SVG to transparent GIF using Docker
-docker run --rm --user $(id -u):$(id -g) --shm-size=2gb -v $(pwd):/data:Z gehdoc/svg-to-video /data/output --format gif --transparent
+docker run --rm --user $(id -u):$(id -g) --shm-size=2gb -v $(pwd):/data:Z gehdoc/svg-to-video /data/input.svg 60 /data/output --format gif --transparent
 ```
 
 ### Security & Hardening Architecture
@@ -338,16 +338,29 @@ The Web Studio uses cookie-less [Umami Analytics](https://umami.is/) for privacy
   import { trackEvent } from '../utils/analytics';
   trackEvent('my-custom-event', { property: 'value' });
 
-  // Domain tracking helpers (web/src/utils/tracking/)
-  import { trackFileLoaded } from '../utils/tracking/fileTracking';
-  import {
-    trackConversionSuccess,
-    trackExportStarted,
-  } from '../utils/tracking/rendererTracking';
+  // Domain tracking helpers (web/src/utils/tracking/ & @shared/rendererTracking)
+  import { trackFileLoad } from '../utils/tracking/fileTracking';
+  import { ConversionTracker } from '@shared/rendererTracking';
 
-  trackFileLoaded({ fileSizeBytes: 1024, isDrop: true });
-  trackExportStarted({ format: 'webm', fps: 60, durationSeconds: 5 });
-  trackConversionSuccess({ format: 'webm', renderTimeMs: 1200 });
+  trackFileLoad(
+    'drag-and-drop',
+    { width: 800, height: 600, isDimensionsDetected: true },
+    5,
+    'svg'
+  );
+  const tracker = new ConversionTracker(
+    {
+      format: 'webm',
+      inputFormat: 'svg',
+      isTransparent: true,
+      captureMethod: 'optimal',
+      fps: 60,
+      videoDurationSec: 5,
+    },
+    trackEvent
+  );
+  tracker.start();
+  tracker.success(300);
   ```
 - **Telemetry Safeguards**: The tracker script is disabled on `localhost`, under automated webdrivers (`window.navigator.webdriver`), or on unapproved hostnames.
 
@@ -508,11 +521,11 @@ Before triggering a production release tag `vX.Y.Z`, verify the npm package and 
   ```bash
   # 1. Build TypeScript CLI source and package local tarball
   npm run build
-  npm pack # Generates svg-to-video-X.Y.Z.tgz
+  npm pack # Generates gehdoc-svg-to-video-X.Y.Z.tgz
 
   # 2. Test execution using npx in a temporary directory
-  npx --package ./svg-to-video-X.Y.Z.tgz svg-to-video --help
-  npx --package ./svg-to-video-X.Y.Z.tgz svg-to-video-mcp
+  npx --package ./gehdoc-svg-to-video-X.Y.Z.tgz svg-to-video --help
+  npx --package ./gehdoc-svg-to-video-X.Y.Z.tgz svg-to-video-mcp
   ```
 
 - **Staging / Beta Tag Publication (Optional)**:
@@ -567,6 +580,7 @@ Publishing the release tag `vX.Y.Z` automatically triggers `.github/workflows/re
 3. Compiles JS ES Modules (`npm run build`).
 4. Publishes package to official npm registry (`npm publish`).
 5. Builds and pushes multi-arch Docker image to Docker Hub (`gehdoc/svg-to-video:latest` and `gehdoc/svg-to-video:X.Y.Z`).
+6. Injects release version dynamically into `mcp.json` and publishes to the official MCP Registry (`publish-mcp` job).
 
 ---
 
@@ -594,7 +608,7 @@ When adding new features or core capabilities, systematically update public-faci
      - **Web Workspace `web/package.json`**: Focused Web Studio description, harmonized with and consumed directly by `web/src/app/layout.tsx`.
    - Add new relevant search tags to the `keywords` array in root `package.json`.
 3. **`docs/FAQ.md`**:
-   - Add or update FAQ entries here — **do not hardcode them in the script**. Each entry must follow the `## Q: <question>` heading convention (see [SEO Data Pipeline in ARCHITECTURE.md](./docs/ARCHITECTURE.md#-seo-data-pipeline)).
+   - Add or update FAQ entries here — **do not hardcode them in the script**. Each entry uses `### Q: <question>` under `## <Category>` (or legacy `## Q: <question>`; see [SEO Data Pipeline in ARCHITECTURE.md](./docs/ARCHITECTURE.md#-seo-data-pipeline)).
    - The script (`web/scripts/generate-seo-data.ts`) parses this file at `predev`/`prebuild` and converts answers to HTML via `marked.parseInline()`.
 4. **`docs/ANALYTICS.md`**:
    - Audit and update telemetry documentation if any Umami event payloads, tracking methods, properties, or triggers changed.
@@ -604,21 +618,21 @@ When adding new features or core capabilities, systematically update public-faci
    - `formatComparisons[]` is also hardcoded inline — update the array here until a `docs/FORMATS.md` source file is introduced.
 6. **`mcp.json` (MCP Registry Manifest)**:
    - Update `description` field when project capabilities or MCP tool features change. Ensure the description is strictly under 100 characters and focuses exclusively on describing the features of the MCP server (not the Web Studio or other elements provided by the package) so as not to exceed this limit.
-   - Synchronize `version` and `packages[].version` fields during version bumps with root `package.json`.
+   - Keep placeholder versions `0.0.0-0` intact in source control (`version`, npm `packages[].version`, and `:0.0.0-0` on the OCI identifier) — `tests/mcp.spec.ts` asserts them and `.github/workflows/release.yml` injects the real version dynamically on tag push.
    - Maintain `websiteUrl` (`https://gehdoc.github.io/svg-to-video/`), `icons` assets (`https://gehdoc.github.io/svg-to-video/favicon.svg`), and `repository.id` (`1178356431`).
-   - Keep `packages[].environmentVariables` updated whenever new runtime flags or environment variables are introduced (`DO_NOT_TRACK`, `PUPPETEER_EXECUTABLE_PATH`, `PUPPETEER_ARGS`). If adding a CLI parameter or environment variable that affects MCP execution, contributors **must** update the corresponding package definitions in `mcp.json`.
-   - Ensure `packages` identifiers, transport configurations, registry base URLs (`https://registry.npmjs.org`, `https://docker.io`), and runtime hints reflect published package distributions.
+   - Keep `packages[].environmentVariables` updated whenever new runtime flags or environment variables are introduced (`DO_NOT_TRACK`, `MCP_HOSTED`, `PUPPETEER_EXECUTABLE_PATH`, `PUPPETEER_ARGS`, `FFMPEG_PATH`). If adding a CLI parameter or environment variable that affects MCP execution, contributors **must** update the corresponding package definitions in `mcp.json`.
+   - Ensure `packages` identifiers, transport configurations (`stdio` for npm, `sse` for Docker), and runtime hints reflect published package distributions without adding extra registry metadata fields rejected by `tests/mcp.spec.ts`.
    - Verify changes using `npm run test:mcp`, which enforces automated contract assertions on `mcp.json` schema compliance.
 7. **`README.md`**:
-   - Audit both the top-level value propositions and feature lists under **"🌟 Why SVG to Video?"** (highlighting user-facing capabilities like rate-control, transparency, formats) and the CLI/web quick start usage blocks and code examples. Ensure links pointing to the Web Studio include UTM tracking parameters (`?utm_source=readme&utm_medium=docs`) per the [Inbound Traffic & UTM Tracking Guidelines in docs/ANALYTICS.md](./docs/ANALYTICS.md#-inbound-traffic--utm-tracking-guidelines).
+   - Audit both the top-level value propositions and feature lists under **"🌟 Why SVG to Video?"** (highlighting user-facing capabilities like rate-control, transparency, formats) and the CLI/web quick start usage blocks and code examples. Ensure links pointing to the Web Studio include UTM tracking parameters (`?utm_source=readme&utm_medium=docs`) per the [Inbound Traffic & UTM Tracking Guidelines in docs/ANALYTICS.md](./docs/ANALYTICS.md#inbound-traffic--utm-tracking-guidelines).
 8. **GitHub Repository Metadata**:
    - Update repository **Description** in GitHub repository settings.
-   - Update repository **Website/About** URL with UTM tracking (`https://gehdoc.github.io/svg-to-video/?utm_source=github_repo_about`) per [docs/ANALYTICS.md](./docs/ANALYTICS.md#-inbound-traffic--utm-tracking-guidelines).
+   - Update repository **Website/About** URL with UTM tracking (`https://gehdoc.github.io/svg-to-video/?utm_source=github_repo_about`) per [docs/ANALYTICS.md](./docs/ANALYTICS.md#inbound-traffic--utm-tracking-guidelines).
    - Update repository **Topics** (tags) via GitHub Web UI or GitHub CLI:
      ```bash
      gh repo edit \
-       --description "High-fidelity CSS/SVG animation converter to MP4, WebM, GIF & aPNG with transparent background support" \
-       --add-topic "svg,video,converter,apng,gif,webm,mp4,mcp"
+       --description "High-fidelity SVG (CSS/SMIL) & Lottie (.json) converter to MP4, WebM, MKV, MOV, GIF & aPNG with transparency" \
+       --add-topic "svg,lottie,video,converter,apng,gif,webm,mp4,mcp"
      ```
 9. **Docker Hub Overview Metadata**:
    - Manually update the repository **Overview** text and **Short Description** on Docker Hub ([hub.docker.com/r/gehdoc/svg-to-video](https://hub.docker.com/r/gehdoc/svg-to-video)) via the web UI whenever releasing new features or updating documentation.
@@ -641,7 +655,7 @@ The Web Studio SEO automation section and documentation cards are extracted dyna
      - `## ... CLI / Docker ...` -> `### Quick Start` (CLI snippet & command tabs)
      - `## ... AI Agent & MCP ...` (MCP snippet, client prompt)
      - `### ... Playgrounds ...` (interactive HuggingFace & Glama playground cards)
-     - `## Q: <question>` in `docs/FAQ.md` (FAQ accordion items)
+     - `### Q: <question>` under `## <Category>` (or `## Q: <question>`) in `docs/FAQ.md` (FAQ accordion items)
 
 2. **Bullet List Formatting Contracts**:
    - Extracted list items must use bold names/titles followed by a colon and description:
@@ -664,7 +678,7 @@ The Web Studio SEO automation section and documentation cards are extracted dyna
 
 When adding or updating links pointing to our web apps/demos (such as `svg-to-video`), always include consistent UTM query parameters so inbound traffic attribution remains accurate in Umami.
 
-To maintain a Single Source of Truth and avoid documentation drift, refer directly to **[`docs/ANALYTICS.md`](./docs/ANALYTICS.md#-inbound-traffic--utm-tracking-guidelines)** for the authoritative reference on:
+To maintain a Single Source of Truth and avoid documentation drift, refer directly to **[`docs/ANALYTICS.md`](./docs/ANALYTICS.md#inbound-traffic--utm-tracking-guidelines)** for the authoritative reference on:
 
 - **Naming Conventions**: Format rules (`snake_case`, platform-agnostic `utm_source=readme`).
 - **Standard Values Table**: Approved `utm_source` and optional `utm_medium` tokens by surface (GitHub Pages profile, repo about, sponsors, documentation).

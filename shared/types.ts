@@ -9,6 +9,7 @@ export type RendererMessageType =
   | 'READY'
   | 'SEEKED'
   | 'CAPTURE_RESULT'
+  | 'RENDER_ERROR'
   | 'SCRIPT_LOADED';
 
 export interface LoadSvgPayload {
@@ -43,6 +44,7 @@ export type RendererMessage =
   | { type: 'READY' }
   | { type: 'SEEKED' }
   | { type: 'CAPTURE_RESULT'; payload: ImageBitmap }
+  | { type: 'RENDER_ERROR'; payload: string }
   | { type: 'SCRIPT_LOADED' };
 
 /**
@@ -66,6 +68,9 @@ export function isRendererMessage(data: unknown): data is RendererMessage {
     case 'SEEKED':
     case 'SCRIPT_LOADED':
       return true;
+
+    case 'RENDER_ERROR':
+      return typeof msg.payload === 'string';
 
     case 'SEEK': {
       const payload = msg.payload as { timeMs?: unknown } | undefined;

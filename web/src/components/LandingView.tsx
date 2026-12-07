@@ -14,8 +14,8 @@ export const LandingView = ({ onSelectSample }: LandingViewProps) => {
         {/* Welcome Prompt */}
         <header className="landing-hero">
           <p className="landing-subtitle">
-            Upload your animated SVG on the left, or test the engine instantly
-            with one of our sample animations.
+            Upload your animated SVG or Lottie JSON on the left, or test the
+            engine instantly with one of our sample animations.
           </p>
         </header>
 
@@ -42,8 +42,8 @@ export const LandingView = ({ onSelectSample }: LandingViewProps) => {
               <div className="highlight-text">
                 <h4>100% Local &amp; Private</h4>
                 <p>
-                  Rendered client-side via WebCodecs. Your SVGs never leave your
-                  browser.
+                  Rendered client-side via WebCodecs. Your files never leave
+                  your browser.
                 </p>
               </div>
             </div>

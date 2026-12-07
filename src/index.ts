@@ -72,7 +72,7 @@ async function main(): Promise<void> {
     .name('svg-to-video')
     .version(pkg.version)
     .description(
-      `svg-to-video v${pkg.version} - Render an animated SVG (CSS & SMIL) to a high-quality video or animated image (MP4, WebM, MKV, MOV, GIF, aPNG)`
+      `svg-to-video v${pkg.version} - Render animated SVG (CSS & SMIL) or Lottie (.json) files to a high-quality video or animated image (MP4, WebM, MKV, MOV, GIF, aPNG)`
     )
     .usage('<inputPath> <fps> <outDir> [options]')
     .addHelpText(
@@ -82,7 +82,7 @@ Resources:
   GitHub:  ${pkg.homepage}
   Support: ${pkg.funding.url} (Buy me a coffee! \u2615)`
     )
-    .argument('<inputPath>', 'input animated file (.svg)')
+    .argument('<inputPath>', 'input animated file (.svg, .json)')
     .argument('<fps>', 'frames per second', (v) => parseInt(v, 10))
     .argument('<outDir>', 'output directory')
     .option(
@@ -386,6 +386,7 @@ async function run(
       loop: options.loop,
       noLoop: options.noLoop,
       generator,
+      sourceLabel: provider.capability.label,
       logger,
       onBrowserCreated: (b) => {
         activeBrowser = b;
@@ -516,6 +517,7 @@ async function renderAndEncodeFrames(params: {
   loop?: number | boolean;
   noLoop?: boolean;
   generator: CLIFormatGenerator;
+  sourceLabel: string;
   logger: Logger;
   onBrowserCreated: (browser: Browser) => void;
   onFfmpegCreated: (ffmpeg: child_process.ChildProcess) => void;
@@ -544,6 +546,7 @@ async function renderAndEncodeFrames(params: {
     quality: params.quality,
     loop: params.loop,
     noLoop: params.noLoop,
+    sourceLabel: params.sourceLabel,
   };
 
   const args = params.generator.buildFfmpegArgs(formatOptions);

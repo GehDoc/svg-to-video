@@ -9,7 +9,7 @@ interface ErrorViewProps {
 export const ErrorView = ({ message, onClose }: ErrorViewProps) => {
   return (
     <div className="error-container">
-      <div className="error-card">
+      <div className="error-card" role="alert">
         <h3>Error</h3>
         <p className="error-message">{message}</p>
         <Button variant="secondary" onClick={onClose}>

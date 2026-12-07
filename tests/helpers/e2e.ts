@@ -146,14 +146,22 @@ export const getFrameCount = (filePath: string): number => {
   return count;
 };
 
-export const extractFrame = (videoPath: string, framePath: string): boolean => {
+export const extractFrame = (
+  videoPath: string,
+  framePath: string,
+  timestampSeconds?: number
+): boolean => {
   const args = ['-y'];
   if (videoPath.endsWith('.webm')) {
     // Explicitly use libvpx-vp9 to preserve the alpha channel during decoding,
     // as the default decoder may flatten transparent backgrounds to black.
     args.push('-c:v', 'libvpx-vp9');
   }
-  args.push('-i', videoPath, '-vframes', '1', '-pix_fmt', 'rgba', framePath);
+  args.push('-i', videoPath);
+  if (timestampSeconds !== undefined && timestampSeconds > 0) {
+    args.push('-ss', String(timestampSeconds));
+  }
+  args.push('-vframes', '1', '-pix_fmt', 'rgba', framePath);
 
   const ffmpegCmd = resolveFfmpegPath();
   const result = spawnSync(ffmpegCmd, args, { stdio: 'pipe' });

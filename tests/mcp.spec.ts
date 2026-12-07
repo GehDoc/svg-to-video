@@ -62,8 +62,10 @@ describe('MCP Server Integration', () => {
     const renderProps =
       (renderTool.inputSchema as { properties?: Record<string, unknown> })
         .properties || {};
+    assert.ok('inputFilePath' in renderProps);
     assert.ok('svgFilePath' in renderProps);
     assert.ok('outDir' in renderProps);
+    assert.ok('inputContent' in renderProps);
     assert.ok('svgContent' in renderProps);
     assert.ok('bitrate' in renderProps);
     assert.ok('crf' in renderProps);
@@ -98,7 +100,9 @@ describe('MCP Server Integration', () => {
     const inspectProps =
       (inspectTool.inputSchema as { properties?: Record<string, unknown> })
         .properties || {};
+    assert.ok('inputFilePath' in inspectProps);
     assert.ok('svgFilePath' in inspectProps);
+    assert.ok('inputContent' in inspectProps);
     assert.ok('svgContent' in inspectProps);
   });
 
@@ -323,8 +327,10 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
     const renderProps =
       (renderTool.inputSchema as { properties?: Record<string, unknown> })
         .properties || {};
+    assert.strictEqual('inputFilePath' in renderProps, false);
     assert.strictEqual('svgFilePath' in renderProps, false);
     assert.strictEqual('outDir' in renderProps, false);
+    assert.ok('inputContent' in renderProps);
     assert.ok('svgContent' in renderProps);
 
     const inspectTool = response.tools.find(
@@ -334,11 +340,13 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
     const inspectProps =
       (inspectTool.inputSchema as { properties?: Record<string, unknown> })
         .properties || {};
+    assert.strictEqual('inputFilePath' in inspectProps, false);
     assert.strictEqual('svgFilePath' in inspectProps, false);
+    assert.ok('inputContent' in inspectProps);
     assert.ok('svgContent' in inspectProps);
   });
 
-  test('inspect_svg_animation should reject svgFilePath when MCP_HOSTED=true', async () => {
+  test('inspect_svg_animation should reject inputFilePath and legacy svgFilePath when MCP_HOSTED=true', async () => {
     const result = await hostedClient.callTool({
       name: 'inspect_svg_animation',
       arguments: { svgFilePath: exampleSvg },
@@ -348,6 +356,16 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
     assert.ok(Array.isArray(result.content));
     const contentText = result.content[0] as { type: string; text: string };
     assert.match(contentText.text, /forbidden when MCP_HOSTED/i);
+
+    const resultNew = await hostedClient.callTool({
+      name: 'inspect_svg_animation',
+      arguments: { inputFilePath: exampleSvg },
+    });
+    assert.strictEqual(resultNew.isError, true);
+    assert.match(
+      (resultNew.content as Array<{ text: string }>)[0].text,
+      /forbidden when MCP_HOSTED/i
+    );
   });
 
   test('render_svg_to_video should reject custom outDir when MCP_HOSTED=true', async () => {
@@ -374,6 +392,74 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
     assert.strictEqual(contentText.type, 'text');
     const data = JSON.parse(contentText.text);
     assert.strictEqual(typeof data.hasAnimation, 'boolean');
+  });
+
+  test('inspect_svg_animation and render_svg_to_video should support valid inline Lottie JSON (inputContent & legacy svgContent) and reject malicious assets when MCP_HOSTED=true', async () => {
+    const rawLottie = fs.readFileSync(
+      path.resolve('tests/fixtures/lottie-dot.json'),
+      'utf-8'
+    );
+    const inspectRes = await hostedClient.callTool({
+      name: 'inspect_svg_animation',
+      arguments: { inputContent: rawLottie },
+    });
+    assert.strictEqual(inspectRes.isError, undefined);
+    const inspectData = JSON.parse(
+      (inspectRes.content as Array<{ text: string }>)[0].text
+    );
+    assert.strictEqual(inspectData.inputFormat, 'lottie-json');
+    assert.strictEqual(inspectData.hasAnimation, true);
+    assert.strictEqual(inspectData.nativeFps, 20);
+    assert.deepStrictEqual(inspectData.dimensions, { width: 200, height: 200 });
+
+    const renderRes = await hostedClient.callTool({
+      name: 'render_svg_to_video',
+      arguments: {
+        inputContent: rawLottie,
+        fps: 10,
+        format: 'mp4',
+      },
+    });
+    assert.strictEqual(renderRes.isError, undefined);
+
+    // Verify backwards-compatible deprecated svgContent alias works for Lottie too
+    const legacyInspectRes = await hostedClient.callTool({
+      name: 'inspect_svg_animation',
+      arguments: { svgContent: rawLottie },
+    });
+    assert.strictEqual(legacyInspectRes.isError, undefined);
+
+    const invalidLottieRes = await hostedClient.callTool({
+      name: 'inspect_svg_animation',
+      arguments: { inputContent: '{"w":100,"h":100}' },
+    });
+    assert.strictEqual(invalidLottieRes.isError, true);
+    assert.match(
+      (invalidLottieRes.content as Array<{ text: string }>)[0].text,
+      /Invalid Lottie JSON/i
+    );
+
+    const ssrfRes = await hostedClient.callTool({
+      name: 'render_svg_to_video',
+      arguments: {
+        inputContent: JSON.stringify({
+          fr: 20,
+          ip: 0,
+          op: 20,
+          w: 100,
+          h: 100,
+          assets: [
+            { id: 'x', u: 'http://169.254.169.254/latest', p: 'a.png', e: 0 },
+          ],
+          layers: [],
+        }),
+      },
+    });
+    assert.strictEqual(ssrfRes.isError, true);
+    assert.match(
+      (ssrfRes.content as Array<{ text: string }>)[0].text,
+      /blocked for security reasons/i
+    );
   });
 });
 

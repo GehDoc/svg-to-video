@@ -1,7 +1,7 @@
 # Roadmap: Multi-Format Input Architecture, Workerized Encoding & Lottie Support
 
 **GitHub Issue**: None (Multi-PR Architectural Epic)
-**Status**: 🔵 In Progress (PR 2 of 5 completed; ready for PR 3)
+**Status**: 🔵 In Progress (PRs 1–4 completed; PR 5 next)
 
 ## 🎯 Objective
 
@@ -51,10 +51,10 @@ Lottie animations frequently have larger dimensions, longer durations, or higher
 - [x] **PR 2 — Agnostic Renderer & CLI / MCP Pipeline Refactor** (`specs/completed/agnostic-renderer-pipeline.md`)
   - Web Studio: Replace `SvgRenderer`-coupled state/hooks (`svgContent`, `loadSvg`, `isSvgFile`) with `AnimationRendererHandle`, `RendererMonitor`, and `InputFormatRegistry` lookups; gate Bake & Clean UI on `supportsCaptureMethod` and use `provider.getBaseName()` + mandatory `inputFormat` telemetry.
   - CLI & MCP: Extract `CLIRendererStrategy` (`SvgCLIStrategy`) from `src/index.ts` and `src/mcp.ts` while preserving `svgPath`/`svgContent` compatibility.
-- [ ] **PR 3 — Web Studio Encoding Worker & Memory Optimization**
+- [x] **PR 3 — Web Studio Encoding Worker & Memory Optimization** (`specs/completed/encoding-worker.md`, PR #295)
   - Move `compositeFrame` + encoders (`MediaBunnyEncoder`, `GifEncoder`, `ApngEncoder`) into a Dedicated Web Worker backed by `OffscreenCanvas` and transferable `ImageBitmap`s.
   - Refactor `GifEncoder` to stream frames incrementally ($O(1)$ frame memory) and tighten `ApngEncoder` buffer lifecycle.
-- [ ] **PR 4 — Lottie (`.json`) Support (Web Studio, CLI & MCP)**
+- [x] **PR 4 — Lottie (`.json`) Support (Web Studio, CLI & MCP)** (`specs/completed/lottie-json-support.md`, PR #300, `v0.47.0`)
   - Implement `LottieInputProvider` in `shared/inputFormats/` (with external asset SSRF/privacy guardrails).
   - Implement `LottieRenderer` (Web Studio `lottie-web` canvas renderer) and `LottieCLIStrategy` (Puppeteer harness).
   - Generalize user-visible `"SVG"`-only copy across Web Studio (`Dropzone`, `ConfigPanel`, `LandingView`, `HeroStrip` using dynamic `inputFormatRegistry` labels/extensions), CLI/MCP descriptions, and update affected test selectors and visual baselines.
@@ -68,3 +68,5 @@ Lottie animations frequently have larger dimensions, longer durations, or higher
 
 - 2026-12-06: Initial 5-PR roadmap established and saved in `specs/pending/multi-format-input-roadmap.md`.
 - 2026-12-07: Completed PR 1 & PR 2 (merged PR #294 into PR #292, archived both specs to `specs/completed/`, released `v0.45.0`); updated PR 4 scope for user-visible copy generalization.
+- 2026-12-07: Completed PR 3 (merged PR #295 into `main`, archived `specs/completed/encoding-worker.md`, released `v0.46.0`); PR 4 (`PR #300`) updated to `🟡 To be reviewed`.
+- 2026-12-07: Completed PR 4 (PR #300 approved, archived `specs/completed/lottie-json-support.md`, bumped to `0.47.0`).

@@ -20,6 +20,7 @@ export class ApngFormatGenerator extends BaseCLIFormatGenerator {
       inputPattern,
       pkgVersion,
       outputFileName,
+      sourceLabel,
     } = options;
 
     const args = ['-hide_banner', '-loglevel', 'warning', '-y'];
@@ -41,7 +42,11 @@ export class ApngFormatGenerator extends BaseCLIFormatGenerator {
       });
     }
 
-    const finalComment = mergeMetadataComments(userComment, pkgVersion);
+    const finalComment = mergeMetadataComments(
+      userComment,
+      pkgVersion,
+      sourceLabel
+    );
 
     const filters: string[] = [];
     if (hold && hold > 0) {
@@ -87,7 +92,7 @@ export class ApngFormatGenerator extends BaseCLIFormatGenerator {
   }
 
   postProcess(outputFilePath: string, options: CLIFormatOptions): void {
-    const { metadata, pkgVersion } = options;
+    const { metadata, pkgVersion, sourceLabel } = options;
     let userComment: string | undefined;
     let title: string | undefined;
     if (metadata) {
@@ -104,7 +109,8 @@ export class ApngFormatGenerator extends BaseCLIFormatGenerator {
     const updatedBuf = injectApngMetadata(
       fileBuf,
       { title, comment: userComment },
-      pkgVersion
+      pkgVersion,
+      sourceLabel
     );
     fs.writeFileSync(outputFilePath, updatedBuf);
   }

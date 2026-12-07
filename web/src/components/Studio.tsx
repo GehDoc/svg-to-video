@@ -16,6 +16,7 @@ import { MonitorPanel } from './MonitorPanel';
 import { SampleModal } from './SampleModal/SampleModal';
 import { SeoContent } from './SeoContent';
 import { SiteFooter } from './SiteFooter';
+import { ErrorView } from './ErrorView';
 import { trackEvent } from '../utils/analytics';
 import { trackFileLoad } from '../utils/tracking/fileTracking';
 import { useStudioState } from '../hooks/useStudioState';
@@ -33,6 +34,7 @@ export const Studio = () => {
     setSampleModalOpen,
     setIsDragging,
     setSupportError,
+    setUploadError,
   } = useStudioState();
 
   const {
@@ -43,6 +45,7 @@ export const Studio = () => {
     isSampleModalOpen,
     isDragging,
     supportError,
+    uploadError,
   } = studioState;
   const { inputSource, fileName, originalDim } = source;
   const {
@@ -250,13 +253,13 @@ export const Studio = () => {
     ) => {
       const provider = inputFormatRegistry.get(nextSource.formatId);
       if (!provider) {
-        setSupportError(`Unsupported input format: ${nextSource.formatId}`);
+        setUploadError(`Unsupported input format: ${nextSource.formatId}`);
         return;
       }
 
       const validation = provider.validate(nextSource.data);
       if (!validation.valid) {
-        setSupportError(validation.reason || 'Invalid animation input.');
+        setUploadError(validation.reason || 'Invalid animation input.');
         return;
       }
 
@@ -271,6 +274,7 @@ export const Studio = () => {
         isDimensionsDetected: false,
       };
       let detectedDuration: number | undefined;
+      let detectedFps: number | undefined;
 
       try {
         const probeResult = provider.probe(nextSource.data);
@@ -281,14 +285,18 @@ export const Studio = () => {
           aspectRatio: probeResult.aspectRatio,
         };
         detectedDuration = probeResult.duration;
+        detectedFps =
+          provider.capability.hasNativeFps && probeResult.nativeFps
+            ? probeResult.nativeFps
+            : undefined;
       } catch {
         /* fallback to zero dims */
       }
 
-      loadSource(nextSource, name, dim, detectedDuration);
+      loadSource(nextSource, name, dim, detectedDuration, detectedFps);
       trackFileLoad(method, dim, detectedDuration, nextSource.formatId);
     },
-    [loadSource, setSupportError]
+    [loadSource, setUploadError]
   );
 
   return (
@@ -375,6 +383,9 @@ export const Studio = () => {
         onClose={handleCloseSamples}
         onSelectSample={handleSelectSample}
       />
+      {uploadError && (
+        <ErrorView message={uploadError} onClose={() => setUploadError(null)} />
+      )}
       <SiteFooter />
     </div>
   );

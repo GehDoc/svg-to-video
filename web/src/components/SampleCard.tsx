@@ -1,6 +1,7 @@
-import { useRef, useEffect } from 'react';
+import { useState } from 'react';
 import { FaPlay } from 'react-icons/fa';
 import type { SamplePreset } from '../utils/samples';
+import { getWebInputAdapter } from '../inputs/registry';
 import { Button } from './Button/Button';
 
 export interface SampleCardProps {
@@ -9,67 +10,31 @@ export interface SampleCardProps {
 }
 
 export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
-  const previewRef = useRef<HTMLDivElement>(null);
-  const svgHtml =
-    sample.formatId === 'svg' && typeof sample.data === 'string'
-      ? sample.data
-      : null;
-
-  useEffect(() => {
-    const svg = previewRef.current?.querySelector('svg');
-    if (svg && typeof svg.pauseAnimations === 'function') {
-      try {
-        svg.pauseAnimations();
-      } catch {
-        /* ignored */
-      }
-    }
-  }, [svgHtml]);
-
-  const handleStart = () => {
-    const svg = previewRef.current?.querySelector('svg');
-    if (svg && typeof svg.unpauseAnimations === 'function') {
-      try {
-        svg.unpauseAnimations();
-      } catch {
-        /* ignored */
-      }
-    }
-  };
-
-  const handleStop = () => {
-    const svg = previewRef.current?.querySelector('svg');
-    if (svg && typeof svg.pauseAnimations === 'function') {
-      try {
-        svg.pauseAnimations();
-      } catch {
-        /* ignored */
-      }
-    }
-  };
+  const [isPlaying, setIsPlaying] = useState(false);
+  const adapter = getWebInputAdapter(sample.formatId);
 
   return (
     <div
       className="sample-card"
-      onMouseEnter={handleStart}
-      onMouseLeave={handleStop}
-      onFocus={handleStart}
-      onBlur={handleStop}
+      onMouseEnter={() => setIsPlaying(true)}
+      onMouseLeave={() => setIsPlaying(false)}
+      onFocus={() => setIsPlaying(true)}
+      onBlur={() => setIsPlaying(false)}
     >
-      {svgHtml ? (
-        <div
-          ref={previewRef}
-          className="sample-preview"
-          dangerouslySetInnerHTML={{ __html: svgHtml }}
-          aria-hidden="true"
-        />
+      {adapter ? (
+        <adapter.SamplePreview data={sample.data} isPlaying={isPlaying} />
       ) : (
-        <div ref={previewRef} className="sample-preview" aria-hidden="true" />
+        <div className="sample-preview" aria-hidden="true" />
       )}
       <div className="sample-info">
         <div className="sample-header">
           <h3 className="sample-name">{sample.name}</h3>
-          <span className="sample-tag">{sample.format.toUpperCase()}</span>
+          <div className="sample-tags">
+            <span className="sample-input-tag">
+              {adapter?.badgeLabel ?? sample.formatId.toUpperCase()}
+            </span>
+            <span className="sample-tag">{sample.format.toUpperCase()}</span>
+          </div>
         </div>
         <p className="sample-desc">{sample.description}</p>
         <Button

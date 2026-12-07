@@ -1,5 +1,5 @@
-@use '../../styles/breakpoints' as *;
-@use '../../styles/mixins' as *;
+@use '../styles/breakpoints' as *;
+@use '../styles/mixins' as *;
 
 .renderer-monitor {
   background: var(--bg);
@@ -39,20 +39,28 @@
   }
 }
 
-.monitor-iframe {
-  width: var(--svg-w, 0px);
+.monitor-surface {
+  width: var(--monitor-w, 0px);
   height: auto;
   max-width: 100%;
   max-height: 100%;
-  aspect-ratio: var(--svg-aspect, 1);
-  border: none;
+  aspect-ratio: var(--monitor-aspect, 1);
+  display: block;
   pointer-events: none;
   background-color: transparent;
 
   @media (max-width: $mobile-breakpoint) {
-    width: min(var(--svg-w, 0px), 100%, calc(60vh * var(--svg-ratio, 1)));
+    width: min(
+      var(--monitor-w, 0px),
+      100%,
+      calc(60vh * var(--monitor-ratio, 1))
+    );
     max-height: 60vh;
   }
+}
+
+.monitor-iframe {
+  border: none;
 }
 
 .monitor-label {
