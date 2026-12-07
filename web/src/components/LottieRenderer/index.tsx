@@ -50,6 +50,7 @@ const LottieRenderer = memo(
       });
       const loadQueueRef = useRef<Promise<void>>(Promise.resolve());
       const mountedRef = useRef(true);
+      const runtimeErrorRef = useRef<Error | null>(null);
       const [ready, setReady] = useState(false);
       const [dimensions, setDimensions] = useState({
         width: width || 0,
@@ -68,12 +69,7 @@ const LottieRenderer = memo(
       }, []);
 
       const internalLoad = useCallback(
-        (
-          source: InputSource,
-          targetWidth: number,
-          targetHeight: number,
-          autoplayPreview = false
-        ) => {
+        (source: InputSource, targetWidth: number, targetHeight: number) => {
           if (
             source.formatId !== 'lottie-json' ||
             typeof source.data !== 'string'
@@ -126,8 +122,8 @@ const LottieRenderer = memo(
             const anim = lottie.loadAnimation<'canvas'>({
               container: undefined as unknown as Element,
               renderer: 'canvas',
-              loop: autoplayPreview,
-              autoplay: autoplayPreview,
+              loop: false,
+              autoplay: false,
               animationData,
               rendererSettings: {
                 context: ctx,
@@ -139,6 +135,27 @@ const LottieRenderer = memo(
 
             animRef.current = anim;
 
+            runtimeErrorRef.current = null;
+            const handleAnimError = (eventData: unknown) => {
+              const nativeError =
+                eventData &&
+                typeof eventData === 'object' &&
+                'nativeError' in eventData
+                  ? (eventData as { nativeError?: unknown }).nativeError
+                  : eventData;
+              const message =
+                nativeError instanceof Error
+                  ? nativeError.message
+                  : typeof nativeError === 'string' && nativeError
+                    ? nativeError
+                    : 'Lottie animation failed to render.';
+              const err = new Error(message);
+              runtimeErrorRef.current = err;
+              console.error('[LottieRenderer]', err);
+            };
+            anim.addEventListener?.('error', handleAnimError);
+            anim.addEventListener?.('data_failed', handleAnimError);
+
             await new Promise<void>((resolve) => {
               if (anim.isLoaded) {
                 resolve();
@@ -148,20 +165,28 @@ const LottieRenderer = memo(
               const finish = () => {
                 if (settled) return;
                 settled = true;
-                anim.removeEventListener('DOMLoaded', finish);
+                clearTimeout(timerId);
+                anim.removeEventListener?.('DOMLoaded', finish);
                 resolve();
               };
-              anim.addEventListener('DOMLoaded', finish);
-              setTimeout(finish, 250);
+              const timerId = setTimeout(finish, 2000);
+              anim.addEventListener?.('DOMLoaded', finish);
             });
+
+            if (runtimeErrorRef.current) {
+              destroyAnimation();
+              throw runtimeErrorRef.current;
+            }
 
             if (!mountedRef.current) {
               destroyAnimation();
               return;
             }
 
-            if (!autoplayPreview) {
-              anim.goToAndStop(0, true);
+            anim.goToAndStop(0, true);
+            if (runtimeErrorRef.current) {
+              destroyAnimation();
+              throw runtimeErrorRef.current;
             }
 
             setReady(true);
@@ -194,9 +219,7 @@ const LottieRenderer = memo(
         ) {
           const delay = dimensions.width === 0 ? 0 : 100;
           const timeoutId = setTimeout(() => {
-            void internalLoad(inputSource, width, height, !isRendering).catch(
-              () => {}
-            );
+            void internalLoad(inputSource, width, height).catch(() => {});
           }, delay);
           return () => clearTimeout(timeoutId);
         }
@@ -214,7 +237,7 @@ const LottieRenderer = memo(
           source: InputSource,
           targetWidth: number,
           targetHeight: number
-        ) => internalLoad(source, targetWidth, targetHeight, false),
+        ) => internalLoad(source, targetWidth, targetHeight),
 
         seek: async (timeMs: number) => {
           const anim = animRef.current;
@@ -226,6 +249,9 @@ const LottieRenderer = memo(
               ? Math.min(Math.max(0, totalFrames - 1e-4), Math.max(0, rawFrame))
               : 0;
           anim.goToAndStop(clampedFrame, true);
+          if (runtimeErrorRef.current) {
+            throw runtimeErrorRef.current;
+          }
         },
 
         capture: async () => {

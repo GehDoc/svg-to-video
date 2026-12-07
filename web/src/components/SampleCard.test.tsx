@@ -1,9 +1,28 @@
 // @vitest-environment jsdom
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import { test, expect, afterEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { SampleCard } from './SampleCard';
 import type { SamplePreset } from '../utils/samples';
+
+const mockLottieAnim = {
+  goToAndStop: vi.fn(),
+  play: vi.fn(),
+  pause: vi.fn(),
+  destroy: vi.fn(),
+};
+
+vi.mock('lottie-web/build/player/lottie_light_canvas', () => ({
+  default: {
+    loadAnimation: vi.fn(() => mockLottieAnim),
+  },
+}));
 
 afterEach(cleanup);
 
@@ -91,4 +110,65 @@ test('SampleCard gracefully handles missing or throwing pauseAnimations methods'
     fireEvent.mouseLeave(card);
     unmount();
   }).not.toThrow();
+});
+
+test('SampleCard pauses Lottie on mount at frame 0, resumes via play() on hover, and pauses in place on leave', async () => {
+  vi.clearAllMocks();
+  const mockCtx = {
+    clearRect: vi.fn(),
+  } as unknown as CanvasRenderingContext2D;
+  const getContextSpy = vi
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockReturnValue(mockCtx);
+
+  const lottieSample: SamplePreset = {
+    id: 'lottie-sample',
+    name: 'Orbit Rings',
+    description: 'Lottie test sample',
+    category: 'Geometric',
+    format: 'lottie',
+    duration: 3,
+    fps: 30,
+    isTransparent: true,
+    formatId: 'lottie-json',
+    data: JSON.stringify({
+      v: '5.7.4',
+      fr: 30,
+      ip: 0,
+      op: 90,
+      w: 200,
+      h: 200,
+      layers: [],
+    }),
+  };
+
+  try {
+    const { unmount } = render(<SampleCard sample={lottieSample} />);
+    await waitFor(() =>
+      expect(mockLottieAnim.goToAndStop).toHaveBeenCalledWith(0, true)
+    );
+
+    const card = document.querySelector('.sample-card')!;
+    fireEvent.mouseEnter(card);
+    expect(mockLottieAnim.play).toHaveBeenCalledTimes(1);
+
+    fireEvent.mouseLeave(card);
+    expect(mockLottieAnim.pause).toHaveBeenCalledTimes(1);
+    // Must pause at current frame without resetting to frame 0
+    expect(mockLottieAnim.goToAndStop).toHaveBeenCalledTimes(1);
+
+    fireEvent.mouseEnter(card);
+    expect(mockLottieAnim.play).toHaveBeenCalledTimes(2);
+
+    fireEvent.blur(card);
+    expect(mockLottieAnim.pause).toHaveBeenCalledTimes(2);
+
+    fireEvent.focus(card);
+    expect(mockLottieAnim.play).toHaveBeenCalledTimes(3);
+
+    unmount();
+    expect(mockLottieAnim.destroy).toHaveBeenCalledTimes(1);
+  } finally {
+    getContextSpy.mockRestore();
+  }
 });

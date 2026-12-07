@@ -13,6 +13,7 @@ export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
   const previewRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lottieAnimRef = useRef<AnimationItem | null>(null);
+  const isActiveRef = useRef(false);
 
   const svgHtml =
     sample.formatId === 'svg' && typeof sample.data === 'string'
@@ -82,6 +83,9 @@ export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
         });
         anim.goToAndStop(0, true);
         lottieAnimRef.current = anim;
+        if (isActiveRef.current) {
+          anim.play();
+        }
       } catch {
         /* ignore preview errors in restricted environments */
       }
@@ -107,6 +111,7 @@ export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
   }, [lottieJson]);
 
   const handleStart = () => {
+    isActiveRef.current = true;
     const svg = previewRef.current?.querySelector('svg');
     if (svg && typeof svg.unpauseAnimations === 'function') {
       try {
@@ -117,7 +122,7 @@ export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
     }
     if (lottieAnimRef.current) {
       try {
-        lottieAnimRef.current.goToAndPlay(0, true);
+        lottieAnimRef.current.play();
       } catch {
         /* ignored */
       }
@@ -125,6 +130,7 @@ export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
   };
 
   const handleStop = () => {
+    isActiveRef.current = false;
     const svg = previewRef.current?.querySelector('svg');
     if (svg && typeof svg.pauseAnimations === 'function') {
       try {
@@ -135,7 +141,7 @@ export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
     }
     if (lottieAnimRef.current) {
       try {
-        lottieAnimRef.current.goToAndStop(0, true);
+        lottieAnimRef.current.pause();
       } catch {
         /* ignored */
       }

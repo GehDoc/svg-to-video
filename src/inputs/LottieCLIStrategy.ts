@@ -6,7 +6,7 @@ import type { CLIRendererStrategy, CLISetupOptions } from './types.js';
 const require = createRequire(import.meta.url);
 
 const SAFE_RASTER_DATA_URI_RE =
-  /^data:image\/(png|jpeg|jpg|webp|gif|bmp|avif);base64,/i;
+  /^data:image\/(png|jpeg|jpg|webp|gif|bmp|avif);base64,[A-Za-z0-9+/=\s]+$/i;
 
 function resolveLottiePlayerPath(): string {
   return require.resolve('lottie-web/build/player/lottie_light_canvas.min.js');
@@ -16,10 +16,11 @@ interface PageLottieState {
   anim: {
     goToAndStop: (value: number, isFrame?: boolean) => void;
     isLoaded?: boolean;
-    addEventListener?: (event: string, cb: () => void) => void;
+    addEventListener?: (event: string, cb: (arg?: unknown) => void) => void;
   };
   fr: number;
   totalFrames: number;
+  lastError?: string | null;
 }
 
 export class LottieCLIStrategy implements CLIRendererStrategy {
@@ -107,7 +108,10 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
             loadAnimation: (config: Record<string, unknown>) => {
               goToAndStop: (value: number, isFrame?: boolean) => void;
               isLoaded?: boolean;
-              addEventListener?: (event: string, cb: () => void) => void;
+              addEventListener?: (
+                event: string,
+                cb: (arg?: unknown) => void
+              ) => void;
             };
           };
           __lottiePlayerState?: PageLottieState;
@@ -130,32 +134,55 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
           },
         });
 
+        const totalFrames = Math.max(
+          0,
+          params.animationData.op - params.animationData.ip
+        );
+        const state: PageLottieState = {
+          anim,
+          fr: params.animationData.fr,
+          totalFrames,
+          lastError: null,
+        };
+        for (const eventName of ['error', 'data_failed']) {
+          anim.addEventListener?.(eventName, (eventData: unknown) => {
+            const nativeError =
+              eventData &&
+              typeof eventData === 'object' &&
+              'nativeError' in eventData
+                ? (eventData as { nativeError?: unknown }).nativeError
+                : eventData;
+            state.lastError =
+              nativeError instanceof Error
+                ? nativeError.message
+                : typeof nativeError === 'string' && nativeError
+                  ? nativeError
+                  : 'Lottie animation failed to render.';
+          });
+        }
+
         await new Promise<void>((resolve) => {
           if (anim.isLoaded) {
             resolve();
             return;
           }
-          let done = false;
-          const finish = () => {
-            if (done) return;
-            done = true;
+          const timerId = setTimeout(() => resolve(), 2000);
+          anim.addEventListener?.('DOMLoaded', () => {
+            clearTimeout(timerId);
             resolve();
-          };
-          anim.addEventListener?.('DOMLoaded', finish);
-          setTimeout(finish, 250);
+          });
         });
 
-        const totalFrames = Math.max(
-          0,
-          params.animationData.op - params.animationData.ip
-        );
-        win.__lottiePlayerState = {
-          anim,
-          fr: params.animationData.fr,
-          totalFrames,
-        };
+        if (state.lastError) {
+          throw new Error(state.lastError);
+        }
+
+        win.__lottiePlayerState = state;
 
         anim.goToAndStop(0, true);
+        if (state.lastError) {
+          throw new Error(state.lastError);
+        }
         await new Promise<void>((resolve) =>
           requestAnimationFrame(() => resolve())
         );
@@ -190,6 +217,9 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
           : 0;
 
       state.anim.goToAndStop(clampedFrame, true);
+      if (state.lastError) {
+        throw new Error(state.lastError);
+      }
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => resolve())
       );

@@ -127,4 +127,67 @@ describe('LottieRenderer', () => {
 
     expect(lottie.loadAnimation).not.toHaveBeenCalled();
   });
+
+  test('rejects and destroys animation when Lottie runtime emits an error event during load or seek', async () => {
+    const listeners: Record<string, (arg?: unknown) => void> = {};
+    mockAnim.addEventListener.mockImplementation(
+      (evt: string, cb: (arg?: unknown) => void) => {
+        listeners[evt] = cb;
+      }
+    );
+
+    const ref = createRef<AnimationRendererHandle>();
+    const sampleLottie = JSON.stringify({
+      v: '5.7.4',
+      fr: 20,
+      ip: 0,
+      op: 20,
+      w: 100,
+      h: 100,
+      layers: [],
+    });
+
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<LottieRenderer ref={ref} />);
+
+    // 1. Async load error (e.g. data_failed / config_error before DOMLoaded)
+    mockAnim.isLoaded = false;
+    let loadPromise!: Promise<void>;
+    await act(async () => {
+      loadPromise = ref.current!.loadSource(
+        { formatId: 'lottie-json', data: sampleLottie },
+        200,
+        200
+      );
+      await vi.waitFor(() => {
+        expect(listeners.error).toBeTypeOf('function');
+        expect(listeners.DOMLoaded).toBeTypeOf('function');
+      });
+      listeners.error({ nativeError: new Error('Bad layer') });
+      listeners.DOMLoaded();
+      await expect(loadPromise).rejects.toThrow('Bad layer');
+    });
+    expect(mockAnim.destroy).toHaveBeenCalled();
+
+    // 2. Mid-animation seek render error
+    mockAnim.isLoaded = true;
+    mockAnim.destroy.mockClear();
+    await act(async () => {
+      await ref.current!.loadSource(
+        { formatId: 'lottie-json', data: sampleLottie },
+        200,
+        200
+      );
+    });
+    mockAnim.goToAndStop.mockImplementationOnce(() => {
+      listeners.error?.({
+        nativeError: new Error('Frame interpolation failed'),
+      });
+    });
+    await expect(ref.current!.seek(500)).rejects.toThrow(
+      'Frame interpolation failed'
+    );
+
+    consoleSpy.mockRestore();
+  });
 });

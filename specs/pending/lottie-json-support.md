@@ -110,35 +110,40 @@ _Reviewed by: Staff Full-Stack Architect (`f8b75182-0b4a-42c5-98a6-5ff64e693c22`
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: Staff Full-Stack Architect (`bca32afe-4c32-4346-b3b3-f95b538dc426`)_
+_Reviewed by: Staff Full-Stack Architect (`be83f81d-7405-44f2-b5e0-021b87e32afd`, follow-up re-review of live-rendering, pause-in-place, and multi-frame progression fixes)_
 
 ### 🎯 Scope & Diff Verification
 
-- Audited the full diff against `feat/encoding-worker` (`git diff feat/encoding-worker -- ':!package-lock.json' ':!web/src/data/seoDocumentation.json'`, 72 files changed). Confirmed strict scope adherence, zero debug `console.*` logs, zero `!important` in new CSS, and clean design-token usage.
+- Audited the full diff against `feat/encoding-worker` plus the follow-up fixes on top of `9d7b7b6` (`orbit.json`, `lottie-dot.json`, `SampleCard.tsx`, `SampleCard.test.tsx`, `LottieRenderer/index.tsx`, `LottieRenderer.test.tsx`, `LottieCLIStrategy.ts`, `tests/helpers/e2e.ts`, `tests/cli.spec.ts`, and `web/tests/golden-path.spec.ts`). Confirmed zero debug `console.*` leaks, zero `!important` / inline CSS violations, and complete SDD scope adherence.
 
 ### 🛡️ Runtime Safety, Memory & Security
 
-- Confirmed exclusive use of `lottie_light_canvas` (no JS expression `eval`) with lazy JSDOM-safe dynamic import across `LottieRenderer` and `SampleCard`.
-- Verified complete SSRF & input validation in `LottieInputProvider` and `LottieCLIStrategy` (`assets[].u`/`p` raster-only `data:image/...;base64`, `fonts.list[].fPath`, `page.setRequestInterception(true)`, argument-passed `page.evaluate`, `MCP_HOSTED` `MAX_HOSTED_PAYLOAD_BYTES` & `isFile()`, `detectInlineInputProvider` `{`/`[` routing), cross-layer `sourceLabel` plumbing, explicit `width x height` 2D canvas scaling + unmatted RGBA capture, and atomic `useStudioState` (`uploadError`, `detectedFps`).
+- Confirmed exclusive use of `lottie_light_canvas` (zero `ExpressionManager` / `eval`), complete Bodymovin `"ty": "tr"` transforms and keyframe `i`/`o` easing handles on `orbit.json` and `lottie-dot.json`, `loop: false, autoplay: false` deterministic frame-0 Studio preview + frame-by-frame `seek()` capture matching `SvgRenderer`, and `play()`/`pause()` sample-card parity without resetting to frame 0.
+- Verified elimination of `tsx`/`esbuild` `keepNames` (`__name`) hazards inside Puppeteer `page.evaluate(...)`, strict `SAFE_RASTER_DATA_URI_RE` validation in `LottieCLIStrategy.ts`, SSRF/font/data-URI guards in `LottieInputProvider`, `MCP_HOSTED` sandboxing in `src/mcp.ts`, and multi-timestamp `extractFrame` pixel progression verification for both Lottie and animated SMIL SVG across CLI & Web Studio.
 
 ### 📝 Documentation, Security & SEO Audit
 
-- Verified `mcp.json` (87 chars `<= 100`), `web/package.json` (143 chars in `25..158`), `SeoFallback.tsx`, `web/src/app/layout.tsx`, `web/public/llms.txt`, `README.md`, `docs/{ARCHITECTURE,CLI,FAQ,MCP,SECURITY}.md`, `skills/svg-to-video/SKILL.md`, and `tests/pack.spec.ts` (`41` shipped files).
+- Verified `mcp.json`, `web/package.json`, `SeoFallback.tsx`, `web/src/app/layout.tsx`, `web/public/llms.txt`, `README.md`, `docs/{ARCHITECTURE,CLI,FAQ,MCP,SECURITY}.md`, `skills/svg-to-video/SKILL.md`, and `tests/pack.spec.ts`.
 
 ### 🔍 Findings
 
 - 🔴 **Action Required**: None.
-- 🟡 **Recommendation** _(Addressed)_: Separated the two `npx` examples in `README.md` with a blank line + standalone comment and regenerated `web/src/data/seoDocumentation.json` so `DevCard` renders clean copy-pasteable CLI commands.
-- 🟡 **Recommendation** _(Addressed)_: Added `mountedRef` guard across async dynamic import and `DOMLoaded` waits in `web/src/components/LottieRenderer/index.tsx` plus a rapid-unmount unit test in `LottieRenderer.test.tsx`.
-- 🟡 **Recommendation** _(Addressed)_: Completed checklist boxes, recorded this PR review, and transitioned status to `🟡 To be reviewed`.
-- 💡 **Suggestion** _(Addressed)_: Added the rapid-unmount load test in `LottieRenderer.test.tsx`.
+- 🟡 **Recommendations** _(All Addressed)_:
+  1. Surface mid-animation render errors inside `LottieCLIStrategy.seekFrame` and `LottieRenderer.seek` via `runtimeErrorRef` / `state.lastError` so corrupted frames fail loudly during capture.
+  2. Added unit tests in `web/src/components/LottieRenderer/LottieRenderer.test.tsx` covering `'error'`/`'data_failed'` rejection during load and mid-animation `seek()`.
+  3. Re-running full local verification suite and updating `specs/pending/lottie-json-support.md` prior to commit & push.
+- 💡 **Suggestions** _(All Addressed)_:
+  1. Added `isActiveRef` in `SampleCard.tsx` so hover/focus before async `lottie_light_canvas` import resolves auto-resumes via `play()`, plus `focus`/`blur` coverage in `SampleCard.test.tsx`.
+  2. Cleared the `DOMLoaded` fallback timeout early and increased fallback window to `2000ms` in `LottieRenderer` and `LottieCLIStrategy`.
+  3. Matched full base64 body validation in `LottieCLIStrategy.ts`'s `SAFE_RASTER_DATA_URI_RE`.
 
 ### 🚦 Verdict
 
-- 🟢 Ready for Human Review (0 blockers remaining; all recommendations addressed and re-verified)
+- 🟢 Ready for Human Review (0 action-required items; all recommendations and suggestions addressed)
 
 ## 📝 Change Log
 
 - 2026-12-07: Initial spec drafted for PR 4 (Lottie `.json` Support across Web Studio, CLI, and MCP), stacked on `feat/encoding-worker` (PR #295).
 - 2026-12-07: Resolved all 6 Staff Full-Stack Architect spec blockers (`lottie_light_canvas` expression sandboxing, full SSRF/font/data-URI/Puppeteer guardrails, `.json` routing/error UX in `src/mcp.ts` & `Studio`, cross-layer `sourceLabel` metadata plumbing, `width x height` canvas scaling & unmatted RGBA capture, and `tests/pack.spec.ts` manifest updates) and adopted all recommendations/suggestions; re-verified as `🟢 Approved`.
 - 2026-12-07: Implemented `LottieInputProvider`, `sourceLabel` attribution plumbing, `LottieCLIStrategy`, `src/mcp.ts` hardening, `LottieRenderer`, `Orbit Rings` sample & `SampleCard` preview, UI/Docs/SEO updates, and addressed all subagent PR review recommendations (`README.md` snippet separation, `LottieRenderer` `mountedRef` async unmount guard).
+- 2026-12-07: Fixed blank Lottie rendering in `orbit.json` & `lottie-dot.json` (added complete `"ty": "tr"` transform properties & keyframe easing handles), matched SVG `SampleCard` pause-in-place behavior (`play()`/`pause()`), switched `LottieRenderer` Studio preview to deterministic frame-0 paused mode + frame-by-frame `seek()` capture, fixed `tsx`/`esbuild` `__name` error inside `LottieCLIStrategy.ts`, added `error`/`data_failed` surfacing in load & seek, added timestamped `extractFrame` multi-frame pixel progression checks for both Lottie and animated SVG in CLI & Web Studio, and addressed all follow-up PR review findings (`be83f81d-7405-44f2-b5e0-021b87e32afd`).

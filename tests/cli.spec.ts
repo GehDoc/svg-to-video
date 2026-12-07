@@ -385,11 +385,35 @@ describe('CLI Functionality', () => {
       const centerPixel = getPixelRGBA(framePath, 50, 50);
       assert.strictEqual(centerPixel.a, 255, 'Center pixel should be opaque');
 
+      const midFrameBefore = getPixelRGBA(framePath, 185, 50);
+      assert.strictEqual(
+        midFrameBefore.a,
+        0,
+        'Target position (185,50) should initially be transparent'
+      );
+
       // Edge pixel should be matted with red keying color (r higher than center pixel r)
       const edgePixel = getPixelRGBA(framePath, 69, 50);
       assert.ok(
         edgePixel.r > centerPixel.r,
         `Edge pixel red (${edgePixel.r}) should be greater than center pixel red (${centerPixel.r}) due to red keying`
+      );
+
+      // Verify SMIL animation progresses over time (circle cx moves from 50 to ~185 by t=0.9s)
+      const laterFramePath = `${outputDir}/transparent-loop-test-frame-later.png`;
+      assert.ok(
+        extractFrame(outputFile, laterFramePath, 0.9),
+        'Later frame should be extracted'
+      );
+      assert.strictEqual(
+        getPixelRGBA(laterFramePath, 50, 50).a,
+        0,
+        'Initial center (50,50) should become transparent as circle moves right'
+      );
+      assert.strictEqual(
+        getPixelRGBA(laterFramePath, 185, 50).a,
+        255,
+        'Circle should reach (185,50) at t=0.9s'
       );
     });
 
@@ -673,6 +697,28 @@ describe('CLI Functionality', () => {
       assert.match(
         data['TAG:comment'],
         /^Converted from Lottie JSON by svg-to-video v\d+\.\d+\.\d+ \(https:\/\/gehdoc\.github\.io\/svg-to-video\/\)$/
+      );
+
+      // Verify actual rendered non-blank pixels & progression: dot expands from radius 40 -> 80 over 1s
+      const framePath = `${outputDir}/lottie-dot-frame-start.png`;
+      extractFrame(outputFile, framePath, 0);
+      const center = getPixelRGBA(framePath, 200, 200);
+      assert.ok(
+        center.b > 180 && center.b > center.r + 80,
+        `Expected blue dot pixel at center (200,200), got rgba(${center.r},${center.g},${center.b},${center.a})`
+      );
+      const outerStart = getPixelRGBA(framePath, 260, 200);
+      assert.ok(
+        outerStart.b - outerStart.r < 30,
+        `Expected (260,200) to be neutral background at t=0, got rgba(${outerStart.r},${outerStart.g},${outerStart.b},${outerStart.a})`
+      );
+
+      const laterFramePath = `${outputDir}/lottie-dot-frame-end.png`;
+      extractFrame(outputFile, laterFramePath, 0.8);
+      const outerLater = getPixelRGBA(laterFramePath, 260, 200);
+      assert.ok(
+        outerLater.b > 180 && outerLater.b > outerLater.r + 80,
+        `Expected expanding dot to cover (260,200) by t=0.8s, got rgba(${outerLater.r},${outerLater.g},${outerLater.b},${outerLater.a})`
       );
     });
 
