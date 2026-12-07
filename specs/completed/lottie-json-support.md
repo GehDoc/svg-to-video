@@ -1,7 +1,7 @@
 # Spec: Lottie (.json) Support (Web Studio, CLI & MCP)
 
 **GitHub Issue**: None — Part of [Multi-Format Input Roadmap](./multi-format-input-roadmap.md) (PR 4 of 5, rebased onto `main`)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -150,3 +150,4 @@ _Reviewed by: Staff Full-Stack Architect (`45a1afae-dee9-4c77-a803-2dcc3f4f76cf`
 - 2026-12-07: Fixed blank Lottie rendering in `orbit.json` & `lottie-dot.json` (added complete `"ty": "tr"` transform properties & keyframe easing handles), matched SVG `SampleCard` pause-in-place behavior (`play()`/`pause()`), switched `LottieRenderer` Studio preview to deterministic frame-0 paused mode + frame-by-frame `seek()` capture, fixed `tsx`/`esbuild` `__name` error inside `LottieCLIStrategy.ts`, added `error`/`data_failed` surfacing in load & seek, added timestamped `extractFrame` multi-frame pixel progression checks for both Lottie and animated SVG in CLI & Web Studio, and addressed all follow-up PR review findings (`be83f81d-7405-44f2-b5e0-021b87e32afd`).
 - 2026-12-07: Completed PR #300 human review refactoring & cleanups: made `sourceLabel: string` mandatory across CLI/Web encoders; introduced `web/src/inputs/` (`WebInputAdapter` & `webInputRegistry`), shared `RendererMonitor` shell + `.monitor-surface` desktop aspect-ratio fix, format-agnostic `SampleCard` (no `!important`), pure TS `SvgEngine` & `LottieEngine` + `useViewportPreview` hook, and explicit error on missing `rendererRef` in `useRenderer.ts`; added backwards-compatible `inputContent` / `inputFilePath` MCP params alongside deprecated `svgContent` / `svgFilePath` aliases; updated `mcp.json`, `layout.tsx`, `README.md`, `docs/*`, `SKILL.md`, and `llms.txt`; resolved all `45a1afae-dee9-4c77-a803-2dcc3f4f76cf` PR review findings and re-verified full suite (`🟢 Ready for Human Review`).
 - 2026-12-07: Ran independent External Technical Documentation Audit (`c026f111-6f5c-4c9b-90bb-a1fdaaefc832`) and fixed all 14 critical, 9 important, and 4 polish items across `docs/{MCP,CLI,ARCHITECTURE,SECURITY,ANALYTICS,FAQ}.md`, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `skills/svg-to-video/SKILL.md`, `web/public/llms.txt`, `web/public/assets/social-preview.svg`, `src/mcp.ts`, `web/package.json`, `web/src/app/layout.tsx`, `web/src/components/SeoContent.{tsx,test.tsx}`, `web/scripts/generate-seo-data.ts`, `web/src/data/seoDocumentation.json`, and `specs/pending/multi-format-input-roadmap.md`.
+- 2026-12-07: PR #300 approved by maintainer; bumped version to `0.47.0` and archived spec to `specs/completed/lottie-json-support.md`.
