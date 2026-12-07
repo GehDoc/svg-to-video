@@ -41,6 +41,19 @@ describe('injectGifMetadata', () => {
     expect(text).toContain('My Title - My Comment');
     expect(result[result.length - 1]).toBe(0x3b);
   });
+
+  it('should use custom sourceLabel in default attribution comment', () => {
+    const result = injectGifMetadata(
+      mockGifHeader,
+      { comment: 'Lottie clip' },
+      'Lottie JSON'
+    );
+    const text = new TextDecoder().decode(result);
+    expect(text).toContain(
+      'Lottie clip | Converted from Lottie JSON by svg-to-video'
+    );
+    expect(result[result.length - 1]).toBe(0x3b);
+  });
 });
 
 vi.mock('gifenc', async (importOriginal) => {
@@ -67,6 +80,7 @@ describe('GifEncoder', () => {
     isTransparent: true,
     mimeType: 'image/gif',
     format: 'gif',
+    sourceLabel: 'SVG',
   };
 
   beforeEach(() => {

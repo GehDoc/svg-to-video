@@ -9,23 +9,23 @@ The tool is built to run in a headless environment, making it perfect for CI/CD 
 
 ```bash
 # Run on-demand via npx from npmjs registry
-npx -y -p @gehdoc/svg-to-video svg-to-video <svgPath> <fps> <outDir> [options]
+npx -y -p @gehdoc/svg-to-video svg-to-video <inputPath> <fps> <outDir> [options]
 
 # Custom video resolution (e.g., vertical video 1080x1920 or square video 1080x1080)
 npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out --resolution 1080x1920
 
 # Run official Docker image from Docker Hub
-docker run --rm --user $(id -u):$(id -g) --shm-size=2gb -v $(pwd):/data:Z gehdoc/svg-to-video /data/<svgPath> <fps> /data/<outDir> [options]
+docker run --rm --user $(id -u):$(id -g) --shm-size=2gb -v $(pwd):/data:Z gehdoc/svg-to-video /data/<inputPath> <fps> /data/<outDir> [options]
 ```
 
 ### 🛠 Local Development & Building (Contributors)
 
 ```bash
 # Build TypeScript CLI source and run compiled ES module locally
-npm run build && node dist/src/index.js <svgPath> <fps> <outDir> [options]
+npm run build && node dist/src/index.js <inputPath> <fps> <outDir> [options]
 
 # Fast development execution directly from TypeScript source
-npx tsx src/index.ts <svgPath> <fps> <outDir> [options]
+npx tsx src/index.ts <inputPath> <fps> <outDir> [options]
 ```
 
 > **Contributor Note**: For detailed local building, testing, Docker image creation, and tarball verification instructions, please see **[CONTRIBUTING.md](../CONTRIBUTING.md#commands--testing-strategy)**.

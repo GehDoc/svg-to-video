@@ -31,16 +31,14 @@ vi.mock('./SvgRenderer', () => ({
     inputSource,
     width,
     height,
-    backgroundColor,
   }: {
     inputSource?: { formatId: string; data: string | ArrayBuffer } | null;
     width: number;
     height: number;
-    backgroundColor: string;
   }) => (
     <div data-testid="mock-svg-renderer">
       {typeof inputSource?.data === 'string' ? inputSource.data : ''} {width}x
-      {height} {backgroundColor}
+      {height}
     </div>
   ),
 }));
@@ -70,7 +68,10 @@ test('Studio triggers preview on SvgRenderer when svgContent is set via upload',
       const renderer = screen.getByTestId('mock-svg-renderer');
       expect(renderer).toHaveTextContent('<svg><rect /></svg>');
       expect(renderer).toHaveTextContent('1920x1080'); // Default for unknown dimensions
-      expect(renderer).toHaveTextContent('#ffffff');
+      const viewport = document.querySelector(
+        '.monitor-viewport'
+      ) as HTMLElement;
+      expect(viewport?.style.getPropertyValue('--monitor-bg')).toBe('#ffffff');
     },
     { timeout: 1500 }
   );
@@ -103,9 +104,10 @@ test('Studio updates preview when backgroundColor changes', async () => {
   // Wait for debounce and verify color update
   await waitFor(
     () => {
-      expect(screen.getByTestId('mock-svg-renderer')).toHaveTextContent(
-        '#ff0000'
-      );
+      const viewport = document.querySelector(
+        '.monitor-viewport'
+      ) as HTMLElement;
+      expect(viewport?.style.getPropertyValue('--monitor-bg')).toBe('#ff0000');
     },
     { timeout: 1500 }
   );

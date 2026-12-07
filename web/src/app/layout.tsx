@@ -96,8 +96,9 @@ const jsonLd = {
   ],
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
   featureList: [
-    'High-fidelity SVG & Lottie (.json) to video conversion (MP4, WebM, MKV, MOV)',
+    'High-fidelity animated SVG (CSS & SMIL) and Lottie (.json) to video conversion (MP4, WebM, MKV, MOV)',
     'Optimized animated image export (aPNG, GIF)',
+    'Automatic duration, viewport dimension, and native Lottie FPS detection',
     'Configurable animation looping (infinite or play-once for GIF and aPNG)',
     'Granular encoding quality & bitrate control (CRF, target bitrate, GIF/aPNG quality)',
     'Transparent background support (WebM, aPNG, GIF89a)',

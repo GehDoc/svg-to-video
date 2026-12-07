@@ -89,7 +89,9 @@ export const useRenderer = (
 
   const render = useCallback(
     async (source: InputSource, settings: RenderSettings) => {
-      if (!rendererRef.current) return;
+      if (!rendererRef.current) {
+        throw new Error('Animation renderer is not mounted.');
+      }
 
       const inputProvider = inputFormatRegistry.get(source.formatId);
       if (!inputProvider) {

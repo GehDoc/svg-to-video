@@ -25,7 +25,7 @@ This skill enables AI agents to render animated vector graphics (SVGs with CSS a
 When asked to generate a video or GIF from an SVG or Lottie `.json` animation:
 
 1. **Option A: Via MCP Tools (Recommended)**:
-   - Call `render_svg_to_video` directly passing either `svgContent` (raw SVG XML or Lottie JSON string) or `svgFilePath`.
+   - Call `render_svg_to_video` directly passing either `inputContent` (raw SVG XML or Lottie JSON string) or `inputFilePath` (`svgContent` / `svgFilePath` remain supported aliases).
    - Set `transparent: true` and `format: "webm"` or `format: "gif"` if a transparent overlay is requested.
    - Set custom `resolution: "1080x1920"` for specific video aspect ratios (e.g. square 1080x1080, vertical 1080x1920).
 

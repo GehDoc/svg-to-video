@@ -115,6 +115,7 @@ describe('ApngEncoder', () => {
     isTransparent: true,
     mimeType: 'image/png',
     format: 'apng',
+    sourceLabel: 'SVG',
   };
 
   beforeEach(() => {

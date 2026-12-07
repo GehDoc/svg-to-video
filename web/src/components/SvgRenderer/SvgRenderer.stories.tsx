@@ -1,8 +1,14 @@
-import { useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  type Ref,
+} from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { within, expect, waitFor } from 'storybook/test';
 import './SvgRenderer.stories.scss';
-import SvgRenderer from './index';
+import { RendererMonitor } from '../RendererMonitor';
 import type { AnimationRendererHandle } from '../../types/renderer';
 
 interface WrapperProps {
@@ -12,50 +18,50 @@ interface WrapperProps {
   height: number;
   seekTime: number;
   isTransparent?: boolean;
+  ref?: Ref<AnimationRendererHandle>;
 }
 
-const Wrapper = forwardRef<AnimationRendererHandle, WrapperProps>(
-  (
-    { backgroundColor, svgContent, width, height, seekTime, isTransparent },
-    ref
-  ) => {
-    const rendererRef = useRef<AnimationRendererHandle>(null);
+const Wrapper = ({
+  backgroundColor,
+  svgContent,
+  width,
+  height,
+  seekTime,
+  isTransparent,
+  ref,
+}: WrapperProps) => {
+  const rendererRef = useRef<AnimationRendererHandle>(null);
+  const inputSource = useMemo(
+    () => ({ formatId: 'svg' as const, data: svgContent }),
+    [svgContent]
+  );
 
-    useImperativeHandle(ref, () => ({
-      loadSource: (s, w, h) => rendererRef.current!.loadSource(s, w, h),
-      seek: (t) => rendererRef.current!.seek(t),
-      capture: (m) => rendererRef.current!.capture(m, false),
-      isReady: () => rendererRef.current!.isReady(),
-    }));
+  useImperativeHandle(ref, () => ({
+    loadSource: (s, w, h) => rendererRef.current!.loadSource(s, w, h),
+    seek: (t) => rendererRef.current!.seek(t),
+    capture: (m, t) => rendererRef.current!.capture(m, t),
+    isReady: () => rendererRef.current!.isReady(),
+  }));
 
-    useEffect(() => {
-      if (rendererRef.current) {
-        void rendererRef.current.loadSource(
-          { formatId: 'svg', data: svgContent },
-          width,
-          height
-        );
-      }
-    }, [svgContent, width, height]);
+  useEffect(() => {
+    if (rendererRef.current && seekTime > 0) {
+      void rendererRef.current.seek(seekTime).catch(() => {});
+    }
+  }, [seekTime]);
 
-    useEffect(() => {
-      if (rendererRef.current) {
-        rendererRef.current.seek(seekTime);
-      }
-    }, [seekTime]);
-
-    return (
-      <div className="svg-renderer-story-wrapper">
-        <SvgRenderer
-          ref={rendererRef}
-          backgroundColor={backgroundColor}
-          isTransparent={isTransparent}
-        />
-      </div>
-    );
-  }
-);
-Wrapper.displayName = 'Wrapper';
+  return (
+    <div className="svg-renderer-story-wrapper">
+      <RendererMonitor
+        rendererRef={rendererRef}
+        inputSource={inputSource}
+        width={width}
+        height={height}
+        backgroundColor={backgroundColor}
+        isTransparent={isTransparent}
+      />
+    </div>
+  );
+};
 
 const meta = {
   title: 'Components/SvgRenderer',

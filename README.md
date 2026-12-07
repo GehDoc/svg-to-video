@@ -23,7 +23,7 @@ A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`
 
 - **Transparent Backgrounds**: Export your animations with a full alpha channel using **WebM or aPNG**, and optimized indexed transparency with **GIF89a**. Perfect for overlays in video editing tools or web use.
 - **Universal Animated Formats**: Beyond video, generate lightweight **Animated PNGs (aPNG)** and **GIFs** with deterministic 8x8 Bayer ordered dithering to eliminate temporal fluttering on animated gradients, with full control over background transparency.
-- **Multi-Format Input (SVG & Lottie JSON)**: Convert CSS/SMIL SVGs or self-contained Lottie (`.json`) animations seamlessly across Web Studio, CLI, and MCP with native frame-rate and duration detection.
+- **Multi-Format Input (SVG & Lottie JSON)**: Convert CSS/SMIL SVGs or self-contained Lottie (`.json`) animations seamlessly across Web Studio, CLI, and MCP with automatic native FPS, dimension, and duration detection.
 - **Frame-Accurate**: Our engine scrubs the **Web Animations API**, native **SVG SMIL**, and sandboxed **Lottie canvas** timelines frame by frame, ensuring every frame is captured as rendered.
 
 ### ⚙️ Granular Control & Ergonomics
@@ -68,7 +68,7 @@ Explore our **[Visual Gallery (Storybook)](https://gehdoc.github.io/svg-to-video
 
 1. Open the [Web Studio](https://gehdoc.github.io/svg-to-video/?utm_source=readme).
 2. Drag and drop your `.svg` or `.json` (Lottie) file, or test the engine instantly with 1-click built-in samples.
-3. Adjust resolution, duration, and FPS.
+3. Review auto-detected dimensions, duration, and (for Lottie) native FPS, adjusting settings as needed.
 4. Select your format, toggle **Transparent Background** if needed, and ensure **High-Fidelity Capture** is enabled for best results.
 5. Click **Export**.
 

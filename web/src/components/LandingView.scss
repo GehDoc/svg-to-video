@@ -84,10 +84,6 @@
   &:focus-within {
     transform: translateY(-2px);
     border-color: var(--primary);
-
-    .sample-preview svg * {
-      animation-play-state: running !important;
-    }
   }
 
   .sample-preview {
@@ -107,8 +103,12 @@
       display: block;
     }
 
-    svg * {
-      animation-play-state: paused !important;
+    &[data-playing='false'] svg * {
+      animation-play-state: paused;
+    }
+
+    &[data-playing='true'] svg * {
+      animation-play-state: running;
     }
   }
 

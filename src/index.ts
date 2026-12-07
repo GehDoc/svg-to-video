@@ -517,7 +517,7 @@ async function renderAndEncodeFrames(params: {
   loop?: number | boolean;
   noLoop?: boolean;
   generator: CLIFormatGenerator;
-  sourceLabel?: string;
+  sourceLabel: string;
   logger: Logger;
   onBrowserCreated: (browser: Browser) => void;
   onFfmpegCreated: (ffmpeg: child_process.ChildProcess) => void;

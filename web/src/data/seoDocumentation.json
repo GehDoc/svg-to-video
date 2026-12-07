@@ -12,7 +12,7 @@
     },
     {
       "title": "Multi-Format Input (SVG & Lottie JSON)",
-      "descriptionHtml": "Convert CSS/SMIL SVGs or self-contained Lottie (<code>.json</code>) animations seamlessly across Web Studio, CLI, and MCP with native frame-rate and duration detection."
+      "descriptionHtml": "Convert CSS/SMIL SVGs or self-contained Lottie (<code>.json</code>) animations seamlessly across Web Studio, CLI, and MCP with automatic native FPS, dimension, and duration detection."
     },
     {
       "title": "Frame-Accurate",
@@ -50,7 +50,7 @@
   "quickStartSteps": [
     "Open the <a href=\"https://gehdoc.github.io/svg-to-video/?utm_source=readme\">Web Studio</a>.",
     "Drag and drop your <code>.svg</code> or <code>.json</code> (Lottie) file, or test the engine instantly with 1-click built-in samples.",
-    "Adjust resolution, duration, and FPS.",
+    "Review auto-detected dimensions, duration, and (for Lottie) native FPS, adjusting settings as needed.",
     "Select your format, toggle <strong>Transparent Background</strong> if needed, and ensure <strong>High-Fidelity Capture</strong> is enabled for best results.",
     "Click <strong>Export</strong>."
   ],
@@ -173,6 +173,11 @@
     },
     {
       "category": "Web Studio",
+      "question": "Are duration and frame rate (FPS) detected automatically?",
+      "answerHtml": "Yes. For CSS and SMIL SVGs, the tool estimates total animation duration and intrinsic dimensions automatically. For Lottie (<code>.json</code>) files, it also reads the composition&#39;s embedded frame rate (<code>fr</code>) and pre-fills the Studio FPS control (clamped cleanly for browser export) and MCP <code>inspect_svg_animation</code> <code>nativeFps</code> field."
+    },
+    {
+      "category": "Web Studio",
       "question": "How does the Web Studio render high-quality, flicker-free GIFs without a server?",
       "answerHtml": "Most browser-based GIF tools either snap colors coarsely (causing color banding) or use error diffusion dithering (which produces moving, noisy speckles across frames). The Web Studio features an in-browser encoder with custom 8x8 Bayer ordered dithering and 16-bit <code>rgb565</code> palette quantization. This disperses narrow color transitions smoothly without temporal fluttering, delivering FFmpeg-grade GIF quality directly inside your browser."
     },
@@ -218,6 +223,11 @@
         },
         {
           "category": "Web Studio",
+          "question": "Are duration and frame rate (FPS) detected automatically?",
+          "answerHtml": "Yes. For CSS and SMIL SVGs, the tool estimates total animation duration and intrinsic dimensions automatically. For Lottie (<code>.json</code>) files, it also reads the composition&#39;s embedded frame rate (<code>fr</code>) and pre-fills the Studio FPS control (clamped cleanly for browser export) and MCP <code>inspect_svg_animation</code> <code>nativeFps</code> field."
+        },
+        {
+          "category": "Web Studio",
           "question": "How does the Web Studio render high-quality, flicker-free GIFs without a server?",
           "answerHtml": "Most browser-based GIF tools either snap colors coarsely (causing color banding) or use error diffusion dithering (which produces moving, noisy speckles across frames). The Web Studio features an in-browser encoder with custom 8x8 Bayer ordered dithering and 16-bit <code>rgb565</code> palette quantization. This disperses narrow color transitions smoothly without temporal fluttering, delivering FFmpeg-grade GIF quality directly inside your browser."
         },
@@ -254,5 +264,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-12-07T07:55:04.606Z"
+  "lastUpdated": "2026-12-07T20:41:00.521Z"
 }

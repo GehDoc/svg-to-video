@@ -10,6 +10,10 @@ No. The Web Studio runs 100% client-side inside your browser using WebCodecs, De
 
 The engine mounts your SVG in an isolated offscreen canvas, programmatically pauses all CSS and SMIL animations, and advances the animation timeline frame by frame (e.g. at 24, 30, or 60 FPS) to guarantee 100% frame accuracy without skipped frames.
 
+### Q: Are duration and frame rate (FPS) detected automatically?
+
+Yes. For CSS and SMIL SVGs, the tool estimates total animation duration and intrinsic dimensions automatically. For Lottie (`.json`) files, it also reads the composition's embedded frame rate (`fr`) and pre-fills the Studio FPS control (clamped cleanly for browser export) and MCP `inspect_svg_animation` `nativeFps` field.
+
 ### Q: How does the Web Studio render high-quality, flicker-free GIFs without a server?
 
 Most browser-based GIF tools either snap colors coarsely (causing color banding) or use error diffusion dithering (which produces moving, noisy speckles across frames). The Web Studio features an in-browser encoder with custom 8x8 Bayer ordered dithering and 16-bit `rgb565` palette quantization. This disperses narrow color transitions smoothly without temporal fluttering, delivering FFmpeg-grade GIF quality directly inside your browser.

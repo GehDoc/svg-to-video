@@ -18,7 +18,7 @@
 
 ## Key Capabilities
 
-- Multi-format input support for animated SVGs (CSS & SMIL) and Lottie (`.json`) animations.
+- Multi-format input support for animated SVGs (CSS & SMIL) and Lottie (`.json`) animations with automatic duration, dimension, and native Lottie FPS detection.
 - Supports MP4, WebM, MKV, MOV, aPNG, and GIF exports.
 - Configurable animation looping (infinite, play-once, or custom count for GIF/aPNG).
 - Full alpha-channel transparency support for WebM, aPNG, and GIF.

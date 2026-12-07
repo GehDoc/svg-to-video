@@ -318,4 +318,16 @@ describe('useRenderer hook', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('rejects render with a clear error when rendererRef is not mounted', async () => {
+    const nullRef: React.RefObject<AnimationRendererHandle | null> = {
+      current: null,
+    };
+    const { result } = renderHook(() => useRenderer(nullRef));
+
+    await expect(
+      result.current.render(sampleSource, defaultSettings)
+    ).rejects.toThrow('Animation renderer is not mounted.');
+    expect(result.current.state.isRendering).toBe(false);
+  });
 });

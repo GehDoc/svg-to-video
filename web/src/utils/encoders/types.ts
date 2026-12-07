@@ -12,7 +12,7 @@ export interface EncoderOptions {
   mimeType: string;
   format: string;
   loop?: boolean;
-  sourceLabel?: string;
+  sourceLabel: string;
 }
 
 export type EncoderCanvas = HTMLCanvasElement | OffscreenCanvas;

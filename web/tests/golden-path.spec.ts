@@ -391,4 +391,43 @@ test.describe('SVG to Video Golden Path', () => {
     const laterOrigin = getPixelRGBA(frameLater, 50, 50);
     expect(laterOrigin.b - laterOrigin.r).toBeLessThan(30);
   });
+
+  test('should preserve portrait aspect ratio for Lottie canvas on desktop monitor viewport', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await gotoIsolated(page);
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+    await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
+
+    const portraitLottie = JSON.stringify({
+      v: '5.7.4',
+      nm: 'Portrait Dot',
+      fr: 24,
+      ip: 0,
+      op: 24,
+      w: 500,
+      h: 1000,
+      ddd: 0,
+      assets: [],
+      layers: [],
+    });
+
+    await page.setInputFiles('input[type="file"]', {
+      name: 'portrait.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(portraitLottie),
+    });
+
+    const canvas = page.locator('[data-testid="lottie-renderer"] canvas');
+    await expect(canvas).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = await canvas.boundingBox();
+        return box && box.width > 0 ? box.height / box.width : 0;
+      })
+      .toBeCloseTo(2, 1);
+  });
 });
