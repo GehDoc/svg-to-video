@@ -14,7 +14,7 @@ interface SuccessViewProps {
   renderedUrl: string;
   mimeType: string;
   format?: string;
-  inputFormat?: string;
+  inputFormat: string;
   isTransparent?: boolean;
   loop?: boolean;
   onDownload: () => void;
@@ -48,7 +48,7 @@ export const SuccessView = ({
     trackEvent('copy-data-url', {
       success,
       ...(format ? { format } : {}),
-      ...(inputFormat ? { inputFormat } : {}),
+      inputFormat,
       ...(typeof isTransparent === 'boolean' ? { isTransparent } : {}),
     });
 

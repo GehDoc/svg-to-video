@@ -101,7 +101,10 @@ export const useRenderer = (
           format: settings.format,
           inputFormat: source.formatId,
           isTransparent: settings.isTransparent,
-          captureMethod: settings.captureMethod,
+          captureMethod: inputProvider.capability.supportsCaptureMethod
+            ? settings.captureMethod
+            : (inputProvider.capability.defaultTelemetryCaptureMethod ??
+              'canvas'),
           fps: settings.fps,
           videoDurationSec,
         },

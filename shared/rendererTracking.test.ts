@@ -4,6 +4,7 @@ import { ConversionTracker } from './rendererTracking.js';
 describe('ConversionTracker', () => {
   const dummyOptions = {
     format: 'webm',
+    inputFormat: 'svg',
     isTransparent: true,
     captureMethod: 'puppeteer' as const,
     fps: 60,
@@ -18,6 +19,7 @@ describe('ConversionTracker', () => {
 
     expect(trackFn).toHaveBeenCalledWith('conversion-start', {
       format: 'webm',
+      inputFormat: 'svg',
       isTransparent: true,
       captureMethod: 'puppeteer',
       fps: 60,
@@ -35,6 +37,7 @@ describe('ConversionTracker', () => {
       'conversion-success',
       expect.objectContaining({
         format: 'webm',
+        inputFormat: 'svg',
         isTransparent: true,
         captureMethod: 'puppeteer',
         fps: 60,
@@ -56,6 +59,7 @@ describe('ConversionTracker', () => {
       expect.objectContaining({
         error: 'Render timeout',
         format: 'webm',
+        inputFormat: 'svg',
         isTransparent: true,
         captureMethod: 'puppeteer',
         processDurationSec: expect.any(Number),
@@ -73,6 +77,7 @@ describe('ConversionTracker', () => {
       'conversion-cancel',
       expect.objectContaining({
         format: 'webm',
+        inputFormat: 'svg',
         isTransparent: true,
         captureMethod: 'puppeteer',
         processDurationSec: expect.any(Number),

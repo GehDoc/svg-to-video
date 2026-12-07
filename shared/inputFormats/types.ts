@@ -1,4 +1,5 @@
 import type { AspectRatio } from '../analyzeSvgAnimation.js';
+import type { CaptureMethodType } from '../analytics-schema.js';
 
 export type InputBinaryData = ArrayBuffer | Uint8Array;
 export type InputData = string | InputBinaryData;
@@ -15,9 +16,16 @@ export interface InputCapability {
   readonly extensions: readonly string[];
   readonly mimeTypes: readonly string[];
   readonly isBinary: boolean;
+  /**
+   * True when the Web Studio renderer uses SVG's DOM "Bake & Clean" pipeline
+   * (`optimal` vs `high-fidelity` capture modes). Direct-canvas formats such as
+   * Lottie render pixel-exact frames directly onto `<canvas>` and set this to false.
+   */
   readonly supportsCaptureMethod: boolean;
   readonly supportsLivePreview: boolean;
   readonly hasNativeFps: boolean;
+  /** Telemetry capture method logged when `supportsCaptureMethod` is false (e.g. `'canvas'`). */
+  readonly defaultTelemetryCaptureMethod?: CaptureMethodType;
 }
 
 export interface InputProbeContext {
@@ -54,8 +62,43 @@ export interface InputDetectionMeta {
 export interface InputFormatProvider {
   readonly capability: InputCapability;
   canHandle(meta: InputDetectionMeta): boolean;
+  getBaseName(fileName: string): string;
   validate(data: InputData, context?: InputProbeContext): InputValidationResult;
   probe(data: InputData, context?: InputProbeContext): InputProbeResult;
+}
+
+/**
+ * Extracts a safe output base filename from a path or filename by stripping
+ * directory segments and the longest matching format extension (case-insensitive),
+ * falling back to stripping the final `.ext`.
+ */
+export function extractInputBaseName(
+  fileName: string,
+  extensions: readonly string[] = []
+): string {
+  const base = fileName.trim().split(/[\\/]/).pop() || '';
+  if (!base) return 'animation';
+
+  const lowerBase = base.toLowerCase();
+  const normalizedExts = extensions
+    .map((ext) => {
+      const cleaned = ext.toLowerCase().trim();
+      return cleaned.startsWith('.') ? cleaned : `.${cleaned}`;
+    })
+    .filter((ext) => ext.length > 1)
+    .sort((a, b) => b.length - a.length);
+
+  for (const ext of normalizedExts) {
+    if (lowerBase.endsWith(ext) && base.length > ext.length) {
+      return base.slice(0, base.length - ext.length);
+    }
+  }
+
+  const lastDot = base.lastIndexOf('.');
+  if (lastDot > 0) {
+    return base.slice(0, lastDot);
+  }
+  return base;
 }
 
 /**

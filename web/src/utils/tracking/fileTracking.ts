@@ -17,8 +17,8 @@ export type DimensionProbeInfo = Pick<
 export function trackFileLoad(
   method: IngestionMethod,
   dim: DimensionProbeInfo,
-  detectedDuration?: number,
-  inputFormat?: string
+  detectedDuration: number | undefined,
+  inputFormat: string
 ): void {
   const aspectRatio =
     dim.aspectRatio ??
@@ -28,7 +28,7 @@ export function trackFileLoad(
 
   trackEvent('file-load', {
     method,
-    ...(inputFormat ? { inputFormat } : {}),
+    inputFormat,
     aspectRatio,
     hasAnimation,
     detectedDuration: detectedDuration ?? 0,

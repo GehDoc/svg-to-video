@@ -55,6 +55,7 @@ function trackSecurityRejection(): void {
   trackEvent(
     'file-load',
     {
+      inputFormat: 'unknown',
       aspectRatio: 'unknown',
       hasAnimation: false,
       isDimensionsDetected: false,

@@ -144,4 +144,10 @@ describe('SvgInputProvider', () => {
       provider.probe('<div>not an svg</div>', { domParser: JsdomDOMParser })
     ).toThrow(/root element must be <svg>/i);
   });
+
+  it('extracts format-aware base names via getBaseName()', () => {
+    expect(provider.getBaseName('logo.svg')).toBe('logo');
+    expect(provider.getBaseName('/path/to/My.Icon.SVG')).toBe('My.Icon');
+    expect(provider.getBaseName('C:\\icons\\spinner.svg')).toBe('spinner');
+  });
 });

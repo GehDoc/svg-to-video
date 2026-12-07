@@ -36,9 +36,11 @@ Migrate the CLI (`src/index.ts`), MCP server (`src/mcp.ts`), and Web Studio (`we
     - `Dropzone` & `web/src/utils/inputFiles.ts`: replaces `isSvgFile.ts` with `inputFormatRegistry`-driven `isSupportedInputFile(file)` and `getAcceptedInputTypes()`; `ConfigPanel.tsx` (`processFile` / `handleDrop`) uses `isSupportedInputFile(file)` (fixing the `file.type === 'image/svg+xml'` drop check that drops `.svg` files with empty MIME), reads `readAsArrayBuffer` vs `readAsText` via `provider.capability.isBinary`, strips generic extension, and appends active output format extension.
     - `Studio.tsx`: runs `provider.validate()` before `provider.probe()` and surfaces validation errors cleanly instead of unhandled throws.
     - `useRenderer.ts`: calls `inputFormatRegistry.get(source.formatId)` + `provider.probe(source.data)`, calls `rendererRef.current.loadSource(source, width, height)`, and removes the legacy `parseSvgDimensions` re-export.
-    - `fileTracking.ts`: updates `SvgDimensionInfo` / `calculateAspectRatio` integration to accept `InputProbeResult` / generic dimension info and include `inputFormat` on `file-load`.
+    - `InputFormatProvider.getBaseName(fileName)` + shared `extractInputBaseName(fileName, extensions)` helper in `shared/inputFormats/` provides consistent filename basename extraction across both CLI (`src/index.ts`) and Web Studio (`ConfigPanel.tsx`).
+    - `InputCapability.supportsCaptureMethod` is documented via JSDoc (controls SVG DOM Bake & Clean `optimal` vs `high-fidelity` capture; `false` for direct-canvas formats like Lottie) alongside optional `defaultTelemetryCaptureMethod?: CaptureMethodType` (`'canvas'` when Bake & Clean does not apply).
+    - `fileTracking.ts`: updates `SvgDimensionInfo` / `calculateAspectRatio` integration to accept `InputProbeResult` / generic dimension info and requires mandatory `inputFormat` on `file-load`.
   - **Umami Telemetry Enhancement (`shared/analytics-schema.ts`, `shared/rendererTracking.ts`, `docs/ANALYTICS.md`)**:
-    - Add optional `inputFormat?: string` (using `provider.capability.id`, e.g., `'svg'`, `'lottie-json'`) to `FileLoadEventProperties`, `ConversionStartEventProperties`, `ConversionSuccessEventProperties`, `ConversionFailedEventProperties`, `ConversionCancelEventProperties`, `CopyDataUrlEventProperties`, and `DownloadResultEventProperties`.
+    - Make `inputFormat: string` **mandatory** on `FileLoadEventProperties`, `ConversionStartEventProperties`, `ConversionSuccessEventProperties`, `ConversionFailedEventProperties`, `ConversionCancelEventProperties`, `CopyDataUrlEventProperties`, and `DownloadResultEventProperties` (`trackSecurityRejection` passes `'unknown'`).
     - Pass `inputFormat` through `ConversionTracker` (`shared/rendererTracking.ts`), `trackFileLoad` (`fileTracking.ts`), `Studio.tsx` (`handleDownload`), `MonitorPanel.tsx` → `SuccessView.tsx` (`copy-data-url`), `src/index.ts`, and `src/mcp.ts`, and document it in `docs/ANALYTICS.md`.
 - **State Architecture & Source of Truth**:
   - `DEFAULT_SOURCE_STATE` & `StudioSourceState` in `web/src/types/studio.ts`: canonical `inputSource: InputSource | null` replaces `svgContent: string | null` across `useStudioState.ts`, `useRenderer.ts`, `Studio.tsx`, `ConfigPanel.tsx`, `MonitorPanel.tsx`, `RenderingView.tsx`, `SampleCard.tsx`, and `samples.ts` (`SamplePreset` uses `formatId` + `data`; `SampleCard.tsx` guards SVG DOM preview on `sample.formatId === 'svg' && typeof sample.data === 'string'`).
@@ -97,6 +99,11 @@ _Reviewed by: Staff Full-Stack Architect (`30498756-0e9e-4aea-a329-2958eaa0a6b8`
   - [x] State atomicity verified (single `InputSource` source of truth, atomic `RESET_STUDIO`, no dual `svgContent` + `inputSource` duplication)
   - [x] CSS hygiene & UI stability verified (persistent disabled `Capture Method`, unchanged SVG selectors/copy, zero `!important`, zero new inline styles)
   - [x] Verification suites passing cleanly (`npm run check:fast`, `npm run test:unit`, `npm run test:pack`, `npm run test:cli`, `npm run test:mcp`, `npm run test:storybook -w web`, `npm run test:visual -w web`, `npm run test:web -w web`)
+- [x] **Review Follow-Ups (PR #294)**
+  - [x] Make `inputFormat: string` mandatory across `shared/analytics-schema.ts`, `ConversionTrackerOptions`, `trackFileLoad`, `SuccessViewProps`, `Studio.tsx`, `src/mcp.ts`, and affected tests/stories
+  - [x] Add `getBaseName(fileName)` + `extractInputBaseName` to `InputFormatProvider` / `SvgInputProvider` and wire into both `src/index.ts` and `ConfigPanel.tsx`
+  - [x] Document `supportsCaptureMethod` JSDoc (Bake & Clean vs direct-canvas formats) in `shared/inputFormats/types.ts` & `docs/ARCHITECTURE.md`, and add `defaultTelemetryCaptureMethod`
+  - [x] Update PR 4 in `specs/pending/multi-format-input-roadmap.md` to generalize user-visible `"SVG"` UI copy & test selectors
 - [x] **Subagent PR Review & Review Handover**
   - [x] Complete independent subagent PR review below (`git diff feat/input-format-contract`)
   - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
@@ -110,25 +117,26 @@ _Reviewed by: Staff Full-Stack Architect (`30498756-0e9e-4aea-a329-2958eaa0a6b8`
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: Staff Full-Stack Architect (`2cbf0667-f361-4616-a204-439f092d5b43` initial; `14b5d165-a8a9-4037-887f-f7e71674f321` final re-verification)_
+_Reviewed by: Staff Full-Stack Architect (`2cbf0667-f361-4616-a204-439f092d5b43` initial; `14b5d165-a8a9-4037-887f-f7e71674f321` final re-verification; `7e781412-5062-45b9-b15a-62ec1504e60a` PR #294 follow-up audit)_
 
 ### 🎯 Scope & Diff Verification
 
 - Verified strict alignment with `specs/pending/agnostic-renderer-pipeline.md`, zero stray debug logs, and zero leftover `isSvgFile`, `loadSvg`, or `parseSvgDimensions` re-export couplings.
+- Verified PR #294 review follow-ups across `shared/analytics-schema.ts`, `shared/rendererTracking.ts`, `shared/inputFormats/types.ts`, `SvgInputProvider.ts`, `src/index.ts`, `src/mcp.ts`, `ConfigPanel.tsx`, `useRenderer.ts`, `fileTracking.ts`, `SuccessView.tsx`, `MonitorPanel.tsx`, `Studio.tsx`, `docs/ARCHITECTURE.md`, `docs/ANALYTICS.md`, and `specs/pending/multi-format-input-roadmap.md`.
 
 ### 🛡️ Runtime Safety, Memory & Security
 
-- Confirmed CLI two-step detection/validation, `shouldKey` color-keying boundary, `browser.close()`/`ffmpegProcess` cleanup, `MCP_HOSTED` sandboxing, `SvgRenderer` Bake & Clean isolation + iframe origin checks, and canonical `InputSource` atomicity.
+- Confirmed CLI two-step detection/validation, `fs.statSync(inputPath).isFile()` guard before `readFileSync`, `shouldKey` color-keying boundary, `browser.close()`/`ffmpegProcess` cleanup, `MCP_HOSTED` sandboxing, `SvgRenderer` Bake & Clean isolation + iframe origin checks, and canonical `InputSource` atomicity.
 - **Resolved Action-Required Finding**: Removed `supportError` from `Studio.tsx` `useEffect` dependencies so uploading an invalid file while a valid `inputSource` is already loaded preserves the validation alert instead of wiping it, and added a regression test in `Studio.spec.tsx`.
-- **Adopted Recommendations**: Wrapped `ImageBitmap.close()` in `try ... finally` in `useRenderer.ts`, shared `detectCliInputProvider` across `src/index.ts` and `src/mcp.ts`, updated stale `svgContent` test descriptions in `ConfigPanel.test.tsx`, and resolved sample extensions via `inputFormatRegistry` in `useStudioState.ts`.
+- **Adopted Recommendations**: Wrapped `ImageBitmap.close()` in `try ... finally` in `useRenderer.ts`, shared `detectCliInputProvider` across `src/index.ts` and `src/mcp.ts`, updated stale `svgContent` test descriptions in `ConfigPanel.test.tsx`, resolved sample extensions via `inputFormatRegistry` in `useStudioState.ts`, and added unit tests covering `supportsCaptureMethod=false` telemetry fallback (`useRenderer.hook.test.ts`), `provider.getBaseName` file upload wiring (`ConfigPanel.test.tsx`), and `trackFileLoad` (`fileTracking.test.ts`).
 
 ### 📝 Documentation, Security & SEO Audit
 
-- Verified `docs/ARCHITECTURE.md` (`CLIRendererStrategy`, `AnimationRendererHandle`, `RendererMonitor`) and `docs/ANALYTICS.md` (`inputFormat` across `file-load`, `conversion-*`, `copy-data-url`, and `download-result`) are synchronized.
+- Verified `docs/ARCHITECTURE.md` (`CLIRendererStrategy`, `AnimationRendererHandle`, `RendererMonitor`, `supportsCaptureMethod` Bake & Clean vs direct-canvas docs, `getBaseName`) and `docs/ANALYTICS.md` (mandatory `inputFormat` across `file-load`, `conversion-*`, `copy-data-url`, and `download-result`, plus `high-fidelity` capture method enum) are synchronized.
 
 ### 🚦 Verdict
 
-- 🟢 Ready for Human Review (confirmed by `14b5d165-a8a9-4037-887f-f7e71674f321` with zero blockers or action-required items)
+- 🟢 Ready for Human Review (confirmed by `14b5d165-a8a9-4037-887f-f7e71674f321` and `7e781412-5062-45b9-b15a-62ec1504e60a` with zero blockers or action-required items)
 
 ## 📝 Change Log
 
@@ -136,3 +144,4 @@ _Reviewed by: Staff Full-Stack Architect (`2cbf0667-f361-4616-a204-439f092d5b43`
 - 2026-12-06: Resolved Staff Full-Stack Architect spec review blockers (all Web Studio story/spec call sites, CLI two-step detection/read flow, `SvgRenderer` `LOAD_SOURCE` validation, and `tests/pack.spec.ts` `35` → `39` count) and adopted recommendations/suggestions.
 - 2026-12-06: Kickoff approved (`🔵 In Progress`) with added requirement to include `inputFormat` across `file-load`, `conversion-*`, `copy-data-url`, and `download-result` Umami telemetry events.
 - 2026-12-06: Migrated CLI, MCP, Web Studio, and telemetry onto `shared/inputFormats/`, resolved initial PR review findings, passed all verification suites (`check:fast`, `test:unit`, `test:pack`, `test:cli`, `test:mcp`, `test:visual`, `test:storybook`, `test:web`), obtained `🟢 Ready for Human Review`, and marked `🟡 To be reviewed`.
+- 2026-12-07: Addressed PR #294 human review feedback (`🔵 In Progress`): making `inputFormat` mandatory across all Umami schemas, adding `getBaseName` to `InputFormatProvider`, documenting `supportsCaptureMethod=false`, scheduling user-visible copy generalization in PR 4, passing full verification, and re-marking `🟡 To be reviewed` after Staff Full-Stack Architect PR review (`7e781412-5062-45b9-b15a-62ec1504e60a`).

@@ -201,17 +201,6 @@ async function run(
       options.format,
       options.transparent
     );
-  const inputBasename = path.basename(inputPath, path.extname(inputPath));
-  const ext = extension.startsWith('.') ? extension : `.${extension}`;
-  const outputFileName = `${inputBasename}${ext}`;
-  const outputFullPath = path.join(outDir, outputFileName);
-
-  if (fs.existsSync(outputFullPath) && !options.force) {
-    await logger.fatal(
-      `Output file "${outputFullPath}" already exists. Use the --force (-f) flag to overwrite it.`
-    );
-    return;
-  }
 
   try {
     validateOptions(options);
@@ -225,11 +214,28 @@ async function run(
     return;
   }
 
+  if (!fs.statSync(inputPath).isFile()) {
+    await logger.fatal(`Input path "${inputPath}" is not a file.`);
+    return;
+  }
+
   const rawBuffer = fs.readFileSync(inputPath);
   const provider = detectCliInputProvider(inputPath, rawBuffer);
   if (!provider) {
     await logger.fatal(
       `Unsupported input format for "${inputPath}". Supported extensions: ${inputFormatRegistry.getSupportedExtensions().join(', ')}.`
+    );
+    return;
+  }
+
+  const inputBasename = provider.getBaseName(inputPath);
+  const ext = extension.startsWith('.') ? extension : `.${extension}`;
+  const outputFileName = `${inputBasename}${ext}`;
+  const outputFullPath = path.join(outDir, outputFileName);
+
+  if (fs.existsSync(outputFullPath) && !options.force) {
+    await logger.fatal(
+      `Output file "${outputFullPath}" already exists. Use the --force (-f) flag to overwrite it.`
     );
     return;
   }

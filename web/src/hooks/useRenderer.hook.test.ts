@@ -6,7 +6,7 @@ import { renderHook, act } from '@testing-library/react';
 import { useRenderer, RenderSettings } from './useRenderer';
 import { formatRegistry } from '../utils/encoders/Registry';
 import type { AnimationRendererHandle } from '../types/renderer';
-import type { InputSource } from '@shared/inputFormats';
+import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 import { VideoEncoder, VideoFormat } from '../utils/encoders/types';
 
 // Mock Format Registry
@@ -184,5 +184,69 @@ describe('useRenderer hook', () => {
     expect(mockEncoder.cancel).toHaveBeenCalled();
     expect(result.current.state.status).toBe('Cancelled');
     expect(result.current.state.isRendering).toBe(false);
+  });
+
+  it('reports defaultTelemetryCaptureMethod (or "canvas") when supportsCaptureMethod is false', async () => {
+    const trackMock = vi.fn();
+    vi.stubGlobal('umami', { track: trackMock });
+
+    const nonSvgProvider = {
+      capability: {
+        id: 'lottie-json',
+        label: 'Lottie',
+        extensions: ['.json'],
+        mimeTypes: ['application/json'],
+        isBinary: false,
+        supportsCaptureMethod: false,
+        supportsLivePreview: true,
+        hasNativeFps: true,
+      },
+      canHandle: () => true,
+      getBaseName: (name: string) => name.replace(/\.json$/i, ''),
+      validate: () => ({ valid: true }),
+      probe: () => ({
+        width: 512,
+        height: 512,
+        isDimensionsDetected: true,
+        hasAnimation: true,
+        aspectRatio: 'square' as const,
+      }),
+    };
+
+    const getSpy = vi
+      .spyOn(inputFormatRegistry, 'get')
+      .mockReturnValueOnce(nonSvgProvider);
+
+    try {
+      const rendererRef = { current: mockRenderer };
+      const { result } = renderHook(() =>
+        useRenderer(rendererRef as React.RefObject<AnimationRendererHandle>)
+      );
+
+      await act(async () => {
+        await result.current.render(
+          { formatId: 'lottie-json', data: '{}', fileName: 'hero.json' },
+          defaultSettings
+        );
+      });
+
+      expect(trackMock).toHaveBeenCalledWith(
+        'conversion-start',
+        expect.objectContaining({
+          inputFormat: 'lottie-json',
+          captureMethod: 'canvas',
+        })
+      );
+      expect(trackMock).toHaveBeenCalledWith(
+        'conversion-success',
+        expect.objectContaining({
+          inputFormat: 'lottie-json',
+          captureMethod: 'canvas',
+        })
+      );
+    } finally {
+      getSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });

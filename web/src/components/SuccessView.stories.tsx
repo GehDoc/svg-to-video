@@ -11,6 +11,7 @@ const meta: Meta<typeof SuccessView> = {
     renderedUrl:
       'data:video/mp4;base64,AAAAIGZ0eXBpc29tAAAAAG1wNDJpc29tAAAAAG1kYXQ=',
     mimeType: 'video/mp4',
+    inputFormat: 'svg',
     onDownload: fn(),
     onBack: fn(),
     onCopyOverride: fn(),

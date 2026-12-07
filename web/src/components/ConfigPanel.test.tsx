@@ -391,6 +391,7 @@ test('ConfigPanel disables Capture Method when active input format has supportsC
       hasNativeFps: true,
     },
     canHandle: () => true,
+    getBaseName: (name) => name.replace(/\.json$/i, ''),
     validate: () => ({ valid: true }),
     probe: () => ({
       width: 512,
@@ -416,5 +417,53 @@ test('ConfigPanel disables Capture Method when active input format has supportsC
     ).toBeInTheDocument();
   } finally {
     spy.mockRestore();
+  }
+});
+
+test('ConfigPanel derives output fileName via provider.getBaseName on file upload', () => {
+  const onInputSourceChange = vi.fn();
+  const originalFileReader = globalThis.FileReader;
+
+  class MockFileReader {
+    result: string | ArrayBuffer | null = null;
+    onload: ((event: ProgressEvent<FileReader>) => void) | null = null;
+    readAsText() {
+      this.result = '<svg width="10" height="10"></svg>';
+      this.onload?.({
+        target: { result: this.result },
+      } as ProgressEvent<FileReader>);
+    }
+  }
+
+  vi.stubGlobal('FileReader', MockFileReader);
+  try {
+    render(
+      <ConfigPanel
+        {...defaultProps}
+        onInputSourceChange={onInputSourceChange}
+      />
+    );
+
+    const fileInput = document.querySelector(
+      'input[type="file"]'
+    ) as HTMLInputElement;
+    const file = new File(
+      ['<svg width="10" height="10"></svg>'],
+      'My.Hero.SVG',
+      { type: 'image/svg+xml' }
+    );
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    expect(onInputSourceChange).toHaveBeenCalledWith(
+      {
+        formatId: 'svg',
+        data: '<svg width="10" height="10"></svg>',
+        fileName: 'My.Hero.SVG',
+      },
+      'My.Hero.mp4',
+      'file-picker'
+    );
+  } finally {
+    vi.stubGlobal('FileReader', originalFileReader);
   }
 });

@@ -4,6 +4,7 @@ import {
   parseSvgDimensions,
 } from '../../analyzeSvgAnimation.js';
 import {
+  extractInputBaseName,
   getInputByteLength,
   type InputCapability,
   type InputData,
@@ -76,6 +77,10 @@ export class SvgInputProvider implements InputFormatProvider {
     }
 
     return hasSvgExt || hasSvgMime;
+  }
+
+  getBaseName(fileName: string): string {
+    return extractInputBaseName(fileName, this.capability.extensions);
   }
 
   validate(

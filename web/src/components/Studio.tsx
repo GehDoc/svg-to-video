@@ -156,7 +156,7 @@ export const Studio = () => {
     if (renderedUrl) {
       trackEvent('download-result', {
         format,
-        ...(inputSource ? { inputFormat: inputSource.formatId } : {}),
+        inputFormat: inputSource?.formatId ?? 'unknown',
         isTransparent,
       });
       const a = document.createElement('a');

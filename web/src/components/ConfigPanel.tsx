@@ -152,7 +152,7 @@ export const ConfigPanel = ({
     reader.onload = (event) => {
       const result = event.target?.result;
       if (result === null || result === undefined) return;
-      const baseName = file.name.replace(/\.[^/.]+$/, '');
+      const baseName = provider.getBaseName(file.name);
       const outExt = currentFormatInfo?.extension ?? '.mp4';
       onInputSourceChange(
         {
