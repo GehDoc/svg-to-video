@@ -17,9 +17,16 @@ export interface VideoFormat {
 
 /**
  * Register all available formats into the registry.
- * This is called by discoverFormats to ensure the registry is populated.
+ * Pure and DOM-free so it can run on both the main thread and inside the encoding Worker.
  */
-const registerFormats = () => {
+export const registerFormats = () => {
+  if (
+    typeof formatRegistry.getAllFormats !== 'function' ||
+    typeof formatRegistry.register !== 'function'
+  ) {
+    return;
+  }
+
   // Check if already registered to avoid duplicates
   if (formatRegistry.getAllFormats().length > 0) return;
 

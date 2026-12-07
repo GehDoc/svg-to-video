@@ -11,7 +11,7 @@
  * - Draws the image source on top.
  */
 export function compositeFrame(
-  ctx: CanvasRenderingContext2D,
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   source: CanvasImageSource,
   width: number,
   height: number,

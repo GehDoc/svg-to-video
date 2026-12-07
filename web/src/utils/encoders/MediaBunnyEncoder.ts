@@ -1,22 +1,24 @@
 import * as Mediabunny from 'mediabunny';
-import { VideoEncoder, EncoderOptions, BaseFormat } from './types';
+import {
+  VideoEncoder,
+  EncoderOptions,
+  BaseFormat,
+  EncoderCanvas,
+} from './types';
 import { mergeMetadataComments } from '@shared/metadata';
 import type { VideoMetadata } from '@shared/metadata';
 import pkg from '../../../../package.json';
 
 export class MediaBunnyEncoder implements VideoEncoder {
   private options: EncoderOptions | null = null;
-  private canvas: HTMLCanvasElement | null = null;
+  private canvas: EncoderCanvas | null = null;
   private target: Mediabunny.BufferTarget | null = null;
   private output: Mediabunny.Output | null = null;
   private source: Mediabunny.CanvasSource | null = null;
 
   constructor(private outputFormat: Mediabunny.OutputFormat) {}
 
-  async init(
-    options: EncoderOptions,
-    canvas: HTMLCanvasElement
-  ): Promise<void> {
+  async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
     this.options = options;
     this.canvas = canvas;
 
@@ -69,20 +71,32 @@ export class MediaBunnyEncoder implements VideoEncoder {
       throw new Error('Encoder not initialized');
     }
 
-    await this.output.finalize();
-    const resultBuffer = this.target.buffer;
-    if (!resultBuffer) throw new Error('Output buffer is empty');
+    const mimeType = this.options.mimeType;
 
-    return new Blob([resultBuffer], {
-      type: this.options.mimeType,
-    });
+    try {
+      await this.output.finalize();
+      const resultBuffer = this.target.buffer;
+      if (!resultBuffer) throw new Error('Output buffer is empty');
+
+      return new Blob([resultBuffer], {
+        type: mimeType,
+      });
+    } finally {
+      this.output = null;
+      this.target = null;
+      this.source = null;
+      this.canvas = null;
+      this.options = null;
+    }
   }
 
   cancel(): void {
-    // MediaBunny doesn't have an explicit cancel, but we can stop references
+    void this.output?.cancel().catch(() => {});
     this.output = null;
     this.target = null;
     this.source = null;
+    this.canvas = null;
+    this.options = null;
   }
 
   get needsColorKeying(): boolean {

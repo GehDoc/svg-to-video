@@ -1,5 +1,11 @@
 import { GIFEncoder, quantize, WriteFrameOpts } from 'gifenc';
-import { VideoEncoder, EncoderOptions, BaseFormat } from './types';
+import {
+  VideoEncoder,
+  EncoderOptions,
+  BaseFormat,
+  EncoderCanvas,
+  EncoderCanvasContext,
+} from './types';
 import { injectGifMetadata as sharedInjectGifMetadata } from '@shared/gifMetadataInjector';
 import pkg from '../../../../package.json';
 
@@ -88,150 +94,152 @@ export function applyBayerPalette(
 }
 
 export class GifEncoder implements VideoEncoder {
-  private frames: { data: Uint8ClampedArray; delay: number }[] = [];
   private options: EncoderOptions | null = null;
-  private canvas: HTMLCanvasElement | null = null;
+  private canvas: EncoderCanvas | null = null;
+  private ctx: EncoderCanvasContext | null = null;
+  private encoder: ReturnType<typeof GIFEncoder> | null = null;
+  private frameIndex = 0;
 
-  async init(
-    options: EncoderOptions,
-    canvas: HTMLCanvasElement
-  ): Promise<void> {
+  async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
     this.options = options;
     this.canvas = canvas;
-    this.frames = [];
+    this.ctx = canvas.getContext('2d', {
+      alpha: options.isTransparent,
+    }) as EncoderCanvasContext | null;
+    if (!this.ctx) {
+      throw new Error('Could not get 2D context');
+    }
+    this.encoder = GIFEncoder();
+    this.frameIndex = 0;
   }
 
   async addFrame(_timestampMs: number, durationMs: number): Promise<void> {
-    if (!this.canvas || !this.options) return;
+    if (!this.ctx || !this.options || !this.encoder) return;
 
-    const { width, height, isTransparent } = this.options;
+    const { width, height, isTransparent, loop } = this.options;
+    const imageData = this.ctx.getImageData(0, 0, width, height);
+    const data = imageData.data;
+    const pixelCount = width * height;
 
-    // Create a temporary canvas or use the provided one to get imageData
-    // Since we need to capture the current state, and the main canvas might be cleared/overwritten,
-    // we should capture the imageData immediately.
-    const ctx = this.canvas.getContext('2d', { alpha: isTransparent });
-    if (!ctx) return;
-
-    const imageData = ctx.getImageData(0, 0, width, height);
-    this.frames.push({ data: imageData.data, delay: durationMs });
-  }
-
-  async finalize(): Promise<Blob> {
-    if (!this.options) throw new Error('Encoder not initialized');
-
-    const { width, height, isTransparent, metadata } = this.options;
-    const encoder = GIFEncoder();
+    let palette: number[][];
+    let index: Uint8Array;
+    // Fresh cache per streamed frame because each frame computes its own palette
+    const colorCache = new Map<number, number>();
 
     if (isTransparent) {
-      // 1. Separate opaque pixels across all frames to dedicate the palette to visible colors
       let totalOpaque = 0;
-      for (const f of this.frames) {
-        for (let i = 3; i < f.data.length; i += 4) {
-          if (f.data[i] >= 128) totalOpaque++;
-        }
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] >= 128) totalOpaque++;
       }
 
-      let palette: number[][];
-      let opaquePalette: number[][] = [];
-      const transparentIndex = 0;
-
-      if (totalOpaque > 0) {
-        const opaquePixels = new Uint8ClampedArray(totalOpaque * 4);
-        let offset = 0;
-        for (const f of this.frames) {
-          for (let i = 0; i < f.data.length; i += 4) {
-            if (f.data[i + 3] >= 128) {
-              opaquePixels[offset++] = f.data[i];
-              opaquePixels[offset++] = f.data[i + 1];
-              opaquePixels[offset++] = f.data[i + 2];
+      if (totalOpaque === 0) {
+        palette = [[0, 0, 0, 0]];
+        index = new Uint8Array(pixelCount);
+      } else {
+        let opaquePixels: Uint8ClampedArray;
+        // gifenc.quantize reads `new Uint32Array(rgba.buffer)` directly, ignoring byteOffset/byteLength,
+        // so only pass `data` directly when it owns the exact full ArrayBuffer.
+        if (
+          totalOpaque === pixelCount &&
+          data.byteOffset === 0 &&
+          data.byteLength === data.buffer.byteLength
+        ) {
+          opaquePixels = data;
+        } else {
+          opaquePixels = new Uint8ClampedArray(totalOpaque * 4);
+          let offset = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] >= 128) {
+              opaquePixels[offset++] = data[i];
+              opaquePixels[offset++] = data[i + 1];
+              opaquePixels[offset++] = data[i + 2];
               opaquePixels[offset++] = 255;
             }
           }
         }
-        opaquePalette = quantize(opaquePixels, 255, { format: 'rgb565' });
+
+        const opaquePalette = quantize(opaquePixels, 255, {
+          format: 'rgb565',
+        });
         palette = [[0, 0, 0, 0], ...opaquePalette];
-      } else {
-        palette = [[0, 0, 0, 0]];
-      }
-
-      // 2. Encode frames with clean 1-bit transparency mapping and Bayer dithering
-      const colorCache = new Map<number, number>();
-      for (let i = 0; i < this.frames.length; i++) {
-        const frame = this.frames[i];
-        const index =
+        index =
           opaquePalette.length > 0
-            ? applyBayerPalette(
-                frame.data,
-                width,
-                height,
-                palette,
-                true,
-                colorCache
-              )
-            : new Uint8Array(width * height);
-
-        const options: WriteFrameOpts = {
-          delay: Math.round(frame.delay),
-          transparent: true,
-          transparentIndex,
-        };
-
-        if (i === 0) {
-          options.palette = palette;
-          options.repeat = this.options?.loop === false ? -1 : 0;
-        }
-
-        encoder.writeFrame(index, width, height, options);
+            ? applyBayerPalette(data, width, height, palette, true, colorCache)
+            : new Uint8Array(pixelCount);
       }
     } else {
-      // Non-transparent: Combine all frames to build a full 256-color palette
-      const allPixels = new Uint8ClampedArray(
-        this.frames.length * width * height * 4
+      const exactRgba =
+        data.byteOffset === 0 && data.byteLength === data.buffer.byteLength
+          ? data
+          : data.slice();
+      palette = quantize(exactRgba, 256, { format: 'rgb565' });
+      index = applyBayerPalette(
+        data,
+        width,
+        height,
+        palette,
+        false,
+        colorCache
       );
-      this.frames.forEach((f, i) =>
-        allPixels.set(f.data, i * width * height * 4)
-      );
+    }
 
-      const palette = quantize(allPixels, 256, { format: 'rgb565' });
-      const colorCache = new Map<number, number>();
+    const writeOptions: WriteFrameOpts = {
+      delay: Math.round(durationMs),
+      palette,
+      ...(this.frameIndex === 0 ? { repeat: loop === false ? -1 : 0 } : {}),
+      ...(isTransparent ? { transparent: true, transparentIndex: 0 } : {}),
+    };
 
-      for (let i = 0; i < this.frames.length; i++) {
-        const frame = this.frames[i];
-        const index = applyBayerPalette(
-          frame.data,
-          width,
-          height,
-          palette,
-          false,
-          colorCache
-        );
+    this.encoder.writeFrame(index, width, height, writeOptions);
+    this.frameIndex++;
+  }
 
-        const options: WriteFrameOpts = {
-          delay: Math.round(frame.delay),
-        };
+  async finalize(): Promise<Blob> {
+    if (!this.options || !this.encoder) {
+      throw new Error('Encoder not initialized');
+    }
+    if (this.frameIndex === 0) {
+      throw new Error('No frames added');
+    }
 
-        if (i === 0) {
-          options.palette = palette;
-          options.repeat = this.options?.loop === false ? -1 : 0;
-        }
+    const { metadata, mimeType } = this.options;
+    const encoder = this.encoder;
 
-        encoder.writeFrame(index, width, height, options);
+    try {
+      encoder.finish();
+      const rawBytes =
+        typeof encoder.bytes === 'function' ? encoder.bytes() : undefined;
+      let gifBytes: Uint8Array<ArrayBuffer> = rawBytes
+        ? new Uint8Array(rawBytes)
+        : new Uint8Array(encoder.buffer);
+
+      // Drop encoder state before assembling final metadata copy
+      this.encoder = null;
+      this.ctx = null;
+      this.canvas = null;
+      this.options = null;
+      this.frameIndex = 0;
+
+      if (metadata) {
+        gifBytes = injectGifMetadata(gifBytes, metadata);
       }
+
+      return new Blob([gifBytes], { type: mimeType || 'image/gif' });
+    } finally {
+      this.encoder = null;
+      this.ctx = null;
+      this.canvas = null;
+      this.options = null;
+      this.frameIndex = 0;
     }
-
-    encoder.finish();
-    let gifBytes: Uint8Array<ArrayBuffer> = new Uint8Array(encoder.buffer);
-
-    if (metadata) {
-      gifBytes = injectGifMetadata(gifBytes, metadata);
-    }
-
-    this.frames = [];
-    return new Blob([gifBytes], { type: 'image/gif' });
   }
 
   cancel(): void {
-    this.frames = [];
+    this.encoder = null;
+    this.ctx = null;
+    this.canvas = null;
+    this.options = null;
+    this.frameIndex = 0;
   }
 
   get needsColorKeying(): boolean {

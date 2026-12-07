@@ -144,6 +144,25 @@ describe('ApngEncoder', () => {
     expect(text).toContain('Hello');
   });
 
+  it('should throw in finalize when no frames were added and release buffers after finalize/cancel', async () => {
+    const canvas = document.createElement('canvas');
+    await encoder.init(mockOptions, canvas);
+
+    await expect(encoder.finalize()).rejects.toThrow('No frames added');
+
+    await encoder.init(mockOptions, canvas);
+    await encoder.addFrame(0, 100);
+    await encoder.finalize();
+
+    // State was cleared in finalize(), so subsequent finalize() fails cleanly
+    await expect(encoder.finalize()).rejects.toThrow('Encoder not initialized');
+
+    await encoder.init(mockOptions, canvas);
+    await encoder.addFrame(0, 100);
+    encoder.cancel();
+    await expect(encoder.finalize()).rejects.toThrow('Encoder not initialized');
+  });
+
   it('should patch acTL num_plays when loop is false', () => {
     // Construct a mock APNG with signature + IHDR + acTL chunk (length 8) + IEND
     const testApng = new Uint8Array([
