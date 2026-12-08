@@ -1,7 +1,7 @@
 # Spec: dotLottie (.lottie) & Telegram Sticker (.tgs) Support (Web Studio, CLI & MCP)
 
 **GitHub Issue**: None — Part of [Multi-Format Input Roadmap](./multi-format-input-roadmap.md) (PR 5 of 5)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -86,41 +86,75 @@ _Reviewed by: Staff Full-Stack Architect (`609fb362-21b7-41d8-bcfa-551acd018173`
 - [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
   - [x] Commit initial spec, push branch, and open PR (`gh pr create` — PR #301)
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Infrastructure & Dependencies**
-  - [ ] Add `fflate` to root `package.json`, `web/package.json`, and `package-lock.json` (`npm install`); verify `npm run test:pack`
-  - [ ] Create bounded fixture `.lottie` (v1/v2 with embedded raster asset) and `.tgs` samples in `tests/fixtures/`
-- [ ] **Shared Format Providers & Hardened Container Unpacker (`shared/inputFormats/`)**
-  - [ ] Implement `shared/inputFormats/lottieContainer.ts` (streaming size-capped gzip/ZIP extraction, traversal rejection, dotLottie v1/v2 manifest & safe raster data-URI inlining, `.svg` asset rejection, `resolveLottieJsonData`)
-  - [ ] Implement `DotLottieInputProvider` and `TgsInputProvider`, register in `shared/inputFormats/registry.ts`, and export in `shared/inputFormats/index.ts`
-  - [ ] Add thorough unit tests (`lottieContainer.test.ts`, `DotLottieInputProvider.test.ts`, `TgsInputProvider.test.ts`, `registry.test.ts`) covering v1/v2 dotLottie, embedded PNG assets, `.tgs`, zip-bomb/gzip-bomb size caps, path traversal (`../`), blocked `.svg` / `http:` assets, and `.lottie.json` vs `.lottie` precedence
-- [ ] **CLI & MCP Integration (`src/`)**
-  - [ ] Register `'dotlottie'` and `'tgs'` in `CLIInputStrategyRegistry` (`src/inputs/registry.ts`) using `LottieCLIStrategy` + `resolveLottieJsonData`, and widen binary archive magic-byte sniffing in `detectCliInputProvider`
-  - [ ] Support `.lottie` & `.tgs` file paths natively via `inputFilePath` in `src/mcp.ts`, keep `inputContent` strict UTF-8 text with explicit LLM extraction guidance in schemas/`SKILL.md`/runtime errors, and surface non-fatal `warnings` in `inspect_svg_animation`
-  - [ ] Add CLI (`tests/cli.spec.ts`) and MCP (`tests/mcp.spec.ts`) integration tests verifying `.lottie` and `.tgs` conversion, `inspect_svg_animation` (`inputFormat`, `nativeFps`, `warnings`), actionable inline archive guidance errors, and security rejection of malicious archives
-- [ ] **Web Studio Integration (`web/`)**
-  - [ ] Register `'dotlottie'` and `'tgs'` in `web/src/inputs/registry.ts` and generalize `LottieEngine` (`LottieEngine.ts`), `LottieSamplePreview.tsx`, and `useViewportPreview.ts` cleanly for binary `InputSource` payloads
-  - [ ] Verify binary `ConfigPanel` / `Dropzone` / `Studio` handling (`ArrayBuffer` / `Uint8Array`), `sourceLabel` attribution, and Playwright E2E coverage (`web/tests/golden-path.spec.ts`) uploading real `.lottie` and `.tgs` files
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `README.md`, `docs/ARCHITECTURE.md`, `docs/CLI.md`, `docs/MCP.md`, `docs/SECURITY.md`, `docs/ANALYTICS.md`, `docs/FAQ.md`, `skills/svg-to-video/SKILL.md`, and `web/public/llms.txt`
-  - [ ] Update `mcp.json`, `package.json` (`description` & `keywords`), `web/package.json`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/scripts/generate-seo-data.ts` (distinct `.lottie` / `.tgs` CLI tab matchers & `tagline`), and regenerated `web/src/data/seoDocumentation.json`
-  - [ ] Update strict manifest/registry assertions (`tests/pack.spec.ts`, `shared/inputFormats/registry.test.ts`, `web/src/utils/inputFiles.test.ts`, `web/src/components/Dropzone.test.tsx`)
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] State atomicity, CSS hygiene, UI stability, and resource cleanup (`ImageBitmap.close()`, Puppeteer, temp dirs) verified
-  - [ ] Full verification suite passing cleanly after final edit
-- [ ] **Subagent PR Review & Review Handover**
-  - [ ] Complete independent subagent PR review (`git diff main`)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Infrastructure & Dependencies**
+  - [x] Add `fflate` to root `package.json`, `web/package.json`, and `package-lock.json` (`npm install`); verify `npm run test:pack`
+  - [x] Create bounded fixture `.lottie` and `.tgs` samples in `tests/fixtures/` (plus programmatic v1/v2 embedded raster fixtures in unit tests)
+- [x] **Shared Format Providers & Hardened Container Unpacker (`shared/inputFormats/`)**
+  - [x] Implement `shared/inputFormats/lottieContainer.ts` (streaming size-capped gzip/ZIP extraction, traversal rejection, dotLottie v1/v2 manifest & safe raster data-URI inlining, `.svg` asset rejection, `resolveLottieJsonData`)
+  - [x] Implement `DotLottieInputProvider` and `TgsInputProvider`, register in `shared/inputFormats/registry.ts`, and export in `shared/inputFormats/index.ts`
+  - [x] Add thorough unit tests (`lottieContainer.test.ts`, `DotLottieInputProvider.test.ts`, `TgsInputProvider.test.ts`, `registry.test.ts`) covering v1/v2 dotLottie, embedded PNG assets, `.tgs`, zip-bomb/gzip-bomb size caps, path traversal (`../`), blocked `.svg` / `http:` assets, and `.lottie.json` vs `.lottie` precedence
+- [x] **CLI & MCP Integration (`src/`)**
+  - [x] Register `'dotlottie'` and `'tgs'` in `CLIInputStrategyRegistry` (`src/inputs/registry.ts`) using `LottieCLIStrategy` + `resolveLottieJsonData`, and widen binary archive magic-byte sniffing in `detectCliInputProvider`
+  - [x] Support `.lottie` & `.tgs` file paths natively via `inputFilePath` in `src/mcp.ts`, keep `inputContent` strict UTF-8 text with explicit LLM extraction guidance in schemas/`SKILL.md`/runtime errors, and surface non-fatal `warnings` in `inspect_svg_animation`
+  - [x] Add CLI (`tests/cli.spec.ts`) and MCP (`tests/mcp.spec.ts`) integration tests verifying `.lottie` and `.tgs` conversion, `inspect_svg_animation` (`inputFormat`, `nativeFps`, `warnings`), actionable inline archive guidance errors, and security rejection of malicious archives
+- [x] **Web Studio Integration (`web/`)**
+  - [x] Register `'dotlottie'` and `'tgs'` in `web/src/inputs/registry.ts` and generalize `LottieEngine` (`LottieEngine.ts`), `LottieSamplePreview.tsx`, and `useViewportPreview.ts` cleanly for binary `InputSource` payloads
+  - [x] Verify binary `ConfigPanel` / `Dropzone` / `Studio` handling (`ArrayBuffer` / `Uint8Array`), `sourceLabel` attribution, and Playwright E2E coverage (`web/tests/golden-path.spec.ts`) uploading real `.lottie` and `.tgs` files
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Update `README.md`, `docs/ARCHITECTURE.md`, `docs/CLI.md`, `docs/MCP.md`, `docs/SECURITY.md`, `docs/ANALYTICS.md`, `docs/FAQ.md`, `skills/svg-to-video/SKILL.md`, and `web/public/llms.txt`
+  - [x] Update `mcp.json`, `package.json` (`description` & `keywords`), `web/package.json`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/scripts/generate-seo-data.ts` (distinct `.lottie` / `.tgs` CLI tab matchers & `tagline`), and regenerated `web/src/data/seoDocumentation.json`
+  - [x] Update strict manifest/registry assertions (`tests/pack.spec.ts`, `shared/inputFormats/registry.test.ts`, `web/src/utils/inputFiles.test.ts`, `web/src/components/Dropzone.test.tsx`)
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] State atomicity, CSS hygiene, UI stability, and resource cleanup (`ImageBitmap.close()`, Puppeteer, temp dirs) verified
+  - [x] Full verification suite passing cleanly after final edit
+- [x] **Subagent PR Review & Review Handover**
+  - [x] Complete independent subagent PR review (`git diff main`)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Fast Quality Check: `npm run check:fast`
-- [ ] Unit Tests: `npm run test:unit` (Shared unpacker/providers, CLI strategies, Web inputs/engines/components)
-- [ ] Pack, CLI & MCP Integration Tests: `npm run test:pack && npm run test:cli && npm run test:mcp`
-- [ ] Production Build, Storybook, Visual & E2E: `NODE_ENV=production npm run build -w web && npm run test:storybook -w web && npm run test:visual -w web && npx playwright test --config=web/playwright.config.ts --workers=1 --reporter=list`
+- [x] Fast Quality Check: `npm run check:fast`
+- [x] Unit Tests: `npm run test:unit` (Shared unpacker/providers, CLI strategies, Web inputs/engines/components)
+- [x] Pack, CLI & MCP Integration Tests: `npm run test:pack && npm run test:cli && npm run test:mcp`
+- [x] Production Build, Storybook, Visual & E2E: `NODE_ENV=production npm run build -w web && npm run test:storybook -w web && npm run test:visual -w web && npx playwright test --config=web/playwright.config.ts --workers=1 --reporter=list`
+
+## 🕵️ Subagent PR Review
+
+_Reviewed by: Staff Full-Stack Architect (`28a6dffa-6e08-458d-9207-648621fc55c8`, full `git diff main` audit)_
+
+### 🎯 Scope & Diff Verification
+
+- Audited the full diff against `main` (`fflate`, `shared/inputFormats/lottieContainer.ts`, `DotLottieInputProvider.ts`, `TgsInputProvider.ts`, `src/inputs/`, `src/index.ts`, `src/mcp.ts`, `web/src/hooks/useViewportPreview.ts`, `web/src/components/LottieRenderer/`, `web/src/inputs/`, `SampleCard.tsx`, docs, SEO metadata, and unit/CLI/MCP/E2E tests). Confirmed strict scope adherence, zero debug `console.*` leaks, zero `!important` or inline CSS regressions, and full Option 2 MCP compliance.
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- Verified bounded `fflate` streaming decompression (`Gunzip` with RFC 1952 `ISIZE` trailer validation and fatal UTF-8 decode; `Unzip` + `UnzipInflate` enforcing entry count `256`, compression `0`/`8`, per-entry `16 MiB` and total `32 MiB` byte limits, POSIX traversal rejection, duplicate check, and truncated stream rejection).
+- Verified dotLottie v1/v2 manifest resolution with `activeAnimationId` traversal guard, raster magic-byte sniffing blocking SVG/XML disguises, precomposition preservation, modulo-safe Base64 encoding, and `WeakMap` cache keying.
+- Verified Option 2 `src/mcp.ts` binary archive detection (`isInlineBinaryArchive`, zero `'svg'` fallback, `INLINE_ARCHIVE_HINT`), `useViewportPreview` binary `WeakMap` fingerprint keys + clean `dispose()`, and Playwright `.lottie`/`.tgs` end-to-end exports.
+
+### 📝 Documentation, Security & SEO Audit
+
+- Verified `mcp.json`, `package.json`, `web/package.json` (`140` chars), `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `README.md`, `docs/{ARCHITECTURE,CLI,MCP,SECURITY,ANALYTICS,FAQ}.md`, `skills/svg-to-video/SKILL.md`, `web/scripts/generate-seo-data.ts`, and `web/src/data/seoDocumentation.json`.
+
+### 🔍 Findings
+
+- 🔴 **Action Required**: None.
+- 🟡 **Recommendations** _(All Addressed)_:
+  1. Completed full post-edit verification run and transitioned `specs/pending/dotlottie-tgs-support.md` status from `🔵 In Progress` to `🟡 To be reviewed`.
+  2. Updated `render_svg_to_video` and `inspect_svg_animation` top-level descriptions in `src/mcp.ts` to mention `.lottie` and `.tgs` explicitly.
+- 💡 **Suggestions** _(All Addressed)_:
+  1. Removed empty `sawFinal` no-op branch in `shared/inputFormats/lottieContainer.ts`.
+  2. Used case-insensitive `pVal.toLowerCase().startsWith('data:')` in `resolveDotLottieAssets`.
+  3. Updated remaining `.lottie`/`.tgs` mentions in `docs/MCP.md` and `skills/svg-to-video/SKILL.md`.
+
+### 🚦 Verdict
+
+- 🟢 Ready for Human Review (0 action-required items; all recommendations and suggestions addressed and verified)
 
 ## 📝 Change Log
 
 - 2026-12-08: Initial spec drafted for PR 5 (`.lottie` & `.tgs` Support across Web Studio, CLI, and MCP) on branch `feat/dotlottie-tgs-support`.
 - 2026-12-08: Addressed all 4 Staff Full-Stack Architect spec blockers (`609fb362-21b7-41d8-bcfa-551acd018173`) — `useViewportPreview` multi-format & binary cache key, `SamplePreviewProps.formatId`, `MCP_HOSTED` pre-decode Base64 caps + binary fallback removal, and `detectCliInputProvider` archive sniff ceiling — and incorporated all recommendations/suggestions (`🟢 Approved`).
 - 2026-12-08: Updated MCP strategy to Option 2 per maintainer decision (`inputFilePath` accepts `.lottie`/`.tgs` natively; `inputContent` remains UTF-8 text with explicit LLM extraction guidance in schemas, `SKILL.md`, and archive errors).
+- 2026-12-08: Implemented `lottieContainer.ts` (`fflate`), `DotLottieInputProvider`, `TgsInputProvider`, CLI & MCP integration, Web Studio binary viewport/preview wiring, docs/SEO updates, full unit/CLI/MCP/E2E coverage, and resolved all Subagent PR Review (`28a6dffa-6e08-458d-9207-648621fc55c8`) findings; verified full local suite and marked `🟡 To be reviewed`.

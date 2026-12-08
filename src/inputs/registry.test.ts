@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
+import { gzipSync, strToU8, zipSync } from 'fflate';
 import {
   CLIInputStrategyRegistry,
   cliInputStrategyRegistry,
@@ -18,6 +19,14 @@ describe('CLIInputStrategyRegistry', () => {
     const lottieStrategy = cliInputStrategyRegistry.get('lottie-json');
     assert.ok(lottieStrategy instanceof LottieCLIStrategy);
     assert.strictEqual(lottieStrategy.formatId, 'lottie-json');
+
+    const dotLottieStrategy = cliInputStrategyRegistry.get('dotlottie');
+    assert.ok(dotLottieStrategy instanceof LottieCLIStrategy);
+    assert.strictEqual(dotLottieStrategy.formatId, 'dotlottie');
+
+    const tgsStrategy = cliInputStrategyRegistry.get('tgs');
+    assert.ok(tgsStrategy instanceof LottieCLIStrategy);
+    assert.strictEqual(tgsStrategy.formatId, 'tgs');
   });
 
   it('resolves strategies case-insensitively and handles missing ids', () => {
@@ -93,5 +102,26 @@ describe('CLIInputStrategyRegistry', () => {
       Buffer.from([0x1f, 0x8b, 0x08, 0x00])
     );
     assert.strictEqual(binaryUnknown, undefined);
+
+    const lottiePayload =
+      '{"v":"5.7.4","fr":30,"ip":0,"op":30,"w":100,"h":100,"layers":[]}';
+    const byGzipMagic = detectCliInputProvider(
+      'sticker-no-ext',
+      Buffer.from(gzipSync(strToU8(lottiePayload)))
+    );
+    assert.strictEqual(byGzipMagic?.capability.id, 'tgs');
+
+    const byZipMagic = detectCliInputProvider(
+      'bundle-no-ext',
+      Buffer.from(
+        zipSync({
+          'manifest.json': strToU8(
+            JSON.stringify({ animations: [{ id: 'anim' }] })
+          ),
+          'animations/anim.json': strToU8(lottiePayload),
+        })
+      )
+    );
+    assert.strictEqual(byZipMagic?.capability.id, 'dotlottie');
   });
 });

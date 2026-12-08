@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.GehDoc/svg-to-video",
   "title": "SVG to Video",
-  "description": "Convert animated SVG (CSS/SMIL) and Lottie to video (MP4/WebM) or image (GIF/aPNG).",
+  "description": "Convert animated SVG (CSS/SMIL) and Lottie (.json/.lottie/.tgs) to video or image.",
   "version": "0.0.0-0",
   "websiteUrl": "https://gehdoc.github.io/svg-to-video/",
   "icons": [

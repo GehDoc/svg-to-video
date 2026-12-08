@@ -12,7 +12,7 @@ The engine mounts your SVG in an isolated offscreen canvas, programmatically pau
 
 ### Q: Are duration and frame rate (FPS) detected automatically?
 
-Yes. For CSS and SMIL SVGs, the tool estimates total animation duration and intrinsic dimensions automatically. For Lottie (`.json`) files, it also reads the composition's embedded frame rate (`fr`) and pre-fills the Studio FPS control (clamped cleanly for browser export) and MCP `inspect_svg_animation` `nativeFps` field.
+Yes. For CSS and SMIL SVGs, the tool estimates total animation duration and intrinsic dimensions automatically. For Lottie (`.json`), dotLottie (`.lottie`), and Telegram sticker (`.tgs`) files, it also reads the composition's embedded frame rate (`fr`) and pre-fills the Studio FPS control (clamped cleanly for browser export) and MCP `inspect_svg_animation` `nativeFps` field.
 
 ### Q: How does the Web Studio render high-quality, flicker-free GIFs without a server?
 

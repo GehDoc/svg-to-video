@@ -6,7 +6,7 @@ This document outlines the security architecture, sandboxing model, and pre-flig
 
 ## 🔒 Security Architecture & Sandboxing Model
 
-`svg-to-video` processes CSS/SMIL-animated SVG files and self-contained Lottie (`.json`) animations, transforming them into video/image assets via Puppeteer and FFmpeg. Because untrusted SVG or Lottie payloads may contain embedded scripts (`<script>`), expressions, or external URLs, the system is designed with multiple layers of isolation:
+`svg-to-video` processes CSS/SMIL-animated SVG files and Lottie (`.json`, `.lottie`, `.tgs`) animations, transforming them into video/image assets via Puppeteer and FFmpeg. Because untrusted SVG or Lottie archives may contain embedded scripts (`<script>`), expressions, zip bombs, path traversal, or external URLs, the system is designed with multiple layers of isolation:
 
 ### 1. Subprocess Execution & Parameter Safety
 
@@ -20,6 +20,7 @@ This document outlines the security architecture, sandboxing model, and pre-flig
 - **Lottie (`lottie_light_canvas`) Expression & SSRF Isolation**:
   - Both Web Studio (`LottieRenderer`) and CLI (`LottieCLIStrategy`) exclusively load `lottie-web`'s `lottie_light_canvas` player (which omits `ExpressionManager` so untrusted Lottie `"x"` expressions are never evaluated with `eval`/`new Function`).
   - `LottieInputProvider.validate()` rejects external network/file asset URLs (`assets[].u`, non-embedded `assets[].p`), rejects `data:image/svg+xml` payloads (permitting only raster base64 data URIs), and blocks external font paths (`fonts.list[].fPath`).
+  - `DotLottieInputProvider` and `TgsInputProvider` (`shared/inputFormats/lottieContainer.ts`) unpack `.lottie` (ZIP v1/v2) and `.tgs` (gzip) synchronously with bounded `fflate` streaming decompression limits (`25 MiB` compressed archive, `16 MiB` TGS JSON or per-ZIP-entry, `32 MiB` total ZIP output, max `256` entries), strict ZIP path traversal checks (`..`, leading `/`, `\`, null bytes), magic-byte raster image verification (blocking `.svg`/XML disguises inside `.lottie`), and delegated `LottieInputProvider` validation.
   - `LottieCLIStrategy.setupPage()` enables `page.setRequestInterception(true)` to abort external network/file requests inside Chromium and passes Lottie JSON & background options cleanly as structured arguments to `page.evaluate(...)` (avoiding HTML/script interpolation).
 - **Temporary Asset Sanitization**: Raw SVG or Lottie JSON strings ingested via MCP or API endpoints are written to isolated temporary directories (`fs.mkdtempSync`) and purged immediately after render completion.
 

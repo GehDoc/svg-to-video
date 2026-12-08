@@ -287,6 +287,50 @@ describe('MCP Server Integration', () => {
       )
     );
   });
+
+  test('should inspect and render .lottie and .tgs files via inputFilePath', async () => {
+    const tgsPath = path.resolve('tests/fixtures/lottie-dot.tgs');
+    const dotLottiePath = path.resolve('tests/fixtures/lottie-dot.lottie');
+
+    const inspectTgs = await client.callTool({
+      name: 'inspect_svg_animation',
+      arguments: { inputFilePath: tgsPath },
+    });
+    assert.strictEqual(inspectTgs.isError, undefined);
+    const tgsMeta = JSON.parse(
+      (inspectTgs.content as Array<{ text: string }>)[0].text
+    );
+    assert.strictEqual(tgsMeta.inputFormat, 'tgs');
+    assert.strictEqual(tgsMeta.nativeFps, 20);
+    assert.deepStrictEqual(tgsMeta.dimensions, { width: 200, height: 200 });
+
+    const inspectDot = await client.callTool({
+      name: 'inspect_svg_animation',
+      arguments: { inputFilePath: dotLottiePath },
+    });
+    assert.strictEqual(inspectDot.isError, undefined);
+    const dotMeta = JSON.parse(
+      (inspectDot.content as Array<{ text: string }>)[0].text
+    );
+    assert.strictEqual(dotMeta.inputFormat, 'dotlottie');
+    assert.strictEqual(dotMeta.nativeFps, 20);
+
+    const renderRes = await client.callTool({
+      name: 'render_svg_to_video',
+      arguments: {
+        inputFilePath: dotLottiePath,
+        outDir: outputDir,
+        fps: 10,
+        format: 'mp4',
+      },
+    });
+    assert.strictEqual(renderRes.isError, undefined);
+    const renderData = JSON.parse(
+      (renderRes.content as Array<{ text: string }>)[0].text
+    );
+    assert.strictEqual(renderData.success, true);
+    assert.ok(fs.existsSync(renderData.outputFile));
+  });
 });
 
 describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
@@ -459,6 +503,19 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
     assert.match(
       (ssrfRes.content as Array<{ text: string }>)[0].text,
       /blocked for security reasons/i
+    );
+
+    const tgsBase64 = fs
+      .readFileSync(path.resolve('tests/fixtures/lottie-dot.tgs'))
+      .toString('base64');
+    const inlineArchiveRes = await hostedClient.callTool({
+      name: 'inspect_svg_animation',
+      arguments: { inputContent: tgsBase64 },
+    });
+    assert.strictEqual(inlineArchiveRes.isError, true);
+    assert.match(
+      (inlineArchiveRes.content as Array<{ text: string }>)[0].text,
+      /decompress\/extract the inner Lottie JSON string/i
     );
   });
 });

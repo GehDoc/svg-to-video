@@ -6,9 +6,9 @@ This document describes how to connect `svg-to-video` to AI Assistants (Claude D
 
 ## 🌟 Overview
 
-AI coding assistants frequently generate or process animated vector graphics (SVGs with CSS keyframes/SMIL and Lottie `.json` animations). However, running in text/headless contexts, LLMs lack native tools to compile these animations into downloadable video or animated image assets (`.mp4`, `.webm`, `.gif`, `.apng`).
+AI coding assistants frequently generate or process animated vector graphics (SVGs with CSS keyframes/SMIL and Lottie `.json`, `.lottie`, `.tgs` animations). However, running in text/headless contexts, LLMs lack native tools to compile these animations into downloadable video or animated image assets (`.mp4`, `.webm`, `.gif`, `.apng`).
 
-`svg-to-video` provides a standard Model Context Protocol (MCP) server and file-based agent skill (`SKILL.md`) that allow AI assistants to render SVG and Lottie `.json` animations programmatically with high fidelity, background transparency, native FPS reporting, and auto-detected durations.
+`svg-to-video` provides a standard Model Context Protocol (MCP) server and file-based agent skill (`SKILL.md`) that allow AI assistants to render SVG, Lottie `.json`, dotLottie (`.lottie`), and Telegram sticker (`.tgs`) animations programmatically with high fidelity, background transparency, native FPS reporting, and auto-detected durations.
 
 Official package metadata is published to the [Model Context Protocol Registry](https://registry.modelcontextprotocol.io/?q=io.github.GehDoc%2Fsvg-to-video) via `mcp.json`.
 
@@ -35,7 +35,7 @@ Add `svg-to-video` to your assistant's MCP configuration file (e.g. `claude_desk
 
 ### Step 2: Prompt Your AI Assistant
 
-Ask your agent to convert an SVG or Lottie `.json` file or generate a new animated vector graphic:
+Ask your agent to convert an SVG, Lottie `.json`, `.lottie`, or `.tgs` file, or generate a new animated vector graphic:
 
 > _"Convert `examples/example.svg` into a 60fps transparent WebM video with custom resolution 1080x1920."_
 
@@ -121,34 +121,34 @@ The MCP server (`src/mcp.ts`) exposes two primary tools over `stdio` (or SSE via
 
 ### 1. `render_svg_to_video`
 
-Converts raw SVG or Lottie JSON content (or a local `.svg`/`.json` file path) into a video or animated image file.
+Converts raw SVG or Lottie JSON UTF-8 content (or a local `.svg`, `.json`, `.lottie`, or `.tgs` file path) into a video or animated image file.
 
-| Parameter       | Type                | Default                              | Description                                                                                                                                                                                  |
-| :-------------- | :------------------ | :----------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `inputFilePath` | `string`            | —                                    | Path to the input `.svg` or `.json` file (local mode only; `svgFilePath` remains supported as a deprecated alias).                                                                           |
-| `inputContent`  | `string`            | —                                    | Raw SVG XML or Lottie JSON string (`svgContent` remains supported as a deprecated alias).                                                                                                    |
-| `outDir`        | `string`            | _ephemeral (in-band Base64 only)_    | Local output directory to preserve the generated file. When omitted (or in hosted mode), renders to a purged temp directory, omits `outputFile`, and delivers Base64 media strictly in-band. |
-| `fps`           | `number`            | `60`                                 | Frames per second.                                                                                                                                                                           |
-| `duration`      | `number`            | _auto-detected_                      | Desired animation duration in seconds.                                                                                                                                                       |
-| `format`        | `string`            | `mp4` / `webm`                       | Output format (`mp4`, `webm`, `gif`, `apng`, `mkv`, `mov`).                                                                                                                                  |
-| `transparent`   | `boolean`           | `false`                              | Enable full alpha-channel background transparency (`webm`, `mkv`, `mov`, `gif`, `apng`). Can be used with `bgColor` for formats requiring color keying (e.g. `gif`).                         |
-| `resolution`    | `string`            | `original`                           | Resolution preset (`original`, `1080p`, `720p`) or custom formatted string (e.g. `1080x1080`, `1080x1920`).                                                                                  |
-| `scale`         | `number`            | `1`                                  | Scale factor (1-4) for original resolution.                                                                                                                                                  |
-| `bgColor`       | `string`            | —                                    | Background hex color (e.g. `#ffffff`). Can be used with `transparent` for formats requiring color keying (e.g. `gif`).                                                                       |
-| `hold`          | `number`            | `0`                                  | Seconds to freeze the final frame.                                                                                                                                                           |
-| `bitrate`       | `string`            | —                                    | Target video bitrate (e.g., `5M`, `2000k`) for video formats (`mp4`, `webm`, `mov`, `mkv`).                                                                                                  |
-| `crf`           | `number`            | `20` (opaque `libx264`: mp4/mkv/mov) | Constant Rate Factor (`0`-`63`) for video formats (e.g., `18`-`28`).                                                                                                                         |
-| `quality`       | `number`            | —                                    | Quality/compression level (`1`-`100`) for animated exports (`gif` palette max colors 16-256, `apng` zlib compression 1-9).                                                                   |
-| `loop`          | `number \| boolean` | `0` (infinite)                       | Number of times to loop animated formats (`gif`, `apng`), or `false` to disable looping. `0` = infinite, `1` or `-1` / `false` = play once, `N` = loop N times.                              |
+| Parameter       | Type                | Default                              | Description                                                                                                                                                                                                 |
+| :-------------- | :------------------ | :----------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inputFilePath` | `string`            | —                                    | Path to the input `.svg`, `.json`, `.lottie`, or `.tgs` file (local mode only; `svgFilePath` remains supported as a deprecated alias).                                                                      |
+| `inputContent`  | `string`            | —                                    | Raw SVG XML or Lottie JSON UTF-8 string (`svgContent` remains supported as a deprecated alias). For `.lottie` (ZIP) or `.tgs` (gzip) files in hosted/inline-only mode, extract the inner Lottie JSON first. |
+| `outDir`        | `string`            | _ephemeral (in-band Base64 only)_    | Local output directory to preserve the generated file. When omitted (or in hosted mode), renders to a purged temp directory, omits `outputFile`, and delivers Base64 media strictly in-band.                |
+| `fps`           | `number`            | `60`                                 | Frames per second.                                                                                                                                                                                          |
+| `duration`      | `number`            | _auto-detected_                      | Desired animation duration in seconds.                                                                                                                                                                      |
+| `format`        | `string`            | `mp4` / `webm`                       | Output format (`mp4`, `webm`, `gif`, `apng`, `mkv`, `mov`).                                                                                                                                                 |
+| `transparent`   | `boolean`           | `false`                              | Enable full alpha-channel background transparency (`webm`, `mkv`, `mov`, `gif`, `apng`). Can be used with `bgColor` for formats requiring color keying (e.g. `gif`).                                        |
+| `resolution`    | `string`            | `original`                           | Resolution preset (`original`, `1080p`, `720p`) or custom formatted string (e.g. `1080x1080`, `1080x1920`).                                                                                                 |
+| `scale`         | `number`            | `1`                                  | Scale factor (1-4) for original resolution.                                                                                                                                                                 |
+| `bgColor`       | `string`            | —                                    | Background hex color (e.g. `#ffffff`). Can be used with `transparent` for formats requiring color keying (e.g. `gif`).                                                                                      |
+| `hold`          | `number`            | `0`                                  | Seconds to freeze the final frame.                                                                                                                                                                          |
+| `bitrate`       | `string`            | —                                    | Target video bitrate (e.g., `5M`, `2000k`) for video formats (`mp4`, `webm`, `mov`, `mkv`).                                                                                                                 |
+| `crf`           | `number`            | `20` (opaque `libx264`: mp4/mkv/mov) | Constant Rate Factor (`0`-`63`) for video formats (e.g., `18`-`28`).                                                                                                                                        |
+| `quality`       | `number`            | —                                    | Quality/compression level (`1`-`100`) for animated exports (`gif` palette max colors 16-256, `apng` zlib compression 1-9).                                                                                  |
+| `loop`          | `number \| boolean` | `0` (infinite)                       | Number of times to loop animated formats (`gif`, `apng`), or `false` to disable looping. `0` = infinite, `1` or `-1` / `false` = play once, `N` = loop N times.                                             |
 
 ### 2. `inspect_svg_animation`
 
-Inspects an SVG or Lottie JSON string/file and returns `{ hasAnimation, estimatedDurationSeconds, dimensions, hasStyles, inputFormat, nativeFps }` (omitting file paths in hosted mode).
+Inspects an SVG, Lottie JSON, `.lottie`, or `.tgs` input and returns `{ hasAnimation, estimatedDurationSeconds, dimensions, hasStyles, inputFormat, nativeFps, warnings? }` (omitting file paths in hosted mode).
 
-| Parameter       | Type     | Description                                                                                                                                            |
-| :-------------- | :------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `inputFilePath` | `string` | Path to the input `.svg` or `.json` file (required if `inputContent` is not provided; omitted when `MCP_HOSTED=true`; deprecated alias `svgFilePath`). |
-| `inputContent`  | `string` | Raw SVG XML or Lottie JSON string content (deprecated alias `svgContent`).                                                                             |
+| Parameter       | Type     | Description                                                                                                                                                                     |
+| :-------------- | :------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `inputFilePath` | `string` | Path to the input `.svg`, `.json`, `.lottie`, or `.tgs` file (required if `inputContent` is not provided; omitted when `MCP_HOSTED=true`; deprecated alias `svgFilePath`).      |
+| `inputContent`  | `string` | Raw SVG XML or Lottie JSON UTF-8 string content (`svgContent` deprecated alias). Extract inner Lottie JSON from `.lottie`/`.tgs` archives before passing inline in hosted mode. |
 
 ### 📐 Schema Declaration Guidelines for Future Parameters
 

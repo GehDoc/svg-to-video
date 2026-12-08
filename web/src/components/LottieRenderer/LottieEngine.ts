@@ -1,5 +1,5 @@
 import type { AnimationItem } from 'lottie-web/build/player/lottie_light_canvas';
-import type { InputSource } from '@shared/inputFormats';
+import { resolveLottieJsonData, type InputSource } from '@shared/inputFormats';
 import type { AnimationRendererHandle } from '../../types/renderer';
 
 interface ParsedLottieMeta {
@@ -58,15 +58,15 @@ export class LottieEngine implements AnimationRendererHandle {
     targetWidth: number,
     targetHeight: number
   ): Promise<void> {
-    if (source.formatId !== 'lottie-json' || typeof source.data !== 'string') {
+    let rawJson: string;
+    try {
+      rawJson = resolveLottieJsonData(source);
+    } catch (error) {
       return Promise.reject(
-        new Error(
-          'LottieRenderer only supports UTF-8 text Lottie JSON InputSource payloads.'
-        )
+        error instanceof Error ? error : new Error(String(error))
       );
     }
 
-    const rawJson = source.data;
     const expectedGeneration = this.loadGeneration;
     return this.enqueueOp(async () => {
       this.ready = false;

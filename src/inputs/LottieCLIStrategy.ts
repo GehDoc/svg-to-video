@@ -1,6 +1,9 @@
 import { createRequire } from 'node:module';
 import type { Page } from 'puppeteer';
-import type { InputSource } from '#shared/inputFormats/index.js';
+import {
+  resolveLottieJsonData,
+  type InputSource,
+} from '#shared/inputFormats/index.js';
 import type { CLIRendererStrategy, CLISetupOptions } from './types.js';
 
 const require = createRequire(import.meta.url);
@@ -24,20 +27,15 @@ interface PageLottieState {
 }
 
 export class LottieCLIStrategy implements CLIRendererStrategy {
-  readonly formatId = 'lottie-json';
+  constructor(readonly formatId: string = 'lottie-json') {}
 
   async setupPage(
     page: Page,
     source: InputSource,
     options: CLISetupOptions
   ): Promise<void> {
-    if (typeof source.data !== 'string') {
-      throw new Error(
-        'LottieCLIStrategy requires UTF-8 string Lottie JSON content.'
-      );
-    }
-
-    const animationData = JSON.parse(source.data) as {
+    const rawJson = resolveLottieJsonData(source);
+    const animationData = JSON.parse(rawJson) as {
       fr: number;
       ip: number;
       op: number;

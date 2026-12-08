@@ -3,6 +3,7 @@ import { createRef } from 'react';
 import { render, act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import { gzipSync, strToU8, zipSync } from 'fflate';
 import lottie from 'lottie-web/build/player/lottie_light_canvas';
 import LottieRenderer from './index';
 import type { AnimationRendererHandle } from '../../types/renderer';
@@ -189,5 +190,49 @@ describe('LottieRenderer', () => {
     );
 
     consoleSpy.mockRestore();
+  });
+
+  test('loads binary dotlottie and tgs sources automatically via inputSource prop', async () => {
+    const ref = createRef<AnimationRendererHandle>();
+    const sampleLottie = JSON.stringify({
+      v: '5.7.4',
+      fr: 30,
+      ip: 0,
+      op: 60,
+      w: 200,
+      h: 200,
+      layers: [],
+    });
+    const tgsBytes = gzipSync(strToU8(sampleLottie));
+    const dotLottieBytes = zipSync({
+      'manifest.json': strToU8(JSON.stringify({ animations: [{ id: 'a' }] })),
+      'animations/a.json': strToU8(sampleLottie),
+    });
+
+    const { rerender } = render(
+      <LottieRenderer
+        ref={ref}
+        inputSource={{ formatId: 'tgs', data: tgsBytes }}
+        width={200}
+        height={200}
+      />
+    );
+
+    await vi.waitFor(() => {
+      expect(ref.current?.isReady()).toBe(true);
+    });
+
+    rerender(
+      <LottieRenderer
+        ref={ref}
+        inputSource={{ formatId: 'dotlottie', data: dotLottieBytes.buffer }}
+        width={300}
+        height={300}
+      />
+    );
+
+    await vi.waitFor(() => {
+      expect(lottie.loadAnimation).toHaveBeenCalledTimes(2);
+    });
   });
 });

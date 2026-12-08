@@ -12,6 +12,7 @@ export interface MonitorViewportProps {
 
 export interface SamplePreviewProps {
   data: InputData;
+  formatId?: string;
   isPlaying: boolean;
 }
 

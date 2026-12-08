@@ -3,6 +3,8 @@ import type { MonitorViewportProps } from '../../inputs/types';
 import { useViewportPreview } from '../../hooks/useViewportPreview';
 import { LottieEngine } from './LottieEngine';
 
+const LOTTIE_FORMAT_IDS = ['lottie-json', 'dotlottie', 'tgs'] as const;
+
 const LottieRenderer = memo(
   ({ inputSource, width, height, isRendering, ref }: MonitorViewportProps) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -16,7 +18,7 @@ const LottieRenderer = memo(
     }, [engine]);
 
     useViewportPreview(ref, engine, {
-      formatId: 'lottie-json',
+      formatIds: LOTTIE_FORMAT_IDS,
       inputSource,
       width,
       height,

@@ -34,7 +34,32 @@ const isHosted =
 
 const MAX_HOSTED_PAYLOAD_BYTES = 10 * 1024 * 1024;
 
+const INLINE_ARCHIVE_HINT =
+  'Binary .lottie (ZIP) and .tgs (gzip) archives cannot be passed inline to inputContent. Pass the file path via inputFilePath in local mode, or decompress/extract the inner Lottie JSON string first (e.g. `gzip -dc sticker.tgs` or extract `animations/*.json` / `a/*.json` from `.lottie`) before passing UTF-8 JSON to inputContent.';
+
+function isInlineBinaryArchive(content: string): boolean {
+  const trimmed = content.trimStart();
+  if (
+    /^data:(application\/(x-dotlottie|zip|x-zip-compressed|x-tgs|gzip|x-gzip|octet-stream));base64,/i.test(
+      trimmed
+    ) ||
+    trimmed.startsWith('PK\x03\x04') ||
+    trimmed.startsWith('\x1f\x8b') ||
+    trimmed.startsWith('\uFFFD')
+  ) {
+    return true;
+  }
+  // Base64-encoded ZIP (`UEsDB` / `UEsFB`) or GZIP (`H4sI`) streams
+  return (
+    /^(UEsDB|UEsFB|H4sI)[A-Za-z0-9+/=\s]+$/.test(trimmed) &&
+    trimmed.length >= 16
+  );
+}
+
 function detectInlineInputProvider(content: string) {
+  if (isInlineBinaryArchive(content)) {
+    return undefined;
+  }
   const detected = inputFormatRegistry.detect({ contentSample: content });
   if (detected) return detected;
   const trimmed = content.trimStart();
@@ -47,12 +72,13 @@ function detectInlineInputProvider(content: string) {
 const INPUT_FILE_PATH_PARAM = {
   type: 'string',
   description:
-    'Path to the input animation file (.svg or .json; required if inputContent is not provided).',
+    'Path to the input animation file (.svg, .json, .lottie, or .tgs; required if inputContent is not provided).',
 };
 
 const INPUT_CONTENT_PARAM = {
   type: 'string',
-  description: 'Raw SVG XML or Lottie JSON string content.',
+  description:
+    'Raw SVG XML or Lottie JSON UTF-8 string. For .lottie (ZIP) or .tgs (gzip) archives, use inputFilePath locally or extract the inner Lottie JSON string before passing to inputContent.',
 };
 
 const LEGACY_SVG_FILE_PATH_PARAM = {
@@ -116,7 +142,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'render_svg_to_video',
         description:
-          'Render an animated SVG (CSS/SMIL) or Lottie (.json) animation (from raw content or file path) into a high-quality video (MP4, WebM, MKV, MOV) or animated image (aPNG, GIF) with Base64 media delivery. Use inspect_svg_animation first to detect duration, dimensions, and native FPS (if available). Specify inputContent for raw SVG/JSON input or inputFilePath for local files (svgContent / svgFilePath remain supported aliases). Pass transparent: true for WebM/GIF/aPNG transparency.',
+          'Render an animated SVG (CSS/SMIL) or Lottie (.json, .lottie, .tgs) animation (from raw content or local file path) into a high-quality video (MP4, WebM, MKV, MOV) or animated image (aPNG, GIF) with Base64 media delivery. Use inspect_svg_animation first to detect duration, dimensions, and native FPS (if available). Specify inputContent for UTF-8 SVG/Lottie JSON input or inputFilePath for local .svg/.json/.lottie/.tgs files (svgContent / svgFilePath remain supported aliases). Pass transparent: true for WebM/MKV/MOV/GIF/aPNG transparency.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -240,7 +266,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'inspect_svg_animation',
         description:
-          'Analyze an animated SVG (CSS/SMIL) or Lottie (.json) file or raw content to detect animations, estimate duration, extract dimensions, and report native FPS when available. Call this tool first before rendering to discover animation parameters and calculate optimal resolution.',
+          'Analyze an animated SVG (CSS/SMIL) or Lottie (.json, .lottie, .tgs) file or raw UTF-8 SVG/Lottie JSON content to detect animations, estimate duration, extract dimensions, and report native FPS when available. Call this tool first before rendering to discover animation parameters and calculate optimal resolution.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -358,7 +384,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           content: [
             {
               type: 'text',
-              text: `Unsupported input format for: ${inputFilePath || 'inline content'}`,
+              text:
+                inputContent && isInlineBinaryArchive(inputContent)
+                  ? INLINE_ARCHIVE_HINT
+                  : `Unsupported input format for: ${inputFilePath || 'inline content'}`,
             },
           ],
         };
@@ -367,7 +396,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const inputData: InputData = inputContent
         ? inputContent
         : provider.capability.isBinary
-          ? new Uint8Array(rawBuffer!)
+          ? new Uint8Array(
+              rawBuffer!.buffer,
+              rawBuffer!.byteOffset,
+              rawBuffer!.byteLength
+            )
           : rawBuffer!.toString('utf-8');
 
       const dom = new JSDOM('');
@@ -416,6 +449,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 hasStyles: Boolean(probeResult.metadata?.hasStyles),
                 inputFormat: provider.capability.id,
                 nativeFps: probeResult.nativeFps ?? null,
+                ...(validation.warnings && validation.warnings.length > 0
+                  ? { warnings: validation.warnings }
+                  : {}),
               },
               null,
               2
@@ -502,7 +538,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             content: [
               {
                 type: 'text',
-                text: 'No input format provider available for raw content.',
+                text: isInlineBinaryArchive(inputContent)
+                  ? INLINE_ARCHIVE_HINT
+                  : 'No input format provider available for raw content.',
               },
             ],
           };

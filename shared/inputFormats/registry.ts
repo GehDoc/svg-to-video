@@ -5,6 +5,8 @@ import type {
 } from './types.js';
 import { SvgInputProvider } from './providers/SvgInputProvider.js';
 import { LottieInputProvider } from './providers/LottieInputProvider.js';
+import { DotLottieInputProvider } from './providers/DotLottieInputProvider.js';
+import { TgsInputProvider } from './providers/TgsInputProvider.js';
 
 function normalizeExtension(ext: string): string {
   const cleaned = ext.toLowerCase().trim();
@@ -166,7 +168,9 @@ export class InputFormatRegistry {
 export function createDefaultInputFormatRegistry(): InputFormatRegistry {
   return new InputFormatRegistry()
     .register(new SvgInputProvider())
-    .register(new LottieInputProvider());
+    .register(new LottieInputProvider())
+    .register(new DotLottieInputProvider())
+    .register(new TgsInputProvider());
 }
 
 export const inputFormatRegistry = createDefaultInputFormatRegistry();

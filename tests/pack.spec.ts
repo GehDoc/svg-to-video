@@ -19,10 +19,13 @@ const REQUIRED_FILES = [
   'dist/shared/canvasCompositing.js',
   'dist/shared/formatCapabilities.js',
   'dist/shared/inputFormats/index.js',
+  'dist/shared/inputFormats/lottieContainer.js',
   'dist/shared/inputFormats/registry.js',
   'dist/shared/inputFormats/types.js',
+  'dist/shared/inputFormats/providers/DotLottieInputProvider.js',
   'dist/shared/inputFormats/providers/LottieInputProvider.js',
   'dist/shared/inputFormats/providers/SvgInputProvider.js',
+  'dist/shared/inputFormats/providers/TgsInputProvider.js',
   'skills/svg-to-video/SKILL.md',
 ];
 
@@ -115,8 +118,8 @@ describe('npm pack & compiled dist smoke verification', () => {
     // 3. Assert exact match against expected file count
     assert.strictEqual(
       shippedPaths.length,
-      41,
-      `Expected exactly 41 files in npm package, found ${shippedPaths.length}: ${JSON.stringify(shippedPaths)}`
+      44,
+      `Expected exactly 44 files in npm package, found ${shippedPaths.length}: ${JSON.stringify(shippedPaths)}`
     );
   });
 

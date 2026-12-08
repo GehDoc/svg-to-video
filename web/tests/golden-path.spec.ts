@@ -430,4 +430,66 @@ test.describe('SVG to Video Golden Path', () => {
       })
       .toBeCloseTo(2, 1);
   });
+
+  test('should upload, preview, and convert binary .lottie and .tgs files into MP4 with format attribution', async ({
+    page,
+  }, testInfo) => {
+    await gotoIsolated(page);
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+    await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
+
+    const dotLottiePath = path.resolve(
+      __dirname,
+      '../../tests/fixtures/lottie-dot.lottie'
+    );
+    await page.setInputFiles('input[type="file"]', dotLottiePath);
+
+    await expect(page.getByTestId('lottie-renderer')).toBeVisible();
+    await expect(page.getByLabel(/Capture Method/i)).toBeDisabled();
+    await expect(page.locator('#fps')).toHaveValue('20');
+    await expect(page.locator('#duration')).toHaveValue('1');
+
+    await page.getByRole('button', { name: /Export MP4/i }).click();
+    const successCard = page.locator('.success-card');
+    await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+
+    const dotDownloadPromise = page.waitForEvent('download');
+    await successCard
+      .getByRole('button', { name: 'Download', exact: true })
+      .click();
+    const dotDownload = await dotDownloadPromise;
+    expect(dotDownload.suggestedFilename()).toBe('lottie-dot.mp4');
+    const dotOut = getTestOutputPath(testInfo, 'from-dotlottie.mp4');
+    await dotDownload.saveAs(dotOut);
+    expect(getProbeMetadata(dotOut)['TAG:comment']).toMatch(
+      /^Converted from dotLottie by svg-to-video/
+    );
+
+    // Clear and upload Telegram .tgs file
+    await successCard.getByRole('button', { name: /Back to Studio/i }).click();
+    const tgsPath = path.resolve(
+      __dirname,
+      '../../tests/fixtures/lottie-dot.tgs'
+    );
+    await page.setInputFiles('input[type="file"]', tgsPath);
+
+    await expect(page.getByTestId('lottie-renderer')).toBeVisible();
+    await expect(page.locator('#fps')).toHaveValue('20');
+    await page.getByRole('button', { name: /Export MP4/i }).click();
+    await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+
+    const tgsDownloadPromise = page.waitForEvent('download');
+    await successCard
+      .getByRole('button', { name: 'Download', exact: true })
+      .click();
+    const tgsDownload = await tgsDownloadPromise;
+    expect(tgsDownload.suggestedFilename()).toBe('lottie-dot.mp4');
+    const tgsOut = getTestOutputPath(testInfo, 'from-tgs.mp4');
+    await tgsDownload.saveAs(tgsOut);
+    expect(getProbeMetadata(tgsOut)['TAG:comment']).toMatch(
+      /^Converted from TGS by svg-to-video/
+    );
+  });
 });

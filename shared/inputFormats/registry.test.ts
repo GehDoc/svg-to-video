@@ -39,16 +39,22 @@ function createMockProvider(
 }
 
 describe('InputFormatRegistry', () => {
-  it('registers default SVG and Lottie JSON providers in inputFormatRegistry', () => {
+  it('registers default SVG, Lottie JSON, dotLottie, and TGS providers in inputFormatRegistry', () => {
     const svg = inputFormatRegistry.get('svg');
     expect(svg).toBeInstanceOf(SvgInputProvider);
     expect(inputFormatRegistry.get('lottie-json')?.capability.id).toBe(
       'lottie-json'
     );
-    expect(inputFormatRegistry.getAllCapabilities()).toHaveLength(2);
+    expect(inputFormatRegistry.get('dotlottie')?.capability.id).toBe(
+      'dotlottie'
+    );
+    expect(inputFormatRegistry.get('tgs')?.capability.id).toBe('tgs');
+    expect(inputFormatRegistry.getAllCapabilities()).toHaveLength(4);
     expect(inputFormatRegistry.getSupportedExtensions()).toEqual([
       '.svg',
       '.json',
+      '.lottie',
+      '.tgs',
     ]);
   });
 

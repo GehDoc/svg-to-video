@@ -24,6 +24,9 @@ export const metadata: Metadata = {
   keywords: [
     'animated svg',
     'lottie json',
+    'dotlottie',
+    'tgs converter',
+    'telegram sticker to mp4',
     'lottie to video',
     'lottie to mp4',
     'lottie to gif',
@@ -96,7 +99,7 @@ const jsonLd = {
   ],
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
   featureList: [
-    'High-fidelity animated SVG (CSS & SMIL) and Lottie (.json) to video conversion (MP4, WebM, MKV, MOV)',
+    'High-fidelity animated SVG (CSS & SMIL) and Lottie (.json, .lottie, .tgs) to video conversion (MP4, WebM, MKV, MOV)',
     'Optimized animated image export (aPNG, GIF)',
     'Automatic duration, viewport dimension, and native Lottie FPS detection',
     'Configurable animation looping (infinite or play-once for GIF and aPNG)',

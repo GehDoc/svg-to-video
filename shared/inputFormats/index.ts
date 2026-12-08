@@ -25,3 +25,17 @@ export {
   LOTTIE_INPUT_CAPABILITY,
   LottieInputProvider,
 } from './providers/LottieInputProvider.js';
+export {
+  DOTLOTTIE_INPUT_CAPABILITY,
+  DotLottieInputProvider,
+} from './providers/DotLottieInputProvider.js';
+export {
+  TGS_INPUT_CAPABILITY,
+  TgsInputProvider,
+} from './providers/TgsInputProvider.js';
+export {
+  MAX_COMPRESSED_BYTES,
+  resolveLottieJsonData,
+  unpackDotLottie,
+  unpackTgs,
+} from './lottieContainer.js';

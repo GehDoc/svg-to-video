@@ -1,6 +1,6 @@
 # SVG to Video Studio
 
-> High-fidelity, browser-based SVG & Lottie (.json) to video Studio and CLI converter. Transforms CSS/SMIL SVGs and Lottie animations into MP4, WebM, MKV, MOV, GIF, and aPNG with alpha-channel transparency.
+> High-fidelity, browser-based SVG & Lottie (.json, .lottie, .tgs) to video Studio and CLI converter. Transforms CSS/SMIL SVGs and Lottie animations into MP4, WebM, MKV, MOV, GIF, and aPNG with alpha-channel transparency.
 
 ## Core Resources
 
@@ -18,7 +18,7 @@
 
 ## Key Capabilities
 
-- Multi-format input support for animated SVGs (CSS & SMIL) and Lottie (`.json`) animations with automatic duration, dimension, and native Lottie FPS detection.
+- Multi-format input support for animated SVGs (CSS & SMIL) and Lottie (`.json`, `.lottie`, `.tgs`) animations with automatic duration, dimension, and native Lottie FPS detection.
 - Supports MP4, WebM, MKV, MOV, aPNG, and GIF exports.
 - Configurable animation looping (infinite, play-once, or custom count for GIF/aPNG).
 - Full alpha-channel transparency support for WebM, MKV, MOV, aPNG, and GIF.

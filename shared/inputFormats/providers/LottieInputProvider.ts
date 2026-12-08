@@ -33,7 +33,9 @@ export const LOTTIE_INPUT_CAPABILITY: InputCapability = Object.freeze({
   defaultTelemetryCaptureMethod: 'canvas',
 });
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function isPlainObject(
+  value: unknown
+): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -51,7 +53,7 @@ function decodeContentSample(sample: InputData): string | null {
   return null;
 }
 
-function hasLottieShape(obj: Record<string, unknown>): boolean {
+export function hasLottieShape(obj: Record<string, unknown>): boolean {
   return (
     typeof obj.fr === 'number' &&
     Number.isFinite(obj.fr) &&
@@ -202,41 +204,13 @@ function collectFeatureWarnings(parsed: Record<string, unknown>): string[] {
   return warnings;
 }
 
-function parseAndValidateLottie(data: InputData): {
+export function validateParsedLottie(
+  rawParsed: unknown,
+  extraWarnings: readonly string[] = []
+): {
   parsed?: Record<string, unknown>;
   result: InputValidationResult;
 } {
-  if (typeof data !== 'string') {
-    return {
-      result: {
-        valid: false,
-        reason: 'Lottie JSON input must be UTF-8 text, received binary data.',
-      },
-    };
-  }
-
-  const trimmed = data.trim();
-  if (!trimmed) {
-    return {
-      result: {
-        valid: false,
-        reason: 'Lottie JSON content is empty.',
-      },
-    };
-  }
-
-  let rawParsed: unknown;
-  try {
-    rawParsed = JSON.parse(trimmed);
-  } catch {
-    return {
-      result: {
-        valid: false,
-        reason: 'Invalid Lottie JSON: malformed JSON syntax.',
-      },
-    };
-  }
-
   if (!isPlainObject(rawParsed)) {
     return {
       result: {
@@ -344,12 +318,83 @@ function parseAndValidateLottie(data: InputData): {
     }
   }
 
-  const warnings = collectFeatureWarnings(rawParsed);
+  const warnings = [...extraWarnings, ...collectFeatureWarnings(rawParsed)];
   return {
     parsed: rawParsed,
     result: {
       valid: true,
       ...(warnings.length > 0 ? { warnings } : {}),
+    },
+  };
+}
+
+function parseAndValidateLottie(data: InputData): {
+  parsed?: Record<string, unknown>;
+  result: InputValidationResult;
+} {
+  if (typeof data !== 'string') {
+    return {
+      result: {
+        valid: false,
+        reason: 'Lottie JSON input must be UTF-8 text, received binary data.',
+      },
+    };
+  }
+
+  const trimmed = data.trim();
+  if (!trimmed) {
+    return {
+      result: {
+        valid: false,
+        reason: 'Lottie JSON content is empty.',
+      },
+    };
+  }
+
+  let rawParsed: unknown;
+  try {
+    rawParsed = JSON.parse(trimmed);
+  } catch {
+    return {
+      result: {
+        valid: false,
+        reason: 'Invalid Lottie JSON: malformed JSON syntax.',
+      },
+    };
+  }
+
+  return validateParsedLottie(rawParsed);
+}
+
+export function probeParsedLottie(
+  parsed: Record<string, unknown>,
+  warnings?: string[]
+): InputProbeResult {
+  const width = Math.round(parsed.w as number);
+  const height = Math.round(parsed.h as number);
+  const fr = parsed.fr as number;
+  const ip = parsed.ip as number;
+  const op = parsed.op as number;
+  const layers = parsed.layers as unknown[];
+
+  const totalFrames = Math.max(0, op - ip);
+  const duration = fr > 0 ? totalFrames / fr : 0;
+
+  return {
+    width,
+    height,
+    isDimensionsDetected: true,
+    duration,
+    hasAnimation: totalFrames > 0 && layers.length > 0,
+    nativeFps: fr,
+    aspectRatio: calculateAspectRatio(width, height),
+    ...(warnings && warnings.length > 0 ? { warnings } : {}),
+    metadata: {
+      version: typeof parsed.v === 'string' ? parsed.v : undefined,
+      name: typeof parsed.nm === 'string' ? parsed.nm : undefined,
+      inPoint: ip,
+      outPoint: op,
+      totalFrames,
     },
   };
 }
@@ -418,32 +463,6 @@ export class LottieInputProvider implements InputFormatProvider {
       throw new Error(result.reason || 'Invalid Lottie JSON.');
     }
 
-    const width = Math.round(parsed.w as number);
-    const height = Math.round(parsed.h as number);
-    const fr = parsed.fr as number;
-    const ip = parsed.ip as number;
-    const op = parsed.op as number;
-    const layers = parsed.layers as unknown[];
-
-    const totalFrames = Math.max(0, op - ip);
-    const duration = fr > 0 ? totalFrames / fr : 0;
-
-    return {
-      width,
-      height,
-      isDimensionsDetected: true,
-      duration,
-      hasAnimation: totalFrames > 0 && layers.length > 0,
-      nativeFps: fr,
-      aspectRatio: calculateAspectRatio(width, height),
-      ...(result.warnings ? { warnings: result.warnings } : {}),
-      metadata: {
-        version: typeof parsed.v === 'string' ? parsed.v : undefined,
-        name: typeof parsed.nm === 'string' ? parsed.nm : undefined,
-        inPoint: ip,
-        outPoint: op,
-        totalFrames,
-      },
-    };
+    return probeParsedLottie(parsed, result.warnings);
   }
 }

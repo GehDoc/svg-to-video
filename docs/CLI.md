@@ -35,17 +35,17 @@ npx tsx src/index.ts <inputPath> <fps> <outDir> [options]
 
 ## Arguments
 
-| Argument    | Description                               |
-| ----------- | ----------------------------------------- |
-| `inputPath` | Path to the input `.svg` or `.json` file. |
-| `fps`       | Frames per second (e.g., 60).             |
-| `outDir`    | Directory to save frames and video.       |
+| Argument    | Description                                                   |
+| ----------- | ------------------------------------------------------------- |
+| `inputPath` | Path to the input `.svg`, `.json`, `.lottie`, or `.tgs` file. |
+| `fps`       | Frames per second (e.g., 60).                                 |
+| `outDir`    | Directory to save frames and video.                           |
 
 ## Options
 
 | Option                  | Default                              | Description                                                                                                                                                                             |
 | ----------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-d, --duration <secs>` | _auto-detected_                      | Desired animation duration in seconds. If omitted, duration is auto-detected from SVG styles/attributes or Lottie timing (`(op - ip) / fr`).                                            |
+| `-d, --duration <secs>` | _auto-detected_                      | Desired animation duration in seconds. If omitted, duration is auto-detected from SVG styles/attributes or Lottie/dotLottie/TGS timing (`(op - ip) / fr`).                              |
 | `--format <format>`     | `mp4` (`webm` if `--transparent`)    | Output format: `mp4`, `webm`, `mkv`, `mov`, `gif`, `apng`, or `png`.                                                                                                                    |
 | `-h, --hold <seconds>`  | `0`                                  | Number of seconds to freeze the last frame at the end of the video.                                                                                                                     |
 | `-f, --force`           | `false`                              | Overwrite the output video if it already exists.                                                                                                                                        |
@@ -89,7 +89,7 @@ The tool creates the output file in the specified `<outDir>`. The filename match
 - **Input:** `my-animation.json` (`--format apng`)
 - **Result:** `./out-dir/my-animation.png`
 
-> **Rendering Backends**: Headless capture selects `SvgCLIStrategy` for SVGs and `LottieCLIStrategy` (sandboxed `lottie_light_canvas` with `page.setRequestInterception(true)`) for Lottie `.json` animations.
+> **Rendering Backends**: Headless capture selects `SvgCLIStrategy` for SVGs and `LottieCLIStrategy` (sandboxed `lottie_light_canvas` with `page.setRequestInterception(true)`) for Lottie `.json`, `.lottie` (dotLottie), and `.tgs` animations.
 
 ### Process Cancellation (SIGINT / SIGTERM)
 

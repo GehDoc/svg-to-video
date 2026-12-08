@@ -1,20 +1,20 @@
 ---
 name: svg-to-video
-description: Convert animated SVG files (CSS & SMIL) or Lottie (.json) animations into high-quality MP4/WebM/MKV/MOV videos, lightweight animated GIFs, or aPNG images with optional alpha-channel background transparency.
+description: Convert animated SVG files (CSS & SMIL) or Lottie (.json, .lottie, .tgs) animations into high-quality MP4/WebM/MKV/MOV videos, lightweight animated GIFs, or aPNG images with optional alpha-channel background transparency.
 tools:
   - name: render_svg_to_video
-    description: Convert an animated SVG or Lottie (.json) animation to video or animated image format.
+    description: Convert an animated SVG or Lottie (.json, .lottie, .tgs) animation to video or animated image format.
   - name: inspect_svg_animation
-    description: Inspect an SVG or Lottie (.json) animation to estimate duration, keyframes, dimensions, and native FPS.
+    description: Inspect an SVG or Lottie (.json, .lottie, .tgs) animation to estimate duration, dimensions, and native FPS.
 ---
 
 # SVG to Video Agent Skill
 
-This skill enables AI agents to render animated vector graphics (SVGs with CSS animations, SMIL keyframes, or Web Animations API, plus self-contained Lottie `.json` animations) into binary video and image assets.
+This skill enables AI agents to render animated vector graphics (SVGs with CSS animations, SMIL keyframes, or Web Animations API, plus Lottie `.json`, `.lottie`, and `.tgs` animations) into binary video and image assets.
 
 ## Capabilities
 
-1. **Format Export**: Converts SVGs and Lottie `.json` inputs into `mp4`, `webm`, `gif`, `apng`, `mkv`, and `mov`.
+1. **Format Export**: Converts `.svg`, `.json` (Lottie), `.lottie` (dotLottie), and `.tgs` (Telegram stickers) inputs into `mp4`, `webm`, `gif`, `apng`, `mkv`, and `mov`.
 2. **Transparent Backgrounds**: Supports full alpha-channel transparency for `webm`, `mkv`, `mov`, `gif`, and `apng`.
 3. **Configurable Animation Looping**: Supports loop control for animated formats (`gif`, `apng`) via `loop` parameter (0 = infinite [default], 1 or -1 / false = play once, N = loop count).
 4. **Auto-Duration Detection**: Automatically detects CSS/SMIL loop durations and Lottie `(op - ip) / fr` timing & `nativeFps`.
@@ -22,10 +22,11 @@ This skill enables AI agents to render animated vector graphics (SVGs with CSS a
 
 ## Usage Guidelines for AI Agents
 
-When asked to generate a video or GIF from an SVG or Lottie `.json` animation:
+When asked to generate a video or GIF from an SVG, Lottie `.json`, `.lottie`, or `.tgs` animation:
 
 1. **Option A: Via MCP Tools (Recommended)**:
-   - Call `render_svg_to_video` directly passing either `inputContent` (raw SVG XML or Lottie JSON string) or `inputFilePath` (`svgContent` / `svgFilePath` remain supported aliases).
+   - In local mode, pass `.svg`, `.json`, `.lottie`, or `.tgs` directly via `inputFilePath` (`svgFilePath` remains supported).
+   - For inline or hosted (`MCP_HOSTED=true`) calls, pass raw SVG XML or Lottie JSON UTF-8 strings via `inputContent` (`svgContent` alias). If you only have a binary `.lottie` (ZIP) or `.tgs` (gzip) file in hosted/inline-only mode, extract/decompress the inner Lottie JSON string first (e.g. `gzip -dc sticker.tgs`, or extract `animations/*.json` / `a/*.json` from `.lottie`) before passing it to `inputContent`.
    - Set `transparent: true` and `format: "webm"` or `format: "gif"` if a transparent overlay is requested.
    - Set custom `resolution: "1080x1920"` for specific video aspect ratios (e.g. square 1080x1080, vertical 1080x1920).
 

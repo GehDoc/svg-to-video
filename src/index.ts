@@ -72,7 +72,7 @@ async function main(): Promise<void> {
     .name('svg-to-video')
     .version(pkg.version)
     .description(
-      `svg-to-video v${pkg.version} - Render animated SVG (CSS & SMIL) or Lottie (.json) files to a high-quality video or animated image (MP4, WebM, MKV, MOV, GIF, aPNG)`
+      `svg-to-video v${pkg.version} - Render animated SVG (CSS & SMIL) or Lottie (.json, .lottie, .tgs) files to a high-quality video or animated image (MP4, WebM, MKV, MOV, GIF, aPNG)`
     )
     .usage('<inputPath> <fps> <outDir> [options]')
     .addHelpText(
@@ -82,7 +82,7 @@ Resources:
   GitHub:  ${pkg.homepage}
   Support: ${pkg.funding.url} (Buy me a coffee! \u2615)`
     )
-    .argument('<inputPath>', 'input animated file (.svg, .json)')
+    .argument('<inputPath>', 'input animated file (.svg, .json, .lottie, .tgs)')
     .argument('<fps>', 'frames per second', (v) => parseInt(v, 10))
     .argument('<outDir>', 'output directory')
     .option(
@@ -249,7 +249,11 @@ async function run(
   }
 
   const inputData: InputData = provider.capability.isBinary
-    ? new Uint8Array(rawBuffer)
+    ? new Uint8Array(
+        rawBuffer.buffer,
+        rawBuffer.byteOffset,
+        rawBuffer.byteLength
+      )
     : rawBuffer.toString('utf-8');
 
   const dom = new JSDOM('');

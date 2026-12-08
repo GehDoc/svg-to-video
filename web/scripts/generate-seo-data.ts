@@ -178,7 +178,17 @@ function parseCliSection(cliText: string): CliSectionData {
 
     if (command) {
       let label = comment;
-      if (label.toLowerCase().includes('lottie')) {
+      if (
+        label.toLowerCase().includes('dotlottie') ||
+        label.includes('.lottie')
+      ) {
+        label = 'dotLottie (.lottie)';
+      } else if (
+        label.toLowerCase().includes('.tgs') ||
+        label.toLowerCase().includes('telegram')
+      ) {
+        label = 'Telegram (.tgs)';
+      } else if (label.toLowerCase().includes('lottie')) {
         label = 'Lottie (.json)';
       } else if (label.toLowerCase().includes('auto-detected')) {
         label = 'Auto-detect Duration';
@@ -420,7 +430,7 @@ try {
     headline: 'High-Fidelity SVG & Lottie Animation to Video Studio',
     // UI tagline: single sentence, no parenthetical format lists.
     tagline:
-      'Transform animated SVGs (CSS & SMIL) and Lottie (.json) into MP4, WebM, MKV, MOV, aPNG, or GIF with full alpha-channel transparency — directly in your browser or via CLI/MCP.',
+      'Transform animated SVGs (CSS & SMIL) and Lottie (.json, .lottie, .tgs) into MP4, WebM, MKV, MOV, aPNG, or GIF with full alpha-channel transparency — directly in your browser or via CLI/MCP.',
     features,
     quickStartSteps,
     cliSnippet,

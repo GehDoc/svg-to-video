@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
+import { resolveLottieJsonData } from '@shared/inputFormats';
 import type { AnimationItem } from 'lottie-web/build/player/lottie_light_canvas';
 import type { SamplePreviewProps } from './types';
 
 export const LottieSamplePreview = ({
   data,
+  formatId = 'lottie-json',
   isPlaying,
 }: SamplePreviewProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -27,7 +29,7 @@ export const LottieSamplePreview = ({
   }, [isPlaying]);
 
   useEffect(() => {
-    if (typeof data !== 'string' || !canvasRef.current) return;
+    if (!canvasRef.current) return;
     const canvas = canvasRef.current;
     const ctx = (() => {
       try {
@@ -43,11 +45,12 @@ export const LottieSamplePreview = ({
 
     void (async () => {
       try {
+        const rawJson = resolveLottieJsonData({ formatId, data });
         const { default: lottie } =
           await import('lottie-web/build/player/lottie_light_canvas');
         if (cancelled) return;
 
-        const animationData = JSON.parse(data) as {
+        const animationData = JSON.parse(rawJson) as {
           w?: number;
           h?: number;
         };
@@ -100,7 +103,7 @@ export const LottieSamplePreview = ({
         }
       }
     };
-  }, [data]);
+  }, [data, formatId]);
 
   return (
     <div
