@@ -1,9 +1,9 @@
 {
   "name": "@gehdoc/svg-to-video",
   "mcpName": "io.github.GehDoc/svg-to-video",
-  "version": "0.47.0",
+  "version": "0.48.0",
   "type": "module",
-  "description": "Professional animated SVG (CSS & SMIL) and Lottie (.json) to Video (MP4/WebM/MKV/MOV) and Animated Image (aPNG/GIF) converter featuring frame-accurate rendering, CLI automation, Model Context Protocol (MCP) server integration, and a serverless Web Studio.",
+  "description": "Professional animated SVG (CSS & SMIL) and Lottie (.json, .lottie, .tgs) to Video (MP4/WebM/MKV/MOV) and Animated Image (aPNG/GIF) converter featuring frame-accurate rendering, CLI automation, Model Context Protocol (MCP) server integration, and a serverless Web Studio.",
   "imports": {
     "#shared/*": "./dist/shared/*"
   },
@@ -30,6 +30,9 @@
     "svg-animation",
     "lottie",
     "lottie-json",
+    "dotlottie",
+    "tgs",
+    "telegram-stickers",
     "lottie-to-video",
     "lottie-to-gif",
     "video",
@@ -69,6 +72,7 @@
     "@modelcontextprotocol/sdk": "^1.31.1",
     "@umami/node": "^0.4.0",
     "commander": "^15.0.0",
+    "fflate": "^0.8.4",
     "jsdom": "^31.0.1",
     "lottie-web": "^5.13.0",
     "puppeteer": "^25.8.0",

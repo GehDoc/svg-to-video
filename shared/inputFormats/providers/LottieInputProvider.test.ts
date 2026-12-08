@@ -221,4 +221,156 @@ describe('LottieInputProvider', () => {
     expect(res.valid).toBe(true);
     expect(res.warnings).toHaveLength(3);
   });
+
+  it('blocks CSS injection in fonts.list[].fFamily, external font origins, segments, cyclic precomps, DoS repeaters, and zero-width text boxes', () => {
+    const base = JSON.parse(minimalValidLottie);
+
+    // Font family CSS injection
+    const cssInjection = JSON.stringify({
+      ...base,
+      fonts: {
+        list: [
+          {
+            fName: 'Bad',
+            fFamily:
+              'x} body { background: url(https://evil.example/track) } /*',
+            fOrigin: 'p',
+            fPath: 'data:font/woff2;base64,AAAA',
+          },
+        ],
+      },
+    });
+    expect(provider.validate(cssInjection).valid).toBe(false);
+
+    // External font origin ('g'/'t') with data URI
+    const externalFontOrigin = JSON.stringify({
+      ...base,
+      fonts: {
+        list: [
+          {
+            fFamily: 'Roboto, sans-serif',
+            fOrigin: 'g',
+            fPath: 'data:font/woff2;base64,AAAA',
+          },
+        ],
+      },
+    });
+    expect(provider.validate(externalFontOrigin).valid).toBe(false);
+
+    // Safe local embedded font passes
+    const safeFont = JSON.stringify({
+      ...base,
+      fonts: {
+        list: [
+          {
+            fName: 'Roboto-Regular',
+            fFamily: 'Roboto, sans-serif',
+            fStyle: 'Regular',
+            fOrigin: 'p',
+            fPath: 'data:font/woff2;base64,AAAA',
+          },
+        ],
+      },
+    });
+    expect(provider.validate(safeFont).valid).toBe(true);
+
+    // Segment loading XHR vector
+    expect(
+      provider.validate(JSON.stringify({ ...base, segments: [{ time: 1 }] }))
+        .valid
+    ).toBe(false);
+
+    // Footage asset (t: 3) & empty non-precomp p & oversized asset dims
+    expect(
+      provider.validate(
+        JSON.stringify({ ...base, assets: [{ id: 'f0', t: 3, p: '' }] })
+      ).valid
+    ).toBe(false);
+    expect(
+      provider.validate(
+        JSON.stringify({ ...base, assets: [{ id: 'img_0', p: '' }] })
+      ).valid
+    ).toBe(false);
+    expect(
+      provider.validate(
+        JSON.stringify({
+          ...base,
+          assets: [
+            {
+              id: 'img_0',
+              u: '',
+              p: 'data:image/png;base64,iVBORw0KGgo=',
+              w: 1000000,
+              h: 1000000,
+            },
+          ],
+        })
+      ).valid
+    ).toBe(false);
+
+    // Text layer sz[0] <= 0 with non-empty text (completeTextData infinite loop)
+    const zeroWidthText = JSON.stringify({
+      ...base,
+      layers: [
+        {
+          ty: 5,
+          t: { d: { k: [{ s: { t: 'Hello', sz: [0, 100] }, t: 0 }] } },
+        },
+      ],
+    });
+    expect(provider.validate(zeroWidthText).valid).toBe(false);
+
+    // Cyclic precomp reference
+    const cyclicPrecomp = JSON.stringify({
+      ...base,
+      assets: [{ id: 'c0', layers: [{ ty: 0, refId: 'c0' }] }],
+    });
+    expect(provider.validate(cyclicPrecomp).valid).toBe(false);
+
+    // Excessive repeater copy count (static and keyframe end value)
+    const massiveRepeater = JSON.stringify({
+      ...base,
+      layers: [
+        {
+          ty: 4,
+          shapes: [{ ty: 'rp', c: { a: 0, k: 100000 } }],
+        },
+      ],
+    });
+    expect(provider.validate(massiveRepeater).valid).toBe(false);
+
+    const massiveKeyframeRepeater = JSON.stringify({
+      ...base,
+      layers: [
+        {
+          ty: 4,
+          shapes: [
+            { ty: 'rp', c: { a: 1, k: [{ t: 0, s: [1], e: [10000] }] } },
+          ],
+        },
+      ],
+    });
+    expect(provider.validate(massiveKeyframeRepeater).valid).toBe(false);
+
+    // Whitespace-only fPath rejected
+    expect(
+      provider.validate(
+        JSON.stringify({
+          ...base,
+          fonts: {
+            list: [{ fFamily: 'Roboto', fOrigin: 'g', fPath: '   ' }],
+          },
+        })
+      ).valid
+    ).toBe(false);
+
+    // Fractional dimension rounding to 0 & duration explosion via tiny fps
+    expect(provider.validate(JSON.stringify({ ...base, w: 0.4 })).valid).toBe(
+      false
+    );
+    expect(
+      provider.validate(JSON.stringify({ ...base, fr: 0.01, ip: 0, op: 600 }))
+        .valid
+    ).toBe(false);
+  });
 });

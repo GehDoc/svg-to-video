@@ -8,7 +8,7 @@
 [![MCP Registry](https://img.shields.io/badge/MCP-io.github.GehDoc%2Fsvg--to--video-purple?logo=modelcontextprotocol&logoColor=white)](https://registry.modelcontextprotocol.io/?q=io.github.GehDoc%2Fsvg-to-video)
 [![llms.txt](https://img.shields.io/badge/llms.txt-available-blue)](https://gehdoc.github.io/svg-to-video/llms.txt)
 
-A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`) animations into high-quality videos (MP4, WebM, MKV, MOV) or lightweight animated formats (aPNG, GIF) with perfect alpha-channel transparency directly in your browser or via CLI/MCP server.
+A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`, `.lottie`, `.tgs`) animations into high-quality videos (MP4, WebM, MKV, MOV) or lightweight animated formats (aPNG, GIF) with perfect alpha-channel transparency directly in your browser or via CLI/MCP server.
 
 <div align="center">
   <a href="https://gehdoc.github.io/svg-to-video/?utm_source=readme&utm_medium=docs"><img src="https://gehdoc.github.io/svg-to-video/assets/demo.gif" width="800" alt="SVG to Video Demo"></a>
@@ -23,7 +23,7 @@ A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`
 
 - **Transparent Backgrounds**: Export your animations with a full alpha channel using **WebM, MKV, MOV, or aPNG**, and optimized indexed transparency with **GIF89a**. Perfect for overlays in video editing tools or web use.
 - **Universal Animated Formats**: Beyond video, generate lightweight **Animated PNGs (aPNG)** and **GIFs** with deterministic 8x8 Bayer ordered dithering to eliminate temporal fluttering on animated gradients, with full control over background transparency.
-- **Multi-Format Input (SVG & Lottie JSON)**: Convert CSS/SMIL SVGs or self-contained Lottie (`.json`) animations seamlessly across Web Studio, CLI, and MCP with automatic native FPS, dimension, and duration detection.
+- **Multi-Format Input (SVG, Lottie JSON, dotLottie & TGS)**: Convert CSS/SMIL SVGs or self-contained Lottie (`.json`, `.lottie`, `.tgs`) animations seamlessly across Web Studio, CLI, and MCP with automatic native FPS, dimension, and duration detection.
 - **Frame-Accurate**: Our engine scrubs the **Web Animations API**, native **SVG SMIL**, and sandboxed **Lottie canvas** timelines frame by frame, ensuring every frame is captured as rendered.
 
 ### ⚙️ Granular Control & Ergonomics
@@ -67,9 +67,9 @@ Explore our **[Visual Gallery (Storybook)](https://gehdoc.github.io/svg-to-video
 ### Quick Start
 
 1. Open the [Web Studio](https://gehdoc.github.io/svg-to-video/?utm_source=readme&utm_medium=docs).
-2. Drag and drop your `.svg` or `.json` (Lottie) file, or test the engine instantly with 1-click built-in samples.
+2. Drag and drop your `.svg`, `.json` (Lottie), `.lottie` (dotLottie), or `.tgs` (Telegram sticker) file, or test the engine instantly with 1-click built-in samples.
 3. Review auto-detected dimensions, duration, and (for Lottie) native FPS, adjusting settings as needed.
-4. Select your format, toggle **Transparent Background** if needed, and ensure **High-Fidelity Capture** is enabled for best results.
+4. Select your format, toggle **Transparent Background** if needed, and ensure **High-Fidelity Capture** (for SVGs) is enabled for best results.
 5. Click **Export**.
 
 ---
@@ -86,8 +86,8 @@ Ensure [Node.js](https://nodejs.org/) is installed. Chrome/Chromium is managed a
 # Node.js (auto-detected duration)
 npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir
 
-# Node.js (Lottie .json with auto-detected duration & transparent GIF)
-npx -y -p @gehdoc/svg-to-video svg-to-video animation.json 30 ./out-dir --format gif --transparent
+# Node.js (Lottie .json / .lottie / .tgs with auto-detected duration & transparent GIF)
+npx -y -p @gehdoc/svg-to-video svg-to-video animation.lottie 30 ./out-dir --format gif --transparent
 
 # Node.js (explicit duration & GIF output)
 npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir -d 5 --format gif --transparent

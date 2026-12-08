@@ -22,7 +22,11 @@ export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
       onBlur={() => setIsPlaying(false)}
     >
       {adapter ? (
-        <adapter.SamplePreview data={sample.data} isPlaying={isPlaying} />
+        <adapter.SamplePreview
+          data={sample.data}
+          formatId={sample.formatId}
+          isPlaying={isPlaying}
+        />
       ) : (
         <div className="sample-preview" aria-hidden="true" />
       )}

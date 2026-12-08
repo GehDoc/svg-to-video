@@ -1,7 +1,7 @@
 # Roadmap: Multi-Format Input Architecture, Workerized Encoding & Lottie Support
 
 **GitHub Issue**: None (Multi-PR Architectural Epic)
-**Status**: 🔵 In Progress (PRs 1–4 completed; PR 5 next)
+**Status**: 🟢 Completed (All 5 PRs Completed)
 
 ## 🎯 Objective
 
@@ -38,7 +38,7 @@ Lottie animations frequently have larger dimensions, longer durations, or higher
 ### 3. Lottie Support (`.json`, `.lottie`, `.tgs`)
 
 - **Phase A (`.json`)**: Pure-JS Lottie schema validation & probing (`w`, `h`, `fr`, `ip`, `op`, `layers`), `lottie-web` canvas renderer in Web Studio (`goToAndStop` + `createImageBitmap`) and Puppeteer CLI harness, plus strict blocking/sanitization of external network `assets` URLs.
-- **Phase B (`.lottie` & `.tgs`)**: Decompress `.tgs` (gzip) and unpack `.lottie` (ZIP) synchronously via lightweight `fflate` (`gunzipSync` / `unzipSync`) in both Node and browser—preserving the synchronous `InputFormatProvider` contract—and resolve `manifest.json` + embedded `images/*` as `data:` URIs into the Phase A Lottie `.json` pipeline.
+- **Phase B (`.lottie` & `.tgs`)**: Decompress `.tgs` (gzip) and unpack `.lottie` (ZIP) synchronously via bounded streaming `fflate` (`Gunzip` + `Unzip`/`UnzipInflate`) in both Node and browser—preserving the synchronous `InputFormatProvider` contract—and resolve dotLottie v1 (`animations/*.json`) & v2 (`a/*.json`) manifests plus embedded raster assets (`images/*`, `i/*`, `assets/images/*`, `<uValue>/<pValue>`, and root entries) as verified `data:` URIs into the Phase A Lottie `.json` pipeline.
 
 ---
 
@@ -59,7 +59,7 @@ Lottie animations frequently have larger dimensions, longer durations, or higher
   - Implement `LottieRenderer` (Web Studio `lottie-web` canvas renderer) and `LottieCLIStrategy` (Puppeteer harness).
   - Generalize user-visible `"SVG"`-only copy across Web Studio (`Dropzone`, `ConfigPanel`, `LandingView`, `HeroStrip` using dynamic `inputFormatRegistry` labels/extensions), CLI/MCP descriptions, and update affected test selectors and visual baselines.
   - Add built-in Lottie sample(s), unit/CLI/MCP/E2E tests, and full Documentation, Security & SEO updates.
-- [ ] **PR 5 — `.lottie` (dotLottie) & `.tgs` Support**
+- [x] **PR 5 — `.lottie` (dotLottie) & `.tgs` Support** (`specs/completed/dotlottie-tgs-support.md`, PR #301, `v0.48.0`)
   - Add ZIP (`.lottie`) and gzip (`.tgs`) unpacking layers feeding into `LottieInputProvider` across CLI, MCP, and Web Studio.
 
 ---
@@ -70,3 +70,5 @@ Lottie animations frequently have larger dimensions, longer durations, or higher
 - 2026-12-07: Completed PR 1 & PR 2 (merged PR #294 into PR #292, archived both specs to `specs/completed/`, released `v0.45.0`); updated PR 4 scope for user-visible copy generalization.
 - 2026-12-07: Completed PR 3 (merged PR #295 into `main`, archived `specs/completed/encoding-worker.md`, released `v0.46.0`); PR 4 (`PR #300`) updated to `🟡 To be reviewed`.
 - 2026-12-07: Completed PR 4 (PR #300 approved, archived `specs/completed/lottie-json-support.md`, bumped to `0.47.0`).
+- 2026-12-08: Drafted & implemented PR 5 (PR #301, `specs/pending/dotlottie-tgs-support.md`) with bounded streaming `fflate` unpacking, Option 2 MCP binary-archive guidance, and external documentation alignment (`🟡 To be reviewed`).
+- 2026-12-08: Completed PR 5 (`.lottie` & `.tgs` + CLI/Web security hardening, bumped to `0.48.0`) and archived both specs to `specs/completed/`.

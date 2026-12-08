@@ -21,6 +21,8 @@ import type { VideoMetadata } from '../../../shared/metadata';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 import {
   detectInputProviderForFile,
+  getMaxInputBytesForProvider,
+  isMismatchedBinaryTextPayload,
   isSupportedInputFile,
 } from '../utils/inputFiles';
 import { Button } from './Button/Button';
@@ -75,6 +77,7 @@ interface ConfigPanelProps {
   detectedDuration?: number;
   onOpenSamples?: () => void;
   onClearSvg?: () => void;
+  onUploadError?: (error: string | null) => void;
 }
 
 export const ConfigPanel = ({
@@ -115,6 +118,7 @@ export const ConfigPanel = ({
   detectedDuration,
   onOpenSamples,
   onClearSvg,
+  onUploadError,
 }: ConfigPanelProps) => {
   const [formats, setFormats] = useState<VideoFormat[]>([]);
 
@@ -148,10 +152,28 @@ export const ConfigPanel = ({
     const provider = detectInputProviderForFile(file);
     if (!provider) return;
 
+    const maxBytes = getMaxInputBytesForProvider(provider);
+    if (typeof file.size === 'number' && file.size > maxBytes) {
+      onUploadError?.(
+        `${provider.capability.label} file "${file.name}" (${Math.round(file.size / (1024 * 1024))} MiB) exceeds maximum supported size (${Math.round(maxBytes / (1024 * 1024))} MiB).`
+      );
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (event) => {
       const result = event.target?.result;
       if (result === null || result === undefined) return;
+      if (
+        !provider.capability.isBinary &&
+        typeof result === 'string' &&
+        isMismatchedBinaryTextPayload(result)
+      ) {
+        onUploadError?.(
+          `File "${file.name}" contains binary archive bytes under a text extension. Keep the original .lottie or .tgs extension.`
+        );
+        return;
+      }
       const baseName = provider.getBaseName(file.name);
       const outExt = currentFormatInfo?.extension ?? '.mp4';
       onInputSourceChange(
@@ -173,6 +195,7 @@ export const ConfigPanel = ({
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     if (e.target.files?.[0]) processFile(e.target.files[0], 'file-picker');
+    e.target.value = '';
   };
 
   const handleDrop = (e: React.DragEvent) => {

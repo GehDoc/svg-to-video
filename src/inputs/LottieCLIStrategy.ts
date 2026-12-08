@@ -1,12 +1,14 @@
 import { createRequire } from 'node:module';
 import type { Page } from 'puppeteer';
-import type { InputSource } from '#shared/inputFormats/index.js';
+import {
+  resolveLottieJsonData,
+  SAFE_FONT_DATA_URI_RE,
+  SAFE_RASTER_DATA_URI_RE,
+  type InputSource,
+} from '#shared/inputFormats/index.js';
 import type { CLIRendererStrategy, CLISetupOptions } from './types.js';
 
 const require = createRequire(import.meta.url);
-
-const SAFE_RASTER_DATA_URI_RE =
-  /^data:image\/(png|jpeg|jpg|webp|gif|bmp|avif);base64,[A-Za-z0-9+/=\s]+$/i;
 
 function resolveLottiePlayerPath(): string {
   return require.resolve('lottie-web/build/player/lottie_light_canvas.min.js');
@@ -24,20 +26,15 @@ interface PageLottieState {
 }
 
 export class LottieCLIStrategy implements CLIRendererStrategy {
-  readonly formatId = 'lottie-json';
+  constructor(readonly formatId: string = 'lottie-json') {}
 
   async setupPage(
     page: Page,
     source: InputSource,
     options: CLISetupOptions
   ): Promise<void> {
-    if (typeof source.data !== 'string') {
-      throw new Error(
-        'LottieCLIStrategy requires UTF-8 string Lottie JSON content.'
-      );
-    }
-
-    const animationData = JSON.parse(source.data) as {
+    const rawJson = resolveLottieJsonData(source);
+    const animationData = JSON.parse(rawJson) as {
       fr: number;
       ip: number;
       op: number;
@@ -48,6 +45,7 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
 <html>
   <head>
     <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; img-src data:; style-src 'unsafe-inline'; font-src data:;" />
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: 100%; height: 100%; overflow: hidden; }
@@ -68,7 +66,11 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
     page.on('request', (request) => {
       if (request.isInterceptResolutionHandled()) return;
       const url = request.url();
-      if (url === 'about:blank' || SAFE_RASTER_DATA_URI_RE.test(url)) {
+      if (
+        url === 'about:blank' ||
+        SAFE_RASTER_DATA_URI_RE.test(url) ||
+        SAFE_FONT_DATA_URI_RE.test(url)
+      ) {
         void request.continue();
       } else {
         void request.abort('blockedbyclient');
@@ -125,6 +127,7 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
           renderer: 'canvas',
           loop: false,
           autoplay: false,
+          autoloadSegments: false,
           animationData: params.animationData,
           rendererSettings: {
             context: ctx,

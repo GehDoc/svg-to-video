@@ -72,6 +72,31 @@ describe('RendererMonitor', () => {
     expect(viewport.style.getPropertyValue('--monitor-ratio')).toBe('2');
   });
 
+  test('mounts LottieRenderer for binary dotlottie and tgs formats', () => {
+    const ref = createRef<AnimationRendererHandle>();
+    const { rerender } = render(
+      <RendererMonitor
+        rendererRef={ref}
+        inputSource={{ formatId: 'dotlottie', data: new ArrayBuffer(8) }}
+        width={300}
+        height={300}
+      />
+    );
+    expect(screen.getByTestId('mock-lottie-renderer')).toHaveTextContent(
+      'dotlottie'
+    );
+
+    rerender(
+      <RendererMonitor
+        rendererRef={ref}
+        inputSource={{ formatId: 'tgs', data: new Uint8Array([0x1f, 0x8b]) }}
+        width={512}
+        height={512}
+      />
+    );
+    expect(screen.getByTestId('mock-lottie-renderer')).toHaveTextContent('tgs');
+  });
+
   test('renders unsupported fallback for unknown input formatId', () => {
     const ref = createRef<AnimationRendererHandle>();
     render(

@@ -40,7 +40,14 @@ describe('Logger', () => {
   describe('isLoggerJsonOutput type guard', () => {
     test('should return true for valid success and error payloads', () => {
       assert.strictEqual(
-        isLoggerJsonOutput({ success: true, outputFile: 'out.mp4' }),
+        isLoggerJsonOutput({
+          success: true,
+          outputFile: 'out.mp4',
+          format: 'mp4',
+          duration: 2,
+          fps: 30,
+          totalFrames: 60,
+        }),
         true
       );
       assert.strictEqual(
@@ -55,6 +62,8 @@ describe('Logger', () => {
       assert.strictEqual(isLoggerJsonOutput(123), false);
       assert.strictEqual(isLoggerJsonOutput({ foo: 'bar' }), false);
       assert.strictEqual(isLoggerJsonOutput({ success: 'yes' }), false);
+      assert.strictEqual(isLoggerJsonOutput({ success: true }), false);
+      assert.strictEqual(isLoggerJsonOutput({ success: false }), false);
     });
   });
 });

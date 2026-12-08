@@ -1,7 +1,7 @@
 {
   "name": "@svg-to-video/web",
-  "version": "0.47.0",
-  "description": "Convert animated SVGs (CSS & SMIL) and Lottie (.json) into MP4, WebM, MKV, MOV, GIF, or aPNG directly in your browser with transparent backgrounds.",
+  "version": "0.48.0",
+  "description": "Convert animated SVGs (CSS/SMIL) & Lottie (.json/.lottie/.tgs) into MP4, WebM, MKV, MOV, GIF, or aPNG directly in browser with transparency.",
   "author": "GehDoc",
   "repository": {
     "type": "git",
@@ -40,6 +40,7 @@
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
     "coi-serviceworker": "^0.1.7",
+    "fflate": "^0.8.4",
     "gifenc": "^1.0.3",
     "lottie-web": "^5.13.0",
     "mediabunny": "^1.61.3",

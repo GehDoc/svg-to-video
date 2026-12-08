@@ -743,5 +743,60 @@ describe('CLI Functionality', () => {
       assert.strictEqual(result.status, 1);
       assert.match(result.stderr, /blocked for security reasons/i);
     });
+
+    test('should convert dotLottie (.lottie) and Telegram sticker (.tgs) to MP4 with distinct format attribution and progression', async () => {
+      const dotLottieInput = './tests/fixtures/lottie-dot.lottie';
+      const tgsInput = './tests/fixtures/lottie-dot.tgs';
+      const dotOutDir = `${outputDir}/dotlottie-out`;
+      const tgsOutDir = `${outputDir}/tgs-out`;
+
+      const dotRes = runCli([
+        dotLottieInput,
+        '10',
+        dotOutDir,
+        '--format',
+        'mp4',
+        '--force',
+      ]);
+      assert.strictEqual(dotRes.status, 0, dotRes.stderr);
+      const dotOutFile = `${dotOutDir}/lottie-dot.mp4`;
+      assert.ok(fs.existsSync(dotOutFile));
+      const dotMeta = getProbeMetadata(dotOutFile);
+      assert.match(dotMeta['TAG:comment'], /^Converted from dotLottie by/);
+      const dotFrameEnd = `${dotOutDir}/frame-end.png`;
+      extractFrame(dotOutFile, dotFrameEnd, 0.8);
+      const dotPx = getPixelRGBA(dotFrameEnd, 130, 100);
+      assert.ok(dotPx.b > 180 && dotPx.b > dotPx.r + 80);
+
+      const tgsRes = runCli([
+        tgsInput,
+        '10',
+        tgsOutDir,
+        '--format',
+        'mp4',
+        '--force',
+      ]);
+      assert.strictEqual(tgsRes.status, 0, tgsRes.stderr);
+      const tgsOutFile = `${tgsOutDir}/lottie-dot.mp4`;
+      assert.ok(fs.existsSync(tgsOutFile));
+      const tgsMeta = getProbeMetadata(tgsOutFile);
+      assert.match(tgsMeta['TAG:comment'], /^Converted from TGS by/);
+
+      // Verify transparent GIF + --bg-color color-keyed compositing works under LottieCLIStrategy strict CSP (no unsafe-eval)
+      const gifOutDir = `${outputDir}/dotlottie-gif-out`;
+      const gifRes = runCli([
+        dotLottieInput,
+        '10',
+        gifOutDir,
+        '--format',
+        'gif',
+        '--transparent',
+        '--bg-color',
+        '#ffffff',
+        '--force',
+      ]);
+      assert.strictEqual(gifRes.status, 0, gifRes.stderr);
+      assert.ok(fs.existsSync(`${gifOutDir}/lottie-dot.gif`));
+    });
   });
 });

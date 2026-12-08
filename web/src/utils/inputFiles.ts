@@ -1,7 +1,33 @@
 import {
   inputFormatRegistry,
+  MAX_COMPRESSED_BYTES,
   type InputFormatProvider,
 } from '@shared/inputFormats';
+
+export const MAX_WEB_INPUT_BYTES = 32 * 1024 * 1024; // 32 MiB text input cap
+
+/**
+ * Returns the maximum accepted raw upload byte size for a given input provider.
+ */
+export function getMaxInputBytesForProvider(
+  provider: InputFormatProvider
+): number {
+  return provider.capability.isBinary
+    ? MAX_COMPRESSED_BYTES
+    : MAX_WEB_INPUT_BYTES;
+}
+
+/**
+ * Checks whether decoded text content starts with binary ZIP/GZIP headers,
+ * catching renamed binary archives dropped under text extensions.
+ */
+export function isMismatchedBinaryTextPayload(text: string): boolean {
+  return (
+    text.startsWith('PK\x03\x04') ||
+    text.startsWith('\x1f\x8b') ||
+    text.startsWith('\uFFFD')
+  );
+}
 
 /**
  * Resolves the input format provider for a browser File using its name and MIME type.

@@ -19,6 +19,20 @@ const WEB_INPUT_ADAPTERS: readonly WebInputAdapter[] = [
     MonitorViewport: LottieRenderer,
     SamplePreview: LottieSamplePreview,
   },
+  {
+    formatId: 'dotlottie',
+    testId: 'lottie-renderer',
+    badgeLabel: 'DOTLOTTIE',
+    MonitorViewport: LottieRenderer,
+    SamplePreview: LottieSamplePreview,
+  },
+  {
+    formatId: 'tgs',
+    testId: 'lottie-renderer',
+    badgeLabel: 'TGS',
+    MonitorViewport: LottieRenderer,
+    SamplePreview: LottieSamplePreview,
+  },
 ];
 
 export const webInputRegistry = new Map<string, WebInputAdapter>(

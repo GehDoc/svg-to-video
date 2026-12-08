@@ -8,7 +8,8 @@ import {
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { execFileSync } from 'child_process';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import { JSDOM } from 'jsdom';
 import {
@@ -18,8 +19,15 @@ import {
 import { detectCliInputProvider } from './inputs/index.js';
 import { formatRegistry } from './formats/registry.js';
 import { isLoggerJsonOutput } from './utils/logger.js';
+import {
+  MAX_DURATION_SECONDS,
+  MAX_FPS,
+  MAX_SCALE_FACTOR,
+} from './utils/validateOptions.js';
 import { trackEvent } from './utils/analytics.js';
 import { pkg } from './utils/packageInfo.js';
+
+const execFileAsync = promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -33,8 +41,36 @@ const isHosted =
   process.argv.includes('--hosted');
 
 const MAX_HOSTED_PAYLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_LOCAL_INPUT_BYTES = 64 * 1024 * 1024;
+const MAX_HOSTED_MEDIA_RESPONSE_BYTES = 50 * 1024 * 1024;
+const MCP_RENDER_TIMEOUT_MS = 180_000;
+
+const INLINE_ARCHIVE_HINT =
+  'Binary .lottie (ZIP) and .tgs (gzip) archives cannot be passed inline to inputContent. Pass the file path via inputFilePath in local mode, or decompress/extract the inner Lottie JSON string first (e.g. `gzip -dc sticker.tgs` or extract `animations/*.json` / `a/*.json` from `.lottie`) before passing UTF-8 JSON to inputContent.';
+
+function isInlineBinaryArchive(content: string): boolean {
+  const trimmed = content.trimStart();
+  if (
+    /^data:(application\/(x-dotlottie|zip|x-zip-compressed|x-tgs|gzip|x-gzip|octet-stream));base64,/i.test(
+      trimmed
+    ) ||
+    trimmed.startsWith('PK\x03\x04') ||
+    trimmed.startsWith('\x1f\x8b') ||
+    trimmed.startsWith('\uFFFD')
+  ) {
+    return true;
+  }
+  // Base64-encoded ZIP (`UEsDB` / `UEsFB`) or GZIP (`H4sI`) streams
+  return (
+    /^(UEsDB|UEsFB|H4sI)[A-Za-z0-9+/=\s]+$/.test(trimmed) &&
+    trimmed.length >= 16
+  );
+}
 
 function detectInlineInputProvider(content: string) {
+  if (isInlineBinaryArchive(content)) {
+    return undefined;
+  }
   const detected = inputFormatRegistry.detect({ contentSample: content });
   if (detected) return detected;
   const trimmed = content.trimStart();
@@ -47,12 +83,13 @@ function detectInlineInputProvider(content: string) {
 const INPUT_FILE_PATH_PARAM = {
   type: 'string',
   description:
-    'Path to the input animation file (.svg or .json; required if inputContent is not provided).',
+    'Path to the input animation file (.svg, .json, .lottie, or .tgs; required if inputContent is not provided).',
 };
 
 const INPUT_CONTENT_PARAM = {
   type: 'string',
-  description: 'Raw SVG XML or Lottie JSON string content.',
+  description:
+    'Raw SVG XML or Lottie JSON UTF-8 string. For .lottie (ZIP) or .tgs (gzip) archives, use inputFilePath locally or extract the inner Lottie JSON string before passing to inputContent.',
 };
 
 const LEGACY_SVG_FILE_PATH_PARAM = {
@@ -116,7 +153,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'render_svg_to_video',
         description:
-          'Render an animated SVG (CSS/SMIL) or Lottie (.json) animation (from raw content or file path) into a high-quality video (MP4, WebM, MKV, MOV) or animated image (aPNG, GIF) with Base64 media delivery. Use inspect_svg_animation first to detect duration, dimensions, and native FPS (if available). Specify inputContent for raw SVG/JSON input or inputFilePath for local files (svgContent / svgFilePath remain supported aliases). Pass transparent: true for WebM/GIF/aPNG transparency.',
+          'Render an animated SVG (CSS/SMIL) or Lottie (.json, .lottie, .tgs) animation (from raw content or local file path) into a high-quality video (MP4, WebM, MKV, MOV) or animated image (aPNG, GIF) with Base64 media delivery. Use inspect_svg_animation first to detect duration, dimensions, and native FPS (if available). Specify inputContent for UTF-8 SVG/Lottie JSON input or inputFilePath for local .svg/.json/.lottie/.tgs files (svgContent / svgFilePath remain supported aliases). Pass transparent: true for WebM/MKV/MOV/GIF/aPNG transparency.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -240,7 +277,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'inspect_svg_animation',
         description:
-          'Analyze an animated SVG (CSS/SMIL) or Lottie (.json) file or raw content to detect animations, estimate duration, extract dimensions, and report native FPS when available. Call this tool first before rendering to discover animation parameters and calculate optimal resolution.',
+          'Analyze an animated SVG (CSS/SMIL) or Lottie (.json, .lottie, .tgs) file or raw UTF-8 SVG/Lottie JSON content to detect animations, estimate duration, extract dimensions, and report native FPS when available. Call this tool first before rendering to discover animation parameters and calculate optimal resolution.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -318,16 +355,36 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       let detectedFileName: string | undefined;
 
       if (!inputContent && inputFilePath) {
-        if (
-          !fs.existsSync(inputFilePath) ||
-          !fs.statSync(inputFilePath).isFile()
-        ) {
+        if (!fs.existsSync(inputFilePath)) {
           return {
             isError: true,
             content: [
               {
                 type: 'text',
                 text: `File not found or not a regular file: ${inputFilePath}`,
+              },
+            ],
+          };
+        }
+        const stats = fs.statSync(inputFilePath);
+        if (!stats.isFile()) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: `File not found or not a regular file: ${inputFilePath}`,
+              },
+            ],
+          };
+        }
+        if (stats.size > MAX_LOCAL_INPUT_BYTES) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: `Input file exceeds maximum supported size (${MAX_LOCAL_INPUT_BYTES} bytes): ${inputFilePath}`,
               },
             ],
           };
@@ -348,6 +405,24 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         };
       }
 
+      if (inputContent) {
+        const inlineLimit = isHosted
+          ? MAX_HOSTED_PAYLOAD_BYTES
+          : MAX_LOCAL_INPUT_BYTES;
+        const inlineBytes = Buffer.byteLength(inputContent, 'utf-8');
+        if (inlineBytes > inlineLimit) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: `Inline inputContent (${inlineBytes} bytes) exceeds maximum allowed payload size (${inlineLimit} bytes).`,
+              },
+            ],
+          };
+        }
+      }
+
       const provider = inputContent
         ? detectInlineInputProvider(inputContent)
         : detectCliInputProvider(detectedFileName || '', rawBuffer!);
@@ -358,7 +433,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           content: [
             {
               type: 'text',
-              text: `Unsupported input format for: ${inputFilePath || 'inline content'}`,
+              text:
+                inputContent && isInlineBinaryArchive(inputContent)
+                  ? INLINE_ARCHIVE_HINT
+                  : `Unsupported input format for: ${inputFilePath || 'inline content'}`,
             },
           ],
         };
@@ -367,12 +445,18 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const inputData: InputData = inputContent
         ? inputContent
         : provider.capability.isBinary
-          ? new Uint8Array(rawBuffer!)
+          ? new Uint8Array(
+              rawBuffer!.buffer,
+              rawBuffer!.byteOffset,
+              rawBuffer!.byteLength
+            )
           : rawBuffer!.toString('utf-8');
 
-      const dom = new JSDOM('');
+      const domParser = provider.capability.supportsCaptureMethod
+        ? new JSDOM('').window.DOMParser
+        : undefined;
       const probeContext = {
-        domParser: dom.window.DOMParser,
+        ...(domParser ? { domParser } : {}),
         ...(isHosted ? { maxPayloadBytes: MAX_HOSTED_PAYLOAD_BYTES } : {}),
       };
       const validation = provider.validate(inputData, probeContext);
@@ -416,6 +500,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 hasStyles: Boolean(probeResult.metadata?.hasStyles),
                 inputFormat: provider.capability.id,
                 nativeFps: probeResult.nativeFps ?? null,
+                ...(validation.warnings && validation.warnings.length > 0
+                  ? { warnings: validation.warnings }
+                  : {}),
               },
               null,
               2
@@ -495,6 +582,22 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     try {
       if (!targetInputPath && inputContent) {
+        const inlineLimit = isHosted
+          ? MAX_HOSTED_PAYLOAD_BYTES
+          : MAX_LOCAL_INPUT_BYTES;
+        const inlineBytes = Buffer.byteLength(inputContent, 'utf-8');
+        if (inlineBytes > inlineLimit) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: `Inline inputContent (${inlineBytes} bytes) exceeds maximum allowed payload size (${inlineLimit} bytes).`,
+              },
+            ],
+          };
+        }
+
         const provider = detectInlineInputProvider(inputContent);
         if (!provider) {
           return {
@@ -502,14 +605,18 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             content: [
               {
                 type: 'text',
-                text: 'No input format provider available for raw content.',
+                text: isInlineBinaryArchive(inputContent)
+                  ? INLINE_ARCHIVE_HINT
+                  : 'No input format provider available for raw content.',
               },
             ],
           };
         }
-        const dom = new JSDOM('');
+        const domParser = provider.capability.supportsCaptureMethod
+          ? new JSDOM('').window.DOMParser
+          : undefined;
         const validation = provider.validate(inputContent, {
-          domParser: dom.window.DOMParser,
+          ...(domParser ? { domParser } : {}),
           ...(isHosted ? { maxPayloadBytes: MAX_HOSTED_PAYLOAD_BYTES } : {}),
         });
         if (!validation.valid) {
@@ -530,17 +637,90 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         fs.writeFileSync(targetInputPath, inputContent, 'utf-8');
       }
 
-      if (
-        !targetInputPath ||
-        !fs.existsSync(targetInputPath) ||
-        !fs.statSync(targetInputPath).isFile()
-      ) {
+      if (!targetInputPath || !fs.existsSync(targetInputPath)) {
         return {
           isError: true,
           content: [
             {
               type: 'text',
               text: `Input file not found or not a regular file: ${targetInputPath || 'N/A'}`,
+            },
+          ],
+        };
+      }
+      const targetStats = fs.statSync(targetInputPath);
+      if (!targetStats.isFile() || targetStats.size > MAX_LOCAL_INPUT_BYTES) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: !targetStats.isFile()
+                ? `Input file not found or not a regular file: ${targetInputPath}`
+                : `Input file exceeds maximum supported size (${MAX_LOCAL_INPUT_BYTES} bytes): ${targetInputPath}`,
+            },
+          ],
+        };
+      }
+
+      if (
+        params.fps !== undefined &&
+        (!Number.isFinite(params.fps) || params.fps < 1 || params.fps > MAX_FPS)
+      ) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: `FPS must be a finite number between 1 and ${MAX_FPS}.`,
+            },
+          ],
+        };
+      }
+      if (
+        params.duration !== undefined &&
+        (!Number.isFinite(params.duration) ||
+          params.duration <= 0 ||
+          params.duration > MAX_DURATION_SECONDS)
+      ) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: `Duration must be a finite positive number <= ${MAX_DURATION_SECONDS} seconds.`,
+            },
+          ],
+        };
+      }
+      if (
+        params.hold !== undefined &&
+        (!Number.isFinite(params.hold) ||
+          params.hold < 0 ||
+          params.hold > MAX_DURATION_SECONDS)
+      ) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: `Hold must be a finite non-negative number <= ${MAX_DURATION_SECONDS} seconds.`,
+            },
+          ],
+        };
+      }
+      if (
+        params.scale !== undefined &&
+        (!Number.isFinite(params.scale) ||
+          params.scale <= 0 ||
+          params.scale > MAX_SCALE_FACTOR)
+      ) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: `Scale must be a finite positive number <= ${MAX_SCALE_FACTOR}.`,
             },
           ],
         };
@@ -617,9 +797,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         }
       }
 
-      const rawOutput = execFileSync(command, cliArgs, {
+      const { stdout: rawOutput } = await execFileAsync(command, cliArgs, {
         encoding: 'utf-8',
         cwd: process.cwd(),
+        timeout: MCP_RENDER_TIMEOUT_MS,
+        killSignal: 'SIGKILL',
+        maxBuffer: 10 * 1024 * 1024,
         env: {
           ...process.env,
           SVG_TO_VIDEO_INTERFACE: 'mcp',
@@ -630,6 +813,18 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       if (isLoggerJsonOutput(parsed)) {
         if (parsed.success === true && parsed.outputFile) {
           const generatedFilePath = parsed.outputFile;
+          const outputStats = fs.statSync(generatedFilePath);
+          if (isHosted && outputStats.size > MAX_HOSTED_MEDIA_RESPONSE_BYTES) {
+            return {
+              isError: true,
+              content: [
+                {
+                  type: 'text',
+                  text: `Rendered output (${outputStats.size} bytes) exceeds maximum hosted inline response size (${MAX_HOSTED_MEDIA_RESPONSE_BYTES} bytes).`,
+                },
+              ],
+            };
+          }
           const mediaBuffer = fs.readFileSync(generatedFilePath);
           const base64Data = mediaBuffer.toString('base64');
           const resolvedFormat = parsed.format || params.format || 'webm';

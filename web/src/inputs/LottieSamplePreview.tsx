@@ -1,9 +1,16 @@
 import { useEffect, useRef } from 'react';
+import {
+  inputFormatRegistry,
+  resolveLottieJsonData,
+} from '@shared/inputFormats';
 import type { AnimationItem } from 'lottie-web/build/player/lottie_light_canvas';
 import type { SamplePreviewProps } from './types';
 
+const MAX_PREVIEW_CANVAS_DIM = 4096;
+
 export const LottieSamplePreview = ({
   data,
+  formatId = 'lottie-json',
   isPlaying,
 }: SamplePreviewProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -27,7 +34,7 @@ export const LottieSamplePreview = ({
   }, [isPlaying]);
 
   useEffect(() => {
-    if (typeof data !== 'string' || !canvasRef.current) return;
+    if (!canvasRef.current) return;
     const canvas = canvasRef.current;
     const ctx = (() => {
       try {
@@ -43,28 +50,50 @@ export const LottieSamplePreview = ({
 
     void (async () => {
       try {
+        const rawJson = resolveLottieJsonData({ formatId, data });
+        if (formatId === 'lottie-json') {
+          const validation = inputFormatRegistry
+            .get('lottie-json')
+            ?.validate(rawJson);
+          if (validation && !validation.valid) {
+            return;
+          }
+        }
         const { default: lottie } =
           await import('lottie-web/build/player/lottie_light_canvas');
         if (cancelled) return;
 
-        const animationData = JSON.parse(data) as {
+        const animationData = JSON.parse(rawJson) as {
           w?: number;
           h?: number;
         };
         canvas.width =
-          typeof animationData.w === 'number' && animationData.w > 0
-            ? animationData.w
+          typeof animationData.w === 'number' &&
+          Number.isFinite(animationData.w) &&
+          animationData.w > 0
+            ? Math.min(
+                MAX_PREVIEW_CANVAS_DIM,
+                Math.max(1, Math.round(animationData.w))
+              )
             : 200;
         canvas.height =
-          typeof animationData.h === 'number' && animationData.h > 0
-            ? animationData.h
+          typeof animationData.h === 'number' &&
+          Number.isFinite(animationData.h) &&
+          animationData.h > 0
+            ? Math.min(
+                MAX_PREVIEW_CANVAS_DIM,
+                Math.max(1, Math.round(animationData.h))
+              )
             : 200;
 
-        anim = lottie.loadAnimation<'canvas'>({
+        const previewConfig: Parameters<
+          typeof lottie.loadAnimation<'canvas'>
+        >[0] & { autoloadSegments?: boolean } = {
           container: undefined as unknown as Element,
           renderer: 'canvas',
           loop: true,
           autoplay: false,
+          autoloadSegments: false,
           animationData,
           rendererSettings: {
             context: ctx,
@@ -72,7 +101,8 @@ export const LottieSamplePreview = ({
             preserveAspectRatio: 'xMidYMid meet',
             dpr: 1,
           },
-        });
+        };
+        anim = lottie.loadAnimation<'canvas'>(previewConfig);
         anim.goToAndStop(0, true);
         animRef.current = anim;
         if (isPlayingRef.current) {
@@ -99,8 +129,10 @@ export const LottieSamplePreview = ({
           /* ignored */
         }
       }
+      canvas.width = 0;
+      canvas.height = 0;
     };
-  }, [data]);
+  }, [data, formatId]);
 
   return (
     <div

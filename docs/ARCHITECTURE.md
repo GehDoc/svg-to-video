@@ -90,16 +90,17 @@ flowchart LR
 
 ### Source files and their roles
 
-| Source                                           | Field(s) populated         | Parser                                   |
-| ------------------------------------------------ | -------------------------- | ---------------------------------------- |
-| Script inline (`headline`)                       | `headline`                 | Hardcoded UI copy — **update in script** |
-| Script inline (`tagline`)                        | `tagline`                  | Hardcoded UI copy — **update in script** |
-| Script inline (`formatComparisons`)              | `formatComparisons[]`      | Hardcoded (pending `docs/FORMATS.md`)    |
-| `README.md → ## 🌟 Why SVG to Video?`            | `features[]`               | `parseWhySection()`                      |
-| `README.md → ## 🌐 Web Studio → ### Quick Start` | `quickStartSteps[]`        | `parseQuickStart()`                      |
-| `README.md → ## 🚀 CLI / Docker Tool`            | `cliSnippet`               | `parseCliCommands()`                     |
-| `README.md → ## 🤖 AI Agent & MCP Integration`   | `mcpSnippet`               | `parseMcpConfig()`                       |
-| `docs/FAQ.md` (`### Q: …` / `## Q: …`)           | `faq[]`, `faqCategories[]` | `parseFaq()`                             |
+| Source                                           | Field(s) populated         | Parser                                    |
+| ------------------------------------------------ | -------------------------- | ----------------------------------------- |
+| Script inline (`headline`)                       | `headline`                 | Hardcoded UI copy — **update in script**  |
+| Script inline (`tagline`)                        | `tagline`                  | Hardcoded UI copy — **update in script**  |
+| Script inline (`formatComparisons`)              | `formatComparisons[]`      | Hardcoded (pending `docs/FORMATS.md`)     |
+| `README.md → ## 🌟 Why SVG to Video?`            | `features[]`               | `parseWhySection()`                       |
+| `README.md → ## 🌐 Web Studio → ### Quick Start` | `quickStartSteps[]`        | `parseQuickStart()`                       |
+| `README.md → ## 🚀 CLI / Docker Tool`            | `cliSnippet`, `cliSection` | `parseCliCommands()`, `parseCliSection()` |
+| `README.md → ## 🤖 AI Agent & MCP Integration`   | `mcpSnippet`, `mcpSection` | `parseMcpConfig()`, `parseMcpSection()`   |
+| `README.md → ### 🌐 Interactive MCP Playgrounds` | `mcpPlaygroundsSection`    | `parseMcpPlaygroundsSection()`            |
+| `docs/FAQ.md` (`### Q: …` / `## Q: …`)           | `faq[]`, `faqCategories[]` | `parseFaq()`                              |
 
 ### Hardcoded UI copy in the script
 
@@ -164,10 +165,10 @@ Just as `shared/formatCapabilities.ts` serves as the single source of truth for 
 
 - **Shared Probing, Validation & Base Names**: Providers implement synchronous `canHandle`, `getBaseName`, `validate`, and `probe` methods, accepting optional environment hooks via `InputProbeContext` (such as `domParser` so Node uses `JSDOM` while the browser uses native `DOMParser`). `getBaseName` (backed by `extractInputBaseName`) strips format-declared extensions—including compound extensions such as `.lottie.json`—so CLI and Web Studio derive identical output filenames.
 - **Capability Flags**: Input providers declare format capabilities (`isBinary`, `supportsCaptureMethod`, `defaultTelemetryCaptureMethod`, `supportsLivePreview`, `hasNativeFps`). `supportsCaptureMethod` indicates whether the Web Studio exposes the DOM/canvas **Bake & Clean** capture mode selector (`optimal` SVG-inlining vs `high-fidelity` foreignObject): set `true` for SVG and `false` for direct-canvas formats such as Lottie or Rive, which report `defaultTelemetryCaptureMethod` (default `'canvas'`) in `ConversionTracker` telemetry instead of SVG-specific capture modes.
-- **Default Registry**: `inputFormatRegistry` pre-registers `SvgInputProvider` (`id: 'svg'`) and `LottieInputProvider` (`id: 'lottie-json'`). When `contentSample` is present (e.g., inline MCP input), `InputFormatRegistry.detect()` invokes `canHandle(meta)` to disambiguate valid Lottie `.json` payloads from non-Lottie JSON files (`package.json`, `tsconfig.json`), while `LottieInputProvider.validate()` enforces strict raster-only embedded asset URIs, font checks, bounded dimensions, and warnings for stripped JS expressions (`"x"`).
+- **Default Registry**: `inputFormatRegistry` pre-registers `SvgInputProvider` (`id: 'svg'`), `LottieInputProvider` (`id: 'lottie-json'`), `DotLottieInputProvider` (`id: 'dotlottie'`, `.lottie` ZIP v1/v2 containers), and `TgsInputProvider` (`id: 'tgs'`, `.tgs` gzipped Lottie). When `contentSample` is present (e.g., inline MCP input or magic-byte sniffing), `InputFormatRegistry.detect()` disambiguates Lottie JSON, dotLottie ZIP, and TGS GZIP containers using `canHandle(meta)`, while `shared/inputFormats/lottieContainer.ts` enforces bounded `fflate` streaming decompression (`Gunzip` / `Unzip`), POSIX traversal rejection, safe raster image inlining (`.svg` blocked), and `LottieInputProvider` SSRF/expression guardrails.
 - **CLI & Web Rendering Strategies**:
-  - **CLI (`src/inputs/`)**: `CLIInputStrategyRegistry` resolves `CLIRendererStrategy` implementations (`SvgCLIStrategy` and `LottieCLIStrategy` backed by offline `lottie_light_canvas` + Puppeteer `setRequestInterception(true)`) by `provider.capability.id`, isolating Puppeteer page setup and frame seeking from FFmpeg piping and `shouldKey` color-keying in `src/index.ts`.
-  - **Web Studio (`web/src/inputs/`, `RendererMonitor`, & Pure TS Engines)**: Keeping `@shared/inputFormats` free of React/JSX for Node CLI/MCP distribution, `web/src/inputs/` (`WebInputAdapter` & `webInputRegistry`) mirrors `src/inputs/` by registering each format's `MonitorViewport` (`SvgRenderer` backed by `SvgEngine`, `LottieRenderer` backed by `LottieEngine` using `lottie_light_canvas` onto an explicit `width x height` 2D context emitting unmatted RGBA `ImageBitmap`s), `SamplePreview`, `testId`, and `badgeLabel`. `RendererMonitor` owns the shared monitor shell (`.monitor-viewport`, `.monitor-surface` responsive desktop/mobile sizing, `--monitor-*` variables) without format `if/else` trees, while `useViewportPreview` bridges each engine to `AnimationRendererHandle`. SVG's Bake & Clean algorithm stays isolated inside `SvgEngine`/`renderer.ts` and is gated in `ConfigPanel` via `supportsCaptureMethod`.
+  - **CLI (`src/inputs/`)**: `CLIInputStrategyRegistry` resolves `CLIRendererStrategy` implementations (`SvgCLIStrategy` and parameterized `LottieCLIStrategy` registered for `'lottie-json'`, `'dotlottie'`, and `'tgs'`, unpacking archives via `resolveLottieJsonData()` onto offline `lottie_light_canvas` + Puppeteer `setRequestInterception(true)`) by `provider.capability.id`, isolating Puppeteer page setup and frame seeking from FFmpeg piping and `shouldKey` color-keying in `src/index.ts`.
+  - **Web Studio (`web/src/inputs/`, `RendererMonitor`, & Pure TS Engines)**: Keeping `@shared/inputFormats` free of React/JSX for Node CLI/MCP distribution, `web/src/inputs/` (`WebInputAdapter` & `webInputRegistry`) mirrors `src/inputs/` by registering `'svg'`, `'lottie-json'`, `'dotlottie'`, and `'tgs'` adapters (`SvgRenderer`/`SvgEngine`, `LottieRenderer`/`LottieEngine` unpacking containers cleanly via `resolveLottieJsonData()` onto `lottie_light_canvas` emitting unmatted RGBA `ImageBitmap`s). `RendererMonitor` owns the shared monitor shell (`.monitor-viewport`, `.monitor-surface` responsive desktop/mobile sizing, `--monitor-*` variables) without format `if/else` trees, while `useViewportPreview` bridges each engine to `AnimationRendererHandle` with binary-safe `WeakMap` cache keys. SVG's Bake & Clean algorithm stays isolated inside `SvgEngine`/`renderer.ts` and is gated in `ConfigPanel` via `supportsCaptureMethod`.
 
 ## 🎥 Extending Output Formats and Transparency Support
 

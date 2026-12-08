@@ -1,6 +1,11 @@
 import { formatRegistry } from '../formats/registry.js';
 
-const MAX_DIMENSION_PIXELS = 7680; // Maximum supported resolution dimension (8K UHD)
+export const MAX_DIMENSION_PIXELS = 7680; // Maximum supported resolution dimension (8K UHD)
+export const MAX_OUTPUT_PIXELS = 7680 * 4320;
+export const MAX_SCALE_FACTOR = 4;
+export const MAX_FPS = 240;
+export const MAX_DURATION_SECONDS = 3600;
+export const MAX_TOTAL_FRAMES = 216_000;
 
 /**
  * Validates CLI options
@@ -20,8 +25,25 @@ export interface ValidateOptionsParams {
 }
 
 export function validateOptions(options: ValidateOptionsParams): void {
-  if (options.duration !== undefined && options.duration <= 0) {
-    throw new Error('Duration must be a positive number.');
+  if (
+    options.duration !== undefined &&
+    (!Number.isFinite(options.duration) ||
+      options.duration <= 0 ||
+      options.duration > MAX_DURATION_SECONDS)
+  ) {
+    throw new Error(
+      `Duration must be a positive finite number <= ${MAX_DURATION_SECONDS} seconds.`
+    );
+  }
+
+  if (
+    !Number.isFinite(options.scale) ||
+    options.scale <= 0 ||
+    options.scale > MAX_SCALE_FACTOR
+  ) {
+    throw new Error(
+      `Scale factor must be a positive finite number <= ${MAX_SCALE_FACTOR}.`
+    );
   }
 
   if (options.loop !== undefined) {

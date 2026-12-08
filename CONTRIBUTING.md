@@ -378,7 +378,10 @@ All significant modifications, refactoring tasks, or new features follow this fl
 3. **Subagent Spec Review (Independent Spawned Subagent)**: Before presenting the spec to the human developer for kickoff, spawn an independent, fresh-context, read-only review subagent (matched to target components: Node.js/CLI/MCP, Frontend/WebCodecs, Full-Stack/Shared Contracts, or DevEx/CI) — never self-review inline — to critique the plan for architectural mandates, memory/resource safety, security, and blindspots. Record findings, persona, conversation ID, and verdict in `## 🕵️ Subagent Spec Review`, then commit the initial spec, push to origin, and open a Pull Request via `gh pr create`.
 4. **Kickoff**: Upon explicit alignment/confirmation ("yes", "go", "approved"), change status to `🔵 In Progress` and implement changes incrementally, ticking off `[x]` checkboxes in the spec as tasks are verified.
 5. **Documentation, Security & SEO Audit**: Systematically audit and update all public surfaces per the [SEO & Metadata Audit Checklist](#-seo--metadata-audit-checklist).
-6. **Subagent PR Review & Review Handover (Independent Spawned Subagent)**: Before requesting human code review, spawn an independent, fresh-context, read-only review subagent on `git diff main` to audit scope alignment, memory/resource lifecycles, security guards, CSS hygiene, debug logs, and test completeness. Record findings, persona, conversation ID, and verdict in `## 🕵️ Subagent PR Review`, mark the spec status `🟡 To be reviewed` (keep the file in `specs/pending/`), commit, push the branch, and update the Pull Request description with verification evidence and the Subagent PR Review verdict.
+6. **Subagent PR & Security Reviews and Handover (Independent Spawned Subagents)**: Before requesting human code review:
+   - Spawn an independent, fresh-context, read-only PR review subagent on `git diff main` to audit scope alignment, memory/resource lifecycles, CSS hygiene, debug logs, and test completeness (`## 🕵️ Subagent PR Review`).
+   - Whenever changes touch untrusted input formats, archives, file uploads, previews/samples, players/renderers, CSP, CLI limits, subprocesses, or MCP sandboxing, spawn independent, fresh-context, read-only adversarial security reviewer(s) — split by **CLI/Core** and **Web Studio** when both surfaces change — to audit trust boundaries, DoS/OOM caps, CSS/DOM/SSRF vectors, and `docs/SECURITY.md` claims (`## 🛡️ Subagent Security Review`), resolving all `🔴 Critical / High` and `🟠 Medium` findings before handover.
+   - Mark the spec status `🟡 To be reviewed` (keep the file in `specs/pending/`), commit, push the branch, and update the Pull Request description with verification evidence and both PR & Security review verdicts.
 7. **Post-Approval Archival & Release**: Once the Pull Request is approved on GitHub by the human developer:
    - Bump version across root `package.json` and `web/package.json`, then run `npm install` to synchronize `package-lock.json` per the [Versioning Policy](#-versioning-policy).
    - Update spec status to `🟢 Completed` and move the file from `specs/pending/[name].md` to `specs/completed/[name].md`.
@@ -631,8 +634,8 @@ When adding new features or core capabilities, systematically update public-faci
    - Update repository **Topics** (tags) via GitHub Web UI or GitHub CLI:
      ```bash
      gh repo edit \
-       --description "High-fidelity SVG (CSS/SMIL) & Lottie (.json) converter to MP4, WebM, MKV, MOV, GIF & aPNG with transparency" \
-       --add-topic "svg,lottie,video,converter,apng,gif,webm,mp4,mcp"
+       --description "High-fidelity SVG (CSS/SMIL) & Lottie (.json, .lottie, .tgs) converter to MP4, WebM, MKV, MOV, GIF & aPNG with transparency" \
+       --add-topic "svg,lottie,dotlottie,tgs,video,converter,apng,gif,webm,mp4,mcp"
      ```
 9. **Docker Hub Overview Metadata**:
    - Manually update the repository **Overview** text and **Short Description** on Docker Hub ([hub.docker.com/r/gehdoc/svg-to-video](https://hub.docker.com/r/gehdoc/svg-to-video)) via the web UI whenever releasing new features or updating documentation.

@@ -118,14 +118,18 @@ test('Dropzone displays ErrorView popup when a non-SVG file is dropped or select
   });
   expect(mockOnDrop).not.toHaveBeenCalled();
   expect(
-    screen.getByText('Only SVG and Lottie JSON files are supported.')
+    screen.getByText(
+      'Only SVG, Lottie JSON, dotLottie and TGS files are supported.'
+    )
   ).toBeInTheDocument();
 
   // Close ErrorView modal
   const closeButton = screen.getByRole('button', { name: /Close/i });
   fireEvent.click(closeButton);
   expect(
-    screen.queryByText('Only SVG and Lottie JSON files are supported.')
+    screen.queryByText(
+      'Only SVG, Lottie JSON, dotLottie and TGS files are supported.'
+    )
   ).not.toBeInTheDocument();
 
   // Test non-SVG file input selection
@@ -135,6 +139,8 @@ test('Dropzone displays ErrorView popup when a non-SVG file is dropped or select
   fireEvent.change(fileInput, { target: { files: [pngFile] } });
   expect(mockOnFileChange).not.toHaveBeenCalled();
   expect(
-    screen.getByText('Only SVG and Lottie JSON files are supported.')
+    screen.getByText(
+      'Only SVG, Lottie JSON, dotLottie and TGS files are supported.'
+    )
   ).toBeInTheDocument();
 });

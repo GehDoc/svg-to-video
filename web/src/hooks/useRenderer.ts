@@ -39,6 +39,9 @@ export interface RenderState {
   };
 }
 
+export const MAX_WEB_DIMENSION = 7680;
+export const MAX_WEB_PIXELS = 7680 * 4320;
+
 export const calculateFinalDimensions = (
   origWidth: number,
   origHeight: number,
@@ -145,6 +148,18 @@ export const useRenderer = (
           origHeight,
           settings
         );
+
+        if (
+          width < 2 ||
+          height < 2 ||
+          width > MAX_WEB_DIMENSION ||
+          height > MAX_WEB_DIMENSION ||
+          width * height > MAX_WEB_PIXELS
+        ) {
+          throw new Error(
+            `Resolved video resolution ${width}x${height} exceeds safe browser memory limits.`
+          );
+        }
 
         await rendererRef.current.loadSource(source, width, height);
 
@@ -287,6 +302,10 @@ export const useRenderer = (
         });
 
         const blob = await session.finalize();
+        if (cancelRef.current) {
+          handleCancellation();
+          return;
+        }
         const url = URL.createObjectURL(blob);
         setState({ isRendering: false, progress: 100, status: 'Done!' });
 

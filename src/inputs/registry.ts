@@ -1,5 +1,6 @@
 import {
   inputFormatRegistry,
+  MAX_COMPRESSED_BYTES,
   type InputData,
   type InputFormatProvider,
 } from '#shared/inputFormats/index.js';
@@ -26,9 +27,11 @@ export function detectCliInputProvider(
   const isZip =
     rawBuffer.length >= 2 && rawBuffer[0] === 0x50 && rawBuffer[1] === 0x4b;
 
+  const slice =
+    isGzip || isZip ? rawBuffer.subarray(0, MAX_COMPRESSED_BYTES) : rawBuffer;
   const contentSample: InputData =
     isGzip || isZip
-      ? new Uint8Array(rawBuffer.subarray(0, 512))
+      ? new Uint8Array(slice.buffer, slice.byteOffset, slice.byteLength)
       : rawBuffer.toString('utf-8');
 
   return inputFormatRegistry.detect({ fileName: inputPath, contentSample });
@@ -56,7 +59,10 @@ export class CLIInputStrategyRegistry {
   }
 
   private registerDefaults(): void {
-    this.register(new SvgCLIStrategy()).register(new LottieCLIStrategy());
+    this.register(new SvgCLIStrategy())
+      .register(new LottieCLIStrategy('lottie-json'))
+      .register(new LottieCLIStrategy('dotlottie'))
+      .register(new LottieCLIStrategy('tgs'));
   }
 }
 
