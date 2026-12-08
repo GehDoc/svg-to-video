@@ -22,6 +22,21 @@ interface UseViewportPreviewOptions {
 let nextBinaryIdentity = 0;
 const binaryIdentityMap = new WeakMap<InputBinaryData, number>();
 
+function getStringFingerprint(data: string): string {
+  // Fast non-cryptographic 64-bit-split FNV-1a fingerprint so large text payloads
+  // are never retained verbatim inside previewKey refs.
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < data.length; i++) {
+    const code = data.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= code ^ (i & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `str:${data.length}:${h1 >>> 0}:${h2 >>> 0}`;
+}
+
 function getBinaryDataKey(data: InputBinaryData): string {
   let id = binaryIdentityMap.get(data);
   if (id === undefined) {
@@ -86,7 +101,7 @@ export function useViewportPreview(
 
     const dataKey =
       typeof inputSource.data === 'string'
-        ? inputSource.data
+        ? getStringFingerprint(inputSource.data)
         : getBinaryDataKey(inputSource.data);
     const previewKey = `${inputSource.formatId}:${width}x${height}:${dataKey}`;
     const needsPostRenderReset = wasRenderingRef.current;

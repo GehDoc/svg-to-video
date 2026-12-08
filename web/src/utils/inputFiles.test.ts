@@ -2,7 +2,10 @@ import { test, expect } from 'vitest';
 import {
   detectInputProviderForFile,
   getAcceptedInputTypes,
+  getMaxInputBytesForProvider,
+  isMismatchedBinaryTextPayload,
   isSupportedInputFile,
+  MAX_WEB_INPUT_BYTES,
 } from './inputFiles';
 
 test('isSupportedInputFile returns true for image/svg+xml MIME type', () => {
@@ -45,4 +48,21 @@ test('isSupportedInputFile detects .json, .lottie, and .tgs Lottie candidate fil
   const tgsFile = new File([new Uint8Array([0x1f, 0x8b])], 'wave.tgs');
   expect(isSupportedInputFile(tgsFile)).toBe(true);
   expect(detectInputProviderForFile(tgsFile)?.capability.id).toBe('tgs');
+});
+
+test('enforces binary/text upload caps and flags mismatched binary headers', () => {
+  const jsonProvider = detectInputProviderForFile(
+    new File(['{}'], 'anim.json', { type: 'application/json' })
+  )!;
+  const dotLottieProvider = detectInputProviderForFile(
+    new File([new Uint8Array([0x50, 0x4b])], 'hero.lottie')
+  )!;
+
+  expect(getMaxInputBytesForProvider(jsonProvider)).toBe(MAX_WEB_INPUT_BYTES);
+  expect(getMaxInputBytesForProvider(dotLottieProvider)).toBeLessThan(
+    MAX_WEB_INPUT_BYTES
+  );
+  expect(isMismatchedBinaryTextPayload('PK\x03\x04...')).toBe(true);
+  expect(isMismatchedBinaryTextPayload('\x1f\x8b\x08\x00')).toBe(true);
+  expect(isMismatchedBinaryTextPayload('{"fr":30}')).toBe(false);
 });

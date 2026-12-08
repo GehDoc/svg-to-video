@@ -235,4 +235,58 @@ describe('LottieRenderer', () => {
       expect(lottie.loadAnimation).toHaveBeenCalledTimes(2);
     });
   });
+
+  test('passes autoloadSegments: false and rejects unvalidated malicious lottie-json payloads directly', async () => {
+    const ref = createRef<AnimationRendererHandle>();
+    const valid = JSON.stringify({
+      v: '5.7.4',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      layers: [],
+    });
+
+    const { unmount } = render(<LottieRenderer ref={ref} />);
+    await act(async () => {
+      await ref.current!.loadSource(
+        { formatId: 'lottie-json', data: valid },
+        100,
+        100
+      );
+    });
+
+    expect(lottie.loadAnimation).toHaveBeenCalledWith(
+      expect.objectContaining({ autoloadSegments: false })
+    );
+
+    const maliciousCssFont = JSON.stringify({
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      fonts: {
+        list: [
+          {
+            fFamily: 'x} body { background: url(https://evil.test) } /*',
+            fOrigin: 'p',
+            fPath: 'data:font/woff2;base64,AAAA',
+          },
+        ],
+      },
+      layers: [],
+    });
+
+    await expect(
+      ref.current!.loadSource(
+        { formatId: 'lottie-json', data: maliciousCssFont },
+        100,
+        100
+      )
+    ).rejects.toThrow(/font family/i);
+
+    unmount();
+  });
 });

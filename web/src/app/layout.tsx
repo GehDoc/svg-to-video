@@ -17,6 +17,24 @@ const title =
 const description = pkg.description;
 const url = pkg.homepage;
 const imageUrl = `${url}assets/social-preview.svg`;
+const isProd = process.env.NODE_ENV === 'production';
+const cspContent = [
+  "default-src 'self'",
+  isProd
+    ? "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:"
+    : "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "media-src 'self' blob:",
+  "frame-src 'self' blob:",
+  "worker-src 'self' blob:",
+  isProd
+    ? `connect-src 'self' blob: data: ${UMAMI_HOST_URL} https://api-gateway.umami.dev https://api.github.com`
+    : `connect-src 'self' blob: data: ${UMAMI_HOST_URL} https://api-gateway.umami.dev https://api.github.com ws://localhost:* ws://127.0.0.1:*`,
+  "object-src 'none'",
+  "base-uri 'self'",
+].join('; ');
 
 export const metadata: Metadata = {
   title,
@@ -122,6 +140,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        <meta httpEquiv="Content-Security-Policy" content={cspContent} />
         <link rel="icon" href="./favicon.svg" />
         <script
           type="application/ld+json"

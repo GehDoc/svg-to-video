@@ -3,9 +3,12 @@ import type { AnimationRendererHandle } from '../types/renderer';
 import {
   useRenderer,
   calculateFinalDimensions,
+  MAX_WEB_DIMENSION,
+  MAX_WEB_PIXELS,
   type RenderSettings,
 } from '../hooks/useRenderer';
 import { getMimeTypeById } from '../utils/discoverFormats';
+import { getMaxInputBytesForProvider } from '../utils/inputFiles';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 import type { SamplePreset } from '../utils/samples';
 import { formatRegistry } from '../utils/encoders/Registry';
@@ -82,6 +85,19 @@ export const Studio = () => {
 
     const checkSupport = async () => {
       const { width, height } = targetDim;
+      if (
+        width > MAX_WEB_DIMENSION ||
+        height > MAX_WEB_DIMENSION ||
+        width * height > MAX_WEB_PIXELS
+      ) {
+        if (!ignore) {
+          setSupportError(
+            `Target resolution ${width}x${height} exceeds safe browser canvas memory limits (${MAX_WEB_DIMENSION}px max side). Reduce Scale or select 1080p/720p.`
+          );
+        }
+        return;
+      }
+
       const formatObj = formatRegistry.getFormat(format);
 
       if (formatObj) {
@@ -245,6 +261,24 @@ export const Studio = () => {
     [loadSample]
   );
 
+  const prevRenderedUrlRef = useRef<string | null>(null);
+  useEffect(() => {
+    const prevUrl = prevRenderedUrlRef.current;
+    if (prevUrl && prevUrl !== renderedUrl && prevUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(prevUrl);
+    }
+    prevRenderedUrlRef.current = renderedUrl;
+  }, [renderedUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (prevRenderedUrlRef.current?.startsWith('blob:')) {
+        URL.revokeObjectURL(prevRenderedUrlRef.current);
+        prevRenderedUrlRef.current = null;
+      }
+    };
+  }, []);
+
   const handleInputSourceChange = useCallback(
     (
       nextSource: InputSource,
@@ -257,7 +291,10 @@ export const Studio = () => {
         return;
       }
 
-      const validation = provider.validate(nextSource.data);
+      const maxPayloadBytes = getMaxInputBytesForProvider(provider);
+      const validation = provider.validate(nextSource.data, {
+        maxPayloadBytes,
+      });
       if (!validation.valid) {
         setUploadError(validation.reason || 'Invalid animation input.');
         return;
@@ -277,7 +314,9 @@ export const Studio = () => {
       let detectedFps: number | undefined;
 
       try {
-        const probeResult = provider.probe(nextSource.data);
+        const probeResult = provider.probe(nextSource.data, {
+          maxPayloadBytes,
+        });
         dim = {
           width: probeResult.width,
           height: probeResult.height,
@@ -353,6 +392,7 @@ export const Studio = () => {
               detectedDuration={source.detectedDuration}
               onOpenSamples={() => handleOpenSamples('config-source')}
               onClearSvg={() => handleHome('config-source')}
+              onUploadError={setUploadError}
             />
             <MonitorPanel
               inputSource={inputSource}

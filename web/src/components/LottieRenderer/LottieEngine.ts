@@ -1,5 +1,9 @@
 import type { AnimationItem } from 'lottie-web/build/player/lottie_light_canvas';
-import { resolveLottieJsonData, type InputSource } from '@shared/inputFormats';
+import {
+  inputFormatRegistry,
+  resolveLottieJsonData,
+  type InputSource,
+} from '@shared/inputFormats';
 import type { AnimationRendererHandle } from '../../types/renderer';
 
 interface ParsedLottieMeta {
@@ -61,12 +65,20 @@ export class LottieEngine implements AnimationRendererHandle {
     let rawJson: string;
     try {
       rawJson = resolveLottieJsonData(source);
+      if (source.formatId === 'lottie-json') {
+        const lottieValidator = inputFormatRegistry.get('lottie-json');
+        const validation = lottieValidator?.validate(rawJson);
+        if (validation && !validation.valid) {
+          throw new Error(validation.reason || 'Invalid Lottie JSON.');
+        }
+      }
     } catch (error) {
       return Promise.reject(
         error instanceof Error ? error : new Error(String(error))
       );
     }
 
+    this.loadGeneration += 1;
     const expectedGeneration = this.loadGeneration;
     return this.enqueueOp(async () => {
       this.ready = false;
@@ -109,11 +121,14 @@ export class LottieEngine implements AnimationRendererHandle {
         totalFrames,
       };
 
-      const anim = lottie.loadAnimation<'canvas'>({
+      const animConfig: Parameters<typeof lottie.loadAnimation<'canvas'>>[0] & {
+        autoloadSegments?: boolean;
+      } = {
         container: undefined as unknown as Element,
         renderer: 'canvas',
         loop: false,
         autoplay: false,
+        autoloadSegments: false,
         animationData,
         rendererSettings: {
           context: ctx,
@@ -121,7 +136,8 @@ export class LottieEngine implements AnimationRendererHandle {
           preserveAspectRatio: 'xMidYMid meet',
           dpr: 1,
         },
-      });
+      };
+      const anim = lottie.loadAnimation<'canvas'>(animConfig);
 
       this.anim = anim;
       this.runtimeError = null;
@@ -227,6 +243,10 @@ export class LottieEngine implements AnimationRendererHandle {
     this.loadGeneration += 1;
     this.ready = false;
     this.destroyAnimation();
-    this.canvas = null;
+    if (this.canvas) {
+      this.canvas.width = 0;
+      this.canvas.height = 0;
+      this.canvas = null;
+    }
   }
 }
