@@ -505,6 +505,19 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
       /blocked for security reasons/i
     );
 
+    const badScaleRes = await hostedClient.callTool({
+      name: 'render_svg_to_video',
+      arguments: {
+        inputContent: rawLottie,
+        scale: 10,
+      },
+    });
+    assert.strictEqual(badScaleRes.isError, true);
+    assert.match(
+      (badScaleRes.content as Array<{ text: string }>)[0].text,
+      /Scale must be a finite positive number/i
+    );
+
     const tgsBase64 = fs
       .readFileSync(path.resolve('tests/fixtures/lottie-dot.tgs'))
       .toString('base64');

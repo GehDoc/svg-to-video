@@ -24,6 +24,8 @@ export {
 export {
   LOTTIE_INPUT_CAPABILITY,
   LottieInputProvider,
+  SAFE_FONT_DATA_URI_RE,
+  SAFE_RASTER_DATA_URI_RE,
 } from './providers/LottieInputProvider.js';
 export {
   DOTLOTTIE_INPUT_CAPABILITY,

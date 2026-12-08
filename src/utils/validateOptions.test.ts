@@ -333,4 +333,29 @@ describe('validateOptions', () => {
       })
     );
   });
+
+  test('should reject out-of-range scale and excessive duration', () => {
+    for (const badScale of [0, -1, 5, Infinity, NaN]) {
+      assert.throws(
+        () =>
+          validateOptions({
+            scale: badScale,
+            resolution: 'original',
+            transparent: false,
+          }),
+        /Scale factor must be a positive finite number/
+      );
+    }
+
+    assert.throws(
+      () =>
+        validateOptions({
+          scale: 1,
+          resolution: 'original',
+          transparent: false,
+          duration: 3601,
+        }),
+      /Duration must be a positive finite number/
+    );
+  });
 });

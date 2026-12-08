@@ -15,7 +15,7 @@ export const MAX_DECOMPRESSED_TGS_BYTES = 16 * 1024 * 1024; // 16 MiB
 export const MAX_ZIP_ENTRIES = 256;
 export const MAX_ZIP_ENTRY_BYTES = 16 * 1024 * 1024; // 16 MiB per file
 export const MAX_ZIP_TOTAL_BYTES = 32 * 1024 * 1024; // 32 MiB total uncompressed
-const STREAM_CHUNK_BYTES = 64 * 1024;
+const STREAM_CHUNK_BYTES = 4096;
 
 export interface UnpackedLottieResult {
   parsed: Record<string, unknown>;
@@ -289,9 +289,16 @@ export function detectSafeRasterMime(bytes: Uint8Array): string | null {
     return 'image/gif';
   }
 
-  // BMP: BM
-  if (bytes[0] === 0x42 && bytes[1] === 0x4d) {
-    return 'image/bmp';
+  // BMP: BM + valid DIB header size (12, 40, 52, 56, 64, 108, 124)
+  if (bytes.length >= 18 && bytes[0] === 0x42 && bytes[1] === 0x4d) {
+    const dibHeaderSize = new DataView(
+      bytes.buffer,
+      bytes.byteOffset + 14,
+      4
+    ).getUint32(0, true);
+    if ([12, 40, 52, 56, 64, 108, 124].includes(dibHeaderSize)) {
+      return 'image/bmp';
+    }
   }
 
   // WebP: RIFF....WEBP
@@ -309,7 +316,7 @@ export function detectSafeRasterMime(bytes: Uint8Array): string | null {
     return 'image/webp';
   }
 
-  // AVIF: ISO BMFF box 'ftyp' with 'avif' or 'avis' brand
+  // AVIF: ISO BMFF box 'ftyp' with 4-byte aligned 'avif' or 'avis' major/compatible brand
   if (
     bytes.length >= 12 &&
     bytes[4] === 0x66 &&
@@ -317,11 +324,17 @@ export function detectSafeRasterMime(bytes: Uint8Array): string | null {
     bytes[6] === 0x79 &&
     bytes[7] === 0x70
   ) {
-    const brandWindow = new TextDecoder('ascii').decode(
-      bytes.subarray(8, Math.min(bytes.length, 32))
-    );
-    if (brandWindow.includes('avif') || brandWindow.includes('avis')) {
+    const ascii = new TextDecoder('ascii');
+    const majorBrand = ascii.decode(bytes.subarray(8, 12));
+    if (majorBrand === 'avif' || majorBrand === 'avis') {
       return 'image/avif';
+    }
+    const brandLimit = Math.min(bytes.length, 64);
+    for (let offset = 16; offset + 4 <= brandLimit; offset += 4) {
+      const compatBrand = ascii.decode(bytes.subarray(offset, offset + 4));
+      if (compatBrand === 'avif' || compatBrand === 'avis') {
+        return 'image/avif';
+      }
     }
   }
 

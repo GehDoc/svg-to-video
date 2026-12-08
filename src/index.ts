@@ -6,7 +6,14 @@ import puppeteer, { Page, Browser, ScreenshotOptions } from 'puppeteer';
 import { Command } from 'commander';
 import path from 'path';
 import { compositeFrame } from '#shared/canvasCompositing.js';
-import { validateOptions } from './utils/validateOptions.js';
+import {
+  MAX_DIMENSION_PIXELS,
+  MAX_DURATION_SECONDS,
+  MAX_FPS,
+  MAX_OUTPUT_PIXELS,
+  MAX_TOTAL_FRAMES,
+  validateOptions,
+} from './utils/validateOptions.js';
 import { resolveFfmpegPath } from './utils/ffmpegResolver.js';
 import {
   inputFormatRegistry,
@@ -26,6 +33,9 @@ import { JSDOM } from 'jsdom'; // For duration detection in Node environment
 import { Logger } from './utils/logger.js';
 import { trackEvent, flushAnalytics } from './utils/analytics.js';
 import { ConversionTracker } from '#shared/rendererTracking.js';
+
+const MAX_CLI_INPUT_BYTES = 64 * 1024 * 1024;
+const MAX_FFMPEG_STDERR_CHARS = 65_536;
 
 type FrameFileExtension = 'png';
 const frameFileExtension: FrameFileExtension = 'png';
@@ -203,6 +213,14 @@ async function run(
     );
 
   try {
+    if (!Number.isFinite(fps) || fps < 1 || fps > MAX_FPS) {
+      throw new Error(`FPS must be a finite number between 1 and ${MAX_FPS}.`);
+    }
+    if (options.hold > MAX_DURATION_SECONDS) {
+      throw new Error(
+        `Hold duration must not exceed ${MAX_DURATION_SECONDS} seconds.`
+      );
+    }
     validateOptions(options);
   } catch (error) {
     await logger.fatal(error instanceof Error ? error.message : String(error));
@@ -214,8 +232,15 @@ async function run(
     return;
   }
 
-  if (!fs.statSync(inputPath).isFile()) {
+  const inputStats = fs.statSync(inputPath);
+  if (!inputStats.isFile()) {
     await logger.fatal(`Input path "${inputPath}" is not a file.`);
+    return;
+  }
+  if (inputStats.size > MAX_CLI_INPUT_BYTES) {
+    await logger.fatal(
+      `Input file "${inputPath}" (${inputStats.size} bytes) exceeds maximum supported size (${MAX_CLI_INPUT_BYTES} bytes).`
+    );
     return;
   }
 
@@ -256,9 +281,11 @@ async function run(
       )
     : rawBuffer.toString('utf-8');
 
-  const dom = new JSDOM('');
+  const domParser = provider.capability.supportsCaptureMethod
+    ? new JSDOM('').window.DOMParser
+    : undefined;
   const validation = provider.validate(inputData, {
-    domParser: dom.window.DOMParser,
+    ...(domParser ? { domParser } : {}),
   });
   if (!validation.valid) {
     await logger.fatal(validation.reason || 'Invalid input file.');
@@ -269,7 +296,7 @@ async function run(
   }
 
   const probeResult = provider.probe(inputData, {
-    domParser: dom.window.DOMParser,
+    ...(domParser ? { domParser } : {}),
   });
   const source: InputSource = {
     formatId: provider.capability.id,
@@ -306,7 +333,21 @@ async function run(
     .split(' ')
     .filter((arg) => arg.trim().length > 0);
 
+  if (!Number.isFinite(duration) || duration > MAX_DURATION_SECONDS) {
+    await logger.fatal(
+      `Duration (${duration}s) exceeds maximum supported limit (${MAX_DURATION_SECONDS}s).`
+    );
+    return;
+  }
+
   const totalFrames = Math.ceil(fps * duration);
+  const totalHoldFrames = options.hold ? Math.ceil(fps * options.hold) : 0;
+  if (totalFrames + totalHoldFrames > MAX_TOTAL_FRAMES) {
+    await logger.fatal(
+      `Total frame count (${totalFrames + totalHoldFrames}) exceeds maximum supported limit (${MAX_TOTAL_FRAMES}).`
+    );
+    return;
+  }
   const padWidth = Math.floor(Math.log10(totalFrames)) + 1;
 
   logger.info('🚀 Starting conversion:');
@@ -533,6 +574,20 @@ async function renderAndEncodeFrames(params: {
     params.logger
   );
 
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width < 1 ||
+    height < 1 ||
+    width > MAX_DIMENSION_PIXELS ||
+    height > MAX_DIMENSION_PIXELS ||
+    width * height > MAX_OUTPUT_PIXELS
+  ) {
+    throw new Error(
+      `Resolved viewport dimensions ${width}x${height} exceed safe limits (${MAX_DIMENSION_PIXELS}px max side, ${MAX_OUTPUT_PIXELS} max pixels).`
+    );
+  }
+
   params.logger.info(`  Viewport:   ${width}x${height}`);
 
   const formatOptions: CLIFormatOptions = {
@@ -571,6 +626,9 @@ async function renderAndEncodeFrames(params: {
   let ffmpegStderr = '';
   ffmpegProcess.stderr.on('data', (chunk) => {
     ffmpegStderr += chunk.toString();
+    if (ffmpegStderr.length > MAX_FFMPEG_STDERR_CHARS) {
+      ffmpegStderr = ffmpegStderr.slice(-MAX_FFMPEG_STDERR_CHARS);
+    }
   });
 
   // Track the FFmpeg exit promise separately so we can always await it in the

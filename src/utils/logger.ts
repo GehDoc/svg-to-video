@@ -30,12 +30,26 @@ export type LoggerDoneData = Omit<
 >;
 
 export function isLoggerJsonOutput(obj: unknown): obj is LoggerJsonOutput {
-  return (
-    typeof obj === 'object' &&
-    obj !== null &&
-    'success' in obj &&
-    typeof (obj as { success: unknown }).success === 'boolean'
-  );
+  if (typeof obj !== 'object' || obj === null || !('success' in obj)) {
+    return false;
+  }
+  const candidate = obj as Record<string, unknown>;
+  if (typeof candidate.success !== 'boolean') {
+    return false;
+  }
+  if (candidate.success) {
+    return (
+      typeof candidate.outputFile === 'string' &&
+      typeof candidate.format === 'string' &&
+      typeof candidate.duration === 'number' &&
+      Number.isFinite(candidate.duration) &&
+      typeof candidate.fps === 'number' &&
+      Number.isFinite(candidate.fps) &&
+      typeof candidate.totalFrames === 'number' &&
+      Number.isFinite(candidate.totalFrames)
+    );
+  }
+  return typeof candidate.error === 'string';
 }
 
 export class Logger {

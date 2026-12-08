@@ -90,6 +90,15 @@ describe('lottieContainer hardening & unpacking', () => {
     expect(detectSafeRasterMime(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe(
       'image/jpeg'
     );
+    // Reject loose 2-byte 'BM' header and unaligned AVIF spoofs
+    expect(
+      detectSafeRasterMime(new Uint8Array([0x42, 0x4d, 0x00, 0x00]))
+    ).toBeNull();
+    const validBmpHeader = new Uint8Array(20);
+    validBmpHeader[0] = 0x42;
+    validBmpHeader[1] = 0x4d;
+    validBmpHeader[14] = 40; // BITMAPINFOHEADER
+    expect(detectSafeRasterMime(validBmpHeader)).toBe('image/bmp');
     expect(
       detectSafeRasterMime(strToU8('<svg xmlns="http://www.w3.org/2000/svg"/>'))
     ).toBeNull();
