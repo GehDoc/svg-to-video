@@ -1,7 +1,7 @@
 # Roadmap: Multi-Format Input Architecture, Workerized Encoding & Lottie Support
 
 **GitHub Issue**: None (Multi-PR Architectural Epic)
-**Status**: 🔵 In Progress (PRs 1–4 completed; PR 5 PR #301 — `🟡 To be reviewed`)
+**Status**: 🟢 Completed (All 5 PRs Completed)
 
 ## 🎯 Objective
 
@@ -59,7 +59,7 @@ Lottie animations frequently have larger dimensions, longer durations, or higher
   - Implement `LottieRenderer` (Web Studio `lottie-web` canvas renderer) and `LottieCLIStrategy` (Puppeteer harness).
   - Generalize user-visible `"SVG"`-only copy across Web Studio (`Dropzone`, `ConfigPanel`, `LandingView`, `HeroStrip` using dynamic `inputFormatRegistry` labels/extensions), CLI/MCP descriptions, and update affected test selectors and visual baselines.
   - Add built-in Lottie sample(s), unit/CLI/MCP/E2E tests, and full Documentation, Security & SEO updates.
-- [ ] **PR 5 — `.lottie` (dotLottie) & `.tgs` Support** (`specs/pending/dotlottie-tgs-support.md`, PR #301 — `🟡 To be reviewed`)
+- [x] **PR 5 — `.lottie` (dotLottie) & `.tgs` Support** (`specs/completed/dotlottie-tgs-support.md`, PR #301, `v0.48.0`)
   - Add ZIP (`.lottie`) and gzip (`.tgs`) unpacking layers feeding into `LottieInputProvider` across CLI, MCP, and Web Studio.
 
 ---
@@ -71,3 +71,4 @@ Lottie animations frequently have larger dimensions, longer durations, or higher
 - 2026-12-07: Completed PR 3 (merged PR #295 into `main`, archived `specs/completed/encoding-worker.md`, released `v0.46.0`); PR 4 (`PR #300`) updated to `🟡 To be reviewed`.
 - 2026-12-07: Completed PR 4 (PR #300 approved, archived `specs/completed/lottie-json-support.md`, bumped to `0.47.0`).
 - 2026-12-08: Drafted & implemented PR 5 (PR #301, `specs/pending/dotlottie-tgs-support.md`) with bounded streaming `fflate` unpacking, Option 2 MCP binary-archive guidance, and external documentation alignment (`🟡 To be reviewed`).
+- 2026-12-08: Completed PR 5 (`.lottie` & `.tgs` + CLI/Web security hardening, bumped to `0.48.0`) and archived both specs to `specs/completed/`.

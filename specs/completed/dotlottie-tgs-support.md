@@ -1,7 +1,7 @@
 # Spec: dotLottie (.lottie) & Telegram Sticker (.tgs) Support (Web Studio, CLI & MCP)
 
 **GitHub Issue**: None — Part of [Multi-Format Input Roadmap](./multi-format-input-roadmap.md) (PR 5 of 5)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -13,8 +13,19 @@ Extend `svg-to-video` across **Web Studio**, **CLI**, and **MCP** to natively ac
 - **Key Dependencies**: Add `fflate` to root `package.json` and `web/package.json` (synchronizing `package-lock.json`); inspect `tests/pack.spec.ts` to verify npm distribution manifest cleanly includes only intended runtime files.
 - **Architecture**:
   - **Shared Hardened Container Unpacker (`shared/inputFormats/lottieContainer.ts`)**:
-    - Declare single-source safety limits (`MAX_COMPRESSED_BYTES = 25 MiB`, `MAX_DECOMPRESSED_TGS_BYTES = 16 MiB`, `MAX_ZIP_ENTRIES = 256`, `MAX_ZIP_ENTRY_BYTES = 16 MiB`, `MAX_ZIP_TOTAL_BYTES = 32 MiB`) to defeat gzip/zip bombs before memory exhaustion.
-    - **`decompressGzipBounded(bytes, limitBytes)`**: Feeds `fflate.Gunzip` in bounded 64 KiB chunks (`last = true` on the final chunk to enforce CRC32/ISIZE and reject truncated/trailing-corrupt streams), throwing immediately inside `ondata` when `totalBytes > limitBytes`, and decoding UTF-8 via `TextDecoder('utf-8', { fatal: true })`.
+    - Declare single-source safety limits (`MAX_COMPRESSED_BYTES = 25 MiB`, `MAX_DECOMPRESSED_TGS_BYTES = 16 MiB`, `MAX_ZIP_ENTRIES = 256`, `MAX_ZIP_ENTRY_BYTES = 16 MiB`, `MAX_ZIP_TOTAL_BYTES = 32 MiB`) and reduce chunked streaming slices (`STREAM_CHUNK_BYTES = 4096`) to defeat gzip/zip bombs and minimize transient `fflate` decompression heap amplification.
+    - Tighten raster magic-byte verification (`detectSafeRasterMime`) for BMP DIB header validation and 4-byte aligned ISOBMFF `avif`/`avis` brand checks.
+  - **Shared Lottie Validator (`shared/inputFormats/providers/LottieInputProvider.ts`)**:
+    - Strictly allowlist `fonts.list[].fFamily` (`/^[A-Za-z0-9 _.,-]+$/`, max 128 chars), validate `fStyle`/`fClass`/`fName`/`fOrigin`/`origin` types, block external font origins (`'g'`/`'t'`/`1`/`2`) when `fPath` is non-empty, and restrict data URI whitespace to ASCII `[ \t\r\n]` to defeat main-origin CSS injection into `FontManager.addFonts()` (`document.body`).
+    - Enforce `w`/`h` rounding `>= 1`, total pixel budget (`LOTTIE_MAX_PIXELS = 7680 * 4320`), `fr >= LOTTIE_MIN_FPS (0.01)`, max intrinsic duration (`LOTTIE_MAX_DURATION_SECONDS = 3600`), non-empty `segments` rejection, non-object layer rejection, image `asset.w`/`h` bounds, non-precomp non-empty raster `p` requirement, Footage (`t: 3`) rejection, text box width (`sz[0] > 0` when text is non-empty) infinite-loop guard, bounded AST nesting depth (`128`), precomposition cycle detection, repeater copy caps (`1000`), and track-matte count caps (`128`).
+  - **CLI & MCP Hardening (`src/`)**:
+    - `LottieCLIStrategy.ts`: Inject strict Puppeteer `<meta>` CSP (`default-src 'none'; script-src 'unsafe-inline'; img-src data:; style-src 'unsafe-inline'; font-src data:`), pass `autoloadSegments: false`, and allow `SAFE_FONT_DATA_URI_RE` in `setRequestInterception(true)` alongside `SAFE_RASTER_DATA_URI_RE`.
+    - `validateOptions.ts` & `src/index.ts`: Validate `--scale` (`0 < scale <= 4`), `--fps` (`1 <= fps <= 240`), `--duration` (`<= 3600`), post-scaling output dimensions against `MAX_DIMENSION_PIXELS` (`7680`) and pixel/frame budgets, `fs.statSync` file size bounds before `fs.readFileSync`, and bounded `ffmpegStderr`.
+    - `src/mcp.ts` & `src/utils/logger.ts`: Enforce hosted payload byte limits _before_ `detectInlineInputProvider()` (`JSON.parse`), stat `inputFilePath` before reading, tighten `isLoggerJsonOutput`, replace synchronous `execFileSync` with bounded-timeout async `execFile`, skip unused `JSDOM` allocation for Lottie, and cap inline Base64 response media size.
+  - **Web Studio Hardening (`web/`)**:
+    - Add Content-Security-Policy `<meta>` in `web/src/app/layout.tsx`, `autoloadSegments: false` + synchronous-load / generation guards in `LottieEngine.ts` + `LottieSamplePreview.tsx`, file size caps (`MAX_WEB_INPUT_BYTES`) + magic-byte prefix sniffing before `FileReader` in `ConfigPanel.tsx`/`inputFiles.ts`, `{ maxPayloadBytes }` in `Studio.tsx`, pixel/dimension caps in `useRenderer.ts`, hash/length `previewKey` in `useViewportPreview.ts`, and `URL.revokeObjectURL` cleanup.
+  - _(Original Container Spec Details Preserved)_:
+    - **`decompressGzipBounded(bytes, limitBytes)`**: Feeds `fflate.Gunzip` in bounded 4 KiB chunks (`last = true` on the final chunk to enforce CRC32/ISIZE and reject truncated/trailing-corrupt streams), throwing immediately inside `ondata` when `totalBytes > limitBytes`, and decoding UTF-8 via `TextDecoder('utf-8', { fatal: true })`.
     - **`extractZipEntriesBounded(bytes, limits)`**: Checks PKZIP magic bytes, validates `entryCount <= MAX_ZIP_ENTRIES` and `file.compression === 0 || file.compression === 8` (rejecting encrypted/unsupported methods) _before_ `file.start()`, ignores untrusted ZIP header `originalSize` values by enforcing per-entry and cumulative byte caps inside `file.ondata`, normalizes POSIX entry paths strictly (rejecting `..`, leading `/`, `\`, null bytes, and duplicate paths), and rejects corrupt/truncated streams.
     - **dotLottie v1 & v2 Resolution (`unpackDotLottie(bytes, options?)`)**:
       - Supports `{ inlineAssets?: boolean; maxPayloadBytes?: number }` + `WeakMap<InputBinaryData, ...>` memoization so repeated `canHandle` / `validate` / `probe` / render calls on immutable binary buffers avoid redundant decompression and multi-MB Base64 asset encoding when only dimensions/timing (`inlineAssets: false`) are needed.
@@ -108,8 +119,12 @@ _Reviewed by: Staff Full-Stack Architect (`609fb362-21b7-41d8-bcfa-551acd018173`
 - [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
   - [x] State atomicity, CSS hygiene, UI stability, and resource cleanup (`ImageBitmap.close()`, Puppeteer, temp dirs) verified
   - [x] Full verification suite passing cleanly after final edit
-- [x] **Subagent PR Review & Review Handover**
-  - [x] Complete independent subagent PR review (`git diff main`)
+- [x] **External Security Audit Hardening (`🔴` / `🟠` CLI, Core & Web Studio)**
+  - [x] Shared Core & CLI/MCP: `fonts.list` `fFamily` CSS-injection allowlist, `segments`/asset/text-box/repeater/precomp-cycle/depth DoS guards, `4 KiB` chunked decompression + tighter BMP/AVIF magic checks, `LottieCLIStrategy` CSP + font interception alignment, `validateOptions`/`src/index.ts` scale/fps/dimension/stat caps (`page.addScriptTag` compositing without `new Function`), and `src/mcp.ts` pre-parse byte cap + async `execFile` timeout
+  - [x] Web Studio: CSP `<meta>` in `layout.tsx`, pre-read file size caps + prefix sniffing, `Studio.tsx` `maxPayloadBytes`, `LottieEngine.ts` & `LottieSamplePreview.tsx` `autoloadSegments: false` + load-generation/error/bounds guards, `useRenderer.ts` pixel budget, `URL.revokeObjectURL` cleanup, and `docs/SECURITY.md` update
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent adversarial security reviews below (CLI/Core + Web Studio) and resolve all `🔴` / `🟠` findings
   - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
@@ -150,7 +165,32 @@ _Reviewed by: Staff Full-Stack Architect (`28a6dffa-6e08-458d-9207-648621fc55c8`
 
 ### 🚦 Verdict
 
-- 🟢 Ready for Human Review (0 action-required items; all recommendations and suggestions addressed and verified)
+- 🟢 Ready for Human Review — Follow-up verification audit (`a6986763-0963-4af6-8d76-cb652e919ed3`) caught 1 `🔴` blocker (`src/index.ts:707` `new Function` under `LottieCLIStrategy` CSP for `--format gif --transparent --bg-color`), which was replaced with `page.addScriptTag` (`window.__compositeFrame`), plus all `🟡` recommendations (whitespace-only `fPath` & raw `fFamily` regex, keyframe `.e` repeater checks, `LottieEngine` `7680` preview clamp) and `💡` suggestions (`ftyp` box-size bound, iterative precomp DFS, `ConfigPanel` file input reset, `useRenderer` post-finalize cancel check) cleanly resolved and verified.
+
+## 🛡️ Subagent Security Review
+
+_Reviewed by: External CLI & Core Security Auditor (`77b52437-d536-4fcf-a197-3c52ea0bd3ca`) + External Web Studio Security Auditor (`f8761233-9f86-40f8-8ddc-a97b08687460`); Security PR verification by Staff Full-Stack Architect (`a6986763-0963-4af6-8d76-cb652e919ed3`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- **CLI / MCP / Core**: `lottie_light_canvas` omits `ExpressionManager` (`eval`/`new Function`), `LottieInputProvider` validates schema/AST bounds, `lottieContainer.ts` uses `4 KiB` chunked `fflate` decompression, `LottieCLIStrategy` runs inside ephemeral Chromium with `<meta>` CSP + `setRequestInterception(true)`, and `src/mcp.ts` enforces pre-parse `MAX_HOSTED_PAYLOAD_BYTES` (`10 MiB`) and async `execFile` `180s` timeouts.
+- **Web Studio (Import, Previews, Player)**: `ConfigPanel`/`inputFiles.ts` enforce pre-read `25 MiB`/`32 MiB` caps, `Studio.tsx` passes `maxPayloadBytes`, `layout.tsx` enforces a `<meta>` Content-Security-Policy, `useRenderer.ts`/`LottieEngine.ts`/`LottieSamplePreview.tsx` enforce `7680x4320` pixel budgets and `autoloadSegments: false`, and `SampleCard`/`SampleModal` only render static build-time sample imports (`web/src/utils/samples.ts`).
+
+### 🔍 Security Findings _(All `🔴` & `🟠` Resolved)_
+
+- **CLI / MCP / Core (`77b52437-d536-4fcf-a197-3c52ea0bd3ca`)**:
+  - 🔴 Blocked `fonts.list[].fFamily` CSS injection (`SAFE_FONT_FAMILY_RE`), moved hosted MCP `MAX_HOSTED_PAYLOAD_BYTES` check before `detectInlineInputProvider()` (`JSON.parse`) and replaced `execFileSync` with async `execFile` + `SIGKILL` timeout, and capped `--scale` (`<= 4`), `--fps` (`<= 240`), duration (`<= 3600s`), output dimensions (`7680x4320`), total frames (`216,000`), repeater copies (`1000`), and cyclic precomp AST graphs.
+  - 🟠 Added `fs.statSync` pre-read caps, reduced `STREAM_CHUNK_BYTES` to `4096`, enforced integer `w`/`h >= 0.5` and non-empty `segments` rejection, tightened `isLoggerJsonOutput`, and allowed `SAFE_FONT_DATA_URI_RE` with `<meta>` CSP in `LottieCLIStrategy.ts`.
+  - 🟡 Tightened BMP DIB headers & ISOBMFF 4-byte aligned AVIF checks and ASCII base64 whitespace.
+- **Web Studio (`f8761233-9f86-40f8-8ddc-a97b08687460`)**:
+  - 🔴 Resolved `fonts.list[].fFamily` main-origin CSS injection and single-file DoS (`TextProperty` `sz[0] <= 0` infinite loop, `assets[].w`/`h` offscreen buffer bomb, repeater/track-matte caps).
+  - 🟠 Added `<meta http-equiv="Content-Security-Policy">` (`web/src/app/layout.tsx`), blocked same-origin `segments`/empty-`p`/`t: 3` requests (`autoloadSegments: false` + validator rules), enforced pre-read `file.size` caps and `maxPayloadBytes` in `ConfigPanel`/`Studio`, fixed `LottieEngine` `loadGeneration` increment & canvas disposal, and aligned `docs/SECURITY.md`.
+  - 🟡 Added `isMismatchedBinaryTextPayload` detection, direct `LottieEngine`/`LottieSamplePreview` validation & canvas clamping, FNV-1a fingerprint `previewKey`s, and `URL.revokeObjectURL` cleanup.
+  - 💡 `LottieRenderer` runs `lottie_light_canvas` in the document origin protected by AST/font validation + CSP; isolating Lottie playback into an opaque-origin `<iframe>` (matching `SvgRenderer`) remains a clean future hardening option.
+
+### 🚦 Security Verdict
+
+- 🟢 Approved with Hardening (all `🔴 Critical / High` and `🟠 Medium` findings from both external auditors resolved and verified across atomic CLI/Core and Web Studio commits)
 
 ## 📝 Change Log
 
@@ -159,3 +199,6 @@ _Reviewed by: Staff Full-Stack Architect (`28a6dffa-6e08-458d-9207-648621fc55c8`
 - 2026-12-08: Updated MCP strategy to Option 2 per maintainer decision (`inputFilePath` accepts `.lottie`/`.tgs` natively; `inputContent` remains UTF-8 text with explicit LLM extraction guidance in schemas, `SKILL.md`, and archive errors).
 - 2026-12-08: Implemented `lottieContainer.ts` (`fflate`), `DotLottieInputProvider`, `TgsInputProvider`, CLI & MCP integration, Web Studio binary viewport/preview wiring, docs/SEO updates, full unit/CLI/MCP/E2E coverage, and resolved all Subagent PR Review (`28a6dffa-6e08-458d-9207-648621fc55c8`) findings; verified full local suite and marked `🟡 To be reviewed`.
 - 2026-12-08: Applied all 10 findings from external technical documentation audit (`26d33bb4-32bb-49cf-8e5a-ffbed475d203`) across `dotlottie-tgs-support.md`, `multi-format-input-roadmap.md`, `CONTRIBUTING.md`, `LandingView`, `SECURITY.md`, `ANALYTICS.md`, `README.md`, `generate-seo-data.ts`, `MCP.md`, `skills/svg-to-video/SKILL.md`, and `ARCHITECTURE.md`.
+- 2026-12-08: Re-opened to `🔵 In Progress` to apply two atomic security hardening commits covering findings from independent CLI/Core (`77b52437-d536-4fcf-a197-3c52ea0bd3ca`) and Web Studio (`f8761233-9f86-40f8-8ddc-a97b08687460`) external security audits.
+- 2026-12-08: Integrated mandatory adversarial security reviews into `AGENTS.md`, `CONTRIBUTING.md`, `specs/template.md`, and `.github/pull_request_template.md` (`68b06f3`), resolved follow-up `a6986763-0963-4af6-8d76-cb652e919ed3` findings (including `page.addScriptTag` compositing under Lottie CSP), recorded `## 🛡️ Subagent Security Review`, and restored status to `🟡 To be reviewed`.
+- 2026-12-08: Prepared release `v0.48.0`, bumped package versions, and archived spec to `specs/completed/dotlottie-tgs-support.md` (`🟢 Completed`).
