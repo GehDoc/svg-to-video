@@ -390,6 +390,7 @@ All significant modifications, refactoring tasks, or new features follow this fl
    - Compose and post the Release Title and Release Notes as a PR comment following the [Release Title & Note Guidelines](#-release-title--note-guidelines).
    - Merge the Pull Request to `main` (branch deletion is automatic on GitHub).
    - Tag `vX.Y.Z` is pushed to trigger the automated release pipeline, or published via `gh release create`.
+   - **External Surfaces Release Sync**: Complete steps 8–10 of the [SEO & Metadata Audit Checklist](#-seo--metadata-audit-checklist) immediately after releasing `vX.Y.Z`: sync GitHub repository description/URL/topics (swapping topics cleanly within GitHub's 20-topic cap), prepare updated Docker Hub Short Description & Overview copy, and sync the HuggingFace Space README/Python wrapper.
 
 ---
 
@@ -628,19 +629,19 @@ When adding new features or core capabilities, systematically update public-faci
    - Verify changes using `npm run test:mcp`, which enforces automated contract assertions on `mcp.json` schema compliance.
 7. **`README.md`**:
    - Audit both the top-level value propositions and feature lists under **"🌟 Why SVG to Video?"** (highlighting user-facing capabilities like rate-control, transparency, formats) and the CLI/web quick start usage blocks and code examples. Ensure links pointing to the Web Studio include UTM tracking parameters (`?utm_source=readme&utm_medium=docs`) per the [Inbound Traffic & UTM Tracking Guidelines in docs/ANALYTICS.md](./docs/ANALYTICS.md#inbound-traffic--utm-tracking-guidelines).
-8. **GitHub Repository Metadata**:
+8. **GitHub Repository Metadata** _(post-release `vX.Y.Z`)_:
    - Update repository **Description** in GitHub repository settings.
    - Update repository **Website/About** URL with UTM tracking (`https://gehdoc.github.io/svg-to-video/?utm_source=github_repo_about`) per [docs/ANALYTICS.md](./docs/ANALYTICS.md#inbound-traffic--utm-tracking-guidelines).
-   - Update repository **Topics** (tags) via GitHub Web UI or GitHub CLI:
+   - Update repository **Topics** (tags) via GitHub Web UI or GitHub CLI (note: GitHub enforces a **20-topic maximum**; inspect existing topics with `gh repo view --json repositoryTopics` and use `--remove-topic` + `--add-topic` swaps if already at 20):
      ```bash
      gh repo edit \
        --description "High-fidelity SVG (CSS/SMIL) & Lottie (.json, .lottie, .tgs) converter to MP4, WebM, MKV, MOV, GIF & aPNG with transparency" \
        --add-topic "svg,lottie,dotlottie,tgs,video,converter,apng,gif,webm,mp4,mcp"
      ```
-9. **Docker Hub Overview Metadata**:
-   - Manually update the repository **Overview** text and **Short Description** on Docker Hub ([hub.docker.com/r/gehdoc/svg-to-video](https://hub.docker.com/r/gehdoc/svg-to-video)) via the web UI whenever releasing new features or updating documentation.
-10. **HuggingFace Space README** _(manual)_:
-    - If the MCP interface, setup instructions, or environment variables changed, update the README in the [`GehDoc/svg-to-video-mcp`](https://huggingface.co/GehDoc/svg-to-video-mcp) HuggingFace repository. The Space is backed by a Python wrapper (not a Dockerfile) and requires **Python development** for any hosting-layer changes.
+9. **Docker Hub Overview Metadata** _(manual, post-release `vX.Y.Z`)_:
+   - Prepare ready-to-paste **Short Description** (`<= 100` chars) and **Overview** Markdown whenever releasing new formats, CLI options, or MCP modes, and update [hub.docker.com/r/gehdoc/svg-to-video](https://hub.docker.com/r/gehdoc/svg-to-video) via the web UI.
+10. **HuggingFace Space README & App** _(manual, post-release `vX.Y.Z`)_:
+    - Verify whether the MCP interface, input format guidance, setup instructions, or environment variables changed, and update the [`GehDoc/svg-to-video-mcp`](https://huggingface.co/GehDoc/svg-to-video-mcp) HuggingFace repository (`README.md` / Python wrapper). The Space is backed by a Python wrapper (not a Dockerfile) and requires **Python development** for any hosting-layer changes.
 
 ---
 
