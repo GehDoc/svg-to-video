@@ -195,6 +195,7 @@ export const ConfigPanel = ({
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     if (e.target.files?.[0]) processFile(e.target.files[0], 'file-picker');
+    e.target.value = '';
   };
 
   const handleDrop = (e: React.DragEvent) => {

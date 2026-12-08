@@ -62,6 +62,22 @@ export class LottieEngine implements AnimationRendererHandle {
     targetWidth: number,
     targetHeight: number
   ): Promise<void> {
+    if (
+      !Number.isFinite(targetWidth) ||
+      !Number.isFinite(targetHeight) ||
+      targetWidth < 1 ||
+      targetHeight < 1 ||
+      targetWidth > 7680 ||
+      targetHeight > 7680 ||
+      targetWidth * targetHeight > 7680 * 4320
+    ) {
+      return Promise.reject(
+        new Error(
+          `Lottie preview dimensions ${targetWidth}x${targetHeight} exceed safe browser canvas limits.`
+        )
+      );
+    }
+
     let rawJson: string;
     try {
       rawJson = resolveLottieJsonData(source);

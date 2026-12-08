@@ -302,6 +302,10 @@ export const useRenderer = (
         });
 
         const blob = await session.finalize();
+        if (cancelRef.current) {
+          handleCancellation();
+          return;
+        }
         const url = URL.createObjectURL(blob);
         setState({ isRendering: false, progress: 100, status: 'Done!' });
 
