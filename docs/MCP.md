@@ -201,8 +201,8 @@ Once connected, agent operators can use natural prompts to trigger media renderi
 
   > _"Inspect `animation.svg` or `orbit.json` using `inspect_svg_animation` and tell me its detected `inputFormat`, `estimatedDurationSeconds`, `dimensions`, and `nativeFps`."_
 
-- **Convert Lottie JSON**:
-  > _"Convert `animation.json` using `render_svg_to_video` into an animated GIF preserving transparency."_
+- **Convert Lottie / dotLottie / Telegram Stickers**:
+  > _"Convert `animation.json`, `sticker.lottie`, or `sticker.tgs` using `render_svg_to_video` into an animated GIF preserving transparency."_
 
 ## 🌐 Online Playgrounds & Hosted Sandboxes
 

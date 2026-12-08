@@ -51,7 +51,7 @@
     "Open the <a href=\"https://gehdoc.github.io/svg-to-video/?utm_source=readme&amp;utm_medium=docs\">Web Studio</a>.",
     "Drag and drop your <code>.svg</code>, <code>.json</code> (Lottie), <code>.lottie</code> (dotLottie), or <code>.tgs</code> (Telegram sticker) file, or test the engine instantly with 1-click built-in samples.",
     "Review auto-detected dimensions, duration, and (for Lottie) native FPS, adjusting settings as needed.",
-    "Select your format, toggle <strong>Transparent Background</strong> if needed, and ensure <strong>High-Fidelity Capture</strong> is enabled for best results.",
+    "Select your format, toggle <strong>Transparent Background</strong> if needed, and ensure <strong>High-Fidelity Capture</strong> (for SVGs) is enabled for best results.",
     "Click <strong>Export</strong>."
   ],
   "cliSnippet": "# Node.js (auto-detected duration)\nnpx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir\n\n# Node.js (Lottie .json / .lottie / .tgs with auto-detected duration & transparent GIF)\nnpx -y -p @gehdoc/svg-to-video svg-to-video animation.lottie 30 ./out-dir --format gif --transparent\n\n# Node.js (explicit duration & GIF output)\nnpx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir -d 5 --format gif --transparent\n\n# Node.js (custom resolution dimensions e.g. vertical 1080x1920)\nnpx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir --resolution 1080x1920\n\n# Node.js (custom bitrate, CRF, and quality)\nnpx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir --bitrate 5M --crf 18 --quality 80\n\n# Node.js (animated PNG output with play-once / no loop)\nnpx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir -d 5 --format apng --no-loop\n\n# Docker (zero local dependencies; requires --shm-size=2gb for Chromium rendering; add :Z to -v for SELinux / Fedora)\ndocker run --rm --shm-size=2gb -e PUPPETEER_ARGS=\"--no-sandbox\" -v $(pwd):/data:Z gehdoc/svg-to-video /data/input.svg 60 /data/out-dir -d 5 --format gif",
@@ -264,5 +264,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-12-08T00:46:13.112Z"
+  "lastUpdated": "2026-12-08T06:43:07.376Z"
 }

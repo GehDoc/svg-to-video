@@ -69,7 +69,7 @@ Explore our **[Visual Gallery (Storybook)](https://gehdoc.github.io/svg-to-video
 1. Open the [Web Studio](https://gehdoc.github.io/svg-to-video/?utm_source=readme&utm_medium=docs).
 2. Drag and drop your `.svg`, `.json` (Lottie), `.lottie` (dotLottie), or `.tgs` (Telegram sticker) file, or test the engine instantly with 1-click built-in samples.
 3. Review auto-detected dimensions, duration, and (for Lottie) native FPS, adjusting settings as needed.
-4. Select your format, toggle **Transparent Background** if needed, and ensure **High-Fidelity Capture** is enabled for best results.
+4. Select your format, toggle **Transparent Background** if needed, and ensure **High-Fidelity Capture** (for SVGs) is enabled for best results.
 5. Click **Export**.
 
 ---

@@ -631,8 +631,8 @@ When adding new features or core capabilities, systematically update public-faci
    - Update repository **Topics** (tags) via GitHub Web UI or GitHub CLI:
      ```bash
      gh repo edit \
-       --description "High-fidelity SVG (CSS/SMIL) & Lottie (.json) converter to MP4, WebM, MKV, MOV, GIF & aPNG with transparency" \
-       --add-topic "svg,lottie,video,converter,apng,gif,webm,mp4,mcp"
+       --description "High-fidelity SVG (CSS/SMIL) & Lottie (.json, .lottie, .tgs) converter to MP4, WebM, MKV, MOV, GIF & aPNG with transparency" \
+       --add-topic "svg,lottie,dotlottie,tgs,video,converter,apng,gif,webm,mp4,mcp"
      ```
 9. **Docker Hub Overview Metadata**:
    - Manually update the repository **Overview** text and **Short Description** on Docker Hub ([hub.docker.com/r/gehdoc/svg-to-video](https://hub.docker.com/r/gehdoc/svg-to-video)) via the web UI whenever releasing new features or updating documentation.

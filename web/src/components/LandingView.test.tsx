@@ -15,7 +15,7 @@ test('LandingView renders welcome prompt, sample cards, and trust badges', () =>
 
   expect(
     screen.getByText(
-      /Upload your animated SVG or Lottie JSON on the left, or test the engine instantly/i
+      /Upload your animated SVG or Lottie \(\.json, \.lottie, \.tgs\) on the left, or test the engine instantly/i
     )
   ).toBeInTheDocument();
   expect(screen.getByText(/Rocket Launch/i)).toBeInTheDocument();

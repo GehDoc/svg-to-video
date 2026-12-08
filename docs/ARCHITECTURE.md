@@ -90,16 +90,17 @@ flowchart LR
 
 ### Source files and their roles
 
-| Source                                           | Field(s) populated         | Parser                                   |
-| ------------------------------------------------ | -------------------------- | ---------------------------------------- |
-| Script inline (`headline`)                       | `headline`                 | Hardcoded UI copy — **update in script** |
-| Script inline (`tagline`)                        | `tagline`                  | Hardcoded UI copy — **update in script** |
-| Script inline (`formatComparisons`)              | `formatComparisons[]`      | Hardcoded (pending `docs/FORMATS.md`)    |
-| `README.md → ## 🌟 Why SVG to Video?`            | `features[]`               | `parseWhySection()`                      |
-| `README.md → ## 🌐 Web Studio → ### Quick Start` | `quickStartSteps[]`        | `parseQuickStart()`                      |
-| `README.md → ## 🚀 CLI / Docker Tool`            | `cliSnippet`               | `parseCliCommands()`                     |
-| `README.md → ## 🤖 AI Agent & MCP Integration`   | `mcpSnippet`               | `parseMcpConfig()`                       |
-| `docs/FAQ.md` (`### Q: …` / `## Q: …`)           | `faq[]`, `faqCategories[]` | `parseFaq()`                             |
+| Source                                           | Field(s) populated         | Parser                                    |
+| ------------------------------------------------ | -------------------------- | ----------------------------------------- |
+| Script inline (`headline`)                       | `headline`                 | Hardcoded UI copy — **update in script**  |
+| Script inline (`tagline`)                        | `tagline`                  | Hardcoded UI copy — **update in script**  |
+| Script inline (`formatComparisons`)              | `formatComparisons[]`      | Hardcoded (pending `docs/FORMATS.md`)     |
+| `README.md → ## 🌟 Why SVG to Video?`            | `features[]`               | `parseWhySection()`                       |
+| `README.md → ## 🌐 Web Studio → ### Quick Start` | `quickStartSteps[]`        | `parseQuickStart()`                       |
+| `README.md → ## 🚀 CLI / Docker Tool`            | `cliSnippet`, `cliSection` | `parseCliCommands()`, `parseCliSection()` |
+| `README.md → ## 🤖 AI Agent & MCP Integration`   | `mcpSnippet`, `mcpSection` | `parseMcpConfig()`, `parseMcpSection()`   |
+| `README.md → ### 🌐 Interactive MCP Playgrounds` | `mcpPlaygroundsSection`    | `parseMcpPlaygroundsSection()`            |
+| `docs/FAQ.md` (`### Q: …` / `## Q: …`)           | `faq[]`, `faqCategories[]` | `parseFaq()`                              |
 
 ### Hardcoded UI copy in the script
 

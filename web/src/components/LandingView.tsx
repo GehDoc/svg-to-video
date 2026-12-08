@@ -14,8 +14,9 @@ export const LandingView = ({ onSelectSample }: LandingViewProps) => {
         {/* Welcome Prompt */}
         <header className="landing-hero">
           <p className="landing-subtitle">
-            Upload your animated SVG or Lottie JSON on the left, or test the
-            engine instantly with one of our sample animations.
+            Upload your animated SVG or Lottie (.json, .lottie, .tgs) on the
+            left, or test the engine instantly with one of our sample
+            animations.
           </p>
         </header>
 

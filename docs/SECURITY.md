@@ -10,7 +10,7 @@ This document outlines the security architecture, sandboxing model, and pre-flig
 
 ### 1. Subprocess Execution & Parameter Safety
 
-- **No Shell Interpolation**: All internal CLI and FFmpeg invocations use `child_process.spawn`, `execFileSync`, or argument arrays (e.g. `child_process.spawn(ffmpegPath, args, { stdio: ['pipe', 'pipe', 'pipe'] })` or `execFileSync('npx', args)`). Shell execution strings (`child_process.exec('/bin/sh')`) are strictly forbidden to prevent shell injection vulnerabilities.
+- **No Shell Interpolation**: All internal CLI and FFmpeg invocations use `child_process.spawn`, `execFileSync`, or argument arrays (e.g. `child_process.spawn(ffmpegPath, args, { stdio: ['pipe', 'ignore', 'pipe'] })` or `execFileSync('npx', args)`). Shell execution strings (`child_process.exec('/bin/sh')`) are strictly forbidden to prevent shell injection vulnerabilities.
 - **FFmpeg Executable Validation**: Custom FFmpeg paths supplied via `--ffmpeg-path` or `FFMPEG_PATH` / `FFMPEG_EXECUTABLE_PATH` are validated to exist on disk via `fs.existsSync()` before spawning, and are executed directly via typed argument arrays without shell interpolation.
 - **Machine Payload Boundaries**: Machine interfaces (`--json`) enforce closed, typed JSON payloads (`LoggerJsonOutput`) validated at runtime with type guards (`isLoggerJsonOutput`) to prevent improper data deserialization.
 
@@ -30,7 +30,7 @@ This document outlines the security architecture, sandboxing model, and pre-flig
 - **Hosted Sandboxing Mode (`MCP_HOSTED=true`)**: When running in hosted or multi-tenant environments, setting `MCP_HOSTED=true` (or passing `--hosted`) automatically enforces path traversal rejection:
   - Omits local filesystem path parameters (`inputFilePath`, `svgFilePath`, and `outDir`) from the MCP tool schemas exposed to clients.
   - Rejects any requests providing local filesystem paths (`inputFilePath`, `svgFilePath`, or custom `outDir`).
-  - Restricts rendering input strictly to raw inline `inputContent` (or legacy `svgContent` alias).
+  - Restricts rendering input strictly to raw inline `inputContent` (or legacy `svgContent` alias), capped by `MAX_HOSTED_PAYLOAD_BYTES` (`10 MiB`), and rejects binary `.lottie`/`.tgs` archive payloads passed to `inputContent` with explicit archive-extraction guidance (`INLINE_ARCHIVE_HINT`).
   - Cleans up ephemeral `/tmp/` processing directories immediately after generating base64 in-band media responses.
   - Telemetry logs security path rejections under the `file-load` Umami event with `rejectionReason: "path-traversal-blocked"`.
 - **Docker Sandboxing**: For cloud agents or untrusted third-party SVG processing, running `svg-to-video` inside Docker (`docker run --rm -p 8080:8080 --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" gehdoc/svg-to-video --mcp`) provides complete OS-level container isolation.

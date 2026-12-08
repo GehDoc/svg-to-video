@@ -36,8 +36,10 @@ When asked to generate a video or GIF from an SVG, Lottie `.json`, `.lottie`, or
    # Animated SVG to transparent WebM
    npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir -d 5 --resolution 1080x1920 --format webm --transparent --json
 
-   # Lottie (.json) to transparent GIF (auto-detected duration)
+   # Lottie (.json), dotLottie (.lottie), or Telegram sticker (.tgs) to transparent GIF (auto-detected duration)
    npx -y -p @gehdoc/svg-to-video svg-to-video animation.json 30 ./out-dir --format gif --transparent --json
+   npx -y -p @gehdoc/svg-to-video svg-to-video sticker.lottie 30 ./out-dir --format gif --transparent --json
+   npx -y -p @gehdoc/svg-to-video svg-to-video sticker.tgs 60 ./out-dir --format webm --transparent --json
    ```
 
 3. **Option C: Via Docker (Containerized SSE Server)**:

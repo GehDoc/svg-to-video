@@ -428,7 +428,6 @@ try {
     // UI headline: concise, display-friendly — intentionally NOT sourced from
     // package.json (which contains technical npm descriptions, not UI copy).
     headline: 'High-Fidelity SVG & Lottie Animation to Video Studio',
-    // UI tagline: single sentence, no parenthetical format lists.
     tagline:
       'Transform animated SVGs (CSS & SMIL) and Lottie (.json, .lottie, .tgs) into MP4, WebM, MKV, MOV, aPNG, or GIF with full alpha-channel transparency — directly in your browser or via CLI/MCP.',
     features,
