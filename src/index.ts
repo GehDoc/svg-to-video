@@ -667,6 +667,12 @@ async function renderAndEncodeFrames(params: {
       params.transparent && params.bgColor && params.needsColorKeying
     );
 
+    if (shouldKey) {
+      await page.addScriptTag({
+        content: `window.__compositeFrame = ${compositeFrame.toString()};`,
+      });
+    }
+
     const progressInterval = Math.max(1, Math.floor(params.totalFrames * 0.05));
 
     params.logger.info('📸 Rendering frames with Puppeteer...');
@@ -688,7 +694,7 @@ async function renderAndEncodeFrames(params: {
         const rawScreenshotBuffer = await page.screenshot(screenshotOptions);
         const b64Input = Buffer.from(rawScreenshotBuffer).toString('base64');
         const keyedBase64 = await page.evaluate(
-          async (compositeFnStr, b64, bg, w, h) => {
+          async (b64, bg, w, h) => {
             let canvas = document.getElementById(
               'matte-canvas'
             ) as HTMLCanvasElement;
@@ -704,11 +710,17 @@ async function renderAndEncodeFrames(params: {
             const img = new Image();
             img.src = 'data:image/png;base64,' + b64;
             await img.decode();
-            const compositeFn = new Function('return ' + compositeFnStr)();
+            const compositeFn = (
+              window as unknown as {
+                __compositeFrame?: typeof compositeFrame;
+              }
+            ).__compositeFrame;
+            if (!compositeFn) {
+              throw new Error('Matte compositing helper is not initialized.');
+            }
             compositeFn(ctx, img, w, h, bg, true);
             return canvas.toDataURL('image/png').split(',')[1];
           },
-          compositeFrame.toString(),
           b64Input,
           params.bgColor,
           width,

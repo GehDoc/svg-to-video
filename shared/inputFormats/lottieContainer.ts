@@ -329,7 +329,11 @@ export function detectSafeRasterMime(bytes: Uint8Array): string | null {
     if (majorBrand === 'avif' || majorBrand === 'avis') {
       return 'image/avif';
     }
-    const brandLimit = Math.min(bytes.length, 64);
+    const boxSize = new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(
+      0,
+      false
+    );
+    const brandLimit = Math.min(bytes.length, boxSize >= 12 ? boxSize : 64, 64);
     for (let offset = 16; offset + 4 <= brandLimit; offset += 4) {
       const compatBrand = ascii.decode(bytes.subarray(offset, offset + 4));
       if (compatBrand === 'avif' || compatBrand === 'avis') {

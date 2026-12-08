@@ -781,6 +781,22 @@ describe('CLI Functionality', () => {
       assert.ok(fs.existsSync(tgsOutFile));
       const tgsMeta = getProbeMetadata(tgsOutFile);
       assert.match(tgsMeta['TAG:comment'], /^Converted from TGS by/);
+
+      // Verify transparent GIF + --bg-color color-keyed compositing works under LottieCLIStrategy strict CSP (no unsafe-eval)
+      const gifOutDir = `${outputDir}/dotlottie-gif-out`;
+      const gifRes = runCli([
+        dotLottieInput,
+        '10',
+        gifOutDir,
+        '--format',
+        'gif',
+        '--transparent',
+        '--bg-color',
+        '#ffffff',
+        '--force',
+      ]);
+      assert.strictEqual(gifRes.status, 0, gifRes.stderr);
+      assert.ok(fs.existsSync(`${gifOutDir}/lottie-dot.gif`));
     });
   });
 });

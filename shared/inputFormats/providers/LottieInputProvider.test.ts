@@ -327,7 +327,7 @@ describe('LottieInputProvider', () => {
     });
     expect(provider.validate(cyclicPrecomp).valid).toBe(false);
 
-    // Excessive repeater copy count
+    // Excessive repeater copy count (static and keyframe end value)
     const massiveRepeater = JSON.stringify({
       ...base,
       layers: [
@@ -338,6 +338,31 @@ describe('LottieInputProvider', () => {
       ],
     });
     expect(provider.validate(massiveRepeater).valid).toBe(false);
+
+    const massiveKeyframeRepeater = JSON.stringify({
+      ...base,
+      layers: [
+        {
+          ty: 4,
+          shapes: [
+            { ty: 'rp', c: { a: 1, k: [{ t: 0, s: [1], e: [10000] }] } },
+          ],
+        },
+      ],
+    });
+    expect(provider.validate(massiveKeyframeRepeater).valid).toBe(false);
+
+    // Whitespace-only fPath rejected
+    expect(
+      provider.validate(
+        JSON.stringify({
+          ...base,
+          fonts: {
+            list: [{ fFamily: 'Roboto', fOrigin: 'g', fPath: '   ' }],
+          },
+        })
+      ).valid
+    ).toBe(false);
 
     // Fractional dimension rounding to 0 & duration explosion via tiny fps
     expect(provider.validate(JSON.stringify({ ...base, w: 0.4 })).valid).toBe(

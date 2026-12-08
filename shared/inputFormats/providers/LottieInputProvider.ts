@@ -175,8 +175,8 @@ function validateFonts(fonts: unknown): string | null {
       const familyVal = font.fFamily.trim();
       if (
         familyVal.length === 0 ||
-        familyVal.length > MAX_FONT_IDENT_LENGTH ||
-        !SAFE_FONT_FAMILY_RE.test(familyVal)
+        font.fFamily.length > MAX_FONT_IDENT_LENGTH ||
+        !SAFE_FONT_FAMILY_RE.test(font.fFamily)
       ) {
         return 'Invalid or unsafe Lottie font family (fonts.list[].fFamily): contains disallowed characters or exceeds max length.';
       }
@@ -210,6 +210,9 @@ function validateFonts(fonts: unknown): string | null {
         return 'Invalid Lottie JSON: fonts.list[].fPath must be a string.';
       }
       const pathVal = font.fPath.trim();
+      if (font.fPath.length > 0 && pathVal === '') {
+        return 'Invalid Lottie JSON: fonts.list[].fPath must not be whitespace-only.';
+      }
       if (pathVal !== '') {
         if (
           font.fOrigin === 'g' ||
@@ -252,6 +255,16 @@ function validateTextLayerBox(layer: Record<string, unknown>): string | null {
   return null;
 }
 
+function exceedsEndpointCap(val: unknown, maxVal: number): boolean {
+  if (typeof val === 'number') {
+    return !Number.isFinite(val) || val > maxVal;
+  }
+  if (Array.isArray(val) && typeof val[0] === 'number') {
+    return !Number.isFinite(val[0]) || val[0] > maxVal;
+  }
+  return false;
+}
+
 function exceedsNumericCap(val: unknown, maxVal: number): boolean {
   if (typeof val === 'number') {
     return !Number.isFinite(val) || val > maxVal;
@@ -262,12 +275,10 @@ function exceedsNumericCap(val: unknown, maxVal: number): boolean {
         return !Number.isFinite(entry) || entry > maxVal;
       }
       if (isPlainObject(entry)) {
-        if (Array.isArray(entry.s) && typeof entry.s[0] === 'number') {
-          return entry.s[0] > maxVal;
-        }
-        if (typeof entry.s === 'number') {
-          return entry.s > maxVal;
-        }
+        return (
+          exceedsEndpointCap(entry.s, maxVal) ||
+          exceedsEndpointCap(entry.e, maxVal)
+        );
       }
       return false;
     });
@@ -304,16 +315,29 @@ function detectPrecompCycle(rootLayers: unknown[], assets: unknown): boolean {
   }
 
   const state = new Map<string, 1 | 2>();
-  const hasCycleFrom = (id: string): boolean => {
-    const cur = state.get(id);
-    if (cur === 1) return true;
-    if (cur === 2) return false;
-    state.set(id, 1);
-    const deps = precompRefs.get(id) ?? [];
-    for (const dep of deps) {
-      if (hasCycleFrom(dep)) return true;
+  const hasCycleFrom = (startId: string): boolean => {
+    if (state.get(startId) === 2) return false;
+    const dfsStack: Array<{ id: string; nextIdx: number }> = [
+      { id: startId, nextIdx: 0 },
+    ];
+    state.set(startId, 1);
+
+    while (dfsStack.length > 0) {
+      const top = dfsStack[dfsStack.length - 1];
+      const deps = precompRefs.get(top.id) ?? [];
+      if (top.nextIdx >= deps.length) {
+        state.set(top.id, 2);
+        dfsStack.pop();
+        continue;
+      }
+      const dep = deps[top.nextIdx++];
+      const depState = state.get(dep);
+      if (depState === 1) return true;
+      if (!depState && precompRefs.has(dep)) {
+        state.set(dep, 1);
+        dfsStack.push({ id: dep, nextIdx: 0 });
+      }
     }
-    state.set(id, 2);
     return false;
   };
 
