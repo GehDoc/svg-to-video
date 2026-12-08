@@ -18,12 +18,13 @@ You are an AI collaborator working on the `svg-to-video` project. To ensure cons
 
 2. **Spec-First Mentality & Subagent Spec Review**:
    - **No speculative coding**: Do not write functional code until a corresponding specification exists in `specs/pending/`.
-   - **Autonomous Subagent Spec Review (Spawned Subagent Mandatory)**: Before presenting the spec to the human developer for kickoff approval, you **MUST** spawn an independent, fresh-context, read-only review subagent (`invoke_subagent`) — never self-review inline within the authoring conversation — to critically evaluate the draft:
+   - **Autonomous Subagent Spec Review (Spawned Subagent Mandatory)**: Before presenting the spec to the human developer for kickoff approval, you **MUST** spawn an independent, fresh-context, read-only review subagent (`invoke_subagent`) — never self-review inline within the authoring conversation — to critically evaluate the draft (including trust boundaries and threat vectors):
      - **Persona Selection**: Dynamically match the reviewer to the spec's target components:
-       - _CLI / MCP / Puppeteer_: Senior Node.js & Systems Engineer (subprocess `execFileSync` safety, FFmpeg stdin backpressure, Puppeteer & temp-dir lifecycle cleanup, runtime type guards, MCP schema parity).
-       - _Web Studio / Rendering_: Senior Frontend & WebCodecs Engineer (WebCodecs/Canvas/`OffscreenCanvas`/Web Worker memory & `ImageBitmap.close()`, Bake & Clean DOM/CSS fidelity, state atomicity, UI layout stability, CSS hygiene, hermetic Playwright/Vitest tests).
+       - _CLI / MCP / Puppeteer_: Senior Node.js & Systems Engineer (subprocess `execFile` / `execFileSync` safety, FFmpeg stdin backpressure, Puppeteer & temp-dir lifecycle cleanup, runtime type guards, MCP schema parity, input/output resource limits).
+       - _Web Studio / Rendering_: Senior Frontend & WebCodecs Engineer (WebCodecs/Canvas/`OffscreenCanvas`/Web Worker memory & `ImageBitmap.close()`, Bake & Clean DOM/CSS fidelity, main-origin vs iframe isolation, CSP, pre-read size bounds, state atomicity, UI layout stability, CSS hygiene, hermetic Playwright/Vitest tests).
        - _Full-Stack / Shared Contracts_: Staff Full-Stack Architect (`shared/` single-source-of-truth contracts, CLI/MCP/Web symmetry, backwards compatibility, failure modes).
        - _CI / Tooling / SEO_: Principal DevEx Engineer (CI workflow speed, hermetic tests, npm/Docker footprint, build-time SEO script contracts).
+       - _Security & Sandboxing_: External Adversarial Security Auditor (split into **CLI/Core** and **Web Studio** auditors whenever changes touch untrusted input parsing, archives, renderers, previews, subprocesses, or sandboxing).
      - **Review Feedback Tiers**: Categorize findings into:
        - `🔴 Blockers`: Architectural flaws, memory/resource leaks, security gaps, or missing contract mandates.
        - `🟡 Recommendations`: Practical improvements, edge-case handling, or test coverage additions.
@@ -47,15 +48,18 @@ You are an AI collaborator working on the `svg-to-video` project. To ensure cons
    - `mcp.json` (MCP server registry manifest description and metadata)
    - GitHub Repository Metadata (Description & Topics via `gh repo edit`)
    - **External surfaces** _(manual)_: Check HuggingFace Space README and Docker Hub overview per the [SEO & Metadata Audit Checklist in CONTRIBUTING.md](./CONTRIBUTING.md#-seo--metadata-audit-checklist).
-7. **Subagent PR Review & Review Handover (`🟡 To be reviewed`)**: Once code, tests, documentation, security, and SEO audits are complete and verified:
+7. **Subagent PR & Security Reviews and Review Handover (`🟡 To be reviewed`)**: Once code, tests, documentation, security, and SEO audits are complete and verified:
    - **Autonomous Subagent PR Review (Spawned Subagent Mandatory)**: Before marking the spec `🟡 To be reviewed` or requesting human review, you **MUST** spawn an independent, fresh-context, read-only review subagent (`invoke_subagent`) — never self-review inline — to review the full `git diff main`:
      - Verify scope strictly matches the approved spec and ensure debug logs and unnecessary diffs are removed.
-     - Audit against project architectural, security, and UI mandates (state atomicity, CSS hygiene / no inline styles or `!important`, `ImageBitmap`/Worker/Puppeteer/temp-dir cleanup, `execFileSync` & runtime type guards, hermetic tests).
+     - Audit against project architectural, security, and UI mandates (state atomicity, CSS hygiene / no inline styles or `!important`, `ImageBitmap`/Worker/Puppeteer/temp-dir cleanup, subprocess & runtime type guards, hermetic tests).
      - Verify Documentation, Security & SEO Pre-Flight completeness.
      - Record the reviewer persona, subagent conversation ID, findings, and verdict (`🟢 Ready for Human Review` / `🔴 Action Required`) under `## 🕵️ Subagent PR Review` in the spec. Resolve any `🔴 Action Required` findings before handover.
+   - **Autonomous Subagent Security Review (Spawned Subagent Mandatory for Surface/Parser/Renderer Changes)**: Whenever changes touch untrusted input formats, archives/decompression, file uploads, previews/samples, players/renderers, CSP/headers, CLI resource limits, subprocesses, or MCP sandboxing, spawn independent, fresh-context, read-only adversarial security auditor(s) (`invoke_subagent` — split into separate **CLI/Core** and **Web Studio** auditors when both surfaces are affected):
+     - Audit ingest bounds (pre-read `statSync`/`file.size` & pre-parse byte limits), DoS amplification (dimensions/pixels/frames/cycles/chunk overshoot), DOM/CSS/XSS/SSRF injection across previews & renderers, main-origin vs sandboxed-iframe trust boundaries, CSP directives, and `docs/SECURITY.md` claim verification.
+     - Record reviewer persona(s), subagent conversation ID(s), categorized findings (`🔴 Critical / High`, `🟠 Medium`, `🟡 Low / Hardening`, `💡 Defense-in-Depth`), and verdict under `## 🛡️ Subagent Security Review` in the spec. Resolve all `🔴 Critical / High` and `🟠 Medium` findings (and verify with re-review/tests) before handover, using atomic commits per surface (`CLI/Core`, `Web Studio`) when appropriate.
    - Mark the active spec status as `🟡 To be reviewed` (keep file in `specs/pending/`).
    - Commit all changes and push the branch to `origin`.
-   - Update the Pull Request with the Subagent PR Review verdict and verification evidence, and indicate the spec is ready for human review.
+   - Update the Pull Request with both the Subagent PR Review and Subagent Security Review verdicts plus verification evidence, and indicate the spec is ready for human review.
    - **Strict Non-Merge Policy**: Review is strictly on GitHub by the human developer. NEVER merge into `main` or archive the spec without explicit human approval and passing remote CI checks (`gh pr checks <PR-number> --watch`).
 8. **Post-Approval Archival & Release (`🟢 Completed`)**: Strictly AFTER the Pull Request has been approved by the human developer:
    - **Version Bump**: Increment version across root `package.json` and `web/package.json`, then run `npm install` for `package-lock.json` per [CONTRIBUTING.md](./CONTRIBUTING.md#-versioning-policy).

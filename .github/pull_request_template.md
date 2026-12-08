@@ -24,6 +24,15 @@
 
 ---
 
+## 🛡️ Subagent Security Review Verdict
+
+- **Auditor Persona(s)**: [e.g., External CLI & Core Security Auditor + External Web Studio Security Auditor (or N/A for pure docs/chore)]
+- **Conversation ID(s)**: `[security-subagent-conversation-id(s)]`
+- **Verdict**: 🟢 Approved
+- **Summary**:
+
+---
+
 ## 🧪 Verification Evidence
 
 - [ ] `npm run check:fast` (lint, Prettier formatting, TypeScript type-check across root and `web`)

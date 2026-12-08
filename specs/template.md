@@ -19,6 +19,9 @@ _One-sentence summary of the user value and technical goal._
   - Layout stability: Persistent disabled states over conditional unmounting to prevent layout shifts (CLS).
   - Motion constraints: Strict ban on unprompted `translateY` or `scale` hover bumping; limit animations to subtle opacity/color transitions.
   - CSS hygiene: Zero `!important`; use semantic design tokens from `web/src/index.scss` (e.g., `var(--panel)`, `var(--text)`, `var(--primary)`) instead of hardcoded hex values.
+- **Security & Trust Boundaries** (if applicable):
+  - Declare untrusted input bounds (pre-read `statSync`/`file.size`, pre-parse `JSON.parse` caps, decompression limits, dimension/pixel/frame caps).
+  - Specify DOM/CSS/script/SSRF isolation (main-origin vs sandboxed `<iframe sandbox="allow-scripts">` / Dedicated Worker, CSP directives, subprocess timeouts & request interception).
 
 ## 🕵️ Subagent Spec Review
 
@@ -64,8 +67,9 @@ _Reviewed by: [Selected Persona (`conversationId`)]_
   - [ ] CSS hygiene verified (zero `!important`, semantic variables from `index.scss`)
   - [ ] UI stability & motion verified (no layout shifting, no unprompted hover transforms)
   - [ ] Verification tests passing cleanly
-- [ ] **Subagent PR Review & Review Handover**
+- [ ] **Subagent PR & Security Reviews and Review Handover**
   - [ ] Complete independent subagent PR review below (`git diff main`)
+  - [ ] Complete independent adversarial security review(s) below (split CLI/Core and Web Studio auditors if touching untrusted input, archives, previews, players, CSP, subprocesses, or sandboxing; resolve all `🔴`/`🟠` findings)
   - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
@@ -99,6 +103,23 @@ _Reviewed by: [Selected Persona (`conversationId`)]_
 ### 🚦 Verdict
 
 - [🟢 Ready for Human Review / 🔴 Action Required]
+
+## 🛡️ Subagent Security Review
+
+_Reviewed by: [External Security Auditor Persona(s) (`conversationId`)]_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- [Evaluate CLI/MCP/Core and/or Web Studio ingest bounds, preview/sample/player isolation, CSP, subprocess timeouts, and `docs/SECURITY.md` claim verification]
+
+### 🔍 Security Findings
+
+- **CLI / MCP / Core**: [🔴 Critical / High | 🟠 Medium | 🟡 Low / Hardening | 💡 Defense-in-Depth]
+- **Web Studio (Import, Previews, Player)**: [🔴 Critical / High | 🟠 Medium | 🟡 Low / Hardening | 💡 Defense-in-Depth]
+
+### 🚦 Security Verdict
+
+- [🟢 Approved / 🟡 Approved with Hardening / 🔴 Action Required]
 
 ## 📝 Change Log
 
