@@ -107,44 +107,14 @@ test('LandingView places Orbit Rings Lottie sample in 2nd position and applies t
   );
 });
 
-test('LandingView carousel renders persistent navigation buttons and scrolls smoothly', () => {
+test('LandingView renders Carousel controls around sample cards', () => {
   render(<LandingView />);
 
-  const prevBtn = screen.getByRole('button', { name: /Previous samples/i });
-  const nextBtn = screen.getByRole('button', { name: /Next samples/i });
-  const track = screen.getByTestId('sample-carousel-track');
-
-  // Persistent controls exist; disabled when scrollWidth === clientWidth in JSDOM
-  expect(prevBtn).toBeInTheDocument();
-  expect(nextBtn).toBeInTheDocument();
-  expect(prevBtn).toBeDisabled();
-  expect(nextBtn).toBeDisabled();
-
-  // Simulate scrollable overflow and resize/scroll events
-  let mockScrollLeft = 0;
-  Object.defineProperty(track, 'clientWidth', {
-    configurable: true,
-    value: 800,
-  });
-  Object.defineProperty(track, 'scrollWidth', {
-    configurable: true,
-    value: 1020,
-  });
-  Object.defineProperty(track, 'scrollLeft', {
-    configurable: true,
-    get: () => mockScrollLeft,
-    set: (val: number) => {
-      mockScrollLeft = val;
-    },
-  });
-
-  fireEvent(window, new Event('resize'));
-  expect(prevBtn).toBeDisabled();
-  expect(nextBtn).toBeEnabled();
-
-  // JSDOM fallback when scrollBy is undefined updates scrollLeft and button boundaries
-  Reflect.deleteProperty(track, 'scrollBy');
-  fireEvent.click(nextBtn);
-  expect(mockScrollLeft).toBeGreaterThan(0);
-  expect(prevBtn).toBeEnabled();
+  expect(
+    screen.getByRole('button', { name: /Previous samples/i })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: /Next samples/i })
+  ).toBeInTheDocument();
+  expect(screen.getByTestId('sample-carousel-track')).toBeInTheDocument();
 });

@@ -33,6 +33,11 @@ Key project documentation and resources:
 - **No Inline Styles**: Inline styles (`style={{ ... }}`) are prohibited in production components to maintain design consistency and maintainability. Always use CSS modules (`*.module.scss` or `*.scss`). Inline styles are only permitted in Storybook decorators for layout previewing.
 - **SASS Breakpoints & Theme Variables**: Use pre-defined design tokens in `web/src/styles/` for colors, typography, and responsive media queries.
 
+### 🧩 Component Architecture & Single Responsibility
+
+- **Single-Concern Components**: Keep React components focused on a single, clear responsibility. Do not embed reusable interactive mechanics (such as carousels, modals, dropdowns, buttons, or format previews) directly inside container or page-level views (`LandingView`, `Studio`, `SeoContent`).
+- **Dedicated Component Bundles**: Extract each standalone UI component into its own directory or module (`web/src/components/<ComponentName>/`) with its dedicated stylesheet (`<ComponentName>.scss`), unit tests (`<ComponentName>.test.tsx`), and Storybook stories (`<ComponentName>.stories.tsx`).
+
 ### 🛡️ Security & Sandboxing Standards
 
 To preserve architectural safety across pull requests, all contributions must adhere strictly to the security rules in **[docs/SECURITY.md](./docs/SECURITY.md)**:

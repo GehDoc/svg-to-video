@@ -22,19 +22,19 @@ export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
       onFocus={() => setIsPlaying(true)}
       onBlur={() => setIsPlaying(false)}
     >
-      {adapter ? (
-        <adapter.SamplePreview
-          data={sample.data}
-          formatId={sample.formatId}
-          isPlaying={isPlaying}
-          isTransparent={sample.isTransparent}
-        />
-      ) : (
-        <div
-          className={`sample-preview${sample.isTransparent ? ' sample-preview--transparent' : ''}`}
-          aria-hidden="true"
-        />
-      )}
+      <div
+        className={`sample-preview${sample.isTransparent ? ' sample-preview--transparent' : ''}`}
+        data-playing={isPlaying ? 'true' : 'false'}
+        aria-hidden="true"
+      >
+        {adapter && (
+          <adapter.SamplePreview
+            data={sample.data}
+            formatId={sample.formatId}
+            isPlaying={isPlaying}
+          />
+        )}
+      </div>
       <div className="sample-info">
         <div className="sample-header">
           <h3 className="sample-name">{sample.name}</h3>
