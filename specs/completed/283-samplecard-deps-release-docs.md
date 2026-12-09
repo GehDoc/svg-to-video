@@ -1,7 +1,7 @@
 # Spec: 283 - SEO Build Artifact Pipeline & SampleCard Carousel
 
 **GitHub Issue**: [#283](https://github.com/GehDoc/svg-to-video/issues/283)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -93,8 +93,8 @@ _Reviewed by: Staff Full-Stack Architect & Senior Frontend/DevEx Reviewer (`6f90
   - [x] Run independent Subagent PR Review (`git diff main`)
   - [x] Run independent Subagent Security Review (pipeline XSS/HTML stripping & URL allowlist, sample preview trust boundaries)
   - [x] Mark spec `🟡 To be reviewed`, commit, push, and update PR with verdicts & verification evidence
-- [ ] **Post-Approval Archival & External Surfaces Release Sync**
-  - [ ] Bump version (`package.json`, `web/package.json`, `package-lock.json`), archive spec to `specs/completed/`, wait for CI, post Release Notes, merge & tag
+- [x] **Post-Approval Archival & External Surfaces Release Sync**
+  - [x] Bump version (`package.json`, `web/package.json`, `package-lock.json`), archive spec to `specs/completed/`, wait for CI, post Release Notes, merge & tag
   - [ ] Sync GitHub metadata/topics, Docker Hub copy, and HuggingFace Space (`GehDoc/svg-to-video-mcp`)
 
 ## 🧪 Verification Plan
@@ -163,3 +163,4 @@ _Reviewed by: External Adversarial Security Auditor (`8b5bb114-a883-4674-9148-ed
 - 2026-12-09: Implemented #283 AST SEO pipeline + gitignored `web/src/generated/`, `SampleCard` transparent checkerboard + 2nd-slot Lottie + single-row carousel, and docs updates; completed Subagent PR Review (`2ba9e36a-e138-4552-bfb0-7e9d199ec708`) and Subagent Security Review (`8b5bb114-a883-4674-9148-ed11c8d01f04`), applied all hardening/polish items, verified all suites, and transitioned status to `🟡 To be reviewed`.
 - 2026-12-09: Addressed PR #303 review comments: extracted `"generate:seo"` script in `web/package.json`, moved `.sample-preview` wrapper into `SampleCard.tsx` (removing `isTransparent` prop & warning JSDoc from `SamplePreviewProps` and making `formatId` mandatory), extracted dedicated `Carousel` component (`web/src/components/Carousel/`) with stylesheet/tests/stories, and added the Component Architecture & Single Responsibility rule to `CONTRIBUTING.md`.
 - 2026-12-09: Addressed SEO review comments on PR #303: extracted `docs/data/hero.json`, validated `docs/data/formats.json` against `FORMAT_CAPABILITIES`, and consolidated `web/scripts/seo-parser.ts` + `generate-seo-data.ts` into one concise ~320-line module.
+- 2026-12-09: PR #303 approved; bumped version to `0.48.1` and archived spec to `specs/completed/283-samplecard-deps-release-docs.md`.
