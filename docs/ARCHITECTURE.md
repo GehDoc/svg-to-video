@@ -82,33 +82,33 @@ The landing page's structured content (headlines, features, FAQ, format table, c
 
 ```mermaid
 flowchart LR
-    A["README.md\n(<!-- seo:*:start/end -->)"] --> S["web/scripts/generate-seo-data.ts\n+ seo-parser.ts (unified/remark)"]
+    A["README.md\n(<!-- seo:*:start/end -->)"] --> S["web/scripts/generate-seo-data.ts\n(unified/remark AST)"]
     B["docs/FAQ.md\n(## <Category> + ### Q: …)"] --> S
-    D["docs/data/formats.json\n& playgrounds.json"] --> S
+    D["docs/data/*.json\n(hero, formats, playgrounds)"] --> S
     S --> J["web/src/generated/seoDocumentation.json\n(gitignored)"]
     J --> C["HeroStrip.tsx & SeoContent.tsx"]
 ```
 
 ### Source files and their roles
 
-| Source                                                       | Field(s) populated         | Parser                                   |
-| ------------------------------------------------------------ | -------------------------- | ---------------------------------------- |
-| `seo-parser.ts` (`headline`, `tagline`)                      | `headline`, `tagline`      | Hardcoded UI copy — **update in parser** |
-| `docs/data/formats.json`                                     | `formatComparisons[]`      | `isFormatComparisonArray()`              |
-| `docs/data/playgrounds.json` + `<!-- seo:playgrounds -->`    | `mcpPlaygroundsSection`    | `parseMcpPlaygroundsSection()`           |
-| `README.md` (`<!-- seo:why:start/end -->`)                   | `features[]`               | `parseWhySection()`                      |
-| `README.md` (`<!-- seo:web-studio-quickstart:start/end -->`) | `quickStartSteps[]`        | `parseQuickStart()`                      |
-| `README.md` (`<!-- seo:cli:start/end -->`)                   | `cliSnippet`, `cliSection` | `parseCliSection()`                      |
-| `README.md` (`<!-- seo:mcp:start/end -->`)                   | `mcpSnippet`, `mcpSection` | `parseMcpSection()`                      |
-| `docs/FAQ.md` (`### Q: …` / `## Q: …`)                       | `faq[]`, `faqCategories[]` | `parseFaq()`                             |
+| Source                                                       | Field(s) populated         | Parser                                              |
+| ------------------------------------------------------------ | -------------------------- | --------------------------------------------------- |
+| `docs/data/hero.json`                                        | `headline`, `tagline`      | `isHeroCopy()`                                      |
+| `docs/data/formats.json`                                     | `formatComparisons[]`      | `isFormatComparisonArray()` (`FORMAT_CAPABILITIES`) |
+| `docs/data/playgrounds.json` + `<!-- seo:playgrounds -->`    | `mcpPlaygroundsSection`    | `parseMcpPlaygroundsSection()`                      |
+| `README.md` (`<!-- seo:why:start/end -->`)                   | `features[]`               | `parseWhySection()`                                 |
+| `README.md` (`<!-- seo:web-studio-quickstart:start/end -->`) | `quickStartSteps[]`        | `parseQuickStart()`                                 |
+| `README.md` (`<!-- seo:cli:start/end -->`)                   | `cliSnippet`, `cliSection` | `parseCliSection()`                                 |
+| `README.md` (`<!-- seo:mcp:start/end -->`)                   | `mcpSnippet`, `mcpSection` | `parseMcpSection()`                                 |
+| `docs/FAQ.md` (`### Q: …` / `## Q: …`)                       | `faq[]`, `faqCategories[]` | `parseFaq()`                                        |
 
-### Hardcoded UI copy in the script
+### Structured UI & format data
 
-The `headline` and `tagline` fields are intentionally **not** sourced from `package.json` — those descriptions are technical npm/GitHub copy and are too long and parenthesis-heavy for display as UI headings. When landing page copy needs to change, edit the string literals directly in [`web/scripts/seo-parser.ts`](../web/scripts/seo-parser.ts). Format specifications and playground badge metadata live in [`docs/data/formats.json`](../docs/data/formats.json) and [`docs/data/playgrounds.json`](../docs/data/playgrounds.json).
+The `headline` and `tagline` fields are intentionally **not** sourced from `package.json` — those descriptions are technical npm/GitHub copy and are too long and parenthesis-heavy for display as UI headings. All structured/display SEO metadata (`headline`/`tagline`, format specifications validated against `FORMAT_CAPABILITIES`, and playground badge metadata) lives under [`docs/data/`](../docs/data/) (`hero.json`, `formats.json`, `playgrounds.json`).
 
 ### Markdown rendering & sanitization
 
-Markdown sections are parsed via `unified` + `remark-parse` (`mdast` traversal) and converted to HTML at build time using `remark-rehype` (`allowDangerousHtml: false`, stripping raw HTML tags) plus an explicit URL protocol allowlist (`https:`, `http:`, `#`, `./`, `/`) before serializing with `rehype-stringify`. Inline slots (`features[].descriptionHtml`, `quickStartSteps[]`, `faq[].answerHtml`) serialize without outer `<p>` wrappers so `SeoContent.tsx` never nests `<p>` tags. Because `web/src/generated/seoDocumentation.json` is gitignored, `predev`, `prebuild`, `pretype-check`, and `pretest:*` hooks regenerate it automatically on clean checkouts.
+Markdown sections are parsed via `unified` + `remark-parse` (`mdast` traversal) and converted to HTML at build time using `remark-rehype` (`allowDangerousHtml: false`, stripping raw HTML tags) before serializing with `rehype-stringify`. Inline slots (`features[].descriptionHtml`, `quickStartSteps[]`, `faq[].answerHtml`) serialize without outer `<p>` wrappers so `SeoContent.tsx` never nests `<p>` tags. Because `web/src/generated/seoDocumentation.json` is gitignored, `generate:seo` (`predev`, `prebuild`, `pretype-check`, and `pretest:*` hooks) regenerates it automatically on clean checkouts.
 
 ### Adding or editing FAQ entries
 

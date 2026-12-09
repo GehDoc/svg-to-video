@@ -618,13 +618,13 @@ When adding new features or core capabilities, systematically update public-faci
    - Add new relevant search tags to the `keywords` array in root `package.json`.
 3. **`docs/FAQ.md`**:
    - Add or update FAQ entries here — **do not hardcode them in the script**. Each entry uses `### Q: <question>` under `## <Category>` (or legacy `## Q: <question>`; see [SEO Data Pipeline in ARCHITECTURE.md](./docs/ARCHITECTURE.md#-seo-data-pipeline)).
-   - The script (`web/scripts/generate-seo-data.ts` + `web/scripts/seo-parser.ts`) parses this file via `unified` + `remark-parse` + `remark-rehype` at `predev`/`prebuild`/`pretype-check`/`pretest:*` hooks into gitignored `web/src/generated/seoDocumentation.json`.
+   - The script (`web/scripts/generate-seo-data.ts`) parses this file via `unified` + `remark-parse` + `remark-rehype` via `npm run generate:seo` (`predev`/`prebuild`/`pretype-check`/`pretest:*` hooks) into gitignored `web/src/generated/seoDocumentation.json`.
 4. **`docs/ANALYTICS.md`**:
    - Audit and update telemetry documentation if any Umami event payloads, tracking methods, properties, or triggers changed.
    - Reference and update inbound traffic UTM guidelines whenever new distribution channels or link placements are introduced.
-5. **`web/scripts/seo-parser.ts` & `docs/data/*.json`**:
-   - `headline` and `tagline` are string literals in `web/scripts/seo-parser.ts` — update them there when landing page copy changes (intentionally not sourced from `package.json`).
-   - Structured data tables and playground metadata live in `docs/data/formats.json` (`formatComparisons[]`) and `docs/data/playgrounds.json` (validated against `README.md`).
+5. **`docs/data/*.json`** (`hero.json`, `formats.json`, `playgrounds.json`):
+   - Landing page `headline` and `tagline` live in `docs/data/hero.json` (intentionally not sourced from `package.json`).
+   - Structured format comparisons (validated against `FORMAT_CAPABILITIES`) and playground badge metadata live in `docs/data/formats.json` and `docs/data/playgrounds.json`.
 6. **`mcp.json` (MCP Registry Manifest)**:
    - Update `description` field when project capabilities or MCP tool features change. Ensure the description is strictly under 100 characters and focuses exclusively on describing the features of the MCP server (not the Web Studio or other elements provided by the package) so as not to exceed this limit.
    - Keep placeholder versions `0.0.0-0` intact in source control (`version`, npm `packages[].version`, and `:0.0.0-0` on the OCI identifier) — `tests/mcp.spec.ts` asserts them and `.github/workflows/release.yml` injects the real version dynamically on tag push.
@@ -655,7 +655,7 @@ When adding new features or core capabilities, systematically update public-faci
 <a id="markdown-source-contract-for-seo-generation"></a>
 <a id="-markdown-source-contract-for-seo-generation"></a>
 
-The Web Studio SEO automation section and documentation cards are extracted dynamically at build time into gitignored `web/src/generated/seoDocumentation.json` via `web/scripts/generate-seo-data.ts` and `web/scripts/seo-parser.ts` (`unified` + `remark-parse` AST). To ensure robust parsing without broken extractions:
+The Web Studio SEO automation section and documentation cards are extracted dynamically at build time into gitignored `web/src/generated/seoDocumentation.json` via `web/scripts/generate-seo-data.ts` (`unified` + `remark-parse` AST). To ensure robust parsing without broken extractions:
 
 1. **Semantic HTML Comment Delimiters**:
    - Extracted sections in `README.md` are bounded by invisible HTML comments, decoupling prose/heading/emoji edits from AST extraction:

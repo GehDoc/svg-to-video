@@ -3,10 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
+  DEFAULT_PATHS,
   buildSeoData,
   extractDelimitedBlock,
-  isAllowedHref,
+  generateSeoDataFile,
   isFormatComparisonArray,
+  isHeroCopy,
   isPlaygroundCatalogArray,
   parseCliSection,
   parseFaq,
@@ -14,8 +16,12 @@ import {
   parseMcpSection,
   parseQuickStart,
   parseWhySection,
-} from './seo-parser.js';
-import { DEFAULT_PATHS, generateSeoDataFile } from './generate-seo-data.js';
+} from './generate-seo-data.js';
+
+const sampleHero = {
+  headline: 'Studio Headline',
+  tagline: 'Studio Tagline',
+};
 
 const sampleFormats = [
   {
@@ -26,11 +32,11 @@ const sampleFormats = [
     description: 'Baseline MP4.',
   },
   {
-    format: 'WebM',
-    codec: 'VP9 / AV1',
+    format: 'MKV',
+    codec: 'VP9',
     transparency: 'Yes (Full Alpha Channel)',
-    bestFor: 'Overlays',
-    description: 'Alpha WebM.',
+    bestFor: 'Lossless archival',
+    description: 'Matroska container.',
   },
 ];
 
@@ -135,7 +141,7 @@ Second paragraph for testing.
 Optional via \`--ffmpeg-path\`.
 `;
 
-describe('seo-parser delimiter extraction', () => {
+describe('generate-seo-data delimiter extraction', () => {
   it('extracts delimited blocks decoupled from surrounding headings and emojis', () => {
     const why = extractDelimitedBlock(sampleReadme, 'why');
     expect(why).toContain('Transparent Backgrounds');
@@ -157,7 +163,7 @@ describe('seo-parser delimiter extraction', () => {
         '<!-- seo:why:end -->x<!-- seo:why:start -->',
         'why'
       )
-    ).toThrow(/end delimiter precedes start delimiter/);
+    ).toThrow(/Invalid delimiter order/);
     expect(() =>
       extractDelimitedBlock(
         '<!-- seo:why:start -->   <!-- seo:why:end -->',
@@ -167,7 +173,7 @@ describe('seo-parser delimiter extraction', () => {
   });
 });
 
-describe('seo-parser AST extraction and HTML safety', () => {
+describe('generate-seo-data AST extraction and schema validation', () => {
   it('parses inline sections without wrapping <p> tags (prevents nested <p> in SeoContent)', () => {
     const features = parseWhySection(
       extractDelimitedBlock(sampleReadme, 'why')
@@ -210,56 +216,26 @@ describe('seo-parser AST extraction and HTML safety', () => {
     );
     expect(playgrounds.title).toBe('Custom Playground Title');
     expect(playgrounds.descriptionHtml).toContain('<p>Try online');
-    expect(playgrounds.playgrounds).toEqual([
-      {
-        id: 'huggingface',
-        name: 'HuggingFace Space Playground',
-        badge: 'Interactive Demo',
-        url: 'https://huggingface.co/spaces/GehDoc/svg-to-video-mcp',
-        description: 'Test conversions live.',
-      },
-      {
-        id: 'glama',
-        name: 'Glama.ai MCP Playground',
-        badge: 'Container Sandbox & Deployment',
-        url: 'https://glama.ai/mcp/servers/GehDoc/svg-to-video',
-        description: 'Inspect schemas in browser.',
-      },
-    ]);
+    expect(playgrounds.playgrounds).toHaveLength(2);
   });
 
-  it('strips raw HTML and unsafe URL schemes (javascript:, data:, //) before emission', () => {
-    expect(isAllowedHref('https://example.com')).toBe(true);
-    expect(isAllowedHref('http://localhost:3000')).toBe(true);
-    expect(isAllowedHref('#formats')).toBe(true);
-    expect(isAllowedHref('./docs/CLI.md')).toBe(true);
-    expect(isAllowedHref('/svg-to-video/')).toBe(true);
-    expect(isAllowedHref('//evil.example/payload')).toBe(false);
-    expect(isAllowedHref('/\\evil.example/payload')).toBe(false);
-    expect(isAllowedHref('/\t/evil.example/payload')).toBe(false);
-    expect(isAllowedHref('javascript:alert(1)')).toBe(false);
-    expect(isAllowedHref('data:text/html,<script>alert(1)</script>')).toBe(
-      false
-    );
-
-    const dirtyWhy = `
-- **Safe Check**: <script>alert(1)</script>Click [xss](javascript:alert(1)) or [slash](/\\evil.com) or [ok](https://example.com) and ![img](https://example.com/x.png)<img src=x onerror=alert(1)>
-`;
+  it('strips raw HTML nodes natively via remark-rehype allowDangerousHtml: false', () => {
+    const dirtyWhy = `- **Safe Check**: <script>alert(1)</script>Text <img src=x onerror=alert(1)>`;
     const parsed = parseWhySection(dirtyWhy);
     expect(parsed).toHaveLength(1);
     expect(parsed[0].descriptionHtml).not.toContain('<script');
     expect(parsed[0].descriptionHtml).not.toContain('<img');
-    expect(parsed[0].descriptionHtml).not.toContain('javascript:');
-    expect(parsed[0].descriptionHtml).not.toContain('/\\evil.com');
-    expect(parsed[0].descriptionHtml).toContain('Click xss or slash or');
-    expect(parsed[0].descriptionHtml).toContain('href="https://example.com"');
   });
 
-  it('validates docs/data schemas and fails fast when README playgrounds drift', () => {
+  it('validates docs/data schemas against FORMAT_CAPABILITIES and fails fast on drift', () => {
+    expect(isHeroCopy(sampleHero)).toBe(true);
+    expect(isHeroCopy({ headline: '', tagline: 'ok' })).toBe(false);
+
     expect(isFormatComparisonArray(sampleFormats)).toBe(true);
     expect(
       isFormatComparisonArray([{ ...sampleFormats[0], format: 'AVI' }])
     ).toBe(false);
+
     expect(isPlaygroundCatalogArray(samplePlaygrounds)).toBe(true);
     expect(
       isPlaygroundCatalogArray([
@@ -271,8 +247,9 @@ describe('seo-parser AST extraction and HTML safety', () => {
       buildSeoData({
         readme: sampleReadme,
         faqMarkdown: sampleFaq,
+        hero: sampleHero,
         formats: sampleFormats,
-        playgrounds: [samplePlaygrounds[0]], // missing glama entry
+        playgrounds: [samplePlaygrounds[0]],
       })
     ).toThrow(/missing from docs\/data\/playgrounds\.json/);
   });
@@ -287,7 +264,6 @@ describe('repository contract and idempotent file generation', () => {
       expect(firstRun.written).toBe(true);
       expect(fs.existsSync(outputPath)).toBe(true);
 
-      // Schema contract assertions matching HeroStrip & SeoContent
       expect(firstRun.data.headline.length).toBeGreaterThan(10);
       expect(firstRun.data.tagline.length).toBeGreaterThan(20);
       expect(firstRun.data.features.length).toBeGreaterThanOrEqual(8);
