@@ -1,0 +1,803 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { SvgEngine } from './SvgEngine';
+import { getRendererScript } from './renderer';
+import { isRendererMessage } from '@shared/types';
+
+function createMockIframe() {
+  const contentWindow = {
+    postMessage: vi.fn(),
+  } as unknown as Window;
+  const iframe = {
+    src: '',
+    contentWindow,
+  } as unknown as HTMLIFrameElement;
+  return { iframe, contentWindow };
+}
+
+describe('SvgEngine', () => {
+  const originalCreateObjectURL = URL.createObjectURL;
+  const originalRevokeObjectURL = URL.revokeObjectURL;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    URL.createObjectURL = vi.fn(() => 'blob:mock-svg-renderer');
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    URL.createObjectURL = originalCreateObjectURL;
+    URL.revokeObjectURL = originalRevokeObjectURL;
+  });
+
+  test('reports phase-labeled timeout error across SCRIPT_LOADED, READY, SEEKED, and CAPTURE_RESULT', async () => {
+    const engine = new SvgEngine(500);
+    const { iframe, contentWindow } = createMockIframe();
+    const unmount = engine.mountIframe(iframe);
+
+    // 1. SCRIPT_LOADED timeout
+    const scriptPromise = engine.loadSource(
+      { formatId: 'svg', data: '<svg width="10" height="10"/>' },
+      10,
+      10
+    );
+    const scriptAssertion = expect(scriptPromise).rejects.toThrow(
+      'SVG renderer message timed out waiting for SCRIPT_LOADED.'
+    );
+    await vi.advanceTimersByTimeAsync(500);
+    await scriptAssertion;
+
+    // 2. READY timeout
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'SCRIPT_LOADED' },
+        origin: 'null',
+        source: contentWindow,
+      })
+    );
+    const readyPromise = engine.loadSource(
+      { formatId: 'svg', data: '<svg width="10" height="10"/>' },
+      10,
+      10
+    );
+    const readyAssertion = expect(readyPromise).rejects.toThrow(
+      'SVG renderer message timed out waiting for READY.'
+    );
+    await vi.advanceTimersByTimeAsync(500);
+    await readyAssertion;
+
+    // Complete loadSource so seek/capture can run
+    vi.mocked(contentWindow.postMessage).mockImplementationOnce(
+      (msg: unknown) => {
+        const m = msg as { requestId?: number };
+        queueMicrotask(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: { type: 'READY', requestId: m.requestId },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      }
+    );
+    await engine.loadSource(
+      { formatId: 'svg', data: '<svg width="10" height="10"/>' },
+      10,
+      10
+    );
+
+    // 3. SEEKED timeout
+    const seekPromise = engine.seek(100);
+    const seekAssertion = expect(seekPromise).rejects.toThrow(
+      'SVG renderer message timed out waiting for SEEKED.'
+    );
+    await vi.advanceTimersByTimeAsync(500);
+    await seekAssertion;
+
+    // 4. CAPTURE_RESULT timeout
+    const capturePromise = engine.capture('optimal', false);
+    const captureAssertion = expect(capturePromise).rejects.toThrow(
+      'SVG renderer message timed out waiting for CAPTURE_RESULT.'
+    );
+    await vi.advanceTimersByTimeAsync(500);
+    await captureAssertion;
+
+    unmount();
+    engine.dispose();
+  });
+
+  test('validates dimension bounds before touching iframe', async () => {
+    const engine = new SvgEngine(500);
+    await expect(
+      engine.loadSource({ formatId: 'svg', data: '<svg/>' }, 0, 100)
+    ).rejects.toThrow('exceed safe browser canvas limits');
+    await expect(
+      engine.loadSource({ formatId: 'svg', data: '<svg/>' }, 7681, 100)
+    ).rejects.toThrow('exceed safe browser canvas limits');
+    await expect(
+      engine.loadSource({ formatId: 'svg', data: '<svg/>' }, 7680, 4321)
+    ).rejects.toThrow('exceed safe browser canvas limits');
+    engine.dispose();
+  });
+
+  test('ignores stale responses with mismatched requestId, closes stale bitmaps, and surfaces matching RENDER_ERROR', async () => {
+    const engine = new SvgEngine(5000);
+    const { iframe, contentWindow } = createMockIframe();
+    const unmount = engine.mountIframe(iframe);
+    const staleBitmap = { close: vi.fn() } as unknown as ImageBitmap;
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'SCRIPT_LOADED' },
+        origin: 'null',
+        source: contentWindow,
+      })
+    );
+
+    vi.mocked(contentWindow.postMessage).mockImplementation((msg: unknown) => {
+      const m = msg as { type: string; requestId?: number };
+      if (m.type === 'LOAD_SOURCE') {
+        queueMicrotask(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: { type: 'READY', requestId: m.requestId },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      }
+      if (m.type === 'SEEK') {
+        queueMicrotask(() => {
+          // Stale bitmap and error from unrelated requestIds should be discarded/closed
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: {
+                type: 'CAPTURE_RESULT',
+                payload: staleBitmap,
+                requestId: (m.requestId ?? 0) + 98,
+              },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: {
+                type: 'RENDER_ERROR',
+                payload: 'stale error',
+                requestId: (m.requestId ?? 0) + 99,
+              },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+          // Matching requestId settles the seek
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: { type: 'SEEKED', requestId: m.requestId },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      }
+      if (m.type === 'CAPTURE') {
+        queueMicrotask(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: {
+                type: 'RENDER_ERROR',
+                payload: 'matching capture error',
+                requestId: m.requestId,
+              },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      }
+    });
+
+    await engine.loadSource(
+      { formatId: 'svg', data: '<svg width="10" height="10"/>' },
+      10,
+      10
+    );
+    await expect(engine.seek(250)).resolves.toBeUndefined();
+    expect(staleBitmap.close).toHaveBeenCalledTimes(1);
+    await expect(engine.capture('optimal', false)).rejects.toThrow(
+      'matching capture error'
+    );
+
+    unmount();
+    engine.dispose();
+  });
+
+  test('closes and rejects oversized direct CAPTURE_RESULT ImageBitmap', async () => {
+    const engine = new SvgEngine(5000);
+    const { iframe, contentWindow } = createMockIframe();
+    const unmount = engine.mountIframe(iframe);
+    const oversizedBitmap = {
+      width: 9000,
+      height: 100,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'SCRIPT_LOADED' },
+        origin: 'null',
+        source: contentWindow,
+      })
+    );
+
+    vi.mocked(contentWindow.postMessage).mockImplementation((msg: unknown) => {
+      const m = msg as { type: string; requestId?: number };
+      if (m.type === 'LOAD_SOURCE') {
+        queueMicrotask(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: { type: 'READY', requestId: m.requestId },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      } else if (m.type === 'CAPTURE') {
+        queueMicrotask(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: {
+                type: 'CAPTURE_RESULT',
+                payload: oversizedBitmap,
+                requestId: m.requestId,
+              },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      }
+    });
+
+    await engine.loadSource(
+      { formatId: 'svg', data: '<svg width="10" height="10"/>' },
+      10,
+      10
+    );
+    await expect(engine.capture('optimal', false)).rejects.toThrow(
+      'exceed safe browser canvas limits'
+    );
+    expect(oversizedBitmap.close).toHaveBeenCalledTimes(1);
+
+    unmount();
+    engine.dispose();
+  });
+
+  test('reconstructs ImageBitmap from CAPTURE_RESULT_PIXELS and closes it if disposed mid-decode', async () => {
+    class MockImageData {
+      constructor(
+        public data: Uint8ClampedArray,
+        public width: number,
+        public height: number
+      ) {}
+    }
+    vi.stubGlobal('ImageData', MockImageData);
+
+    const mockBitmap = { close: vi.fn() } as unknown as ImageBitmap;
+    let resolveBitmap!: (bmp: ImageBitmap) => void;
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(
+        () =>
+          new Promise<ImageBitmap>((resolve) => {
+            resolveBitmap = resolve;
+          })
+      )
+    );
+
+    const engine = new SvgEngine(5000);
+    const { iframe, contentWindow } = createMockIframe();
+    const unmount = engine.mountIframe(iframe);
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'SCRIPT_LOADED' },
+        origin: 'null',
+        source: contentWindow,
+      })
+    );
+
+    vi.mocked(contentWindow.postMessage).mockImplementation((msg: unknown) => {
+      const m = msg as { type: string; requestId?: number };
+      if (m.type === 'LOAD_SOURCE') {
+        queueMicrotask(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: { type: 'READY', requestId: m.requestId },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      } else if (m.type === 'CAPTURE') {
+        queueMicrotask(() => {
+          const buffer = new Uint8Array([1, 2, 3, 255]).buffer;
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: {
+                type: 'CAPTURE_RESULT_PIXELS',
+                requestId: m.requestId,
+                payload: { width: 1, height: 1, buffer },
+              },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      }
+    });
+
+    await engine.loadSource(
+      { formatId: 'svg', data: '<svg width="1" height="1"/>' },
+      1,
+      1
+    );
+
+    // 1. Happy path pixel reconstruction
+    const capturePromise1 = engine.capture('high-fidelity', true);
+    await vi.runAllTimersAsync();
+    resolveBitmap(mockBitmap);
+    await expect(capturePromise1).resolves.toBe(mockBitmap);
+
+    // 2. Disposed mid-decode closes reconstructed bitmap and rejects
+    const leakedBitmap = { close: vi.fn() } as unknown as ImageBitmap;
+    const capturePromise2 = engine.capture('high-fidelity', false);
+    await vi.runAllTimersAsync();
+    engine.dispose();
+    resolveBitmap(leakedBitmap);
+    await expect(capturePromise2).rejects.toThrow(
+      'SvgEngine has been disposed.'
+    );
+    expect(leakedBitmap.close).toHaveBeenCalledTimes(1);
+
+    unmount();
+  });
+});
+
+describe('getRendererScript resilience', () => {
+  const registeredMessageListeners: EventListenerOrEventListenerObject[] = [];
+  const originalParentDescriptor = Object.getOwnPropertyDescriptor(
+    window,
+    'parent'
+  );
+  const originalHiddenDescriptor = Object.getOwnPropertyDescriptor(
+    document,
+    'hidden'
+  );
+  const originalCreateObjectURL = URL.createObjectURL;
+  const originalRevokeObjectURL = URL.revokeObjectURL;
+
+  beforeEach(() => {
+    const origAddEventListener = window.addEventListener.bind(window);
+    vi.spyOn(window, 'addEventListener').mockImplementation(
+      (
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+        options?: boolean | AddEventListenerOptions
+      ) => {
+        if (type === 'message') {
+          registeredMessageListeners.push(listener);
+        }
+        return origAddEventListener(type, listener, options);
+      }
+    );
+  });
+
+  afterEach(() => {
+    while (registeredMessageListeners.length > 0) {
+      const listener = registeredMessageListeners.pop()!;
+      window.removeEventListener('message', listener);
+    }
+    if (originalParentDescriptor) {
+      Object.defineProperty(window, 'parent', originalParentDescriptor);
+    }
+    if (originalHiddenDescriptor) {
+      Object.defineProperty(document, 'hidden', originalHiddenDescriptor);
+    } else {
+      delete (document as unknown as { hidden?: unknown }).hidden;
+    }
+    URL.createObjectURL = originalCreateObjectURL;
+    URL.revokeObjectURL = originalRevokeObjectURL;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
+  });
+
+  test('remains self-contained when serialized into an isolated function scope', () => {
+    document.body.innerHTML =
+      '<div id="svg-container"></div><canvas id="capture-canvas"></canvas>';
+    const posted: unknown[] = [];
+    const mockParent = {
+      postMessage: vi.fn((msg: unknown) => {
+        posted.push(msg);
+      }),
+    };
+    Object.defineProperty(window, 'parent', {
+      value: mockParent,
+      configurable: true,
+    });
+
+    const isolatedScript = new Function(
+      `return (${getRendererScript.toString()})`
+    )() as typeof getRendererScript;
+    const isolatedGuard = new Function(
+      `return (${isRendererMessage.toString()})`
+    )() as typeof isRendererMessage;
+
+    isolatedScript(vi.fn(), isolatedGuard, window.location.origin);
+    expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
+  });
+
+  test('emits RENDER_ERROR immediately when required DOM elements are missing', () => {
+    document.body.innerHTML = '';
+    const posted: unknown[] = [];
+    const mockParent = {
+      postMessage: vi.fn((msg: unknown) => {
+        posted.push(msg);
+      }),
+    };
+    Object.defineProperty(window, 'parent', {
+      value: mockParent,
+      configurable: true,
+    });
+
+    getRendererScript(vi.fn(), isRendererMessage, window.location.origin);
+
+    expect(posted).toContainEqual({
+      type: 'RENDER_ERROR',
+      payload: 'SVG renderer DOM elements are missing.',
+    });
+  });
+
+  test('completes LOAD_SOURCE and SEEK when document.hidden is true even if requestAnimationFrame never fires', async () => {
+    document.body.innerHTML =
+      '<div id="svg-container"></div><canvas id="capture-canvas"></canvas>';
+
+    const posted: unknown[] = [];
+    const mockParent = {
+      postMessage: vi.fn((msg: unknown) => {
+        posted.push(msg);
+      }),
+    };
+    Object.defineProperty(window, 'parent', {
+      value: mockParent,
+      configurable: true,
+    });
+    Object.defineProperty(document, 'hidden', {
+      value: true,
+      configurable: true,
+    });
+    vi.stubGlobal('requestAnimationFrame', vi.fn()); // never invokes callback
+
+    const seekAnimations = vi.fn();
+    getRendererScript(
+      seekAnimations,
+      isRendererMessage,
+      window.location.origin
+    );
+
+    expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'LOAD_SOURCE',
+          requestId: 1,
+          payload: {
+            formatId: 'svg',
+            content: '<svg width="10" height="10"></svg>',
+            width: 10,
+            height: 10,
+            timeMs: 0,
+          },
+        },
+        origin: window.location.origin,
+        source: mockParent as unknown as Window,
+      })
+    );
+
+    await vi.waitFor(() => {
+      expect(posted).toContainEqual({ type: 'READY', requestId: 1 });
+    });
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'SEEK',
+          requestId: 2,
+          payload: { timeMs: 500 },
+        },
+        origin: window.location.origin,
+        source: mockParent as unknown as Window,
+      })
+    );
+
+    await vi.waitFor(() => {
+      expect(posted).toContainEqual({ type: 'SEEKED', requestId: 2 });
+    });
+    expect(seekAnimations).toHaveBeenCalledWith(500);
+  });
+
+  test('falls back to CAPTURE_RESULT_PIXELS on DataCloneError and closes bitmap', async () => {
+    document.body.innerHTML =
+      '<div id="svg-container"></div><canvas id="capture-canvas"></canvas>';
+
+    const mockBitmap = { close: vi.fn() } as unknown as ImageBitmap;
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(mockBitmap));
+    URL.createObjectURL = vi.fn(() => 'blob:mock-frame');
+    URL.revokeObjectURL = vi.fn();
+
+    class MockImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      set src(_val: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal('Image', MockImage);
+
+    const mockCtx = {
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => ({
+        data: new Uint8ClampedArray([10, 20, 30, 255]),
+      })),
+    } as unknown as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockCtx
+    );
+
+    const posted: unknown[] = [];
+    const mockParent = {
+      postMessage: vi.fn((msg: unknown) => {
+        const m = msg as { type: string };
+        if (m.type === 'CAPTURE_RESULT') {
+          const err = new Error('The object can not be cloned.');
+          err.name = 'DataCloneError';
+          throw err;
+        }
+        posted.push(msg);
+      }),
+    };
+    Object.defineProperty(window, 'parent', {
+      value: mockParent,
+      configurable: true,
+    });
+    Object.defineProperty(document, 'hidden', {
+      value: true,
+      configurable: true,
+    });
+
+    getRendererScript(vi.fn(), isRendererMessage, window.location.origin);
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'LOAD_SOURCE',
+          requestId: 1,
+          payload: {
+            formatId: 'svg',
+            content: '<svg width="1" height="1"></svg>',
+            width: 1,
+            height: 1,
+            timeMs: 0,
+          },
+        },
+        origin: window.location.origin,
+        source: mockParent as unknown as Window,
+      })
+    );
+    await vi.waitFor(() => {
+      expect(posted).toContainEqual({ type: 'READY', requestId: 1 });
+    });
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'CAPTURE',
+          requestId: 2,
+          payload: { method: 'high-fidelity', transparent: true },
+        },
+        origin: window.location.origin,
+        source: mockParent as unknown as Window,
+      })
+    );
+
+    await vi.waitFor(() => {
+      expect(posted).toContainEqual(
+        expect.objectContaining({
+          type: 'CAPTURE_RESULT_PIXELS',
+          requestId: 2,
+          payload: expect.objectContaining({ width: 1, height: 1 }),
+        })
+      );
+    });
+    expect(mockBitmap.close).toHaveBeenCalledTimes(1);
+  });
+
+  test('emits descriptive RENDER_ERROR when canvas is tainted (SecurityError)', async () => {
+    document.body.innerHTML =
+      '<div id="svg-container"></div><canvas id="capture-canvas"></canvas>';
+
+    const mockBitmap = { close: vi.fn() } as unknown as ImageBitmap;
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(mockBitmap));
+    URL.createObjectURL = vi.fn(() => 'blob:mock-frame');
+    URL.revokeObjectURL = vi.fn();
+
+    class MockImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      set src(_val: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal('Image', MockImage);
+
+    const mockCtx = {
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => {
+        const err = new Error('Tainted canvas');
+        err.name = 'SecurityError';
+        throw err;
+      }),
+    } as unknown as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockCtx
+    );
+
+    const posted: unknown[] = [];
+    const mockParent = {
+      postMessage: vi.fn((msg: unknown) => {
+        const m = msg as { type: string };
+        if (m.type === 'CAPTURE_RESULT') {
+          const err = new Error('The object can not be cloned.');
+          err.name = 'DataCloneError';
+          throw err;
+        }
+        posted.push(msg);
+      }),
+    };
+    Object.defineProperty(window, 'parent', {
+      value: mockParent,
+      configurable: true,
+    });
+    Object.defineProperty(document, 'hidden', {
+      value: true,
+      configurable: true,
+    });
+
+    getRendererScript(vi.fn(), isRendererMessage, window.location.origin);
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'LOAD_SOURCE',
+          requestId: 1,
+          payload: {
+            formatId: 'svg',
+            content: '<svg width="1" height="1"></svg>',
+            width: 1,
+            height: 1,
+            timeMs: 0,
+          },
+        },
+        origin: window.location.origin,
+        source: mockParent as unknown as Window,
+      })
+    );
+    await vi.waitFor(() => {
+      expect(posted).toContainEqual({ type: 'READY', requestId: 1 });
+    });
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'CAPTURE',
+          requestId: 2,
+          payload: { method: 'high-fidelity', transparent: false },
+        },
+        origin: window.location.origin,
+        source: mockParent as unknown as Window,
+      })
+    );
+
+    await vi.waitFor(() => {
+      expect(posted).toContainEqual({
+        type: 'RENDER_ERROR',
+        requestId: 2,
+        payload:
+          'SVG contains external resources that taint the canvas and cannot be exported.',
+      });
+    });
+    expect(mockBitmap.close).toHaveBeenCalledTimes(1);
+  });
+
+  test('emits RENDER_ERROR immediately when CAPTURE has no SVG element instead of hanging', async () => {
+    document.body.innerHTML =
+      '<div id="svg-container"></div><canvas id="capture-canvas"></canvas>';
+
+    const posted: unknown[] = [];
+    const mockParent = {
+      postMessage: vi.fn((msg: unknown) => {
+        posted.push(msg);
+      }),
+    };
+    Object.defineProperty(window, 'parent', {
+      value: mockParent,
+      configurable: true,
+    });
+    Object.defineProperty(document, 'hidden', {
+      value: true,
+      configurable: true,
+    });
+    const mockCtx = {
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockCtx
+    );
+
+    getRendererScript(vi.fn(), isRendererMessage, window.location.origin);
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'LOAD_SOURCE',
+          requestId: 1,
+          payload: {
+            formatId: 'svg',
+            content: '<div>not an svg</div>',
+            width: 10,
+            height: 10,
+            timeMs: 0,
+          },
+        },
+        origin: window.location.origin,
+        source: mockParent as unknown as Window,
+      })
+    );
+    await vi.waitFor(() => {
+      expect(posted).toContainEqual({ type: 'READY', requestId: 1 });
+    });
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'CAPTURE',
+          requestId: 2,
+          payload: { method: 'high-fidelity', transparent: false },
+        },
+        origin: window.location.origin,
+        source: mockParent as unknown as Window,
+      })
+    );
+
+    await vi.waitFor(() => {
+      expect(posted).toContainEqual({
+        type: 'RENDER_ERROR',
+        requestId: 2,
+        payload: 'SVG element or 2D canvas context missing.',
+      });
+    });
+  });
+});

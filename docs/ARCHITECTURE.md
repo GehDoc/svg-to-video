@@ -71,6 +71,7 @@ The renderer (implemented in `web/src/components/SvgRenderer/renderer.ts`) follo
     - Removing `<style>` is critical to ensure the browser's CSS engine doesn't attempt to re-apply animations to our static "baked" elements.
 3.  **Serialization**:
     - The resulting "inert" SVG clone is serialized to an XML string and drawn onto a canvas via an `Image` object for final frame extraction.
+    - Render ticks yield via `requestAnimationFrame` (raced with a short timer fallback when visible) or `MessageChannel` when `document.hidden` is true so backgrounded tabs never stall export frames. Captured frames transfer zero-copy via `ImageBitmap`, falling back on `DataCloneError` to bounded `CAPTURE_RESULT_PIXELS` (`<= 7680x4320`, `width * height * 4` bytes) or emitting a sanitized `SecurityError` notice if tainted by external SVG resources.
 
 This strategy ensures that what the user sees in the "Live Monitor" is exactly what is captured in the final video output.
 

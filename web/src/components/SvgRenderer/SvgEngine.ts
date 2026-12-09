@@ -2,6 +2,7 @@ import { seekAnimations } from '@shared/animation-engine';
 import {
   isRendererMessage,
   type CapturePayload,
+  type CapturePixelsPayload,
   type LoadSourcePayload,
   type RendererMessage,
   type SeekPayload,
@@ -11,7 +12,13 @@ import type { AnimationRendererHandle } from '../../types/renderer';
 import { getRendererScript } from './renderer';
 import rendererTemplate from './renderer.html?raw';
 
-const MESSAGE_TIMEOUT_MS = 15000;
+export const SVG_MESSAGE_TIMEOUT_MS = 45000;
+const MAX_SVG_DIMENSION = 7680;
+const MAX_SVG_PIXELS = 7680 * 4320;
+
+type CaptureOutcome =
+  | { kind: 'bitmap'; bitmap: ImageBitmap }
+  | { kind: 'pixels'; payload: CapturePixelsPayload };
 
 /**
  * Pure TypeScript imperative controller for sandboxed iframe SVG rendering,
@@ -22,9 +29,12 @@ export class SvgEngine implements AnimationRendererHandle {
   private scriptLoaded = false;
   private ready = false;
   private disposed = false;
+  private nextRequestId = 1;
   private opQueue: Promise<void> = Promise.resolve();
   private lifecycleController = new AbortController();
   private mountController: AbortController | null = null;
+
+  constructor(private readonly timeoutMs: number = SVG_MESSAGE_TIMEOUT_MS) {}
 
   private enqueueOp<T>(op: () => Promise<T>): Promise<T> {
     const next = this.opQueue.then(op, op);
@@ -45,10 +55,10 @@ export class SvgEngine implements AnimationRendererHandle {
     this.ready = false;
 
     const parentOrigin = window.location.origin;
-    const rendererScript = `(${getRendererScript.toString()})(window.seekAnimations, ${isRendererMessage.toString()}, "${parentOrigin}");`;
+    const rendererScript = `(${getRendererScript.toString()})(window.seekAnimations, ${isRendererMessage.toString()}, ${JSON.stringify(parentOrigin)});`;
     const html = rendererTemplate.replace(
       '// RENDERER_SCRIPT_PLACEHOLDER',
-      `
+      () => `
         window.seekAnimations = ${seekAnimations.toString()};
         ${rendererScript}
       `
@@ -66,6 +76,7 @@ export class SvgEngine implements AnimationRendererHandle {
       'message',
       (event: MessageEvent) => {
         if (
+          !iframe.contentWindow ||
           (event.origin !== 'null' && event.origin !== parentOrigin) ||
           event.source !== iframe.contentWindow
         ) {
@@ -101,7 +112,9 @@ export class SvgEngine implements AnimationRendererHandle {
 
   private waitForIframeMessage<R>(
     iframe: HTMLIFrameElement,
+    operationLabel: string,
     match: (msg: RendererMessage) => { ok: true; value: R } | null,
+    expectedRequestId?: number,
     dispatch?: () => void
   ): Promise<R> {
     if (this.disposed) {
@@ -124,8 +137,12 @@ export class SvgEngine implements AnimationRendererHandle {
 
       const timeoutId = setTimeout(() => {
         callController.abort();
-        reject(new Error('SVG renderer message timed out.'));
-      }, MESSAGE_TIMEOUT_MS);
+        reject(
+          new Error(
+            `SVG renderer message timed out waiting for ${operationLabel}.`
+          )
+        );
+      }, this.timeoutMs);
 
       const cleanup = () => {
         clearTimeout(timeoutId);
@@ -142,10 +159,21 @@ export class SvgEngine implements AnimationRendererHandle {
         { once: true, signal: callController.signal }
       );
 
+      const discardStaleBitmap = (msg: RendererMessage) => {
+        if (msg.type === 'CAPTURE_RESULT') {
+          try {
+            msg.payload.close();
+          } catch {
+            /* ignored */
+          }
+        }
+      };
+
       window.addEventListener(
         'message',
         (event: MessageEvent) => {
           if (
+            !iframe.contentWindow ||
             (event.origin !== 'null' && event.origin !== parentOrigin) ||
             event.source !== iframe.contentWindow
           ) {
@@ -154,6 +182,19 @@ export class SvgEngine implements AnimationRendererHandle {
           const data = event.data;
           if (!isRendererMessage(data)) {
             return;
+          }
+          if (expectedRequestId !== undefined) {
+            if (data.type === 'RENDER_ERROR') {
+              if (
+                data.requestId !== undefined &&
+                data.requestId !== expectedRequestId
+              ) {
+                return;
+              }
+            } else if (data.requestId !== expectedRequestId) {
+              discardStaleBitmap(data);
+              return;
+            }
           }
           if (data.type === 'RENDER_ERROR') {
             cleanup();
@@ -164,6 +205,8 @@ export class SvgEngine implements AnimationRendererHandle {
           if (matched) {
             cleanup();
             resolve(matched.value);
+          } else {
+            discardStaleBitmap(data);
           }
         },
         { signal: listenerSignal }
@@ -184,6 +227,22 @@ export class SvgEngine implements AnimationRendererHandle {
       );
     }
 
+    if (
+      !Number.isFinite(targetWidth) ||
+      !Number.isFinite(targetHeight) ||
+      targetWidth < 1 ||
+      targetHeight < 1 ||
+      targetWidth > MAX_SVG_DIMENSION ||
+      targetHeight > MAX_SVG_DIMENSION ||
+      targetWidth * targetHeight > MAX_SVG_PIXELS
+    ) {
+      return Promise.reject(
+        new Error(
+          `SVG preview dimensions ${targetWidth}x${targetHeight} exceed safe browser canvas limits.`
+        )
+      );
+    }
+
     const svgText = source.data;
     const runLoad = async () => {
       if (this.disposed) return;
@@ -195,7 +254,7 @@ export class SvgEngine implements AnimationRendererHandle {
       }
 
       if (!this.scriptLoaded) {
-        await this.waitForIframeMessage<void>(iframe, (msg) =>
+        await this.waitForIframeMessage<void>(iframe, 'SCRIPT_LOADED', (msg) =>
           msg.type === 'SCRIPT_LOADED' ? { ok: true, value: undefined } : null
         );
         this.scriptLoaded = true;
@@ -205,6 +264,7 @@ export class SvgEngine implements AnimationRendererHandle {
         return;
       }
 
+      const requestId = this.nextRequestId++;
       const loadPayload: LoadSourcePayload = {
         formatId: 'svg',
         content: svgText,
@@ -215,10 +275,12 @@ export class SvgEngine implements AnimationRendererHandle {
 
       await this.waitForIframeMessage<void>(
         iframe,
+        'READY',
         (msg) => (msg.type === 'READY' ? { ok: true, value: undefined } : null),
+        requestId,
         () => {
           iframe.contentWindow?.postMessage(
-            { type: 'LOAD_SOURCE', payload: loadPayload },
+            { type: 'LOAD_SOURCE', payload: loadPayload, requestId },
             '*'
           );
         }
@@ -241,14 +303,17 @@ export class SvgEngine implements AnimationRendererHandle {
         throw new Error('SvgRenderer iframe is not mounted.');
       }
 
+      const requestId = this.nextRequestId++;
       const seekPayload: SeekPayload = { timeMs };
       await this.waitForIframeMessage<void>(
         iframe,
+        'SEEKED',
         (msg) =>
           msg.type === 'SEEKED' ? { ok: true, value: undefined } : null,
+        requestId,
         () => {
           iframe.contentWindow?.postMessage(
-            { type: 'SEEK', payload: seekPayload },
+            { type: 'SEEK', payload: seekPayload, requestId },
             '*'
           );
         }
@@ -270,20 +335,78 @@ export class SvgEngine implements AnimationRendererHandle {
         throw new Error('SvgRenderer iframe is not mounted.');
       }
 
+      const mountSignal = this.mountController?.signal;
+      const requestId = this.nextRequestId++;
       const capturePayload: CapturePayload = { method, transparent };
-      return this.waitForIframeMessage<ImageBitmap>(
+      const outcome = await this.waitForIframeMessage<CaptureOutcome>(
         iframe,
-        (msg) =>
-          msg.type === 'CAPTURE_RESULT'
-            ? { ok: true, value: msg.payload }
-            : null,
+        'CAPTURE_RESULT',
+        (msg) => {
+          if (msg.type === 'CAPTURE_RESULT') {
+            return { ok: true, value: { kind: 'bitmap', bitmap: msg.payload } };
+          }
+          if (msg.type === 'CAPTURE_RESULT_PIXELS') {
+            return {
+              ok: true,
+              value: { kind: 'pixels', payload: msg.payload },
+            };
+          }
+          return null;
+        },
+        requestId,
         () => {
           iframe.contentWindow?.postMessage(
-            { type: 'CAPTURE', payload: capturePayload },
+            { type: 'CAPTURE', payload: capturePayload, requestId },
             '*'
           );
         }
       );
+
+      if (outcome.kind === 'bitmap') {
+        const bitmap = outcome.bitmap;
+        if (
+          typeof bitmap.width === 'number' &&
+          typeof bitmap.height === 'number' &&
+          (!Number.isFinite(bitmap.width) ||
+            !Number.isFinite(bitmap.height) ||
+            bitmap.width < 1 ||
+            bitmap.height < 1 ||
+            bitmap.width > MAX_SVG_DIMENSION ||
+            bitmap.height > MAX_SVG_DIMENSION ||
+            bitmap.width * bitmap.height > MAX_SVG_PIXELS)
+        ) {
+          try {
+            bitmap.close();
+          } catch {
+            /* ignored */
+          }
+          throw new Error(
+            `Captured SVG frame dimensions ${bitmap.width}x${bitmap.height} exceed safe browser canvas limits.`
+          );
+        }
+        return bitmap;
+      }
+
+      const { width, height, buffer } = outcome.payload;
+      const imageData = new ImageData(
+        new Uint8ClampedArray(buffer),
+        width,
+        height
+      );
+      const bitmap = await createImageBitmap(imageData);
+      if (
+        this.disposed ||
+        this.lifecycleController.signal.aborted ||
+        mountSignal?.aborted
+      ) {
+        bitmap.close();
+        throw new Error(
+          this.disposed
+            ? 'SvgEngine has been disposed.'
+            : 'SVG renderer operation aborted.'
+        );
+      }
+      return bitmap;
     });
   }
 

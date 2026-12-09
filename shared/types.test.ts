@@ -197,9 +197,97 @@ describe('isRendererMessage', () => {
         },
       })
     ).toBe(true);
+    expect(
+      isolatedGuard({
+        type: 'CAPTURE_RESULT_PIXELS',
+        requestId: 7,
+        payload: {
+          width: 2,
+          height: 2,
+          buffer: new ArrayBuffer(16),
+        },
+      })
+    ).toBe(true);
+    expect(
+      isolatedGuard({
+        type: 'CAPTURE_RESULT_PIXELS',
+        payload: {
+          width: 2,
+          height: 2,
+          buffer: new ArrayBuffer(12),
+        },
+      })
+    ).toBe(false);
     expect(isolatedGuard({ type: 'READY' })).toBe(true);
     expect(isolatedGuard({ type: 'SEEK', payload: { timeMs: 'bad' } })).toBe(
       false
     );
+  });
+
+  it('validates CAPTURE_RESULT_PIXELS bounds, ArrayBuffer type, and optional requestId', () => {
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT_PIXELS',
+        requestId: 0,
+        payload: { width: 4, height: 3, buffer: new ArrayBuffer(48) },
+      })
+    ).toBe(true);
+
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT_PIXELS',
+        requestId: -1,
+        payload: { width: 4, height: 3, buffer: new ArrayBuffer(48) },
+      })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT_PIXELS',
+        payload: { width: 0, height: 3, buffer: new ArrayBuffer(0) },
+      })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT_PIXELS',
+        payload: { width: 7681, height: 1, buffer: new ArrayBuffer(7681 * 4) },
+      })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT_PIXELS',
+        payload: {
+          width: 7680,
+          height: 4321,
+          buffer: new ArrayBuffer(16),
+        },
+      })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT_PIXELS',
+        payload: {
+          width: 2,
+          height: 2,
+          buffer: new Uint8Array(16),
+        },
+      })
+    ).toBe(false);
+
+    if (typeof SharedArrayBuffer !== 'undefined') {
+      expect(
+        isRendererMessage({
+          type: 'CAPTURE_RESULT_PIXELS',
+          payload: {
+            width: 2,
+            height: 2,
+            buffer: new SharedArrayBuffer(16),
+          },
+        })
+      ).toBe(false);
+    }
   });
 });

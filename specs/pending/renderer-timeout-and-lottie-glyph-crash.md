@@ -1,7 +1,7 @@
 # Spec: Fix SVG Renderer Timeouts and Frame Transfer Failures
 
 **GitHub Issue**: _None (Production Umami telemetry triage; Lottie `shapes[0].it` workaround marked Won't Do — tracked for engine replacement in [#305](https://github.com/GehDoc/svg-to-video/issues/305))_
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -55,42 +55,77 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer / Staff Full-Stack Architect 
 - [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
   - [x] Commit initial spec, push branch, and open PR (`gh pr create`)
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Core Logic & Renderer Resilience**
-  - [ ] Extend `shared/types.ts` (`CAPTURE_RESULT_PIXELS` & self-contained `isRendererMessage` validation with inline dimension/byteLength bounds) and add unit tests in `shared/types.test.ts`
-  - [ ] Guard `animation.currentTime` assignment in `shared/animation-engine.ts` with `try/catch`
-  - [ ] Update `web/src/components/SvgRenderer/renderer.ts` with background-safe `waitForRenderTick` (`MessageChannel` with port cleanup / `rAF` + `100ms` handle-cancelled fallback), full top-level & per-handler `try/catch`, `img.onabort` + handler cleanup, `captureCanvas` dimension guard, and `DataCloneError` `bitmap.close()` + `CAPTURE_RESULT_PIXELS` exact-buffer fallback
-  - [ ] Update `web/src/components/SvgRenderer/SvgEngine.ts` with `CAPTURE_RESULT_PIXELS` reconstruction (plus `disposed` cleanup), dimension bounds in `loadSource`, operation-labeled `45000ms` timeout, and stale-response protection
-- [ ] **Automated Tests**
-  - [ ] Add unit tests for `SvgEngine` (timeout phase reporting, `CAPTURE_RESULT_PIXELS` reconstruction & disposal cleanup, error propagation) and `renderer.ts` (`document.hidden` yield & synchronous error reporting)
-  - [ ] Add Playwright test verifying backgrounded (`document.hidden = true`) SMIL + CSS seeking/capture in real Chromium
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Audit `README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/ANALYTICS.md`, `docs/FAQ.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json`, `mcp.json` (update if applicable)
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] State atomicity, CSS hygiene, and verification tests passing cleanly (`npm run check:fast`, `npm run test:unit`, `npm run test:visual -w web`, `npm run build -w web`)
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review (`git diff main`)
-  - [ ] Complete independent adversarial security review (Web Studio) and resolve all `🔴`/`🟠` findings
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Core Logic & Renderer Resilience**
+  - [x] Extend `shared/types.ts` (`CAPTURE_RESULT_PIXELS` & self-contained `isRendererMessage` validation with inline dimension/byteLength bounds) and add unit tests in `shared/types.test.ts`
+  - [x] Guard `animation.currentTime` assignment in `shared/animation-engine.ts` with `try/catch`
+  - [x] Update `web/src/components/SvgRenderer/renderer.ts` with background-safe `waitForRenderTick` (`MessageChannel` with port cleanup / `rAF` + `100ms` handle-cancelled fallback), full top-level & per-handler `try/catch`, `img.onabort` + handler cleanup, `captureCanvas` dimension guard, and `DataCloneError` `bitmap.close()` + `CAPTURE_RESULT_PIXELS` exact-buffer fallback
+  - [x] Update `web/src/components/SvgRenderer/SvgEngine.ts` with `CAPTURE_RESULT_PIXELS` reconstruction (plus `disposed` cleanup), dimension bounds in `loadSource`, operation-labeled `45000ms` timeout, and stale-response protection
+- [x] **Automated Tests**
+  - [x] Add unit tests for `SvgEngine` (timeout phase reporting, `CAPTURE_RESULT_PIXELS` reconstruction & disposal cleanup, error propagation) and `renderer.ts` (`document.hidden` yield & synchronous error reporting)
+  - [x] Add Playwright test verifying backgrounded (`document.hidden = true`) SMIL + CSS seeking/capture in real Chromium
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Audit `README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/ANALYTICS.md`, `docs/FAQ.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json`, `mcp.json` (updated `docs/ARCHITECTURE.md` & `docs/SECURITY.md`)
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] State atomicity, CSS hygiene, and verification tests passing cleanly (`npm run check:fast`, `npm run test:unit`, `npm run test:visual -w web`, `npm run build -w web`)
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review (`git diff main`)
+  - [x] Complete independent adversarial security review (Web Studio) and resolve all `🔴`/`🟠` findings
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Description, About URL & Topics (if needed)
   - [ ] Draft Docker Hub & HuggingFace Space updates (if needed)
 
 ## 🧪 Verification Plan
 
-- [ ] Unit Tests: `npm run test:unit` (covers `shared/types.test.ts`, `SvgEngine`, `renderer.ts`).
-- [ ] Visual Regression & Web Build: `npm run test:visual -w web`, `npm run test:web -w web`, and `npm run build -w web` (confirms backgrounded SMIL + CSS capture and SVG Bake & Clean visual snapshots remain pixel-accurate).
-- [ ] Fast Checks: `npm run check:fast` (lint, prettier format, TypeScript type-check).
+- [x] Unit Tests: `npm run test:unit` (covers `shared/types.test.ts`, `SvgEngine.test.ts`, `renderer.ts`).
+- [x] Visual Regression, E2E & Web Build: `npm run test:visual -w web` (16/16), `npm run test:web -w web -- --workers=2` (33/33 including `tests/renderer-resilience.spec.ts`), `npm run build`, and `npm run build -w web`.
+- [x] Fast Checks: `npm run check:fast` (lint, prettier format, TypeScript type-check).
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: [Pending]_
+_Reviewed by: Senior Frontend & WebCodecs Engineer (`0f3f524d-c222-4024-a904-6f77d54502ce`)_
+
+### 🎯 Scope & Diff Verification
+
+- Diff across `shared/animation-engine.ts`, `shared/types.ts`, `shared/types.test.ts`, `web/src/components/SvgRenderer/renderer.ts`, `web/src/components/SvgRenderer/SvgEngine.ts`, `web/src/components/SvgRenderer/SvgEngine.test.ts`, `web/tests/renderer-resilience.spec.ts`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, and the spec strictly matches the approved SVG timeout and transfer resilience scope with zero stray debug logs or unrelated edits.
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- Initial `🔴 Action Required` finding (cross-origin `Object.defineProperty(window.parent, 'postMessage', ...)` throwing `SecurityError` in the sandboxed iframe test) resolved by stubbing same-origin `window.createImageBitmap` inside the `blob:` iframe and asserting `CAPTURE_RESULT_PIXELS` delivery (and non-`CAPTURE_RESULT`) on the parent window.
+- `SvgEngine` closes stale/oversized `ImageBitmap` instances, guards `iframe.contentWindow` before `event.source` comparison, uses `JSON.stringify(parentOrigin)` + replacer function `() => ...`, and enforces strict `requestId` correlation for non-error replies.
+- `getRendererScript` and `isRendererMessage` remain 100% self-contained when serialized via `.toString()`, verified inside isolated `new Function(...)` unit tests.
+
+### 📝 Documentation, Security & SEO Audit
+
+- `docs/ARCHITECTURE.md` and `docs/SECURITY.md` updated to document background-safe `waitForRenderTick` yielding and bounded `CAPTURE_RESULT_PIXELS` transfers (`<= 7680x4320`, `width * height * 4`). No user-facing SEO or analytics schema changes required.
+
+### 🔍 Findings
+
+- All initial `🔴 Action Required` and `🟡 Recommendation` code/test findings resolved and re-verified cleanly.
+
+### 🚦 Verdict
+
+- **🟢 Ready for Human Review**
 
 ## 🛡️ Subagent Security Review
 
-_Reviewed by: [Pending]_
+_Reviewed by: External Web Studio Adversarial Security Auditor (`311777a7-c79f-41a2-9be3-086b33ce1df2`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- `<iframe sandbox="allow-scripts">` opaque `'null'` origin isolation, bidirectional `origin`/`source` validation, self-contained `isRendererMessage` (`DataView` `byteLength === width * height * 4` + `.close === 'function'` + `1..7680` / `7680*4320` pixel bounds), `SecurityError` static error sanitization, and `docs/SECURITY.md` claims verified accurate.
+
+### 🔍 Security Findings
+
+- **Web Studio (Iframe Renderer, Transfer & Bounds)**: Initial 4 `🟡 Low / Hardening` and 2 `💡 Defense-in-Depth` items (stale `CAPTURE_RESULT` `ImageBitmap.close()`, direct `CAPTURE_RESULT` dimension bounds, `!iframe.contentWindow` guard, strict `requestId` correlation, `JSON.stringify(parentOrigin)` + replacer function, `DataView` slot verification) were all implemented and verified on re-review; 0 `🔴 Critical / High` or `🟠 Medium` findings.
+
+### 🚦 Security Verdict
+
+- **🟢 Approved**
 
 ## 📝 Change Log
 
 - _2026-12-09: Initial spec created and updated after independent Subagent Spec Review (`c9817853-6115-4df3-ae68-d33870f941b0`)._
 - _2026-12-09: Removed Lottie `shapes[0].it` normalizer workaround as Won't Do per developer decision; opened [#305](https://github.com/GehDoc/svg-to-video/issues/305) to migrate from `lottie-web` to `@lottiefiles/dotlottie-web`._
+- _2026-12-09: Implemented SVG renderer timeout & `DataCloneError` transfer resilience, added unit and Playwright Chromium E2E tests, completed PR (`0f3f524d-c222-4024-a904-6f77d54502ce`) and Security (`311777a7-c79f-41a2-9be3-086b33ce1df2`) reviews, and transitioned status to `🟡 To be reviewed`._

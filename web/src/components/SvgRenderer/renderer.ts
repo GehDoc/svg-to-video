@@ -2,6 +2,7 @@
  * This is the isolated renderer script that will run inside the iframe.
  * It is injected by SvgRenderer via Blob.
  * @param seekAnimations - The animation seeking function from the shared engine.
+ * @param isRendererMessage - Self-contained runtime message type guard.
  * @param parentOrigin - The origin of the parent window for secure postMessage.
  */
 import type { RendererMessage } from '../../../../shared/types';
@@ -60,25 +61,116 @@ export function getRendererScript(
     'isolation',
   ];
 
-  const svgContainer = document.getElementById('svg-container');
-  const captureCanvas = document.getElementById('capture-canvas');
+  const postToParent = (
+    message: Record<string, unknown>,
+    requestId?: number,
+    transfer?: Transferable[]
+  ) => {
+    if (requestId !== undefined) {
+      message.requestId = requestId;
+    }
+    if (transfer && transfer.length > 0) {
+      window.parent.postMessage(message, parentOrigin, transfer);
+    } else {
+      window.parent.postMessage(message, parentOrigin);
+    }
+  };
 
-  if (
-    !(svgContainer instanceof HTMLElement) ||
-    !(captureCanvas instanceof HTMLCanvasElement)
-  ) {
-    console.error('[Renderer] Required DOM elements not found.');
+  const postError = (message: string, requestId?: number) => {
+    postToParent({ type: 'RENDER_ERROR', payload: message }, requestId);
+  };
+
+  let svgContainer: HTMLElement | null = null;
+  let captureCanvas: HTMLCanvasElement | null = null;
+
+  try {
+    const containerEl = document.getElementById('svg-container');
+    const canvasEl = document.getElementById('capture-canvas');
+    if (
+      !(containerEl instanceof HTMLElement) ||
+      !(canvasEl instanceof HTMLCanvasElement)
+    ) {
+      console.error('[Renderer] Required DOM elements not found.');
+      postError('SVG renderer DOM elements are missing.');
+      return;
+    }
+    svgContainer = containerEl;
+    captureCanvas = canvasEl;
+  } catch (err) {
+    console.error('[Renderer] Initialization failed:', err);
+    postError(
+      err instanceof Error ? err.message : 'SVG renderer initialization failed.'
+    );
     return;
   }
 
   let isReady = false;
+  let activeLoadToken = 0;
 
-  const loadSvgIntoContainer = (
+  /**
+   * Yield one browser render tick without hanging when the tab is hidden or
+   * occluded (where requestAnimationFrame is suspended/throttled).
+   */
+  const waitForRenderTick = (): Promise<void> => {
+    if (document.hidden && typeof MessageChannel !== 'undefined') {
+      return new Promise<void>((resolve) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => {
+          channel.port1.onmessage = null;
+          channel.port1.close();
+          channel.port2.close();
+          resolve();
+        };
+        channel.port2.postMessage(null);
+      });
+    }
+
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      let rafId: number | null = null;
+      let timerId: ReturnType<typeof setTimeout> | null = null;
+
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        if (timerId !== null) {
+          clearTimeout(timerId);
+          timerId = null;
+        }
+        resolve();
+      };
+
+      rafId = requestAnimationFrame(finish);
+      timerId = setTimeout(finish, 100);
+    });
+  };
+
+  const loadSvgIntoContainer = async (
     svgContent: string,
     width: number,
     height: number,
-    timeMs: number
+    timeMs: number,
+    requestId?: number
   ) => {
+    if (
+      !Number.isFinite(width) ||
+      !Number.isFinite(height) ||
+      width < 1 ||
+      height < 1 ||
+      width > 7680 ||
+      height > 7680 ||
+      width * height > 7680 * 4320
+    ) {
+      throw new Error(
+        `SVG dimensions ${width}x${height} exceed safe browser canvas limits.`
+      );
+    }
+
+    const loadToken = ++activeLoadToken;
     isReady = false;
     svgContainer.innerHTML = svgContent;
     svgContainer.style.width = width + 'px';
@@ -90,12 +182,14 @@ export function getRendererScript(
     // Position all animations at the correct frame before the first render
     seekAnimations(timeMs);
 
-    // Wait for a frame to ensure the innerHTML is parsed and rendered
-    requestAnimationFrame(() => {
-      isReady = true;
-      // Signal that the SVG is ready to be captured
-      window.parent.postMessage({ type: 'READY' }, parentOrigin);
-    });
+    // Wait for a render tick to ensure innerHTML is parsed and laid out
+    await waitForRenderTick();
+    if (loadToken !== activeLoadToken) {
+      return;
+    }
+
+    isReady = true;
+    postToParent({ type: 'READY' }, requestId);
   };
 
   window.addEventListener('message', async (event: MessageEvent) => {
@@ -108,185 +202,241 @@ export function getRendererScript(
       return;
     }
 
-    if (data.type === 'LOAD_SVG') {
-      const { svgContent, width, height, timeMs } = data.payload;
-      loadSvgIntoContainer(svgContent, width, height, timeMs);
-    }
+    const requestId = data.requestId;
 
-    if (data.type === 'LOAD_SOURCE') {
-      const { formatId, content, width, height, timeMs } = data.payload;
-      if (formatId !== 'svg' || typeof content !== 'string') {
-        window.parent.postMessage(
-          {
-            type: 'RENDER_ERROR',
-            payload: 'SvgRenderer only supports text SVG inputs.',
-          },
-          parentOrigin
-        );
-        return;
-      }
-      loadSvgIntoContainer(content, width, height, timeMs);
-    }
-
-    if (data.type === 'SEEK') {
-      if (!isReady) {
-        window.parent.postMessage(
-          {
-            type: 'RENDER_ERROR',
-            payload: 'SVG renderer is not ready to seek.',
-          },
-          parentOrigin
-        );
-        return;
-      }
-      const { timeMs } = data.payload;
-      seekAnimations(timeMs);
-      await new Promise((r) => requestAnimationFrame(r));
-      window.parent.postMessage({ type: 'SEEKED' }, parentOrigin);
-    }
-
-    if (data.type === 'CAPTURE') {
-      if (!isReady) {
-        window.parent.postMessage(
-          {
-            type: 'RENDER_ERROR',
-            payload: 'SVG renderer is not ready to capture.',
-          },
-          parentOrigin
-        );
-        return;
-      }
-      const { method } = data.payload;
-      const svg = svgContainer.querySelector('svg');
-      const ctx = captureCanvas.getContext('2d');
-      if (!svg || !ctx) {
-        window.parent.postMessage(
-          {
-            type: 'RENDER_ERROR',
-            payload: 'SVG element or 2D canvas context missing.',
-          },
-          parentOrigin
+    try {
+      if (data.type === 'LOAD_SVG') {
+        const { svgContent, width, height, timeMs } = data.payload;
+        await loadSvgIntoContainer(
+          svgContent,
+          width,
+          height,
+          timeMs,
+          requestId
         );
         return;
       }
 
-      // 1. CLONE THE SVG
-      const cloneNode = svg.cloneNode(true);
-      if (!(cloneNode instanceof Element)) {
-        window.parent.postMessage(
-          { type: 'RENDER_ERROR', payload: 'Failed to clone SVG element.' },
-          parentOrigin
-        );
-        return;
-      }
-      const clone = cloneNode as HTMLElement | SVGElement;
-
-      // 2. MAP ELEMENTS BETWEEN ORIGINAL AND CLONE
-      // We use a flat list to avoid recursion and index mismatches
-      const svgElements = [svg, ...Array.from(svg.querySelectorAll('*'))];
-      const cloneElements = [clone, ...Array.from(clone.querySelectorAll('*'))];
-
-      if (svgElements.length !== cloneElements.length) {
-        console.error('[Renderer] Clone structure mismatch');
-        window.parent.postMessage(
-          { type: 'RENDER_ERROR', payload: 'SVG clone structure mismatch.' },
-          parentOrigin
-        );
+      if (data.type === 'LOAD_SOURCE') {
+        const { formatId, content, width, height, timeMs } = data.payload;
+        if (formatId !== 'svg' || typeof content !== 'string') {
+          postError('SvgRenderer only supports text SVG inputs.', requestId);
+          return;
+        }
+        await loadSvgIntoContainer(content, width, height, timeMs, requestId);
         return;
       }
 
-      // 3. BAKE COMPUTED STYLES INTO CLONE
-      svgElements.forEach((svgElement, svgElementIndex) => {
-        const cloneElement = cloneElements[svgElementIndex];
-        // Ensure cloneElement is an element with a style property (covers both HTMLElement and SVGElement)
-        if (!(
-          cloneElement instanceof HTMLElement ||
-          cloneElement instanceof SVGElement
-        )) {
+      if (data.type === 'SEEK') {
+        if (!isReady) {
+          postError('SVG renderer is not ready to seek.', requestId);
+          return;
+        }
+        const { timeMs } = data.payload;
+        seekAnimations(timeMs);
+        await waitForRenderTick();
+        postToParent({ type: 'SEEKED' }, requestId);
+        return;
+      }
+
+      if (data.type === 'CAPTURE') {
+        if (!isReady) {
+          postError('SVG renderer is not ready to capture.', requestId);
+          return;
+        }
+        const { method } = data.payload;
+        const svg = svgContainer.querySelector('svg');
+        const ctx = captureCanvas.getContext('2d');
+        if (!svg || !ctx) {
+          postError('SVG element or 2D canvas context missing.', requestId);
+          return;
+        }
+        if (captureCanvas.width < 1 || captureCanvas.height < 1) {
+          postError(
+            'SVG capture canvas has invalid zero dimensions.',
+            requestId
+          );
           return;
         }
 
-        // Skip animation, style, and script tags (they will be stripped anyway)
-        const tagName = svgElement.tagName.toLowerCase();
-        if (
-          [
-            'animate',
-            'animatetransform',
-            'animatemotion',
-            'set',
-            'style',
-            'script',
-          ].includes(tagName)
-        ) {
+        // 1. CLONE THE SVG
+        const cloneNode = svg.cloneNode(true);
+        if (!(cloneNode instanceof Element)) {
+          postError('Failed to clone SVG element.', requestId);
+          return;
+        }
+        const clone = cloneNode as HTMLElement | SVGElement;
+
+        // 2. MAP ELEMENTS BETWEEN ORIGINAL AND CLONE
+        // We use a flat list to avoid recursion and index mismatches
+        const svgElements = [svg, ...Array.from(svg.querySelectorAll('*'))];
+        const cloneElements = [
+          clone,
+          ...Array.from(clone.querySelectorAll('*')),
+        ];
+
+        if (svgElements.length !== cloneElements.length) {
+          console.error('[Renderer] Clone structure mismatch');
+          postError('SVG clone structure mismatch.', requestId);
           return;
         }
 
-        const style = window.getComputedStyle(svgElement);
-
-        if (method === 'high-fidelity') {
-          for (let i = 0; i < style.length; i++) {
-            const propertyName = style[i];
-            cloneElement.style.setProperty(
-              propertyName,
-              style.getPropertyValue(propertyName),
-              style.getPropertyPriority(propertyName)
-            );
+        // 3. BAKE COMPUTED STYLES INTO CLONE
+        svgElements.forEach((svgElement, svgElementIndex) => {
+          const cloneElement = cloneElements[svgElementIndex];
+          // Ensure cloneElement is an element with a style property (covers both HTMLElement and SVGElement)
+          if (!(
+            cloneElement instanceof HTMLElement ||
+            cloneElement instanceof SVGElement
+          )) {
+            return;
           }
-        } else {
-          // OPTIMAL MODE: Focus on properties that typically change in animations
-          for (const prop of OPTIMAL_PROPS) {
-            const val = style.getPropertyValue(prop);
-            if (val) cloneElement.style.setProperty(prop, val);
+
+          // Skip animation, style, and script tags (they will be stripped anyway)
+          const tagName = svgElement.tagName.toLowerCase();
+          if (
+            [
+              'animate',
+              'animatetransform',
+              'animatemotion',
+              'set',
+              'style',
+              'script',
+            ].includes(tagName)
+          ) {
+            return;
           }
-        }
-      });
 
-      // 4. CLEANUP: Strip dynamic tags AFTER baking styles
-      // This ensures we capture the visual state but prevent "double-running" or script execution
-      const cleanupTags = clone.querySelectorAll(
-        'animate, animateTransform, animateMotion, set, style, script'
-      );
-      cleanupTags.forEach((tag) => tag.remove());
+          const style = window.getComputedStyle(svgElement);
 
-      // 5. SERIALIZE AND DRAW TO CANVAS
-      const svgData = new XMLSerializer().serializeToString(clone);
-      const svgBlob = new Blob([svgData], {
-        type: 'image/svg+xml;charset=utf-8',
-      });
-      const url = URL.createObjectURL(svgBlob);
-      const img = new Image();
-
-      try {
-        await new Promise((resolve, reject) => {
-          img.onload = resolve;
-          img.onerror = reject;
-          img.src = url;
+          if (method === 'high-fidelity') {
+            for (let i = 0; i < style.length; i++) {
+              const propertyName = style[i];
+              cloneElement.style.setProperty(
+                propertyName,
+                style.getPropertyValue(propertyName),
+                style.getPropertyPriority(propertyName)
+              );
+            }
+          } else {
+            // OPTIMAL MODE: Focus on properties that typically change in animations
+            for (const prop of OPTIMAL_PROPS) {
+              const val = style.getPropertyValue(prop);
+              if (val) cloneElement.style.setProperty(prop, val);
+            }
+          }
         });
 
-        ctx.clearRect(0, 0, captureCanvas.width, captureCanvas.height);
-        ctx.drawImage(img, 0, 0, captureCanvas.width, captureCanvas.height);
+        // 4. CLEANUP: Strip dynamic tags AFTER baking styles
+        // This ensures we capture the visual state but prevent "double-running" or script execution
+        const cleanupTags = clone.querySelectorAll(
+          'animate, animateTransform, animateMotion, set, style, script'
+        );
+        cleanupTags.forEach((tag) => tag.remove());
 
-        const bitmap = await createImageBitmap(captureCanvas);
-        window.parent.postMessage(
-          { type: 'CAPTURE_RESULT', payload: bitmap },
-          parentOrigin,
-          [bitmap]
-        );
-      } catch (err) {
-        console.error('[Renderer] Capture failed:', err);
-        window.parent.postMessage(
-          {
-            type: 'RENDER_ERROR',
-            payload: err instanceof Error ? err.message : 'SVG capture failed.',
-          },
-          parentOrigin
-        );
-      } finally {
-        URL.revokeObjectURL(url);
+        // 5. SERIALIZE AND DRAW TO CANVAS
+        const svgData = new XMLSerializer().serializeToString(clone);
+        const svgBlob = new Blob([svgData], {
+          type: 'image/svg+xml;charset=utf-8',
+        });
+        const url = URL.createObjectURL(svgBlob);
+        const img = new Image();
+
+        try {
+          await new Promise<void>((resolve, reject) => {
+            img.onload = () => resolve();
+            img.onerror = () =>
+              reject(new Error('Failed to rasterize SVG frame.'));
+            img.onabort = () =>
+              reject(new Error('SVG frame rasterization was aborted.'));
+            img.src = url;
+          });
+
+          ctx.clearRect(0, 0, captureCanvas.width, captureCanvas.height);
+          ctx.drawImage(img, 0, 0, captureCanvas.width, captureCanvas.height);
+
+          const bitmap = await createImageBitmap(captureCanvas);
+          try {
+            postToParent(
+              { type: 'CAPTURE_RESULT', payload: bitmap },
+              requestId,
+              [bitmap]
+            );
+          } catch (postErr) {
+            try {
+              bitmap.close();
+            } catch {
+              /* ignored */
+            }
+
+            const isDataCloneError =
+              !!postErr &&
+              typeof postErr === 'object' &&
+              'name' in postErr &&
+              (postErr as { name?: unknown }).name === 'DataCloneError';
+
+            if (!isDataCloneError) {
+              throw postErr;
+            }
+
+            let imageData: ImageData;
+            try {
+              imageData = ctx.getImageData(
+                0,
+                0,
+                captureCanvas.width,
+                captureCanvas.height
+              );
+            } catch (readErr) {
+              const isSecurityError =
+                !!readErr &&
+                typeof readErr === 'object' &&
+                'name' in readErr &&
+                (readErr as { name?: unknown }).name === 'SecurityError';
+              if (isSecurityError) {
+                throw new Error(
+                  'SVG contains external resources that taint the canvas and cannot be exported.',
+                  { cause: readErr }
+                );
+              }
+              throw readErr;
+            }
+
+            const rawBuffer =
+              imageData.data.byteOffset === 0 &&
+              imageData.data.buffer.byteLength === imageData.data.byteLength
+                ? imageData.data.buffer
+                : imageData.data.slice().buffer;
+
+            postToParent(
+              {
+                type: 'CAPTURE_RESULT_PIXELS',
+                payload: {
+                  width: captureCanvas.width,
+                  height: captureCanvas.height,
+                  buffer: rawBuffer,
+                },
+              },
+              requestId,
+              [rawBuffer]
+            );
+          }
+        } finally {
+          img.onload = null;
+          img.onerror = null;
+          img.onabort = null;
+          URL.revokeObjectURL(url);
+        }
       }
+    } catch (err) {
+      console.error('[Renderer] Operation failed:', err);
+      postError(
+        err instanceof Error ? err.message : 'SVG renderer operation failed.',
+        requestId
+      );
     }
   });
 
   // Signal that the script is loaded and listening
-  window.parent.postMessage({ type: 'SCRIPT_LOADED' }, parentOrigin);
+  postToParent({ type: 'SCRIPT_LOADED' });
 }

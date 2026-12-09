@@ -9,6 +9,7 @@ export type RendererMessageType =
   | 'READY'
   | 'SEEKED'
   | 'CAPTURE_RESULT'
+  | 'CAPTURE_RESULT_PIXELS'
   | 'RENDER_ERROR'
   | 'SCRIPT_LOADED';
 
@@ -36,7 +37,13 @@ export interface CapturePayload {
   transparent: boolean;
 }
 
-export type RendererMessage =
+export interface CapturePixelsPayload {
+  width: number;
+  height: number;
+  buffer: ArrayBuffer;
+}
+
+export type RendererMessage = (
   | { type: 'LOAD_SVG'; payload: LoadSvgPayload }
   | { type: 'LOAD_SOURCE'; payload: LoadSourcePayload }
   | { type: 'SEEK'; payload: SeekPayload }
@@ -44,8 +51,10 @@ export type RendererMessage =
   | { type: 'READY' }
   | { type: 'SEEKED' }
   | { type: 'CAPTURE_RESULT'; payload: ImageBitmap }
+  | { type: 'CAPTURE_RESULT_PIXELS'; payload: CapturePixelsPayload }
   | { type: 'RENDER_ERROR'; payload: string }
-  | { type: 'SCRIPT_LOADED' };
+  | { type: 'SCRIPT_LOADED' }
+) & { requestId?: number };
 
 /**
  * Runtime type guard for RendererMessage.
@@ -58,8 +67,20 @@ export function isRendererMessage(data: unknown): data is RendererMessage {
     return false;
   }
 
-  const msg = data as { type?: unknown; payload?: unknown };
+  const msg = data as {
+    type?: unknown;
+    payload?: unknown;
+    requestId?: unknown;
+  };
   if (typeof msg.type !== 'string') {
+    return false;
+  }
+  if (
+    msg.requestId !== undefined &&
+    (typeof msg.requestId !== 'number' ||
+      !Number.isInteger(msg.requestId) ||
+      msg.requestId < 0)
+  ) {
     return false;
   }
 
@@ -159,12 +180,57 @@ export function isRendererMessage(data: unknown): data is RendererMessage {
       }
       const tag = Object.prototype.toString.call(payload);
       if (typeof ImageBitmap !== 'undefined') {
-        return payload instanceof ImageBitmap || tag === '[object ImageBitmap]';
+        return (
+          payload instanceof ImageBitmap ||
+          (tag === '[object ImageBitmap]' &&
+            typeof (payload as { close?: unknown }).close === 'function')
+        );
       }
       return (
         tag === '[object ImageBitmap]' ||
         typeof (payload as { close?: unknown }).close === 'function'
       );
+    }
+
+    case 'CAPTURE_RESULT_PIXELS': {
+      const payload = msg.payload as
+        { width?: unknown; height?: unknown; buffer?: unknown } | undefined;
+      if (!payload || typeof payload !== 'object') {
+        return false;
+      }
+      const width = payload.width;
+      const height = payload.height;
+      const buffer = payload.buffer;
+      if (
+        typeof width !== 'number' ||
+        typeof height !== 'number' ||
+        !Number.isInteger(width) ||
+        !Number.isInteger(height) ||
+        width < 1 ||
+        height < 1 ||
+        width > 7680 ||
+        height > 7680 ||
+        width * height > 7680 * 4320
+      ) {
+        return false;
+      }
+      if (!buffer || typeof buffer !== 'object') {
+        return false;
+      }
+      const bufferTag = Object.prototype.toString.call(buffer);
+      if (
+        !(buffer instanceof ArrayBuffer) &&
+        bufferTag !== '[object ArrayBuffer]'
+      ) {
+        return false;
+      }
+      try {
+        return (
+          new DataView(buffer as ArrayBuffer).byteLength === width * height * 4
+        );
+      } catch {
+        return false;
+      }
     }
 
     default:
