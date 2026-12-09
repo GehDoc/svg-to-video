@@ -71,6 +71,10 @@ _Reviewed by: [Selected Persona (`conversationId`)]_
   - [ ] Complete independent subagent PR review below (`git diff main`)
   - [ ] Complete independent adversarial security review(s) below (split CLI/Core and Web Studio auditors if touching untrusted input, archives, previews, players, CSP, subprocesses, or sandboxing; resolve all `🔴`/`🟠` findings)
   - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+- [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
+  - [ ] Sync GitHub Repository Description, About URL & Topics (propose 1-for-1 topic swaps if at 20-topic cap)
+  - [ ] Draft updated Docker Hub Short Description (`<= 100` chars) & Overview Markdown
+  - [ ] Audit/sync HuggingFace Space README & Python app (`GehDoc/svg-to-video-mcp`)
 
 ## 🧪 Verification Plan
 

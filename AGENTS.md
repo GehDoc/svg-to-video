@@ -46,8 +46,6 @@ You are an AI collaborator working on the `svg-to-video` project. To ensure cons
    - `docs/ANALYTICS.md` (audit if any telemetry event payloads, tracking methods, or triggers changed)
    - `package.json` (Root & Web `description` sync, `keywords` & version synchronization per [CONTRIBUTING.md](./CONTRIBUTING.md#-versioning-policy))
    - `mcp.json` (MCP server registry manifest description and metadata)
-   - GitHub Repository Metadata (Description & Topics via `gh repo edit`)
-   - **External surfaces** _(manual)_: Check HuggingFace Space README and Docker Hub overview per the [SEO & Metadata Audit Checklist in CONTRIBUTING.md](./CONTRIBUTING.md#-seo--metadata-audit-checklist).
 7. **Subagent PR & Security Reviews and Review Handover (`🟡 To be reviewed`)**: Once code, tests, documentation, security, and SEO audits are complete and verified:
    - **Autonomous Subagent PR Review (Spawned Subagent Mandatory)**: Before marking the spec `🟡 To be reviewed` or requesting human review, you **MUST** spawn an independent, fresh-context, read-only review subagent (`invoke_subagent`) — never self-review inline — to review the full `git diff main`:
      - Verify scope strictly matches the approved spec and ensure debug logs and unnecessary diffs are removed.
@@ -68,6 +66,10 @@ You are an AI collaborator working on the `svg-to-video` project. To ensure cons
    - **Wait for CI Completion (MANDATORY)**: Run `gh pr checks <PR-number> --watch` and verify all remote CI checks pass before merging.
    - **Post Release Notes**: Generate and post the Release Title and structured Release Notes as a PR comment per [CONTRIBUTING.md](./CONTRIBUTING.md#-release-note-best-practices). Never report routine test pass counts, and omit any categories that have no relevant updates.
    - **Merge & Publish**: The PR can now be merged to `main`, and release tag `vX.Y.Z` published per [CONTRIBUTING.md](./CONTRIBUTING.md#-automated-release-pipeline).
+   - **External Surfaces Release Sync (MANDATORY after tag `vX.Y.Z`)**: Never consider a release finished until all three external surfaces from [CONTRIBUTING.md](./CONTRIBUTING.md#-seo--metadata-audit-checklist) are addressed:
+     - _GitHub Repository Metadata_: Update Description and About URL (`gh repo edit`), and apply new topic tags. If adding tags hits GitHub's **20-topic limit** (`HTTP 422`), inspect existing topics and propose exact 1-for-1 swaps (`--remove-topic` + `--add-topic`) instead of dropping the new tags.
+     - _Docker Hub Overview_: Draft ready-to-paste **Short Description** (`<= 100` chars) and **Overview** Markdown whenever formats, CLI flags, or MCP usage changed.
+     - _HuggingFace Space (`GehDoc/svg-to-video-mcp`)_: Verify whether hosted MCP schemas, format notes, or `README.md` need updates for `vX.Y.Z` (updating cleanly if workspace access is granted, or providing exact copy/diffs if outside the workspace).
 
 ## 🛠 How to Create a New Spec
 

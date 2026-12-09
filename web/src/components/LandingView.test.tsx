@@ -5,6 +5,7 @@ import '@testing-library/jest-dom/vitest';
 import { composeStories } from '@storybook/react';
 import * as stories from './LandingView.stories';
 import { LandingView } from './LandingView';
+import { SAMPLES } from '../utils/samples';
 
 afterEach(cleanup);
 
@@ -77,4 +78,43 @@ test('LandingView calls onSelectSample when clicking Try This Sample', () => {
   expect(onSelectSample).toHaveBeenCalledWith(
     expect.objectContaining({ id: 'rocket-launch' })
   );
+});
+
+test('LandingView places Orbit Rings Lottie sample in 2nd position and applies transparent checkerboard selectively', () => {
+  render(<LandingView />);
+
+  expect(SAMPLES[1].id).toBe('orbit-rings');
+  const cards = Array.from(document.querySelectorAll('.sample-card'));
+  expect(cards).toHaveLength(SAMPLES.length);
+  expect(cards[0]).toHaveTextContent(/Rocket Launch/i);
+  expect(cards[1]).toHaveTextContent(/Orbit Rings/i);
+
+  // Rocket Launch & Radar Scanner are opaque; Orbit Rings, Loading Spinner, Mechanical Gear are transparent
+  expect(cards[0].querySelector('.sample-preview')).not.toHaveClass(
+    'sample-preview--transparent'
+  );
+  expect(cards[1].querySelector('.sample-preview')).toHaveClass(
+    'sample-preview--transparent'
+  );
+  expect(cards[2].querySelector('.sample-preview')).toHaveClass(
+    'sample-preview--transparent'
+  );
+  expect(cards[3].querySelector('.sample-preview')).toHaveClass(
+    'sample-preview--transparent'
+  );
+  expect(cards[4].querySelector('.sample-preview')).not.toHaveClass(
+    'sample-preview--transparent'
+  );
+});
+
+test('LandingView renders Carousel controls around sample cards', () => {
+  render(<LandingView />);
+
+  expect(
+    screen.getByRole('button', { name: /Previous samples/i })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: /Next samples/i })
+  ).toBeInTheDocument();
+  expect(screen.getByTestId('sample-carousel-track')).toBeInTheDocument();
 });

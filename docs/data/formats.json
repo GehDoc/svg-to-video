@@ -1,0 +1,30 @@
+[
+  {
+    "format": "MP4",
+    "codec": "H.264 / AAC",
+    "transparency": "No (Opaque)",
+    "bestFor": "Universal web playback, social media, video editors (Premiere, Final Cut)",
+    "description": "Standard baseline container compatible with all browsers and video players."
+  },
+  {
+    "format": "WebM",
+    "codec": "VP9 / AV1",
+    "transparency": "Yes (Full Alpha Channel)",
+    "bestFor": "Web overlays, OBS streaming, transparent video backgrounds",
+    "description": "Modern open web format with native 8-bit alpha transparency and high compression efficiency."
+  },
+  {
+    "format": "aPNG",
+    "codec": "RGBA PNG",
+    "transparency": "Yes (Full Alpha Channel)",
+    "bestFor": "Documentation, GitHub READMEs, high-color animations, crisp text rendering",
+    "description": "Animated PNG with 24-bit color depth and full 8-bit alpha blending without color quantization."
+  },
+  {
+    "format": "GIF",
+    "codec": "GIF89a",
+    "transparency": "Yes (Indexed 1-bit)",
+    "bestFor": "Slack, Discord, legacy documentation, universal messaging apps",
+    "description": "Standard animated GIF with palette quantization and optional transparent color index."
+  }
+]

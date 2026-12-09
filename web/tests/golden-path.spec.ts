@@ -226,12 +226,39 @@ test.describe('SVG to Video Golden Path', () => {
     await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
     await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
 
-    const orbitCard = page.locator('.sample-card', {
-      hasText: 'Orbit Rings',
-    });
+    const carouselTrack = page.getByTestId('sample-carousel-track');
+    const allCards = carouselTrack.locator('.sample-card');
+    await expect(allCards).toHaveCount(5);
+
+    // Orbit Rings Lottie sample sits in 2nd position and displays transparent checkerboard
+    await expect(allCards.nth(1)).toContainText('Orbit Rings');
+    const cardTops = await allCards.evaluateAll((els) =>
+      els.map((el) => Math.round(el.getBoundingClientRect().top))
+    );
+    expect(new Set(cardTops).size).toBe(1);
+
+    const orbitCard = allCards.nth(1);
     await expect(orbitCard).toBeVisible();
+    const orbitPreview = orbitCard.locator('.sample-preview');
+    await expect(orbitPreview).toHaveClass(/sample-preview--transparent/);
+    await expect(orbitPreview).toHaveCSS(
+      'background-image',
+      /repeating-conic-gradient/
+    );
     const cardCanvas = orbitCard.locator('canvas');
     await expect(cardCanvas).toBeVisible();
+
+    // Verify carousel Next button reveals the 5th sample cleanly on one row
+    const nextBtn = page.getByRole('button', { name: /Next samples/i });
+    await expect(nextBtn).toBeEnabled();
+    await nextBtn.click();
+    await expect
+      .poll(() => carouselTrack.evaluate((el) => el.scrollLeft))
+      .toBeGreaterThan(0);
+    await page.getByRole('button', { name: /Previous samples/i }).click();
+    await expect
+      .poll(() => carouselTrack.evaluate((el) => el.scrollLeft))
+      .toBe(0);
 
     const getCanvasDigest = async (locator: typeof cardCanvas) =>
       locator.evaluate((canvas: HTMLCanvasElement) => {

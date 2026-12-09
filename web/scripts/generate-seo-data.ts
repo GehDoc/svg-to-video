@@ -1,49 +1,51 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { marked } from 'marked';
+import { unified } from 'unified';
+import remarkParse from 'remark-parse';
+import remarkRehype from 'remark-rehype';
+import rehypeStringify from 'rehype-stringify';
+import type {
+  Code,
+  Heading,
+  Link,
+  List,
+  Node,
+  Paragraph,
+  PhrasingContent,
+  Root,
+  RootContent,
+} from 'mdast';
+import { FORMAT_CAPABILITIES } from '../../shared/formatCapabilities.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
 const rootDir = path.resolve(__dirname, '../..');
 const webDir = path.resolve(__dirname, '..');
 
-const readmePath = path.resolve(rootDir, 'README.md');
-const faqPath = path.resolve(rootDir, 'docs/FAQ.md');
-const outputPath = path.resolve(webDir, 'src/data/seoDocumentation.json');
-interface FaqEntry {
-  category?: string;
-  question: string;
-  answerHtml: string;
+export const DEFAULT_PATHS = {
+  readmePath: path.resolve(rootDir, 'README.md'),
+  faqPath: path.resolve(rootDir, 'docs/FAQ.md'),
+  heroPath: path.resolve(rootDir, 'docs/data/hero.json'),
+  formatsPath: path.resolve(rootDir, 'docs/data/formats.json'),
+  playgroundsPath: path.resolve(rootDir, 'docs/data/playgrounds.json'),
+  outputPath: path.resolve(webDir, 'src/generated/seoDocumentation.json'),
+};
+
+export interface HeroCopy {
+  headline: string;
+  tagline: string;
 }
 
-interface FaqCategory {
-  category: string;
-  items: FaqEntry[];
+export interface FormatComparisonItem {
+  format: string;
+  codec: string;
+  transparency: string;
+  bestFor: string;
+  description: string;
 }
 
-interface CliCommandItem {
-  id: string;
-  label: string;
-  comment: string;
-  command: string;
-}
-
-interface CliSectionData {
-  descriptionHtml: string;
-  prerequisitesHtml: string;
-  commands: CliCommandItem[];
-  rawSnippet: string;
-}
-
-interface McpSectionData {
-  descriptionHtml: string;
-  configSnippet: string;
-  promptQuery: string;
-}
-
-interface McpPlaygroundItem {
+export interface PlaygroundCatalogItem {
   id: string;
   name: string;
   badge: string;
@@ -51,494 +53,515 @@ interface McpPlaygroundItem {
   description: string;
 }
 
-interface McpPlaygroundsSectionData {
-  title: string;
-  descriptionHtml: string;
-  playgrounds: McpPlaygroundItem[];
-}
+const mdParser = unified().use(remarkParse);
+const htmlPipeline = unified()
+  .use(remarkRehype, { allowDangerousHtml: false })
+  .use(rehypeStringify);
 
-interface WhyItem {
-  title: string;
-  descriptionHtml: string;
-}
-
-function extractSection(
-  markdown: string,
-  startHeadingPattern: RegExp | string,
-  endHeadingPattern: RegExp
+function renderHtml(
+  nodes: RootContent[] | PhrasingContent[],
+  inline = false
 ): string {
-  let startIndex = -1;
-  let contentStart = -1;
-
-  if (typeof startHeadingPattern === 'string') {
-    startIndex = markdown.indexOf(startHeadingPattern);
-    if (startIndex !== -1) {
-      contentStart = startIndex + startHeadingPattern.length;
-    }
-  } else {
-    const match = markdown.match(startHeadingPattern);
-    if (match && match.index !== undefined) {
-      startIndex = match.index;
-      contentStart = startIndex + match[0].length;
-    }
+  if (nodes.length === 0) return '';
+  const root: Root = {
+    type: 'root',
+    children: inline
+      ? [{ type: 'paragraph', children: nodes as PhrasingContent[] }]
+      : (nodes as RootContent[]),
+  };
+  const hast = htmlPipeline.runSync(root) as {
+    children?: Array<{ type: string; tagName?: string; children?: unknown[] }>;
+  };
+  if (
+    inline &&
+    hast.children?.length === 1 &&
+    hast.children[0].type === 'element' &&
+    hast.children[0].tagName === 'p' &&
+    hast.children[0].children
+  ) {
+    hast.children = hast.children[0].children as typeof hast.children;
   }
-
-  if (startIndex === -1 || contentStart === -1) return '';
-  const remaining = markdown.slice(contentStart);
-  const match = remaining.match(endHeadingPattern);
-  if (match && match.index !== undefined) {
-    return remaining.slice(0, match.index).trim();
-  }
-  return remaining.trim();
+  return htmlPipeline.stringify(hast as never).trim();
 }
 
-function parseWhySection(whyText: string): WhyItem[] {
-  const items: WhyItem[] = [];
-  const lines = whyText.split('\n');
-  for (const line of lines) {
-    const match = line.match(/^\s*[-*]\s+\*\*([^*]+)\*\*:\s+(.+)$/);
-    if (match) {
-      items.push({
-        title: match[1].trim(),
-        descriptionHtml: marked.parseInline(match[2].trim()) as string,
-      });
+function plainText(nodeOrNodes: Node | Node[]): string {
+  const list = Array.isArray(nodeOrNodes) ? nodeOrNodes : [nodeOrNodes];
+  return list
+    .map((n) => {
+      if ('value' in n && typeof n.value === 'string') {
+        return n.type === 'text' || n.type === 'inlineCode' ? n.value : '';
+      }
+      if ('children' in n && Array.isArray(n.children)) {
+        return plainText(n.children as Node[]);
+      }
+      return '';
+    })
+    .join('');
+}
+
+function findNode<T extends Node>(
+  root: Node,
+  match: (n: Node) => n is T
+): T | null {
+  if (match(root)) return root;
+  if ('children' in root && Array.isArray(root.children)) {
+    for (const child of root.children as Node[]) {
+      const found = findNode(child, match);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+export function extractDelimitedBlock(markdown: string, key: string): string {
+  const startMarker = `<!-- seo:${key}:start -->`;
+  const endMarker = `<!-- seo:${key}:end -->`;
+  const start = markdown.indexOf(startMarker);
+  const end = markdown.indexOf(endMarker);
+
+  if (start === -1) throw new Error(`Missing start delimiter "${startMarker}"`);
+  if (markdown.indexOf(startMarker, start + startMarker.length) !== -1) {
+    throw new Error(`Duplicate start delimiter "${startMarker}"`);
+  }
+  if (end === -1) throw new Error(`Missing end delimiter "${endMarker}"`);
+  if (markdown.indexOf(endMarker, end + endMarker.length) !== -1) {
+    throw new Error(`Duplicate end delimiter "${endMarker}"`);
+  }
+  if (end <= start + startMarker.length) {
+    throw new Error(`Invalid delimiter order for "${key}"`);
+  }
+
+  const content = markdown.slice(start + startMarker.length, end).trim();
+  if (!content) throw new Error(`Delimited block "${key}" is empty`);
+  return content;
+}
+
+export function parseWhySection(whyMarkdown: string) {
+  const ast = mdParser.parse(whyMarkdown);
+  const items: Array<{ title: string; descriptionHtml: string }> = [];
+
+  for (const node of ast.children) {
+    if (node.type !== 'list') continue;
+    for (const li of node.children) {
+      const p = li.children.find((c): c is Paragraph => c.type === 'paragraph');
+      if (!p || p.children[0]?.type !== 'strong') continue;
+      const [strong, ...rest] = p.children;
+      const title = plainText(strong).replace(/:\s*$/, '').trim();
+      const cleaned = rest.map((n, i) =>
+        i === 0 && n.type === 'text'
+          ? { ...n, value: n.value.replace(/^\s*:\s*/, '') }
+          : n
+      );
+      const descriptionHtml = renderHtml(cleaned, true);
+      if (title && descriptionHtml) items.push({ title, descriptionHtml });
     }
   }
   return items;
 }
 
-function parseQuickStart(webStudioText: string): string[] {
+export function parseQuickStart(markdown: string): string[] {
+  const ast = mdParser.parse(markdown);
   const steps: string[] = [];
-  const lines = webStudioText.split('\n');
-  let inSteps = false;
-  for (const line of lines) {
-    if (line.includes('### Quick Start')) {
-      inSteps = true;
-      continue;
-    }
-    if (inSteps) {
-      const match = line.match(/^\d+\.\s+(.+)$/);
-      if (match) {
-        steps.push(marked.parseInline(match[1].trim()) as string);
-      } else if (line.startsWith('---') || line.startsWith('##')) {
-        break;
-      }
+  for (const node of ast.children) {
+    if (node.type !== 'list') continue;
+    for (const li of node.children) {
+      const html = li.children
+        .filter((c): c is Paragraph => c.type === 'paragraph')
+        .map((p) => renderHtml(p.children, true))
+        .filter(Boolean)
+        .join('<br /><br />');
+      if (html) steps.push(html);
     }
   }
   return steps;
 }
 
-function parseCliCommands(cliText: string): string {
-  const codeBlockMatch = cliText.match(/```bash([\s\S]*?)```/);
-  if (!codeBlockMatch) return '';
-  return codeBlockMatch[1].trim();
+function cliLabel(comment: string, index: number): string {
+  const lower = comment.toLowerCase();
+  if (lower.includes('dotlottie') || comment.includes('.lottie'))
+    return 'dotLottie (.lottie)';
+  if (lower.includes('.tgs') || lower.includes('telegram'))
+    return 'Telegram (.tgs)';
+  if (lower.includes('lottie')) return 'Lottie (.json)';
+  if (lower.includes('auto-detected')) return 'Auto-detect Duration';
+  if (lower.includes('gif output')) return 'Transparent GIF';
+  if (lower.includes('custom resolution')) return 'Custom Resolution';
+  if (lower.includes('custom bitrate')) return 'Quality & Bitrate';
+  if (lower.includes('animated png')) return 'Animated PNG';
+  if (lower.includes('docker')) return 'Docker (Zero Deps)';
+  return comment ? comment.slice(0, 24) : `Command ${index + 1}`;
 }
 
-function parseMcpConfig(mcpText: string): string {
-  const jsonBlockMatch = mcpText.match(/```json([\s\S]*?)```/);
-  return jsonBlockMatch ? jsonBlockMatch[1].trim() : '';
-}
+export function parseCliSection(cliMarkdown: string) {
+  const ast = mdParser.parse(cliMarkdown);
+  const descNodes: RootContent[] = [];
+  const prereqNodes: RootContent[] = [];
+  let rawSnippet = '';
+  let inQuickStart = false;
+  let foundCode = false;
 
-function parseCliSection(cliText: string): CliSectionData {
-  const quickStartIdx = cliText.indexOf('### Quick Start');
-  let descriptionHtml = '';
-  let prereqHtml = '';
-
-  if (quickStartIdx !== -1) {
-    descriptionHtml = marked.parse(
-      cliText.slice(0, quickStartIdx).trim()
-    ) as string;
-    const afterQuickStart = cliText.slice(
-      quickStartIdx + '### Quick Start'.length
-    );
-    const codeBlockIdx = afterQuickStart.indexOf('```bash');
-    if (codeBlockIdx !== -1) {
-      prereqHtml = marked.parse(
-        afterQuickStart.slice(0, codeBlockIdx).trim()
-      ) as string;
+  for (const node of ast.children) {
+    if (
+      !inQuickStart &&
+      node.type === 'heading' &&
+      node.depth === 3 &&
+      plainText(node).toLowerCase().includes('quick start')
+    ) {
+      inQuickStart = true;
+      continue;
+    }
+    if (!inQuickStart) descNodes.push(node);
+    else if (!foundCode && node.type === 'code' && node.lang === 'bash') {
+      rawSnippet = node.value.trim();
+      foundCode = true;
+    } else if (!foundCode) {
+      prereqNodes.push(node);
     }
   }
 
-  const rawSnippet = parseCliCommands(cliText);
-  const commands: CliCommandItem[] = [];
-
-  const pairs = rawSnippet.split(/\n\s*\n/);
-  for (let i = 0; i < pairs.length; i++) {
-    const block = pairs[i].trim();
-    if (!block) continue;
-    const lines = block.split('\n').map((l) => l.trim());
-    const commentLines = lines
-      .filter((l) => l.startsWith('#'))
-      .map((l) => l.replace(/^#\s*/, ''));
-    const commandLines = lines.filter(
-      (l) => !l.startsWith('#') && l.length > 0
-    );
-    const comment = commentLines.join(' ');
-    const command = commandLines.join(' ');
-
-    if (command) {
-      let label = comment;
-      if (
-        label.toLowerCase().includes('dotlottie') ||
-        label.includes('.lottie')
-      ) {
-        label = 'dotLottie (.lottie)';
-      } else if (
-        label.toLowerCase().includes('.tgs') ||
-        label.toLowerCase().includes('telegram')
-      ) {
-        label = 'Telegram (.tgs)';
-      } else if (label.toLowerCase().includes('lottie')) {
-        label = 'Lottie (.json)';
-      } else if (label.toLowerCase().includes('auto-detected')) {
-        label = 'Auto-detect Duration';
-      } else if (label.toLowerCase().includes('gif output')) {
-        label = 'Transparent GIF';
-      } else if (label.toLowerCase().includes('custom resolution')) {
-        label = 'Custom Resolution';
-      } else if (label.toLowerCase().includes('custom bitrate')) {
-        label = 'Quality & Bitrate';
-      } else if (label.toLowerCase().includes('animated png')) {
-        label = 'Animated PNG';
-      } else if (label.toLowerCase().includes('docker')) {
-        label = 'Docker (Zero Deps)';
-      } else if (comment) {
-        label = comment.slice(0, 24);
-      } else {
-        label = `Command ${i + 1}`;
-      }
-
-      commands.push({
-        id: `cli-cmd-${i + 1}`,
-        label,
-        comment,
-        command,
-      });
-    }
-  }
+  const commands = rawSnippet
+    .split(/\n\s*\n/)
+    .map((block, i) => {
+      const lines = block
+        .trim()
+        .split('\n')
+        .map((l) => l.trim());
+      const comment = lines
+        .filter((l) => l.startsWith('#'))
+        .map((l) => l.replace(/^#\s*/, ''))
+        .join(' ');
+      const command = lines.filter((l) => l && !l.startsWith('#')).join(' ');
+      return command
+        ? {
+            id: `cli-cmd-${i + 1}`,
+            label: cliLabel(comment, i),
+            comment,
+            command,
+          }
+        : null;
+    })
+    .filter((c): c is NonNullable<typeof c> => c !== null);
 
   return {
-    descriptionHtml,
-    prerequisitesHtml: prereqHtml,
+    descriptionHtml: renderHtml(descNodes),
+    prerequisitesHtml: renderHtml(prereqNodes),
     commands,
     rawSnippet,
   };
 }
 
-function parseMcpSection(mcpText: string): McpSectionData {
-  const step1Idx = mcpText.indexOf('1. **Add to');
-  const descriptionRaw =
-    step1Idx !== -1
-      ? mcpText.slice(0, step1Idx).trim()
-      : mcpText.split('```')[0].trim();
-  const descriptionHtml = marked.parse(descriptionRaw) as string;
-
-  const configSnippet = parseMcpConfig(mcpText);
-
-  const promptMatch = mcpText.match(/>\s*_?["“]([^"”]+)["”]_?/);
-  const promptQuery = promptMatch
-    ? promptMatch[1].trim()
-    : 'Convert examples/example.svg into a 60fps transparent WebM video.';
+export function parseMcpSection(mcpMarkdown: string) {
+  const ast = mdParser.parse(mcpMarkdown);
+  const cutoff = ast.children.findIndex(
+    (n) => n.type === 'list' || n.type === 'code'
+  );
+  const descNodes =
+    cutoff === -1 ? ast.children : ast.children.slice(0, cutoff);
+  const jsonCode = findNode(
+    ast,
+    (n): n is Code => n.type === 'code' && (n as Code).lang === 'json'
+  );
+  const quote = findNode(
+    ast,
+    (n): n is Node & { type: 'blockquote' } => n.type === 'blockquote'
+  );
 
   return {
-    descriptionHtml,
-    configSnippet,
-    promptQuery,
+    descriptionHtml: renderHtml(descNodes),
+    configSnippet: jsonCode?.value.trim() ?? '',
+    promptQuery:
+      (quote
+        ? plainText(quote)
+            .trim()
+            .replace(/^["“]|["”]$/g, '')
+            .trim()
+        : '') ||
+      'Convert examples/example.svg into a 60fps transparent WebM video.',
   };
 }
 
-function parseMcpPlaygroundsSection(
-  mcpText: string
-): McpPlaygroundsSectionData {
-  const playgrounds: McpPlaygroundItem[] = [];
+export function parseMcpPlaygroundsSection(
+  markdown: string,
+  catalog: PlaygroundCatalogItem[]
+) {
+  const ast = mdParser.parse(markdown);
+  const byUrl = new Map(catalog.map((item) => [item.url, item]));
+  const heading = ast.children.find((n): n is Heading => n.type === 'heading');
+  const listIndex = ast.children.findIndex((n) => n.type === 'list');
+  const descNodes = ast.children
+    .slice(0, listIndex === -1 ? ast.children.length : listIndex)
+    .filter((n): n is Paragraph => n.type === 'paragraph');
 
-  const sectionMatch = mcpText.match(
-    /(?:^|\n)(?:###\s*(?:[^\w\s[*]+\s*)?([^\n]*Playgrounds[^\n]*)|(?:\d+\.\s+\*\*([^*]*Playgrounds[^*]*)\*\*)):?\n?([\s\S]*?)(?=(?:\n###|\n##|\nSee\s+|\n---|$))/i
-  );
+  const playgrounds: PlaygroundCatalogItem[] = [];
+  const listNode = listIndex === -1 ? null : (ast.children[listIndex] as List);
+  for (const li of listNode?.children ?? []) {
+    const p = li.children.find((c): c is Paragraph => c.type === 'paragraph');
+    const link = p ? findNode(p, (n): n is Link => n.type === 'link') : null;
+    if (!p || !link) continue;
 
-  let title = '';
-  let descriptionHtml = '';
-
-  if (sectionMatch) {
-    title = (
-      sectionMatch[1] ||
-      sectionMatch[2] ||
-      'Interactive MCP Playgrounds'
-    ).trim();
-    const rawContent = sectionMatch[3].trim();
-
-    // Extract introductory paragraph (text before the first bullet list)
-    const bulletIndex = rawContent.indexOf('-');
-    if (bulletIndex > 0) {
-      const introText = rawContent.slice(0, bulletIndex).trim();
-      if (introText) {
-        descriptionHtml = marked.parse(introText) as string;
-      }
-    }
-
-    // Parse list items
-    const lines = rawContent.split('\n');
-    for (const line of lines) {
-      const match = line.match(
-        /^\s*[-*]\s*(?:[^\w\s[*]+\s*)?\*\*\[([^\]]+)\]\(([^)]+)\)\*\*:\s+(.+)$/
+    const name = plainText(link).trim();
+    const url = link.url.trim();
+    const splitIdx = p.children.findIndex(
+      (c) => c.type === 'strong' || c.type === 'link'
+    );
+    const description = plainText(p.children.slice(splitIdx + 1))
+      .replace(/^\s*:\s*/, '')
+      .trim();
+    const entry = byUrl.get(url);
+    if (!entry) {
+      throw new Error(
+        `Playground URL "${url}" (${name}) in README.md is missing from docs/data/playgrounds.json`
       );
-      if (match) {
-        const name = match[1].trim();
-        const url = match[2].trim();
-        const description = match[3].trim();
-        const id = name.toLowerCase().includes('glama')
-          ? 'glama'
-          : 'huggingface';
-        const badge =
-          id === 'glama'
-            ? 'Container Sandbox & Deployment'
-            : 'Interactive Demo';
-
-        playgrounds.push({
-          id,
-          name,
-          badge,
-          url,
-          description,
-        });
-      }
+    }
+    if (name && url && description) {
+      playgrounds.push({
+        id: entry.id,
+        name,
+        badge: entry.badge,
+        url,
+        description,
+      });
     }
   }
 
   return {
-    title,
-    descriptionHtml,
+    title: heading
+      ? plainText(heading)
+          .replace(/^[^\p{L}\p{N}]+/u, '')
+          .trim()
+      : 'Interactive MCP Playgrounds',
+    descriptionHtml: renderHtml(descNodes),
     playgrounds,
   };
 }
 
-/**
- * Parses docs/FAQ.md, supporting categorized sections (## Category)
- * with questions (### Q: or ## Q:) beneath them.
- */
-function parseFaq(faqMarkdown: string): {
-  faq: FaqEntry[];
-  faqCategories: FaqCategory[];
-} {
-  const faq: FaqEntry[] = [];
-  const faqCategories: FaqCategory[] = [];
+export function parseFaq(faqMarkdown: string) {
+  const ast = mdParser.parse(faqMarkdown);
+  const faq: Array<{ category: string; question: string; answerHtml: string }> =
+    [];
+  const faqCategories: Array<{ category: string; items: typeof faq }> = [];
 
-  const lines = faqMarkdown.split('\n');
-  let currentCategory = 'General';
-  let currentCategoryItems: FaqEntry[] = [];
-  let currentQuestion = '';
-  let currentAnswerLines: string[] = [];
+  let category = 'General';
+  let categoryItems: typeof faq = [];
+  let question = '';
+  let answerParagraphs: Paragraph[] = [];
 
-  const flushQuestion = () => {
-    if (currentQuestion && currentAnswerLines.length > 0) {
-      const entry: FaqEntry = {
-        category: currentCategory,
-        question: currentQuestion,
-        answerHtml: marked.parseInline(
-          currentAnswerLines.join('\n').trim()
-        ) as string,
-      };
-      faq.push(entry);
-      currentCategoryItems.push(entry);
+  const flushQ = () => {
+    if (question && answerParagraphs.length > 0) {
+      const answerHtml = answerParagraphs
+        .map((p) => renderHtml(p.children, true))
+        .filter(Boolean)
+        .join('<br /><br />');
+      if (answerHtml) {
+        const entry = { category, question, answerHtml };
+        faq.push(entry);
+        categoryItems.push(entry);
+      }
     }
-    currentQuestion = '';
-    currentAnswerLines = [];
+    question = '';
+    answerParagraphs = [];
   };
 
-  const flushCategory = () => {
-    flushQuestion();
-    if (currentCategoryItems.length > 0) {
-      faqCategories.push({
-        category: currentCategory,
-        items: [...currentCategoryItems],
-      });
-      currentCategoryItems = [];
+  const flushCat = () => {
+    flushQ();
+    if (categoryItems.length > 0) {
+      faqCategories.push({ category, items: categoryItems });
+      categoryItems = [];
     }
   };
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-
-    // Match Category header: ## Category Name (not ## Q:)
-    const categoryMatch = line.match(/^##\s+(?!Q:)(.+)$/);
-    if (categoryMatch) {
-      flushCategory();
-      currentCategory = categoryMatch[1].trim();
-      continue;
-    }
-
-    // Match Question: ### Q: ... or ## Q: ...
-    const questionMatch = line.match(/^#{2,3}\s+Q:\s+(.+)$/);
-    if (questionMatch) {
-      flushQuestion();
-      currentQuestion = questionMatch[1].trim();
-      continue;
-    }
-
-    // Skip top-level # Frequently Asked Questions header
-    if (line.match(/^#\s+/)) {
-      continue;
-    }
-
-    if (currentQuestion) {
-      currentAnswerLines.push(rawLine);
+  for (const node of ast.children) {
+    if (node.type === 'heading') {
+      const text = plainText(node).trim();
+      if (node.depth === 1) continue;
+      if (node.depth === 2 && !text.startsWith('Q:')) {
+        flushCat();
+        category = text;
+      } else if (
+        (node.depth === 2 || node.depth === 3) &&
+        text.startsWith('Q:')
+      ) {
+        flushQ();
+        question = text.replace(/^Q:\s*/, '').trim();
+      }
+    } else if (question && node.type === 'paragraph') {
+      answerParagraphs.push(node);
     }
   }
-
-  flushCategory();
-
+  flushCat();
   return { faq, faqCategories };
 }
 
-try {
-  const readme = fs.readFileSync(readmePath, 'utf8');
-  const faqMarkdown = fs.readFileSync(faqPath, 'utf8');
+const isStr = (v: unknown): v is string =>
+  typeof v === 'string' && v.trim().length > 0;
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 
-  const whyText = extractSection(
-    readme,
-    /(?:^|\n)##\s*.*?Why SVG to Video[^\n]*/i,
-    /\n##\s+/
-  );
-  const webStudioText = extractSection(
-    readme,
-    /(?:^|\n)##\s*.*?Web Studio[^\n]*/i,
-    /\n##\s+/
-  );
-  const cliText = extractSection(
-    readme,
-    /(?:^|\n)##\s*.*?CLI\s*\/\s*Docker[^\n]*/i,
-    /\n##\s+/
-  );
-  const mcpText = extractSection(
-    readme,
-    /(?:^|\n)##\s*.*?AI Agent\s*&\s*MCP[^\n]*/i,
-    /\n##\s+/
-  );
+export function isHeroCopy(data: unknown): data is HeroCopy {
+  return isObj(data) && isStr(data.headline) && isStr(data.tagline);
+}
 
-  const features = parseWhySection(whyText);
-  const quickStartSteps = parseQuickStart(webStudioText);
-  const cliSnippet = parseCliCommands(cliText);
-  const mcpSnippet = parseMcpConfig(mcpText);
-  const cliSection = parseCliSection(cliText);
-  const mcpSection = parseMcpSection(mcpText);
-  const mcpPlaygroundsSection = parseMcpPlaygroundsSection(mcpText);
+export function isFormatComparisonArray(
+  data: unknown
+): data is FormatComparisonItem[] {
+  return (
+    Array.isArray(data) &&
+    data.length > 0 &&
+    data.every(
+      (item) =>
+        isObj(item) &&
+        isStr(item.format) &&
+        item.format.toLowerCase() in FORMAT_CAPABILITIES &&
+        isStr(item.codec) &&
+        isStr(item.transparency) &&
+        isStr(item.bestFor) &&
+        isStr(item.description)
+    )
+  );
+}
+
+export function isPlaygroundCatalogArray(
+  data: unknown
+): data is PlaygroundCatalogItem[] {
+  return (
+    Array.isArray(data) &&
+    data.length > 0 &&
+    data.every(
+      (item) =>
+        isObj(item) &&
+        isStr(item.id) &&
+        isStr(item.name) &&
+        isStr(item.badge) &&
+        isStr(item.url) &&
+        /^https?:\/\//.test(item.url.trim()) &&
+        isStr(item.description)
+    )
+  );
+}
+
+export function buildSeoData({
+  readme,
+  faqMarkdown,
+  hero,
+  formats,
+  playgrounds,
+  now = new Date(),
+}: {
+  readme: string;
+  faqMarkdown: string;
+  hero: unknown;
+  formats: unknown;
+  playgrounds: unknown;
+  now?: Date;
+}) {
+  if (!isHeroCopy(hero)) throw new Error('Invalid docs/data/hero.json schema');
+  if (!isFormatComparisonArray(formats))
+    throw new Error('Invalid docs/data/formats.json schema');
+  if (!isPlaygroundCatalogArray(playgrounds))
+    throw new Error('Invalid docs/data/playgrounds.json schema');
+
+  const features = parseWhySection(extractDelimitedBlock(readme, 'why'));
+  const quickStartSteps = parseQuickStart(
+    extractDelimitedBlock(readme, 'web-studio-quickstart')
+  );
+  const cliSection = parseCliSection(extractDelimitedBlock(readme, 'cli'));
+  const mcpSection = parseMcpSection(extractDelimitedBlock(readme, 'mcp'));
+  const mcpPlaygroundsSection = parseMcpPlaygroundsSection(
+    extractDelimitedBlock(readme, 'playgrounds'),
+    playgrounds
+  );
   const { faq, faqCategories } = parseFaq(faqMarkdown);
 
-  const seoData = {
-    // UI headline: concise, display-friendly — intentionally NOT sourced from
-    // package.json (which contains technical npm descriptions, not UI copy).
-    headline: 'High-Fidelity SVG & Lottie Animation to Video Studio',
-    tagline:
-      'Transform animated SVGs (CSS & SMIL) and Lottie (.json, .lottie, .tgs) into MP4, WebM, MKV, MOV, aPNG, or GIF with full alpha-channel transparency — directly in your browser or via CLI/MCP.',
+  const missing: string[] = [];
+  if (!features.length) missing.push('features');
+  if (!quickStartSteps.length) missing.push('quickStartSteps');
+  if (!cliSection.rawSnippet || !cliSection.commands.length)
+    missing.push('cliSection');
+  if (!mcpSection.configSnippet || !mcpSection.descriptionHtml)
+    missing.push('mcpSection');
+  if (
+    !mcpPlaygroundsSection.playgrounds.length ||
+    !mcpPlaygroundsSection.descriptionHtml
+  )
+    missing.push('mcpPlaygroundsSection');
+  if (!faq.length || !faqCategories.length) missing.push('faq');
+  if (missing.length) {
+    throw new Error(`Extraction failed for section(s): ${missing.join(', ')}`);
+  }
+
+  return {
+    headline: hero.headline,
+    tagline: hero.tagline,
     features,
     quickStartSteps,
-    cliSnippet,
-    mcpSnippet,
+    cliSnippet: cliSection.rawSnippet,
+    mcpSnippet: mcpSection.configSnippet,
     cliSection,
     mcpSection,
     mcpPlaygroundsSection,
-    formatComparisons: [
-      {
-        format: 'MP4',
-        codec: 'H.264 / AAC',
-        transparency: 'No (Opaque)',
-        bestFor:
-          'Universal web playback, social media, video editors (Premiere, Final Cut)',
-        description:
-          'Standard baseline container compatible with all browsers and video players.',
-      },
-      {
-        format: 'WebM',
-        codec: 'VP9 / AV1',
-        transparency: 'Yes (Full Alpha Channel)',
-        bestFor: 'Web overlays, OBS streaming, transparent video backgrounds',
-        description:
-          'Modern open web format with native 8-bit alpha transparency and high compression efficiency.',
-      },
-      {
-        format: 'aPNG',
-        codec: 'RGBA PNG',
-        transparency: 'Yes (Full Alpha Channel)',
-        bestFor:
-          'Documentation, GitHub READMEs, high-color animations, crisp text rendering',
-        description:
-          'Animated PNG with 24-bit color depth and full 8-bit alpha blending without color quantization.',
-      },
-      {
-        format: 'GIF',
-        codec: 'GIF89a',
-        transparency: 'Yes (Indexed 1-bit)',
-        bestFor:
-          'Slack, Discord, legacy documentation, universal messaging apps',
-        description:
-          'Standard animated GIF with palette quantization and optional transparent color index.',
-      },
-    ],
+    formatComparisons: formats,
     faq,
     faqCategories,
-    lastUpdated: new Date().toISOString(),
+    lastUpdated: now.toISOString(),
   };
+}
 
-  // Fail-fast assertion guard: Prevent silent extraction failures from generating empty sections
-  const validationErrors: string[] = [];
-  if (!features.length) {
-    validationErrors.push('features (README "Why SVG to Video?")');
-  }
-  if (!quickStartSteps.length) {
-    validationErrors.push(
-      'quickStartSteps (README "Web Studio > Quick Start")'
-    );
-  }
-  if (!cliSnippet || !cliSection.commands.length) {
-    validationErrors.push(
-      'cliSection / cliSnippet (README "CLI / Docker Tool")'
-    );
-  }
-  if (!mcpSnippet || !mcpSection.configSnippet) {
-    validationErrors.push(
-      'mcpSection / mcpSnippet (README "AI Agent & MCP Integration")'
-    );
-  }
-  if (
-    !mcpPlaygroundsSection.playgrounds.length ||
-    !mcpPlaygroundsSection.title ||
-    !mcpPlaygroundsSection.descriptionHtml
-  ) {
-    validationErrors.push(
-      'mcpPlaygroundsSection (README "Interactive MCP Playgrounds")'
-    );
-  }
-  if (!faq.length || !faqCategories.length) {
-    validationErrors.push('faq / faqCategories (docs/FAQ.md)');
-  }
+export function generateSeoDataFile(
+  options: Partial<typeof DEFAULT_PATHS> = {}
+) {
+  const p = { ...DEFAULT_PATHS, ...options };
+  const seoData = buildSeoData({
+    readme: fs.readFileSync(p.readmePath, 'utf8'),
+    faqMarkdown: fs.readFileSync(p.faqPath, 'utf8'),
+    hero: JSON.parse(fs.readFileSync(p.heroPath, 'utf8')),
+    formats: JSON.parse(fs.readFileSync(p.formatsPath, 'utf8')),
+    playgrounds: JSON.parse(fs.readFileSync(p.playgroundsPath, 'utf8')),
+  });
 
-  if (validationErrors.length > 0) {
-    throw new Error(
-      `Extraction failed for essential documentation section(s): ${validationErrors.join(
-        ', '
-      )}. Please verify source markdown formatting contracts in CONTRIBUTING.md.`
-    );
-  }
-
-  if (fs.existsSync(outputPath)) {
+  if (fs.existsSync(p.outputPath)) {
     try {
-      const existing = JSON.parse(fs.readFileSync(outputPath, 'utf8'));
-      const { lastUpdated: _currentDate, ...currentData } = seoData;
-      const { lastUpdated: _existingDate, ...existingData } = existing;
-      if (JSON.stringify(currentData) === JSON.stringify(existingData)) {
-        console.log(
-          `[SEO Data Extractor] Content unchanged; skipping write for ${outputPath}`
-        );
-        process.exit(0);
+      const existing = JSON.parse(fs.readFileSync(p.outputPath, 'utf8'));
+      const { lastUpdated: _c, ...cur } = seoData;
+      const { lastUpdated: _e, ...prev } = existing;
+      if (JSON.stringify(cur) === JSON.stringify(prev)) {
+        return { written: false, outputPath: p.outputPath, data: seoData };
       }
     } catch {
-      // If reading/parsing fails, proceed to rewrite below
+      // Rewrite if unreadable
     }
   }
 
-  fs.writeFileSync(outputPath, JSON.stringify(seoData, null, 2) + '\n', 'utf8');
-  console.log(`[SEO Data Extractor] Successfully generated ${outputPath}`);
-} catch (error) {
-  console.error('[SEO Data Extractor] Error generating SEO data:', error);
-  process.exit(1);
+  fs.mkdirSync(path.dirname(p.outputPath), { recursive: true });
+  fs.writeFileSync(
+    p.outputPath,
+    JSON.stringify(seoData, null, 2) + '\n',
+    'utf8'
+  );
+  return { written: true, outputPath: p.outputPath, data: seoData };
+}
+
+const isDirectEntrypoint = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return (
+      fs.realpathSync(path.resolve(process.argv[1])) ===
+      fs.realpathSync(path.resolve(__filename))
+    );
+  } catch {
+    return path.resolve(process.argv[1]) === path.resolve(__filename);
+  }
+})();
+
+if (isDirectEntrypoint) {
+  try {
+    const res = generateSeoDataFile();
+    console.log(
+      res.written
+        ? `[SEO Data Extractor] Successfully generated ${res.outputPath}`
+        : `[SEO Data Extractor] Content unchanged; skipping write for ${res.outputPath}`
+    );
+  } catch (error) {
+    console.error('[SEO Data Extractor] Error generating SEO data:', error);
+    process.exit(1);
+  }
 }

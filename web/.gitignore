@@ -34,6 +34,7 @@ __screenshots__
 out/
 next-env.d.ts
 *.tsbuildinfo
+src/generated/
 
 # Generated deployment and Storybook outputs
 pages-site/

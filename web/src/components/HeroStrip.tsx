@@ -1,4 +1,4 @@
-import seoData from '../data/seoDocumentation.json';
+import seoData from '../generated/seoDocumentation.json';
 import { StickyHeader } from './StickyHeader/StickyHeader';
 import './HeroStrip.scss';
 

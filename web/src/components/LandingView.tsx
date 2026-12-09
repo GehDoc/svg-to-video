@@ -1,5 +1,6 @@
 import { FaLock, FaCheckCircle } from 'react-icons/fa';
 import { SAMPLES, type SamplePreset } from '../utils/samples';
+import { Carousel } from './Carousel/Carousel';
 import { SampleCard } from './SampleCard';
 import './LandingView.scss';
 
@@ -20,9 +21,14 @@ export const LandingView = ({ onSelectSample }: LandingViewProps) => {
           </p>
         </header>
 
-        {/* 1-Click Interactive Sample Cards */}
-        <section className="landing-section" aria-label="Interactive Samples">
-          <div className="sample-grid">
+        {/* 1-Click Interactive Sample Cards Carousel */}
+        <div className="landing-section">
+          <Carousel
+            ariaLabel="Interactive Samples"
+            prevLabel="Previous samples"
+            nextLabel="Next samples"
+            trackTestId="sample-carousel-track"
+          >
             {SAMPLES.map((sample) => (
               <SampleCard
                 key={sample.id}
@@ -30,8 +36,8 @@ export const LandingView = ({ onSelectSample }: LandingViewProps) => {
                 onSelectSample={onSelectSample}
               />
             ))}
-          </div>
-        </section>
+          </Carousel>
+        </div>
 
         {/* Value Differentiators */}
         <section className="landing-section" aria-label="Key Capabilities">

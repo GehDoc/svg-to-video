@@ -9,3 +9,4 @@ web/playwright-report
 web/test-results
 web/out
 web/next-env.d.ts
+web/src/generated

@@ -10,7 +10,7 @@ const MAX_PREVIEW_CANVAS_DIM = 4096;
 
 export const LottieSamplePreview = ({
   data,
-  formatId = 'lottie-json',
+  formatId,
   isPlaying,
 }: SamplePreviewProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -134,13 +134,5 @@ export const LottieSamplePreview = ({
     };
   }, [data, formatId]);
 
-  return (
-    <div
-      className="sample-preview"
-      data-playing={isPlaying ? 'true' : 'false'}
-      aria-hidden="true"
-    >
-      <canvas ref={canvasRef} />
-    </div>
-  );
+  return <canvas ref={canvasRef} />;
 };

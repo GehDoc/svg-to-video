@@ -1,0 +1,16 @@
+[
+  {
+    "id": "huggingface",
+    "name": "HuggingFace Space Playground",
+    "badge": "Interactive Demo",
+    "url": "https://huggingface.co/spaces/GehDoc/svg-to-video-mcp",
+    "description": "Test SVG and Lottie conversions live in an interactive web client with zero local installation."
+  },
+  {
+    "id": "glama",
+    "name": "Glama.ai MCP Playground",
+    "badge": "Container Sandbox & Deployment",
+    "url": "https://glama.ai/mcp/servers/GehDoc/svg-to-video",
+    "description": "Test, inspect tool schemas, and deploy containerized MCP endpoints directly in your browser."
+  }
+]

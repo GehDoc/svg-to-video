@@ -33,6 +33,11 @@ Key project documentation and resources:
 - **No Inline Styles**: Inline styles (`style={{ ... }}`) are prohibited in production components to maintain design consistency and maintainability. Always use CSS modules (`*.module.scss` or `*.scss`). Inline styles are only permitted in Storybook decorators for layout previewing.
 - **SASS Breakpoints & Theme Variables**: Use pre-defined design tokens in `web/src/styles/` for colors, typography, and responsive media queries.
 
+### 🧩 Component Architecture & Single Responsibility
+
+- **Single-Concern Components**: Keep React components focused on a single, clear responsibility. Do not embed reusable interactive mechanics (such as carousels, modals, dropdowns, buttons, or format previews) directly inside container or page-level views (`LandingView`, `Studio`, `SeoContent`).
+- **Dedicated Component Bundles**: Extract each standalone UI component into its own directory or module (`web/src/components/<ComponentName>/`) with its dedicated stylesheet (`<ComponentName>.scss`), unit tests (`<ComponentName>.test.tsx`), and Storybook stories (`<ComponentName>.stories.tsx`).
+
 ### 🛡️ Security & Sandboxing Standards
 
 To preserve architectural safety across pull requests, all contributions must adhere strictly to the security rules in **[docs/SECURITY.md](./docs/SECURITY.md)**:
@@ -390,6 +395,7 @@ All significant modifications, refactoring tasks, or new features follow this fl
    - Compose and post the Release Title and Release Notes as a PR comment following the [Release Title & Note Guidelines](#-release-title--note-guidelines).
    - Merge the Pull Request to `main` (branch deletion is automatic on GitHub).
    - Tag `vX.Y.Z` is pushed to trigger the automated release pipeline, or published via `gh release create`.
+   - **External Surfaces Release Sync**: Complete steps 8–10 of the [SEO & Metadata Audit Checklist](#-seo--metadata-audit-checklist) immediately after releasing `vX.Y.Z`: sync GitHub repository description/URL/topics (swapping topics cleanly within GitHub's 20-topic cap), prepare updated Docker Hub Short Description & Overview copy, and sync the HuggingFace Space README/Python wrapper.
 
 ---
 
@@ -612,13 +618,13 @@ When adding new features or core capabilities, systematically update public-faci
    - Add new relevant search tags to the `keywords` array in root `package.json`.
 3. **`docs/FAQ.md`**:
    - Add or update FAQ entries here — **do not hardcode them in the script**. Each entry uses `### Q: <question>` under `## <Category>` (or legacy `## Q: <question>`; see [SEO Data Pipeline in ARCHITECTURE.md](./docs/ARCHITECTURE.md#-seo-data-pipeline)).
-   - The script (`web/scripts/generate-seo-data.ts`) parses this file at `predev`/`prebuild` and converts answers to HTML via `marked.parseInline()`.
+   - The script (`web/scripts/generate-seo-data.ts`) parses this file via `unified` + `remark-parse` + `remark-rehype` via `npm run generate:seo` (`predev`/`prebuild`/`pretype-check`/`pretest:*` hooks) into gitignored `web/src/generated/seoDocumentation.json`.
 4. **`docs/ANALYTICS.md`**:
    - Audit and update telemetry documentation if any Umami event payloads, tracking methods, properties, or triggers changed.
    - Reference and update inbound traffic UTM guidelines whenever new distribution channels or link placements are introduced.
-5. **`web/scripts/generate-seo-data.ts`** (hardcoded UI copy):
-   - `headline` and `tagline` are string literals in this script — update them here when landing page copy changes (intentionally not sourced from `package.json`).
-   - `formatComparisons[]` is also hardcoded inline — update the array here until a `docs/FORMATS.md` source file is introduced.
+5. **`docs/data/*.json`** (`hero.json`, `formats.json`, `playgrounds.json`):
+   - Landing page `headline` and `tagline` live in `docs/data/hero.json` (intentionally not sourced from `package.json`).
+   - Structured format comparisons (validated against `FORMAT_CAPABILITIES`) and playground badge metadata live in `docs/data/formats.json` and `docs/data/playgrounds.json`.
 6. **`mcp.json` (MCP Registry Manifest)**:
    - Update `description` field when project capabilities or MCP tool features change. Ensure the description is strictly under 100 characters and focuses exclusively on describing the features of the MCP server (not the Web Studio or other elements provided by the package) so as not to exceed this limit.
    - Keep placeholder versions `0.0.0-0` intact in source control (`version`, npm `packages[].version`, and `:0.0.0-0` on the OCI identifier) — `tests/mcp.spec.ts` asserts them and `.github/workflows/release.yml` injects the real version dynamically on tag push.
@@ -628,19 +634,19 @@ When adding new features or core capabilities, systematically update public-faci
    - Verify changes using `npm run test:mcp`, which enforces automated contract assertions on `mcp.json` schema compliance.
 7. **`README.md`**:
    - Audit both the top-level value propositions and feature lists under **"🌟 Why SVG to Video?"** (highlighting user-facing capabilities like rate-control, transparency, formats) and the CLI/web quick start usage blocks and code examples. Ensure links pointing to the Web Studio include UTM tracking parameters (`?utm_source=readme&utm_medium=docs`) per the [Inbound Traffic & UTM Tracking Guidelines in docs/ANALYTICS.md](./docs/ANALYTICS.md#inbound-traffic--utm-tracking-guidelines).
-8. **GitHub Repository Metadata**:
+8. **GitHub Repository Metadata** _(post-release `vX.Y.Z`)_:
    - Update repository **Description** in GitHub repository settings.
    - Update repository **Website/About** URL with UTM tracking (`https://gehdoc.github.io/svg-to-video/?utm_source=github_repo_about`) per [docs/ANALYTICS.md](./docs/ANALYTICS.md#inbound-traffic--utm-tracking-guidelines).
-   - Update repository **Topics** (tags) via GitHub Web UI or GitHub CLI:
+   - Update repository **Topics** (tags) via GitHub Web UI or GitHub CLI (note: GitHub enforces a **20-topic maximum**; inspect existing topics with `gh repo view --json repositoryTopics` and use `--remove-topic` + `--add-topic` swaps if already at 20):
      ```bash
      gh repo edit \
        --description "High-fidelity SVG (CSS/SMIL) & Lottie (.json, .lottie, .tgs) converter to MP4, WebM, MKV, MOV, GIF & aPNG with transparency" \
        --add-topic "svg,lottie,dotlottie,tgs,video,converter,apng,gif,webm,mp4,mcp"
      ```
-9. **Docker Hub Overview Metadata**:
-   - Manually update the repository **Overview** text and **Short Description** on Docker Hub ([hub.docker.com/r/gehdoc/svg-to-video](https://hub.docker.com/r/gehdoc/svg-to-video)) via the web UI whenever releasing new features or updating documentation.
-10. **HuggingFace Space README** _(manual)_:
-    - If the MCP interface, setup instructions, or environment variables changed, update the README in the [`GehDoc/svg-to-video-mcp`](https://huggingface.co/GehDoc/svg-to-video-mcp) HuggingFace repository. The Space is backed by a Python wrapper (not a Dockerfile) and requires **Python development** for any hosting-layer changes.
+9. **Docker Hub Overview Metadata** _(manual, post-release `vX.Y.Z`)_:
+   - Prepare ready-to-paste **Short Description** (`<= 100` chars) and **Overview** Markdown whenever releasing new formats, CLI options, or MCP modes, and update [hub.docker.com/r/gehdoc/svg-to-video](https://hub.docker.com/r/gehdoc/svg-to-video) via the web UI.
+10. **HuggingFace Space README & App** _(manual, post-release `vX.Y.Z`)_:
+    - Verify whether the MCP interface, input format guidance, setup instructions, or environment variables changed, and update the [`GehDoc/svg-to-video-mcp`](https://huggingface.co/GehDoc/svg-to-video-mcp) HuggingFace repository (`README.md` / Python wrapper). The Space is backed by a Python wrapper (not a Dockerfile) and requires **Python development** for any hosting-layer changes.
 
 ---
 
@@ -649,16 +655,16 @@ When adding new features or core capabilities, systematically update public-faci
 <a id="markdown-source-contract-for-seo-generation"></a>
 <a id="-markdown-source-contract-for-seo-generation"></a>
 
-The Web Studio SEO automation section and documentation cards are extracted dynamically at build time via `web/scripts/generate-seo-data.ts`. To ensure robust parsing without broken extractions:
+The Web Studio SEO automation section and documentation cards are extracted dynamically at build time into gitignored `web/src/generated/seoDocumentation.json` via `web/scripts/generate-seo-data.ts` (`unified` + `remark-parse` AST). To ensure robust parsing without broken extractions:
 
-1. **Keyword Heading Anchors**:
-   - The generator script identifies sections by regex matching core keywords (emoji-tolerant). Maintain these essential keyword anchors in Markdown headings:
-     - `## ... Why SVG to Video ...` (feature matrix)
-     - `## ... Web Studio ...` -> `### Quick Start` (quick start steps)
-     - `## ... CLI / Docker ...` -> `### Quick Start` (CLI snippet & command tabs)
-     - `## ... AI Agent & MCP ...` (MCP snippet, client prompt)
-     - `### ... Playgrounds ...` (interactive HuggingFace & Glama playground cards)
-     - `### Q: <question>` under `## <Category>` (or `## Q: <question>`) in `docs/FAQ.md` (FAQ accordion items)
+1. **Semantic HTML Comment Delimiters**:
+   - Extracted sections in `README.md` are bounded by invisible HTML comments, decoupling prose/heading/emoji edits from AST extraction:
+     - `<!-- seo:why:start -->` ... `<!-- seo:why:end -->` (feature matrix)
+     - `<!-- seo:web-studio-quickstart:start -->` ... `<!-- seo:web-studio-quickstart:end -->` (quick start steps)
+     - `<!-- seo:cli:start -->` ... `<!-- seo:cli:end -->` (CLI snippet & command tabs)
+     - `<!-- seo:mcp:start -->` ... `<!-- seo:mcp:end -->` (MCP snippet & client prompt)
+     - `<!-- seo:playgrounds:start -->` ... `<!-- seo:playgrounds:end -->` (interactive HuggingFace & Glama playground cards, matched by URL against `docs/data/playgrounds.json`)
+   - In `docs/FAQ.md`, keep `### Q: <question>` under `## <Category>` (or legacy `## Q: <question>`).
 
 2. **Bullet List Formatting Contracts**:
    - Extracted list items must use bold names/titles followed by a colon and description:
@@ -666,11 +672,11 @@ The Web Studio SEO automation section and documentation cards are extracted dyna
      - **[Playground Name](https://...)**: Detailed playground description text.
      - **Feature Title**: Feature description with parameters.
      ```
-   - Standard bullet markers (`-` or `*`) and flexible indentation (0 to 4 spaces) are supported.
+   - Standard bullet markers (`-` or `*`) and flexible indentation are supported natively by the Markdown AST parser.
 
-3. **Fail-Fast Validation**:
-   - `web/scripts/generate-seo-data.ts` enforces fail-fast assertions. If any required section yields empty data, the script throws an error and fails `npm run prebuild`, preventing empty content from being published.
-   - Always run `npm run prebuild -w web` after modifying `README.md` or `docs/FAQ.md` to verify extraction.
+3. **Fail-Fast Validation & Clean Checkouts**:
+   - `web/scripts/generate-seo-data.ts` enforces fail-fast assertions on missing/duplicate delimiters, drifted `docs/data/playgrounds.json` URLs, invalid `docs/data/formats.json` rows, and empty sections.
+   - `predev`, `prebuild`, `pretype-check`, and `pretest:*` hooks regenerate `web/src/generated/seoDocumentation.json` automatically; run `npm run prebuild -w web` or `npx vitest run --dir web scripts/generate-seo-data.test.ts` after modifying `README.md`, `docs/FAQ.md`, or `docs/data/*.json`.
 
 ---
 

@@ -23,10 +23,8 @@ export const SvgSamplePreview = ({ data, isPlaying }: SamplePreviewProps) => {
   return (
     <div
       ref={previewRef}
-      className="sample-preview"
-      data-playing={isPlaying ? 'true' : 'false'}
+      className="sample-preview-svg"
       dangerouslySetInnerHTML={{ __html: svgHtml }}
-      aria-hidden="true"
     />
   );
 };
