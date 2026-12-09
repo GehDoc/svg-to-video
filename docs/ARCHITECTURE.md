@@ -76,41 +76,39 @@ This strategy ensures that what the user sees in the "Live Monitor" is exactly w
 
 ## 📄 SEO Data Pipeline
 
-The landing page's structured content (headlines, features, FAQ, format table, code snippets) is assembled at build time by a TypeScript script into a single JSON file consumed by the `SeoContent` component at runtime.
+The landing page's structured content (headlines, features, FAQ, format table, code snippets) is assembled at build time by a TypeScript AST pipeline into a gitignored JSON artifact (`web/src/generated/seoDocumentation.json`) consumed by `HeroStrip` and `SeoContent` at runtime.
 
 ### Flow
 
 ```mermaid
 flowchart LR
-    A["README.md"] --> S["web/scripts/generate-seo-data.ts\n(predev / prebuild via tsx)"]
+    A["README.md\n(<!-- seo:*:start/end -->)"] --> S["web/scripts/generate-seo-data.ts\n+ seo-parser.ts (unified/remark)"]
     B["docs/FAQ.md\n(## <Category> + ### Q: …)"] --> S
-    S --> J["web/src/data/seoDocumentation.json"]
-    J --> C["web/src/components/SeoContent.tsx\n(dangerouslySetInnerHTML)"]
+    D["docs/data/formats.json\n& playgrounds.json"] --> S
+    S --> J["web/src/generated/seoDocumentation.json\n(gitignored)"]
+    J --> C["HeroStrip.tsx & SeoContent.tsx"]
 ```
 
 ### Source files and their roles
 
-| Source                                           | Field(s) populated         | Parser                                    |
-| ------------------------------------------------ | -------------------------- | ----------------------------------------- |
-| Script inline (`headline`)                       | `headline`                 | Hardcoded UI copy — **update in script**  |
-| Script inline (`tagline`)                        | `tagline`                  | Hardcoded UI copy — **update in script**  |
-| Script inline (`formatComparisons`)              | `formatComparisons[]`      | Hardcoded (pending `docs/FORMATS.md`)     |
-| `README.md → ## 🌟 Why SVG to Video?`            | `features[]`               | `parseWhySection()`                       |
-| `README.md → ## 🌐 Web Studio → ### Quick Start` | `quickStartSteps[]`        | `parseQuickStart()`                       |
-| `README.md → ## 🚀 CLI / Docker Tool`            | `cliSnippet`, `cliSection` | `parseCliCommands()`, `parseCliSection()` |
-| `README.md → ## 🤖 AI Agent & MCP Integration`   | `mcpSnippet`, `mcpSection` | `parseMcpConfig()`, `parseMcpSection()`   |
-| `README.md → ### 🌐 Interactive MCP Playgrounds` | `mcpPlaygroundsSection`    | `parseMcpPlaygroundsSection()`            |
-| `docs/FAQ.md` (`### Q: …` / `## Q: …`)           | `faq[]`, `faqCategories[]` | `parseFaq()`                              |
+| Source                                                       | Field(s) populated         | Parser                                   |
+| ------------------------------------------------------------ | -------------------------- | ---------------------------------------- |
+| `seo-parser.ts` (`headline`, `tagline`)                      | `headline`, `tagline`      | Hardcoded UI copy — **update in parser** |
+| `docs/data/formats.json`                                     | `formatComparisons[]`      | `isFormatComparisonArray()`              |
+| `docs/data/playgrounds.json` + `<!-- seo:playgrounds -->`    | `mcpPlaygroundsSection`    | `parseMcpPlaygroundsSection()`           |
+| `README.md` (`<!-- seo:why:start/end -->`)                   | `features[]`               | `parseWhySection()`                      |
+| `README.md` (`<!-- seo:web-studio-quickstart:start/end -->`) | `quickStartSteps[]`        | `parseQuickStart()`                      |
+| `README.md` (`<!-- seo:cli:start/end -->`)                   | `cliSnippet`, `cliSection` | `parseCliSection()`                      |
+| `README.md` (`<!-- seo:mcp:start/end -->`)                   | `mcpSnippet`, `mcpSection` | `parseMcpSection()`                      |
+| `docs/FAQ.md` (`### Q: …` / `## Q: …`)                       | `faq[]`, `faqCategories[]` | `parseFaq()`                             |
 
 ### Hardcoded UI copy in the script
 
-The `headline` and `tagline` fields are intentionally **not** sourced from `package.json` — those descriptions are technical npm/GitHub copy and are too long and parenthesis-heavy for display as UI headings. When landing page copy needs to change, edit the string literals directly in [`web/scripts/generate-seo-data.ts`](../web/scripts/generate-seo-data.ts).
+The `headline` and `tagline` fields are intentionally **not** sourced from `package.json` — those descriptions are technical npm/GitHub copy and are too long and parenthesis-heavy for display as UI headings. When landing page copy needs to change, edit the string literals directly in [`web/scripts/seo-parser.ts`](../web/scripts/seo-parser.ts). Format specifications and playground badge metadata live in [`docs/data/formats.json`](../docs/data/formats.json) and [`docs/data/playgrounds.json`](../docs/data/playgrounds.json).
 
-Similarly, `formatComparisons[]` is hardcoded inline. A future `docs/FORMATS.md` could be parsed instead.
+### Markdown rendering & sanitization
 
-### Markdown rendering
-
-Fields that contain markdown (`features[].descriptionHtml`, `faq[].answerHtml`, `quickStartSteps[]`) are converted to HTML at build time using `marked.parseInline()` (a devDependency). `SeoContent.tsx` renders them via `dangerouslySetInnerHTML` — no markdown parsing occurs in the browser bundle.
+Markdown sections are parsed via `unified` + `remark-parse` (`mdast` traversal) and converted to HTML at build time using `remark-rehype` (`allowDangerousHtml: false`, stripping raw HTML tags) plus an explicit URL protocol allowlist (`https:`, `http:`, `#`, `./`, `/`) before serializing with `rehype-stringify`. Inline slots (`features[].descriptionHtml`, `quickStartSteps[]`, `faq[].answerHtml`) serialize without outer `<p>` wrappers so `SeoContent.tsx` never nests `<p>` tags. Because `web/src/generated/seoDocumentation.json` is gitignored, `predev`, `prebuild`, `pretype-check`, and `pretest:*` hooks regenerate it automatically on clean checkouts.
 
 ### Adding or editing FAQ entries
 

@@ -6,6 +6,7 @@ dist/
 out-dir/
 *.mp4
 out-dir-test/
+web/src/generated/
 
 # Playwright Reports/Results
 web/playwright-report/

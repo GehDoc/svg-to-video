@@ -19,6 +19,8 @@ A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`
 
 ## 🌟 Why SVG to Video?
 
+<!-- seo:why:start -->
+
 ### 🎨 Visual Fidelity & Formats
 
 - **Transparent Backgrounds**: Export your animations with a full alpha channel using **WebM, MKV, MOV, or aPNG**, and optimized indexed transparency with **GIF89a**. Perfect for overlays in video editing tools or web use.
@@ -38,6 +40,8 @@ A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`
 - **AI Agent Native**: Native **Model Context Protocol (MCP)** server and **Agent Skill (`SKILL.md`)** support indexed on the official [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.GehDoc%2Fsvg-to-video) (`mcp.json`) and hosted on interactive online playgrounds across [HuggingFace Spaces](https://huggingface.co/spaces/GehDoc/svg-to-video-mcp) and [Glama.ai](https://glama.ai/mcp/servers/GehDoc/svg-to-video).
 - **Privacy-First**: The Web Studio runs entirely in your browser using **WebCodecs**, Dedicated Web Workers, and WebAssembly—your animation files never leave your computer.
 - **Multi-Surface Flexibility**: Whether you need an accessible [Web Studio](#-web-studio) for quick conversions or a powerful [CLI tool](#-cli--docker-tool) for batch automation and CI/CD pipelines, this project has you covered.
+
+<!-- seo:why:end -->
 
 ---
 
@@ -66,15 +70,21 @@ Explore our **[Visual Gallery (Storybook)](https://gehdoc.github.io/svg-to-video
 
 ### Quick Start
 
+<!-- seo:web-studio-quickstart:start -->
+
 1. Open the [Web Studio](https://gehdoc.github.io/svg-to-video/?utm_source=readme&utm_medium=docs).
 2. Drag and drop your `.svg`, `.json` (Lottie), `.lottie` (dotLottie), or `.tgs` (Telegram sticker) file, or test the engine instantly with 1-click built-in samples.
 3. Review auto-detected dimensions, duration, and (for Lottie) native FPS, adjusting settings as needed.
 4. Select your format, toggle **Transparent Background** if needed, and ensure **High-Fidelity Capture** (for SVGs) is enabled for best results.
 5. Click **Export**.
 
+<!-- seo:web-studio-quickstart:end -->
+
 ---
 
 ## 🚀 CLI / Docker Tool
+
+<!-- seo:cli:start -->
 
 For automated or batch processing, use the CLI tool. It is built to run in a headless environment, making it perfect for CI/CD pipelines or server-side automation.
 
@@ -105,11 +115,15 @@ npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir -d 5 --format
 docker run --rm --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" -v $(pwd):/data:Z gehdoc/svg-to-video /data/input.svg 60 /data/out-dir -d 5 --format gif
 ```
 
+<!-- seo:cli:end -->
+
 See [docs/CLI.md](./docs/CLI.md) for full usage, arguments, and options. For local building and source execution, see [CONTRIBUTING.md](./CONTRIBUTING.md#commands--testing-strategy).
 
 ---
 
 ## 🤖 AI Agent & MCP Integration
+
+<!-- seo:mcp:start -->
 
 Connect `svg-to-video` to AI Assistants (Claude Desktop, Cursor, Antigravity, AutoGPT) via Model Context Protocol:
 
@@ -128,12 +142,18 @@ Connect `svg-to-video` to AI Assistants (Claude Desktop, Cursor, Antigravity, Au
 
    > _"Convert `examples/example.svg` into a 60fps transparent WebM video."_
 
+<!-- seo:mcp:end -->
+
+<!-- seo:playgrounds:start -->
+
 ### 🪐 Interactive MCP Playgrounds
 
 Test and explore the Model Context Protocol (MCP) server directly in your browser without local installation before configuring local agents or Docker containers:
 
 - 🤗 **[HuggingFace Space Playground](https://huggingface.co/spaces/GehDoc/svg-to-video-mcp)**: Test SVG and Lottie conversions live in an interactive web client with zero local installation.
 - 🪐 **[Glama.ai MCP Playground](https://glama.ai/mcp/servers/GehDoc/svg-to-video)**: Test, inspect tool schemas, and deploy containerized MCP endpoints directly in your browser.
+
+<!-- seo:playgrounds:end -->
 
 See **[docs/MCP.md](./docs/MCP.md)** for full setup instructions, tool schemas, Docker execution, and agent prompting guides.
 

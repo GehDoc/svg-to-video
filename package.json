@@ -118,6 +118,7 @@
     "test:unit": "tsx --test src/**/*.test.ts tests/**/*.test.ts && vitest run shared/ && npm run test:unit -w web",
     "test:storybook:all": "npm run test:storybook:all -w web",
     "test": "npm run test:cli && npm run test:mcp && npm run test:pack && npm run test:unit && npm run test:web -w web && npm run test:storybook -w web && npm run test:visual -w web",
+    "pretype-check": "npm run prebuild -w web",
     "type-check": "tsc -p tsconfig.json --noEmit && npm run type-check -w web",
     "check": "npm run lint && npm run format && npm run type-check && npm run test",
     "check:fast": "npm run lint && npm run format && npm run type-check",

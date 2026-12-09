@@ -11,7 +11,7 @@ import {
   FaCopy,
   FaCompass,
 } from 'react-icons/fa';
-import seoData from '../data/seoDocumentation.json';
+import seoData from '../generated/seoDocumentation.json';
 import pkg from '../../package.json';
 import { ECOSYSTEM_LINKS } from '../utils/constants';
 import { trackEvent } from '../utils/analytics';
