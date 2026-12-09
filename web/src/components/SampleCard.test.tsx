@@ -50,7 +50,16 @@ test('SampleCard renders sample name, format tag, description, and preview', () 
 
   const preview = document.querySelector('.sample-preview');
   expect(preview).toBeInTheDocument();
+  expect(preview).toHaveClass('sample-preview--transparent');
   expect(preview?.querySelector('svg')).toBeInTheDocument();
+});
+
+test('SampleCard omits transparent checkerboard class when sample.isTransparent is false', () => {
+  render(<SampleCard sample={{ ...mockSample, isTransparent: false }} />);
+
+  const preview = document.querySelector('.sample-preview');
+  expect(preview).toBeInTheDocument();
+  expect(preview).not.toHaveClass('sample-preview--transparent');
 });
 
 test('SampleCard triggers onSelectSample when clicking Try This Sample button', () => {
@@ -144,6 +153,9 @@ test('SampleCard pauses Lottie on mount at frame 0, resumes via play() on hover,
 
   try {
     const { unmount } = render(<SampleCard sample={lottieSample} />);
+    expect(document.querySelector('.sample-preview')).toHaveClass(
+      'sample-preview--transparent'
+    );
     await waitFor(() =>
       expect(mockLottieAnim.goToAndStop).toHaveBeenCalledWith(0, true)
     );

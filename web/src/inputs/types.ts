@@ -10,10 +10,17 @@ export interface MonitorViewportProps {
   ref?: Ref<AnimationRendererHandle>;
 }
 
+/**
+ * Trust-boundary contract: `SamplePreview` components render ONLY static,
+ * build-time-bundled `SAMPLES` presets. Untrusted user uploads MUST route
+ * through `MonitorViewport` (`SvgRenderer` `<iframe sandbox="allow-scripts">`
+ * or `LottieRenderer`).
+ */
 export interface SamplePreviewProps {
   data: InputData;
   formatId?: string;
   isPlaying: boolean;
+  isTransparent?: boolean;
 }
 
 /**

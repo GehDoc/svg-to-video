@@ -3,6 +3,7 @@ import { FaPlay } from 'react-icons/fa';
 import type { SamplePreset } from '../utils/samples';
 import { getWebInputAdapter } from '../inputs/registry';
 import { Button } from './Button/Button';
+import './SampleCard.scss';
 
 export interface SampleCardProps {
   sample: SamplePreset;
@@ -26,9 +27,13 @@ export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
           data={sample.data}
           formatId={sample.formatId}
           isPlaying={isPlaying}
+          isTransparent={sample.isTransparent}
         />
       ) : (
-        <div className="sample-preview" aria-hidden="true" />
+        <div
+          className={`sample-preview${sample.isTransparent ? ' sample-preview--transparent' : ''}`}
+          aria-hidden="true"
+        />
       )}
       <div className="sample-info">
         <div className="sample-header">

@@ -12,6 +12,7 @@ export const LottieSamplePreview = ({
   data,
   formatId = 'lottie-json',
   isPlaying,
+  isTransparent = false,
 }: SamplePreviewProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animRef = useRef<AnimationItem | null>(null);
@@ -136,7 +137,7 @@ export const LottieSamplePreview = ({
 
   return (
     <div
-      className="sample-preview"
+      className={`sample-preview${isTransparent ? ' sample-preview--transparent' : ''}`}
       data-playing={isPlaying ? 'true' : 'false'}
       aria-hidden="true"
     >

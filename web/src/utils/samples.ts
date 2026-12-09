@@ -39,6 +39,21 @@ export const SAMPLES: SamplePreset[] = [
     data: rocketSvg,
   },
   {
+    id: 'orbit-rings',
+    name: 'Orbit Rings',
+    description:
+      'Self-contained Lottie vector animation with synchronized orbiting rings and pulsing core.',
+    category: 'Lottie JSON',
+    duration: 3,
+    fps: 30,
+    format: 'gif',
+    isTransparent: true,
+    preset: 'original',
+    scale: 1,
+    formatId: 'lottie-json',
+    data: orbitLottie,
+  },
+  {
     id: 'loading-spinner',
     name: 'Loading Spinner',
     description: 'Radial orbiting gradient dots with ambient center pulse.',
@@ -81,20 +96,5 @@ export const SAMPLES: SamplePreset[] = [
     scale: 1,
     formatId: 'svg',
     data: radarSvg,
-  },
-  {
-    id: 'orbit-rings',
-    name: 'Orbit Rings',
-    description:
-      'Self-contained Lottie vector animation with synchronized orbiting rings and pulsing core.',
-    category: 'Lottie JSON',
-    duration: 3,
-    fps: 30,
-    format: 'gif',
-    isTransparent: true,
-    preset: 'original',
-    scale: 1,
-    formatId: 'lottie-json',
-    data: orbitLottie,
   },
 ];
