@@ -61,14 +61,34 @@ export function getRendererScript(
     'isolation',
   ];
 
-  const postToParent = (
+  const STRIPPED_TAGS = [
+    'animate',
+    'animateTransform',
+    'animateMotion',
+    'set',
+    'style',
+    'script',
+  ] as const;
+  const STRIPPED_TAG_SET = new Set(
+    STRIPPED_TAGS.map((tag) => tag.toLowerCase())
+  );
+  const STRIPPED_TAGS_SELECTOR = STRIPPED_TAGS.join(', ');
+
+  const isNamedError = (
+    err: unknown,
+    expectedName: string
+  ): err is { name: string } =>
+    !!err &&
+    typeof err === 'object' &&
+    'name' in err &&
+    (err as { name?: unknown }).name === expectedName;
+
+  const postReply = (
     message: Record<string, unknown>,
-    requestId?: number,
+    requestId: number,
     transfer?: Transferable[]
   ) => {
-    if (requestId !== undefined) {
-      message.requestId = requestId;
-    }
+    message.requestId = requestId;
     if (transfer && transfer.length > 0) {
       window.parent.postMessage(message, parentOrigin, transfer);
     } else {
@@ -77,7 +97,18 @@ export function getRendererScript(
   };
 
   const postError = (message: string, requestId?: number) => {
-    postToParent({ type: 'RENDER_ERROR', payload: message }, requestId);
+    const errorMessage: {
+      type: 'RENDER_ERROR';
+      payload: string;
+      requestId?: number;
+    } = {
+      type: 'RENDER_ERROR',
+      payload: message,
+    };
+    if (requestId !== undefined) {
+      errorMessage.requestId = requestId;
+    }
+    window.parent.postMessage(errorMessage, parentOrigin);
   };
 
   let svgContainer: HTMLElement | null = null;
@@ -154,7 +185,7 @@ export function getRendererScript(
     width: number,
     height: number,
     timeMs: number,
-    requestId?: number
+    requestId: number
   ) => {
     if (
       !Number.isFinite(width) ||
@@ -189,7 +220,7 @@ export function getRendererScript(
     }
 
     isReady = true;
-    postToParent({ type: 'READY' }, requestId);
+    postReply({ type: 'READY' }, requestId);
   };
 
   window.addEventListener('message', async (event: MessageEvent) => {
@@ -202,7 +233,10 @@ export function getRendererScript(
       return;
     }
 
-    const requestId = data.requestId;
+    const requestId =
+      'requestId' in data && typeof data.requestId === 'number'
+        ? data.requestId
+        : undefined;
 
     try {
       if (data.type === 'LOAD_SVG') {
@@ -212,7 +246,7 @@ export function getRendererScript(
           width,
           height,
           timeMs,
-          requestId
+          data.requestId
         );
         return;
       }
@@ -220,41 +254,53 @@ export function getRendererScript(
       if (data.type === 'LOAD_SOURCE') {
         const { formatId, content, width, height, timeMs } = data.payload;
         if (formatId !== 'svg' || typeof content !== 'string') {
-          postError('SvgRenderer only supports text SVG inputs.', requestId);
+          postError(
+            'SvgRenderer only supports text SVG inputs.',
+            data.requestId
+          );
           return;
         }
-        await loadSvgIntoContainer(content, width, height, timeMs, requestId);
+        await loadSvgIntoContainer(
+          content,
+          width,
+          height,
+          timeMs,
+          data.requestId
+        );
         return;
       }
 
       if (data.type === 'SEEK') {
         if (!isReady) {
-          postError('SVG renderer is not ready to seek.', requestId);
+          postError('SVG renderer is not ready to seek.', data.requestId);
           return;
         }
         const { timeMs } = data.payload;
         seekAnimations(timeMs);
         await waitForRenderTick();
-        postToParent({ type: 'SEEKED' }, requestId);
+        postReply({ type: 'SEEKED' }, data.requestId);
         return;
       }
 
       if (data.type === 'CAPTURE') {
         if (!isReady) {
-          postError('SVG renderer is not ready to capture.', requestId);
+          postError('SVG renderer is not ready to capture.', data.requestId);
           return;
         }
         const { method } = data.payload;
         const svg = svgContainer.querySelector('svg');
         const ctx = captureCanvas.getContext('2d');
         if (!svg || !ctx) {
-          postError('SVG element or 2D canvas context missing.', requestId);
+          postError(
+            'SVG element or 2D canvas context missing.',
+            data.requestId
+          );
           return;
         }
         if (captureCanvas.width < 1 || captureCanvas.height < 1) {
           postError(
             'SVG capture canvas has invalid zero dimensions.',
-            requestId
+            data.requestId
           );
           return;
         }
@@ -262,7 +308,7 @@ export function getRendererScript(
         // 1. CLONE THE SVG
         const cloneNode = svg.cloneNode(true);
         if (!(cloneNode instanceof Element)) {
-          postError('Failed to clone SVG element.', requestId);
+          postError('Failed to clone SVG element.', data.requestId);
           return;
         }
         const clone = cloneNode as HTMLElement | SVGElement;
@@ -277,7 +323,7 @@ export function getRendererScript(
 
         if (svgElements.length !== cloneElements.length) {
           console.error('[Renderer] Clone structure mismatch');
-          postError('SVG clone structure mismatch.', requestId);
+          postError('SVG clone structure mismatch.', data.requestId);
           return;
         }
 
@@ -294,16 +340,7 @@ export function getRendererScript(
 
           // Skip animation, style, and script tags (they will be stripped anyway)
           const tagName = svgElement.tagName.toLowerCase();
-          if (
-            [
-              'animate',
-              'animatetransform',
-              'animatemotion',
-              'set',
-              'style',
-              'script',
-            ].includes(tagName)
-          ) {
+          if (STRIPPED_TAG_SET.has(tagName)) {
             return;
           }
 
@@ -329,9 +366,7 @@ export function getRendererScript(
 
         // 4. CLEANUP: Strip dynamic tags AFTER baking styles
         // This ensures we capture the visual state but prevent "double-running" or script execution
-        const cleanupTags = clone.querySelectorAll(
-          'animate, animateTransform, animateMotion, set, style, script'
-        );
+        const cleanupTags = clone.querySelectorAll(STRIPPED_TAGS_SELECTOR);
         cleanupTags.forEach((tag) => tag.remove());
 
         // 5. SERIALIZE AND DRAW TO CANVAS
@@ -357,9 +392,9 @@ export function getRendererScript(
 
           const bitmap = await createImageBitmap(captureCanvas);
           try {
-            postToParent(
+            postReply(
               { type: 'CAPTURE_RESULT', payload: bitmap },
-              requestId,
+              data.requestId,
               [bitmap]
             );
           } catch (postErr) {
@@ -369,13 +404,7 @@ export function getRendererScript(
               /* ignored */
             }
 
-            const isDataCloneError =
-              !!postErr &&
-              typeof postErr === 'object' &&
-              'name' in postErr &&
-              (postErr as { name?: unknown }).name === 'DataCloneError';
-
-            if (!isDataCloneError) {
+            if (!isNamedError(postErr, 'DataCloneError')) {
               throw postErr;
             }
 
@@ -388,12 +417,7 @@ export function getRendererScript(
                 captureCanvas.height
               );
             } catch (readErr) {
-              const isSecurityError =
-                !!readErr &&
-                typeof readErr === 'object' &&
-                'name' in readErr &&
-                (readErr as { name?: unknown }).name === 'SecurityError';
-              if (isSecurityError) {
+              if (isNamedError(readErr, 'SecurityError')) {
                 throw new Error(
                   'SVG contains external resources that taint the canvas and cannot be exported.',
                   { cause: readErr }
@@ -408,7 +432,7 @@ export function getRendererScript(
                 ? imageData.data.buffer
                 : imageData.data.slice().buffer;
 
-            postToParent(
+            postReply(
               {
                 type: 'CAPTURE_RESULT_PIXELS',
                 payload: {
@@ -417,7 +441,7 @@ export function getRendererScript(
                   buffer: rawBuffer,
                 },
               },
-              requestId,
+              data.requestId,
               [rawBuffer]
             );
           }
@@ -438,5 +462,5 @@ export function getRendererScript(
   });
 
   // Signal that the script is loaded and listening
-  postToParent({ type: 'SCRIPT_LOADED' });
+  window.parent.postMessage({ type: 'SCRIPT_LOADED' }, parentOrigin);
 }

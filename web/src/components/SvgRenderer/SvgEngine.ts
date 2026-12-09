@@ -191,7 +191,10 @@ export class SvgEngine implements AnimationRendererHandle {
               ) {
                 return;
               }
-            } else if (data.requestId !== expectedRequestId) {
+            } else if (
+              data.type === 'SCRIPT_LOADED' ||
+              data.requestId !== expectedRequestId
+            ) {
               discardStaleBitmap(data);
               return;
             }

@@ -43,18 +43,21 @@ export interface CapturePixelsPayload {
   buffer: ArrayBuffer;
 }
 
-export type RendererMessage = (
-  | { type: 'LOAD_SVG'; payload: LoadSvgPayload }
-  | { type: 'LOAD_SOURCE'; payload: LoadSourcePayload }
-  | { type: 'SEEK'; payload: SeekPayload }
-  | { type: 'CAPTURE'; payload: CapturePayload }
-  | { type: 'READY' }
-  | { type: 'SEEKED' }
-  | { type: 'CAPTURE_RESULT'; payload: ImageBitmap }
-  | { type: 'CAPTURE_RESULT_PIXELS'; payload: CapturePixelsPayload }
-  | { type: 'RENDER_ERROR'; payload: string }
-  | { type: 'SCRIPT_LOADED' }
-) & { requestId?: number };
+export type RendererMessage =
+  | { type: 'LOAD_SVG'; payload: LoadSvgPayload; requestId: number }
+  | { type: 'LOAD_SOURCE'; payload: LoadSourcePayload; requestId: number }
+  | { type: 'SEEK'; payload: SeekPayload; requestId: number }
+  | { type: 'CAPTURE'; payload: CapturePayload; requestId: number }
+  | { type: 'READY'; requestId: number }
+  | { type: 'SEEKED'; requestId: number }
+  | { type: 'CAPTURE_RESULT'; payload: ImageBitmap; requestId: number }
+  | {
+      type: 'CAPTURE_RESULT_PIXELS';
+      payload: CapturePixelsPayload;
+      requestId: number;
+    }
+  | { type: 'RENDER_ERROR'; payload: string; requestId?: number }
+  | { type: 'SCRIPT_LOADED' };
 
 /**
  * Runtime type guard for RendererMessage.
@@ -75,27 +78,29 @@ export function isRendererMessage(data: unknown): data is RendererMessage {
   if (typeof msg.type !== 'string') {
     return false;
   }
-  if (
-    msg.requestId !== undefined &&
-    (typeof msg.requestId !== 'number' ||
-      !Number.isInteger(msg.requestId) ||
-      msg.requestId < 0)
-  ) {
-    return false;
-  }
+  const hasValidRequestId =
+    typeof msg.requestId === 'number' &&
+    Number.isInteger(msg.requestId) &&
+    msg.requestId >= 0;
 
   switch (msg.type) {
-    case 'READY':
-    case 'SEEKED':
     case 'SCRIPT_LOADED':
-      return true;
+      return msg.requestId === undefined;
 
     case 'RENDER_ERROR':
-      return typeof msg.payload === 'string';
+      return (
+        typeof msg.payload === 'string' &&
+        (msg.requestId === undefined || hasValidRequestId)
+      );
+
+    case 'READY':
+    case 'SEEKED':
+      return hasValidRequestId;
 
     case 'SEEK': {
       const payload = msg.payload as { timeMs?: unknown } | undefined;
       return (
+        hasValidRequestId &&
         !!payload &&
         typeof payload === 'object' &&
         typeof payload.timeMs === 'number' &&
@@ -113,6 +118,7 @@ export function isRendererMessage(data: unknown): data is RendererMessage {
           }
         | undefined;
       return (
+        hasValidRequestId &&
         !!payload &&
         typeof payload === 'object' &&
         typeof payload.svgContent === 'string' &&
@@ -126,6 +132,9 @@ export function isRendererMessage(data: unknown): data is RendererMessage {
     }
 
     case 'LOAD_SOURCE': {
+      if (!hasValidRequestId) {
+        return false;
+      }
       const payload = msg.payload as
         | {
             formatId?: unknown;
@@ -166,6 +175,7 @@ export function isRendererMessage(data: unknown): data is RendererMessage {
       const payload = msg.payload as
         { method?: unknown; transparent?: unknown } | undefined;
       return (
+        hasValidRequestId &&
         !!payload &&
         typeof payload === 'object' &&
         (payload.method === 'optimal' || payload.method === 'high-fidelity') &&
@@ -174,6 +184,9 @@ export function isRendererMessage(data: unknown): data is RendererMessage {
     }
 
     case 'CAPTURE_RESULT': {
+      if (!hasValidRequestId) {
+        return false;
+      }
       const payload = msg.payload;
       if (!payload || typeof payload !== 'object') {
         return false;
@@ -193,6 +206,9 @@ export function isRendererMessage(data: unknown): data is RendererMessage {
     }
 
     case 'CAPTURE_RESULT_PIXELS': {
+      if (!hasValidRequestId) {
+        return false;
+      }
       const payload = msg.payload as
         { width?: unknown; height?: unknown; buffer?: unknown } | undefined;
       if (!payload || typeof payload !== 'object') {
