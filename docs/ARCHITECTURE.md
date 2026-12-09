@@ -71,7 +71,14 @@ The renderer (implemented in `web/src/components/SvgRenderer/renderer.ts`) follo
     - Removing `<style>` is critical to ensure the browser's CSS engine doesn't attempt to re-apply animations to our static "baked" elements.
 3.  **Serialization**:
     - The resulting "inert" SVG clone is serialized to an XML string and drawn onto a canvas via an `Image` object for final frame extraction.
-    - Render ticks yield via `requestAnimationFrame` (raced with a short timer fallback when visible) or `MessageChannel` when `document.hidden` is true so backgrounded tabs never stall export frames. Captured frames transfer zero-copy via `ImageBitmap`, falling back on `DataCloneError` to bounded `CAPTURE_RESULT_PIXELS` (`<= 7680x4320`, `width * height * 4` bytes) or emitting a sanitized `SecurityError` notice if tainted by external SVG resources.
+    - Captured frames transfer zero-copy via `ImageBitmap`, falling back on `DataCloneError` to bounded `CAPTURE_RESULT_PIXELS` (`<= 7680px` per side, `<= 7680x4320` total pixels, `width * height * 4` bytes) or emitting a sanitized `RENDER_ERROR` notice when `getImageData` raises `SecurityError` on tainted SVGs.
+
+### Iframe Lifecycle & Timeout Resilience
+
+To prevent background-tab hangs and stale IPC collisions during `LOAD_SOURCE` and `SEEK` operations:
+
+- **Background-Safe Render Ticks**: `waitForRenderTick()` in `renderer.ts` yields via `MessageChannel` (with explicit port detachment/closure) when `document.hidden` is `true`, and races `requestAnimationFrame` against a `100ms` timer fallback when visible so hidden or occluded tabs never stall frame seeking.
+- **Timeout & Request Correlation**: `SvgEngine.ts` tags requests with monotonic `requestId` values, closes stale or oversized `ImageBitmap` payloads, and enforces `SVG_MESSAGE_TIMEOUT_MS` (`45000ms`) with phase-labeled errors (`SCRIPT_LOADED`, `READY`, `SEEKED`, `CAPTURE_RESULT`).
 
 This strategy ensures that what the user sees in the "Live Monitor" is exactly what is captured in the final video output.
 
