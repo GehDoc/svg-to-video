@@ -2,16 +2,39 @@ import { describe, it, expect } from 'vitest';
 import { isRendererMessage } from './types.js';
 
 describe('isRendererMessage', () => {
-  it('validates lifecycle messages without payload', () => {
-    expect(isRendererMessage({ type: 'READY' })).toBe(true);
-    expect(isRendererMessage({ type: 'SEEKED' })).toBe(true);
+  it('validates lifecycle and correlated ack messages', () => {
     expect(isRendererMessage({ type: 'SCRIPT_LOADED' })).toBe(true);
+    expect(isRendererMessage({ type: 'SCRIPT_LOADED', requestId: 1 })).toBe(
+      false
+    );
+    expect(isRendererMessage({ type: 'READY', requestId: 1 })).toBe(true);
+    expect(isRendererMessage({ type: 'READY' })).toBe(false);
+    expect(isRendererMessage({ type: 'SEEKED', requestId: 2 })).toBe(true);
+    expect(isRendererMessage({ type: 'SEEKED' })).toBe(false);
+    expect(
+      isRendererMessage({ type: 'RENDER_ERROR', payload: 'init failed' })
+    ).toBe(true);
+    expect(
+      isRendererMessage({
+        type: 'RENDER_ERROR',
+        payload: 'op failed',
+        requestId: 3,
+      })
+    ).toBe(true);
+    expect(
+      isRendererMessage({
+        type: 'RENDER_ERROR',
+        payload: 'bad id',
+        requestId: -1,
+      })
+    ).toBe(false);
   });
 
   it('validates LOAD_SVG and rejects malformed LOAD_SVG payloads', () => {
     expect(
       isRendererMessage({
         type: 'LOAD_SVG',
+        requestId: 1,
         payload: { svgContent: '<svg/>', width: 100, height: 100, timeMs: 0 },
       })
     ).toBe(true);
@@ -19,6 +42,14 @@ describe('isRendererMessage', () => {
     expect(
       isRendererMessage({
         type: 'LOAD_SVG',
+        payload: { svgContent: '<svg/>', width: 100, height: 100, timeMs: 0 },
+      })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'LOAD_SVG',
+        requestId: 1,
         payload: { svgContent: 123, width: 100, height: 100, timeMs: 0 },
       })
     ).toBe(false);
@@ -26,6 +57,7 @@ describe('isRendererMessage', () => {
     expect(
       isRendererMessage({
         type: 'LOAD_SVG',
+        requestId: 1,
         payload: { svgContent: '<svg/>', width: NaN, height: 100, timeMs: 0 },
       })
     ).toBe(false);
@@ -35,6 +67,7 @@ describe('isRendererMessage', () => {
     expect(
       isRendererMessage({
         type: 'LOAD_SOURCE',
+        requestId: 1,
         payload: {
           formatId: 'svg',
           content: '<svg/>',
@@ -48,6 +81,7 @@ describe('isRendererMessage', () => {
     expect(
       isRendererMessage({
         type: 'LOAD_SOURCE',
+        requestId: 2,
         payload: {
           formatId: 'lottie-archive',
           content: new ArrayBuffer(8),
@@ -61,6 +95,7 @@ describe('isRendererMessage', () => {
     expect(
       isRendererMessage({
         type: 'LOAD_SOURCE',
+        requestId: 3,
         payload: {
           formatId: 'tgs',
           content: new Uint8Array([0x1f, 0x8b]),
@@ -74,6 +109,7 @@ describe('isRendererMessage', () => {
     expect(
       isRendererMessage({
         type: 'LOAD_SOURCE',
+        requestId: 4,
         payload: {
           formatId: '  ',
           content: '<svg/>',
@@ -87,6 +123,7 @@ describe('isRendererMessage', () => {
     expect(
       isRendererMessage({
         type: 'LOAD_SOURCE',
+        requestId: 5,
         payload: {
           formatId: 'svg',
           content: new Int32Array([1, 2]),
@@ -99,22 +136,32 @@ describe('isRendererMessage', () => {
   });
 
   it('validates SEEK, CAPTURE, and CAPTURE_RESULT safely in Node without global ImageBitmap', () => {
-    expect(isRendererMessage({ type: 'SEEK', payload: { timeMs: 250 } })).toBe(
-      true
-    );
     expect(
-      isRendererMessage({ type: 'SEEK', payload: { timeMs: Infinity } })
+      isRendererMessage({
+        type: 'SEEK',
+        requestId: 1,
+        payload: { timeMs: 250 },
+      })
+    ).toBe(true);
+    expect(
+      isRendererMessage({
+        type: 'SEEK',
+        requestId: 1,
+        payload: { timeMs: Infinity },
+      })
     ).toBe(false);
 
     expect(
       isRendererMessage({
         type: 'CAPTURE',
+        requestId: 2,
         payload: { method: 'high-fidelity', transparent: true },
       })
     ).toBe(true);
     expect(
       isRendererMessage({
         type: 'CAPTURE',
+        requestId: 2,
         payload: { method: 'invalid', transparent: true },
       })
     ).toBe(false);
@@ -122,12 +169,14 @@ describe('isRendererMessage', () => {
     expect(
       isRendererMessage({
         type: 'CAPTURE_RESULT',
+        requestId: 3,
         payload: { close: () => {} },
       })
     ).toBe(true);
     expect(
       isRendererMessage({
         type: 'CAPTURE_RESULT',
+        requestId: 3,
         payload: null,
       })
     ).toBe(false);
@@ -144,6 +193,7 @@ describe('isRendererMessage', () => {
       expect(
         isRendererMessage({
           type: 'CAPTURE_RESULT',
+          requestId: 1,
           payload: new MockImageBitmap(),
         })
       ).toBe(true);
@@ -155,6 +205,7 @@ describe('isRendererMessage', () => {
       expect(
         isRendererMessage({
           type: 'CAPTURE_RESULT',
+          requestId: 2,
           payload: crossRealmBitmap,
         })
       ).toBe(true);
@@ -162,6 +213,7 @@ describe('isRendererMessage', () => {
       expect(
         isRendererMessage({
           type: 'CAPTURE_RESULT',
+          requestId: 3,
           payload: { close: () => {} },
         })
       ).toBe(false);
@@ -188,6 +240,7 @@ describe('isRendererMessage', () => {
     expect(
       isolatedGuard({
         type: 'LOAD_SOURCE',
+        requestId: 1,
         payload: {
           formatId: 'svg',
           content: '<svg/>',
@@ -197,9 +250,112 @@ describe('isRendererMessage', () => {
         },
       })
     ).toBe(true);
-    expect(isolatedGuard({ type: 'READY' })).toBe(true);
-    expect(isolatedGuard({ type: 'SEEK', payload: { timeMs: 'bad' } })).toBe(
-      false
-    );
+    expect(
+      isolatedGuard({
+        type: 'CAPTURE_RESULT_PIXELS',
+        requestId: 7,
+        payload: {
+          width: 2,
+          height: 2,
+          buffer: new ArrayBuffer(16),
+        },
+      })
+    ).toBe(true);
+    expect(
+      isolatedGuard({
+        type: 'CAPTURE_RESULT_PIXELS',
+        requestId: 7,
+        payload: {
+          width: 2,
+          height: 2,
+          buffer: new ArrayBuffer(12),
+        },
+      })
+    ).toBe(false);
+    expect(isolatedGuard({ type: 'SCRIPT_LOADED' })).toBe(true);
+    expect(isolatedGuard({ type: 'READY', requestId: 1 })).toBe(true);
+    expect(isolatedGuard({ type: 'READY' })).toBe(false);
+    expect(
+      isolatedGuard({ type: 'SEEK', requestId: 1, payload: { timeMs: 'bad' } })
+    ).toBe(false);
+  });
+
+  it('validates CAPTURE_RESULT_PIXELS bounds, ArrayBuffer type, and required requestId', () => {
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT_PIXELS',
+        requestId: 0,
+        payload: { width: 4, height: 3, buffer: new ArrayBuffer(48) },
+      })
+    ).toBe(true);
+
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT_PIXELS',
+        payload: { width: 4, height: 3, buffer: new ArrayBuffer(48) },
+      })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT_PIXELS',
+        requestId: -1,
+        payload: { width: 4, height: 3, buffer: new ArrayBuffer(48) },
+      })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT_PIXELS',
+        requestId: 1,
+        payload: { width: 0, height: 3, buffer: new ArrayBuffer(0) },
+      })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT_PIXELS',
+        requestId: 1,
+        payload: { width: 7681, height: 1, buffer: new ArrayBuffer(7681 * 4) },
+      })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT_PIXELS',
+        requestId: 1,
+        payload: {
+          width: 7680,
+          height: 4321,
+          buffer: new ArrayBuffer(16),
+        },
+      })
+    ).toBe(false);
+
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE_RESULT_PIXELS',
+        requestId: 1,
+        payload: {
+          width: 2,
+          height: 2,
+          buffer: new Uint8Array(16),
+        },
+      })
+    ).toBe(false);
+
+    if (typeof SharedArrayBuffer !== 'undefined') {
+      expect(
+        isRendererMessage({
+          type: 'CAPTURE_RESULT_PIXELS',
+          requestId: 1,
+          payload: {
+            width: 2,
+            height: 2,
+            buffer: new SharedArrayBuffer(16),
+          },
+        })
+      ).toBe(false);
+    }
   });
 });

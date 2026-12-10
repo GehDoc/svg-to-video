@@ -1,0 +1,189 @@
+import { test, expect } from '@playwright/test';
+import {
+  ensureOutputDir,
+  extractFrame,
+  getFrameCount,
+  getPixelRGBA,
+} from '../../tests/helpers/e2e.js';
+import { getTestOutputPath, gotoIsolated } from './helpers/web-e2e.js';
+import { SUCCESS_TIMEOUT } from '../../tests/helpers/e2e.js';
+
+ensureOutputDir();
+
+const SMIL_CSS_TEST_SVG = `
+<svg width="200" height="100" viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    @keyframes slide-x {
+      from { transform: translateX(0px); }
+      to { transform: translateX(140px); }
+    }
+    #css-box {
+      animation: slide-x 1s linear forwards;
+    }
+  </style>
+  <rect width="200" height="100" fill="#000000" />
+  <rect id="css-box" x="10" y="10" width="40" height="40" fill="#ff0000" />
+  <circle id="smil-dot" cx="30" cy="75" r="15" fill="#00ff00">
+    <animate attributeName="cx" from="30" to="170" dur="1s" fill="freeze" />
+  </circle>
+</svg>
+`.trim();
+
+test.describe('SVG Renderer Resilience', () => {
+  test('renders high-fidelity CSS and SMIL frames when tab is hidden and iframe rAF never fires', async ({
+    page,
+  }, testInfo) => {
+    await page.addInitScript(() => {
+      if (window.self !== window.top && window.location.protocol === 'blob:') {
+        Object.defineProperty(document, 'hidden', {
+          configurable: true,
+          get: () => true,
+        });
+        window.requestAnimationFrame = () => 0;
+      }
+    });
+
+    await gotoIsolated(page);
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+    await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
+
+    await page.setInputFiles('input[type="file"]', {
+      name: 'bg-smil-css.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from(SMIL_CSS_TEST_SVG, 'utf-8'),
+    });
+
+    await page.selectOption('#format', 'gif');
+    await page.uncheck('#transparent');
+    await page.selectOption('#capture-method', 'high-fidelity');
+    await page.fill('#duration', '1');
+    await page.fill('#fps', '10');
+
+    const exportButton = page.getByRole('button', { name: /Export gif/i });
+    await expect(exportButton).toBeEnabled();
+    await exportButton.click();
+
+    const successCard = page.locator('.success-card');
+    await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+
+    const downloadPromise = page.waitForEvent('download');
+    await successCard
+      .getByRole('button', { name: 'Download', exact: true })
+      .click();
+    const download = await downloadPromise;
+
+    const outputPath = getTestOutputPath(
+      testInfo,
+      download.suggestedFilename()
+    );
+    await download.saveAs(outputPath);
+
+    expect(getFrameCount(outputPath)).toBe(10);
+
+    const startFrame = getTestOutputPath(testInfo, 'start.png');
+    extractFrame(outputPath, startFrame, 0);
+    const startCssPixel = getPixelRGBA(startFrame, 30, 30);
+    const startSmilPixel = getPixelRGBA(startFrame, 30, 75);
+    expect(startCssPixel.r).toBeGreaterThan(200);
+    expect(startCssPixel.g).toBeLessThan(50);
+    expect(startSmilPixel.g).toBeGreaterThan(200);
+    expect(startSmilPixel.r).toBeLessThan(50);
+
+    const lateFrame = getTestOutputPath(testInfo, 'late.png');
+    extractFrame(outputPath, lateFrame, 0.8);
+    const lateStartCssPixel = getPixelRGBA(lateFrame, 30, 30);
+    const lateMovedCssPixel = getPixelRGBA(lateFrame, 140, 30);
+    const lateStartSmilPixel = getPixelRGBA(lateFrame, 30, 75);
+    const lateMovedSmilPixel = getPixelRGBA(lateFrame, 142, 75);
+
+    expect(lateStartCssPixel.r).toBeLessThan(50);
+    expect(lateMovedCssPixel.r).toBeGreaterThan(200);
+    expect(lateStartSmilPixel.g).toBeLessThan(50);
+    expect(lateMovedSmilPixel.g).toBeGreaterThan(200);
+  });
+
+  test('falls back to CAPTURE_RESULT_PIXELS when ImageBitmap transfer throws DataCloneError', async ({
+    page,
+  }, testInfo) => {
+    await page.addInitScript(() => {
+      if (window.self === window.top) {
+        const types: string[] = [];
+        (
+          window as unknown as { __capturedMessageTypes?: string[] }
+        ).__capturedMessageTypes = types;
+        window.addEventListener('message', (event) => {
+          const msgType = (event.data as { type?: unknown } | null)?.type;
+          if (typeof msgType === 'string') {
+            types.push(msgType);
+          }
+        });
+      } else if (window.location.protocol === 'blob:') {
+        // Return a non-Transferable stub from createImageBitmap inside the iframe so
+        // window.parent.postMessage(..., [bitmap]) genuinely throws DataCloneError.
+        Object.defineProperty(window, 'createImageBitmap', {
+          configurable: true,
+          value: async () => ({
+            width: 200,
+            height: 100,
+            close: () => {},
+          }),
+        });
+      }
+    });
+
+    await gotoIsolated(page);
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+    await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
+
+    await page.setInputFiles('input[type="file"]', {
+      name: 'dataclone-fallback.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from(SMIL_CSS_TEST_SVG, 'utf-8'),
+    });
+
+    await page.selectOption('#format', 'gif');
+    await page.uncheck('#transparent');
+    await page.selectOption('#capture-method', 'high-fidelity');
+    await page.fill('#duration', '0.5');
+    await page.fill('#fps', '10');
+
+    const exportButton = page.getByRole('button', { name: /Export gif/i });
+    await expect(exportButton).toBeEnabled();
+    await exportButton.click();
+
+    const successCard = page.locator('.success-card');
+    await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+
+    const capturedTypes = await page.evaluate(
+      () =>
+        (window as unknown as { __capturedMessageTypes?: string[] })
+          .__capturedMessageTypes ?? []
+    );
+    expect(capturedTypes).toContain('CAPTURE_RESULT_PIXELS');
+    expect(capturedTypes).not.toContain('CAPTURE_RESULT');
+
+    const downloadPromise = page.waitForEvent('download');
+    await successCard
+      .getByRole('button', { name: 'Download', exact: true })
+      .click();
+    const download = await downloadPromise;
+
+    const outputPath = getTestOutputPath(
+      testInfo,
+      download.suggestedFilename()
+    );
+    await download.saveAs(outputPath);
+
+    expect(getFrameCount(outputPath)).toBe(5);
+
+    const startFrame = getTestOutputPath(testInfo, 'fallback-start.png');
+    extractFrame(outputPath, startFrame, 0);
+    const startCssPixel = getPixelRGBA(startFrame, 30, 30);
+    expect(startCssPixel.r).toBeGreaterThan(200);
+    expect(startCssPixel.g).toBeLessThan(50);
+  });
+});

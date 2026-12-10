@@ -13,7 +13,11 @@ export function seekAnimations(timeInMilliseconds: number): void {
     } catch {
       /* ignored */
     }
-    animation.currentTime = timeInMilliseconds;
+    try {
+      animation.currentTime = timeInMilliseconds;
+    } catch {
+      /* ignored */
+    }
   });
 
   // 2. Seek SMIL Animations
