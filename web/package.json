@@ -1,6 +1,6 @@
 {
   "name": "@svg-to-video/web",
-  "version": "0.48.1",
+  "version": "0.48.2",
   "description": "Convert animated SVGs (CSS/SMIL) & Lottie (.json/.lottie/.tgs) into MP4, WebM, MKV, MOV, GIF, or aPNG directly in browser with transparency.",
   "author": "GehDoc",
   "repository": {

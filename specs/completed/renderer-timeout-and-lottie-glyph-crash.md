@@ -1,7 +1,7 @@
 # Spec: Fix SVG Renderer Timeouts and Frame Transfer Failures
 
 **GitHub Issue**: _None (Production Umami telemetry triage; Lottie `shapes[0].it` workaround marked Won't Do — tracked for engine replacement in [#305](https://github.com/GehDoc/svg-to-video/issues/305))_
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
