@@ -38,11 +38,6 @@ export const StarButton = ({
     }
   };
 
-  const ariaLabel =
-    stars !== null
-      ? `Star svg-to-video on GitHub (${stars} stars)`
-      : 'Star svg-to-video on GitHub';
-
   const titleText =
     stars !== null
       ? `Star svg-to-video on GitHub (${stars} stars) ↗`
@@ -54,7 +49,6 @@ export const StarButton = ({
       target="_blank"
       rel="noopener noreferrer"
       className={`star-button star-button--${size} ${celebrate ? 'is-celebrating' : ''} ${className}`.trim()}
-      aria-label={ariaLabel}
       title={titleText}
       onClick={handleClick}
     >

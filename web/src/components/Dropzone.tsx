@@ -127,11 +127,6 @@ export const Dropzone = ({
               disabled={disabled}
               type="button"
               onClick={handleButtonClick}
-              aria-label={
-                hasContent
-                  ? 'Choose another animation file'
-                  : 'Browse animation file to upload'
-              }
             >
               <FaFolderOpen className="btn-icon" aria-hidden="true" />
               {hasContent ? 'Choose Another File' : 'Browse Files'}

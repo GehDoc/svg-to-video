@@ -50,7 +50,6 @@ export const SampleCard = ({ sample, onSelectSample }: SampleCardProps) => {
           variant="outline"
           className="sample-btn"
           onClick={() => onSelectSample?.(sample)}
-          aria-label={`Test ${sample.name} sample`}
         >
           <FaPlay size={10} className="btn-icon" /> Try This Sample
         </Button>

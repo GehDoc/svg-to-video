@@ -79,7 +79,6 @@ export const Header = ({ onHome, isRenderSuccess = false }: HeaderProps) => {
           <a
             role="button"
             tabIndex={0}
-            aria-label="SVG to Video Home"
             className="header-title-link"
             onClick={handleClickLogo}
             onKeyDown={handleKeyDownLogo}

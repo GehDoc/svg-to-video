@@ -1,7 +1,7 @@
 # Spec: Package Manifest Sanitization, Override Audit & Runtime Asset Sourcing
 
 **GitHub Issue**: _None (queued for dedicated branch & PR)_
-**Status**: 🟠 Pending
+**Status**: 🔵 In Progress
 
 ## 🎯 Objective
 
@@ -38,7 +38,7 @@ _Reviewed by: [Pending — to be executed on dedicated branch before kickoff]_
   - [ ] Create dedicated branch (`chore/package-json-sanitization`) from `main`
   - [ ] Run independent Subagent Spec Review, open PR, and obtain kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
 - [ ] **Overrides & Pin Challenge**
-  - [ ] Test removing/unpinning `@vitest/*` overrides and `vitest` exact pin against Storybook + Vitest type-check & tests
+  - [x] Test removing/unpinning `@vitest/*` overrides and `vitest` exact pin against Storybook + Vitest type-check & tests
   - [ ] Audit `@modelcontextprotocol/*` overrides and `supergateway` transitive dependency tree against `npm audit` and `npm run test:mcp`
 - [ ] **`coi-serviceworker` Node-Module Asset Integration**
   - [ ] Wire `web/public/coi-serviceworker.js` copy from `node_modules/coi-serviceworker` in `web/package.json` (`predev`, `prebuild`, `prestorybook`, `prebuild-storybook`) and update `.gitignore` / `.prettierignore` if generated
