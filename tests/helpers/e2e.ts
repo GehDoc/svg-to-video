@@ -198,10 +198,11 @@ export const getPixelRGBA = (
 export const isPixelTransparent = (
   imagePath: string,
   x = 0,
-  y = 0
+  y = 0,
+  tolerance = 5
 ): boolean => {
   const pixel = getPixelRGBA(imagePath, x, y);
-  return pixel.a === 0;
+  return pixel.a <= tolerance;
 };
 
 export const hasAlphaStream = (filePath: string): boolean => {
