@@ -116,10 +116,12 @@ test.describe('SVG to Video Web Smoke Test', () => {
     await expect(modal).toBeVisible();
 
     // 3. Select a sample from within the modal
-    const sampleBtn = modal.getByRole('button', {
-      name: /Test Radar Scanner sample/i,
-    });
-    await sampleBtn.click();
+    await modal
+      .locator('.sample-card', {
+        has: page.getByRole('heading', { name: 'Radar Scanner', exact: true }),
+      })
+      .getByRole('button', { name: /Try This Sample/i })
+      .click();
 
     // 4. Modal closes and RenderingView / preview monitor is visible
     await expect(modal).toBeHidden();
@@ -131,7 +133,7 @@ test.describe('SVG to Video Web Smoke Test', () => {
 
     // 5. Click Header Home link to reset back to LandingView
     const homeLink = page.getByRole('button', {
-      name: /SVG to Video Home/i,
+      name: /SVG to Video/i,
     });
     await homeLink.click();
 
@@ -153,10 +155,12 @@ test.describe('SVG to Video Web Smoke Test', () => {
     await expect(clearBtn).toBeDisabled();
 
     // Select sample from LandingView
-    const rocketBtn = page.getByRole('button', {
-      name: /Test Rocket Launch sample/i,
-    });
-    await rocketBtn.click();
+    await page
+      .locator('.sample-card', {
+        has: page.getByRole('heading', { name: 'Rocket Launch', exact: true }),
+      })
+      .getByRole('button', { name: /Try This Sample/i })
+      .click();
 
     await expect(landingView).toBeHidden();
     await expect(clearBtn).toBeEnabled();
@@ -178,7 +182,13 @@ test.describe('SVG to Video Web Smoke Test', () => {
       await page.goto('/');
 
       await page
-        .getByRole('button', { name: /Test Loading Spinner sample/i })
+        .locator('.sample-card', {
+          has: page.getByRole('heading', {
+            name: 'Loading Spinner',
+            exact: true,
+          }),
+        })
+        .getByRole('button', { name: /Try This Sample/i })
         .click();
 
       const viewport = page.locator('.monitor-viewport');
@@ -254,9 +264,7 @@ test.describe('SVG to Video Web Smoke Test', () => {
     );
 
     const support = successCard.locator('.success-support');
-    await expect(
-      support.getByRole('link', { name: /Star svg-to-video on GitHub/i })
-    ).toBeVisible();
+    await expect(support.getByRole('link', { name: /Star/i })).toBeVisible();
     await expect(
       support.getByRole('link', { name: /Sponsor me on GitHub/i })
     ).toBeVisible();

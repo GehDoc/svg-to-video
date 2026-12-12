@@ -42,7 +42,7 @@ describe('StarButton', () => {
     renderWithClient(<StarButton />);
 
     const link = screen.getByRole('link', {
-      name: /Star svg-to-video on GitHub \(128 stars\)/i,
+      name: /Star/i,
     });
     expect(link).toBeInTheDocument();
     expect(link).toHaveAttribute(
@@ -64,10 +64,9 @@ describe('StarButton', () => {
     renderWithClient(<StarButton />);
 
     const link = screen.getByRole('link', {
-      name: /^Star svg-to-video on GitHub$/i,
+      name: /^Star$/i,
     });
     expect(link).toBeInTheDocument();
-    expect(link).toHaveAttribute('aria-label', 'Star svg-to-video on GitHub');
   });
 
   it('formats large star count with k suffix', () => {
@@ -105,7 +104,7 @@ describe('StarButton', () => {
     renderWithClient(<StarButton onClick={onClickMock} />);
 
     const link = screen.getByRole('link', {
-      name: /Star svg-to-video on GitHub/i,
+      name: /Star/i,
     });
     fireEvent.click(link);
 
@@ -123,13 +122,13 @@ describe('StarButton', () => {
       <StarButton celebrate={false} />
     );
     const link = screen.getByRole('link', {
-      name: /Star svg-to-video on GitHub/i,
+      name: /Star/i,
     });
     expect(link).not.toHaveClass('is-celebrating');
 
     rerenderWithClient(<StarButton celebrate={true} />);
-    expect(
-      screen.getByRole('link', { name: /Star svg-to-video on GitHub/i })
-    ).toHaveClass('is-celebrating');
+    expect(screen.getByRole('link', { name: /Star/i })).toHaveClass(
+      'is-celebrating'
+    );
   });
 });

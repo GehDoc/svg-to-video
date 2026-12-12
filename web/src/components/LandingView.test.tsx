@@ -69,7 +69,7 @@ test('LandingView calls onSelectSample when clicking Try This Sample', () => {
   render(<LandingView onSelectSample={onSelectSample} />);
 
   const tryButtons = screen.getAllByRole('button', {
-    name: /Test .* sample/i,
+    name: /Try This Sample/i,
   });
   expect(tryButtons.length).toBeGreaterThan(0);
 

@@ -25,11 +25,17 @@ const meta: Meta<typeof RenderingView> = {
     },
     originalDim: { width: 500, height: 500 },
     targetDim: { width: 1000, height: 1000 },
-    rendererRef: createRef(),
     backgroundColor: '#ffffff',
     isTransparent: false,
     onCancel: () => console.log('Cancel'),
     onClearError: () => console.log('Clear Error'),
+  },
+  render: (args) => {
+    const rendererRef =
+      createRef<
+        React.ComponentRef<typeof RenderingView> extends never ? never : unknown
+      >();
+    return <RenderingView {...args} rendererRef={rendererRef} />;
   },
 };
 

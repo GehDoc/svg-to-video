@@ -67,7 +67,7 @@ test('SampleCard triggers onSelectSample when clicking Try This Sample button', 
   render(<SampleCard sample={mockSample} onSelectSample={onSelectSample} />);
 
   const button = screen.getByRole('button', {
-    name: /Test Test Animation sample/i,
+    name: /Try This Sample/i,
   });
   fireEvent.click(button);
 

@@ -79,7 +79,7 @@ test('Dropzone triggers file input click on custom browse button click', () => {
   );
 
   const browseBtn = screen.getByRole('button', {
-    name: /browse animation file to upload/i,
+    name: /browse Files/i,
   });
   expect(browseBtn).toBeInTheDocument();
 
