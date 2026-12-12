@@ -43,7 +43,7 @@ _Reviewed by: [Pending — to be executed on dedicated branch before kickoff]_
 - [ ] **`coi-serviceworker` Node-Module Asset Integration**
   - [ ] Wire `web/public/coi-serviceworker.js` copy from `node_modules/coi-serviceworker` in `web/package.json` (`predev`, `prebuild`, `prestorybook`, `prebuild-storybook`) and update `.gitignore` / `.prettierignore` if generated
 - [ ] **Leftover Cleanup, Placement & Audit**
-  - [ ] Verify and remove confirmed migration leftovers (`vite-plugin-sitemap`, `axe-playwright`, `ffprobe`, `@vitest/coverage-v8` as approved)
+  - [x] Verify and remove confirmed migration leftovers (`vite-plugin-sitemap`, `axe-playwright`, `ffprobe`, `@vitest/coverage-v8` as approved)
   - [ ] Evaluate `tsx` (`dependencies` ➔ `devDependencies`) and verify `npm pack` / Docker prod build
   - [ ] Apply targeted `npm audit` updates and refresh `package-lock.json`
 - [ ] **Documentation, Subagent Reviews & Handover**
