@@ -157,8 +157,14 @@ test('Studio applies sample target capture settings and preserves defined captur
   );
 
   // Click on "Test Rocket Launch sample" button
-  const rocketBtn = screen.getByRole('button', {
-    name: /Test Rocket Launch sample/i,
+  const rocketCard = screen
+    .getByRole('heading', { name: 'Rocket Launch' })
+    .closest('.sample-card')!;
+  if (!(rocketCard instanceof HTMLElement)) {
+    throw new Error(`Missing card for "Rocket Launch" sample`);
+  }
+  const rocketBtn = within(rocketCard).getByRole('button', {
+    name: /Try This Sample/i,
   });
   fireEvent.click(rocketBtn);
 
@@ -201,10 +207,10 @@ test('Studio resets state and returns to landing view when clicking header home 
   ).toBeInTheDocument();
 
   // 2. Select a sample to transition to RenderingView
-  const rocketBtn = screen.getByRole('button', {
-    name: /Test Rocket Launch sample/i,
-  });
-  fireEvent.click(rocketBtn);
+  const firstSampleBtn = screen.getAllByRole('button', {
+    name: /Try This Sample/i,
+  })[0];
+  fireEvent.click(firstSampleBtn);
 
   await waitFor(() => {
     expect(screen.getByTestId('mock-svg-renderer')).toBeInTheDocument();
@@ -216,7 +222,7 @@ test('Studio resets state and returns to landing view when clicking header home 
   ).not.toBeInTheDocument();
 
   // 3. Click the header home button
-  const homeBtn = screen.getByRole('button', { name: /svg to video home/i });
+  const homeBtn = screen.getByRole('button', { name: /svg to video/i });
   fireEvent.click(homeBtn);
 
   // 4. Verify landing view is restored and mock renderer is gone
@@ -257,10 +263,10 @@ test('Studio resets state and returns to landing view when clicking Clear SVG in
   expect(initialClearBtn).toBeDisabled();
 
   // Select sample
-  const rocketBtn = screen.getByRole('button', {
-    name: /Test Rocket Launch sample/i,
-  });
-  fireEvent.click(rocketBtn);
+  const firstSampleBtn = screen.getAllByRole('button', {
+    name: /Try This Sample/i,
+  })[0];
+  fireEvent.click(firstSampleBtn);
 
   await waitFor(() => {
     expect(screen.getByTestId('mock-svg-renderer')).toBeInTheDocument();
@@ -319,10 +325,10 @@ test('Studio opens SampleModal via Browse Samples and loads selected sample', as
   );
 
   // 3. Select a sample from within the modal
-  const radarBtn = within(dialog).getByRole('button', {
-    name: /Test Radar Scanner sample/i,
-  });
-  fireEvent.click(radarBtn);
+  const firstSampleBtn = within(dialog).getAllByRole('button', {
+    name: /Try This Sample/i,
+  })[0];
+  fireEvent.click(firstSampleBtn);
 
   // 4. Verify modal closed and sample loaded into preview
   await waitFor(() => {

@@ -79,7 +79,7 @@ test('SampleModal calls onSelectSample and onClose when a sample is selected', (
     .getByRole('heading', { name: SAMPLES[0].name })
     .closest('.sample-card')!;
   if (!(firstCard instanceof HTMLElement)) {
-    throw new Error(`Carte introuvable pour "${SAMPLES[0].name}"`);
+    throw new Error(`Missing card for "Rocket Launch" sample`);
   }
   const firstSampleBtn = within(firstCard).getByRole('button', {
     name: /Try This Sample/i,
