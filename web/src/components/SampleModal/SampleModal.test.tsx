@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { SampleModal } from './SampleModal';
 import { SAMPLES } from '../../utils/samples';
 import { expect, test, vi } from 'vitest';
@@ -75,8 +75,14 @@ test('SampleModal calls onSelectSample and onClose when a sample is selected', (
     />
   );
 
-  const firstSampleBtn = screen.getByRole('button', {
-    name: new RegExp(`Test ${SAMPLES[0].name} sample`, 'i'),
+  const firstCard = screen
+    .getByRole('heading', { name: SAMPLES[0].name })
+    .closest('.sample-card')!;
+  if (!(firstCard instanceof HTMLElement)) {
+    throw new Error(`Carte introuvable pour "${SAMPLES[0].name}"`);
+  }
+  const firstSampleBtn = within(firstCard).getByRole('button', {
+    name: /Try This Sample/i,
   });
   fireEvent.click(firstSampleBtn);
 

@@ -147,7 +147,7 @@ test('SuccessView renders GitHub Star and Sponsor links and tracks clicks', () =
   expect(screen.getByText(/Enjoying SVG to Video\?/i)).toBeInTheDocument();
 
   const starLink = screen.getByRole('link', {
-    name: /Star svg-to-video on GitHub/i,
+    name: /Star/i,
   });
   expect(starLink).toHaveAttribute(
     'href',

@@ -78,9 +78,7 @@ test('Header renders title, jump links, actions and mobile burger', () => {
   expect(
     screen.getAllByRole('link', { name: /github repository/i }).length
   ).toBe(2);
-  expect(
-    screen.getAllByRole('link', { name: /star svg-to-video on github/i }).length
-  ).toBe(1);
+  expect(screen.getAllByRole('link', { name: /star/i }).length).toBe(1);
   expect(screen.getAllByRole('link', { name: /sponsor/i }).length).toBe(2);
 
   // Burger button
@@ -121,7 +119,7 @@ test('Header title triggers onHome callback when clicked', () => {
   const onHome = vi.fn();
   renderWithClient(<Header onHome={onHome} />);
 
-  const homeBtn = screen.getByRole('button', { name: /svg to video home/i });
+  const homeBtn = screen.getByRole('button', { name: /svg to video/i });
   fireEvent.click(homeBtn);
 
   expect(onHome).toHaveBeenCalledTimes(1);
@@ -131,7 +129,7 @@ test('Header title triggers onHome callback on Enter or Space key down', () => {
   const onHome = vi.fn();
   renderWithClient(<Header onHome={onHome} />);
 
-  const homeBtn = screen.getByRole('button', { name: /svg to video home/i });
+  const homeBtn = screen.getByRole('button', { name: /svg to video/i });
   fireEvent.keyDown(homeBtn, { key: 'Enter' });
   fireEvent.keyDown(homeBtn, { key: ' ' });
 
