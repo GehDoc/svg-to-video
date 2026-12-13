@@ -27,16 +27,24 @@ vi.mock('mediabunny', () => {
       }
     },
     MkvOutputFormat: class extends MockOutputFormat {
+      override getSupportedVideoCodecs() {
+        return ['avc', 'hevc', 'vp9', 'av1', 'vp8', 'prores'];
+      }
       get mimeType() {
         return 'video/x-matroska';
       }
     },
     MovOutputFormat: class extends MockOutputFormat {
+      override getSupportedVideoCodecs() {
+        return ['avc', 'hevc', 'vp9', 'av1', 'vp8', 'prores'];
+      }
       get mimeType() {
         return 'video/quicktime';
       }
     },
-    getFirstEncodableVideoCodec: vi.fn().mockResolvedValue('mock-codec'),
+    getFirstEncodableVideoCodec: vi.fn(
+      async (codecs: string[]) => codecs.find((c) => c !== 'prores') ?? null
+    ),
     canEncodeVideo: vi.fn().mockResolvedValue(true),
   };
 });
@@ -84,7 +92,6 @@ describe('discoverFormats', () => {
 
     const mov = formats.find((f) => f.id === 'mov');
     expect(mov?.supportsAlpha).toBe(false);
-    expect(mov?.alphaUnsupportedReason).toBeTruthy();
     expect(mov?.mimeType).toBe('video/quicktime');
 
     const mkv = formats.find((f) => f.id === 'mkv');

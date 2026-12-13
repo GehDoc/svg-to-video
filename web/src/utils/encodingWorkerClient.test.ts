@@ -116,6 +116,7 @@ describe('encodingWorkerClient & worker protocol', () => {
         needsColorKeying: true,
         createEncoder: () => mockEncoder,
         isSupported: vi.fn().mockResolvedValue(true),
+        isAlphaSupported: vi.fn().mockResolvedValue(true),
       };
 
       vi.spyOn(formatRegistry, 'getFormat').mockReturnValue(mockFormat);
@@ -378,6 +379,7 @@ describe('encodingWorkerClient & worker protocol', () => {
         needsColorKeying: true,
         createEncoder: () => mockEncoder,
         isSupported: vi.fn().mockResolvedValue(true),
+        isAlphaSupported: vi.fn().mockResolvedValue(true),
       });
 
       const session = new MainThreadEncodingSession();
@@ -405,7 +407,7 @@ describe('encodingWorkerClient & worker protocol', () => {
       expect(createdCanvases[0]?.height).toBe(0);
     });
 
-    it('rejects transparent init when format.supportsAlpha is false in MainThreadEncodingSession and worker INIT', async () => {
+    it('rejects transparent init when format.isAlphaSupported resolves false in MainThreadEncodingSession and worker INIT', async () => {
       const mockEncoder: VideoEncoder = {
         init: vi.fn().mockResolvedValue(undefined),
         addFrame: vi.fn().mockResolvedValue(undefined),
@@ -417,12 +419,13 @@ describe('encodingWorkerClient & worker protocol', () => {
         label: 'MOV',
         extension: '.mov',
         mimeType: 'video/quicktime',
-        supportsAlpha: false,
+        supportsAlpha: true,
         supportsMetadata: true,
         supportsLoop: false,
         needsColorKeying: false,
         createEncoder: () => mockEncoder,
         isSupported: vi.fn().mockResolvedValue(true),
+        isAlphaSupported: vi.fn().mockResolvedValue(false),
       });
 
       const createElementSpy = vi.spyOn(document, 'createElement');
@@ -494,6 +497,7 @@ describe('encodingWorkerClient & worker protocol', () => {
         needsColorKeying: false,
         createEncoder: () => mockEncoder,
         isSupported: vi.fn().mockResolvedValue(true),
+        isAlphaSupported: vi.fn().mockResolvedValue(true),
       });
 
       const session = new MainThreadEncodingSession();

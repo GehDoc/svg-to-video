@@ -10,7 +10,6 @@ export interface VideoFormat {
   extension: string;
   mimeType: string;
   supportsAlpha: boolean;
-  alphaUnsupportedReason?: string;
   supportsMetadata: boolean;
   supportsLoop: boolean;
   needsColorKeying: boolean;
@@ -49,7 +48,6 @@ export const getFormatById = (id: string): VideoFormat | undefined => {
     extension: format.extension,
     mimeType: format.mimeType,
     supportsAlpha: format.supportsAlpha,
-    alphaUnsupportedReason: format.alphaUnsupportedReason,
     supportsMetadata: format.supportsMetadata,
     supportsLoop: format.supportsLoop,
     needsColorKeying: format.needsColorKeying,
@@ -79,19 +77,16 @@ export const discoverFormats = async (resolution?: {
 
   return Promise.all(
     formats.map(async (f) => {
-      let isSupported: boolean;
-      try {
-        isSupported = await f.isSupported(res);
-      } catch {
-        isSupported = false;
-      }
+      const [isSupported, supportsAlpha] = await Promise.all([
+        f.isSupported(res).catch(() => false),
+        f.isAlphaSupported(res).catch(() => false),
+      ]);
       return {
         id: f.id,
         label: f.label,
         extension: f.extension,
         mimeType: f.mimeType,
-        supportsAlpha: f.supportsAlpha,
-        alphaUnsupportedReason: f.alphaUnsupportedReason,
+        supportsAlpha,
         supportsMetadata: f.supportsMetadata,
         supportsLoop: f.supportsLoop,
         needsColorKeying: f.needsColorKeying,

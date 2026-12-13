@@ -40,7 +40,6 @@ export interface VideoFormat {
   readonly extension: string;
   readonly mimeType: string;
   readonly supportsAlpha: boolean;
-  readonly alphaUnsupportedReason?: string;
   readonly supportsMetadata: boolean;
   readonly supportsLoop: boolean;
 
@@ -55,20 +54,23 @@ export interface VideoFormat {
   isSupported(resolution: { width: number; height: number }): Promise<boolean>;
 
   /**
+   * Checks if alpha transparency is supported for this format at the given resolution
+   * in the current browser environment.
+   */
+  isAlphaSupported(resolution: {
+    width: number;
+    height: number;
+  }): Promise<boolean>;
+
+  /**
    * Returns true if this format requires color keying for transparency.
    */
   readonly needsColorKeying: boolean;
 }
 
-export interface BaseFormatOverrides {
-  readonly supportsAlpha?: boolean;
-  readonly alphaUnsupportedReason?: string;
-}
-
 /**
  * Abstract base class for VideoFormat implementations to reduce redundancy.
- * Automatically resolves format capability metadata from shared/formatCapabilities.ts
- * while allowing browser-specific declaration overrides.
+ * Automatically resolves format capability metadata from shared/formatCapabilities.ts.
  */
 export abstract class BaseFormat implements VideoFormat {
   readonly id: string;
@@ -76,12 +78,11 @@ export abstract class BaseFormat implements VideoFormat {
   readonly extension: string;
   readonly mimeType: string;
   readonly supportsAlpha: boolean;
-  readonly alphaUnsupportedReason?: string;
   readonly supportsMetadata: boolean;
   readonly supportsLoop: boolean;
   readonly needsColorKeying: boolean;
 
-  constructor(formatId: string, overrides?: BaseFormatOverrides) {
+  constructor(formatId: string) {
     const cap = getFormatCapability(formatId);
     if (!cap) {
       throw new Error(`Unknown format capability for ID: ${formatId}`);
@@ -90,8 +91,7 @@ export abstract class BaseFormat implements VideoFormat {
     this.label = cap.label;
     this.extension = cap.extension;
     this.mimeType = cap.mimeType;
-    this.supportsAlpha = overrides?.supportsAlpha ?? cap.supportsAlpha;
-    this.alphaUnsupportedReason = overrides?.alphaUnsupportedReason;
+    this.supportsAlpha = cap.supportsAlpha;
     this.supportsMetadata = cap.supportsMetadata;
     this.supportsLoop = cap.supportsLoop;
     this.needsColorKeying = cap.needsColorKeying;
@@ -105,4 +105,15 @@ export abstract class BaseFormat implements VideoFormat {
   }): Promise<boolean> {
     return true; // Most formats work everywhere; MediaBunny will override this.
   }
+
+  async isAlphaSupported(_resolution: {
+    width: number;
+    height: number;
+  }): Promise<boolean> {
+    return this.supportsAlpha;
+  }
+}
+
+export function formatAlphaUnsupportedError(formatId: string): string {
+  return `Format "${formatId}" does not support alpha transparency in this encoder.`;
 }

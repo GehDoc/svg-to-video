@@ -71,6 +71,42 @@ export const SuccessView = ({
   const isImage = isImageMimeType(mimeType);
   const hasPreviewError = !isImage && previewErrorUrl === renderedUrl;
 
+  const renderPreview = () => {
+    if (isImage) {
+      return <img src={renderedUrl} alt="Rendered animation preview" />;
+    }
+
+    if (hasPreviewError) {
+      return (
+        <div className="success-preview__fallback" role="status">
+          <p className="success-preview__fallback-title">
+            Browser preview is unavailable for this video format.
+          </p>
+          <p className="success-preview__fallback-text">
+            <strong>{fileName}</strong> rendered successfully—click{' '}
+            <strong>Download</strong> to play it in a local media player or
+            video editor.
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <video
+        src={renderedUrl}
+        controls
+        autoPlay
+        loop={loop !== false}
+        preload="none"
+        data-testid="video-preview"
+        onError={() => setPreviewErrorUrl(renderedUrl)}
+      >
+        <track kind="captions" srcLang="en" label="English" default />
+        Your browser does not support the video tag.
+      </video>
+    );
+  };
+
   return (
     <div className="success-card">
       <header className="success-header">
@@ -83,35 +119,9 @@ export const SuccessView = ({
         </p>
       </header>
       <div
-        className={`success-preview ${isTransparent && !hasPreviewError ? 'success-preview--transparent' : ''}`.trim()}
+        className={`success-preview ${isTransparent ? 'success-preview--transparent' : ''}`.trim()}
       >
-        {isImage ? (
-          <img src={renderedUrl} alt="Rendered animation preview" />
-        ) : hasPreviewError ? (
-          <div className="success-preview__fallback" role="status">
-            <p className="success-preview__fallback-title">
-              Browser preview is unavailable for this video format.
-            </p>
-            <p className="success-preview__fallback-text">
-              <strong>{fileName}</strong> rendered successfully—click{' '}
-              <strong>Download</strong> to play it in a local media player or
-              video editor.
-            </p>
-          </div>
-        ) : (
-          <video
-            src={renderedUrl}
-            controls
-            autoPlay
-            loop={loop !== false}
-            preload="none"
-            data-testid="video-preview"
-            onError={() => setPreviewErrorUrl(renderedUrl)}
-          >
-            <track kind="captions" srcLang="en" label="English" default />
-            Your browser does not support the video tag.
-          </video>
-        )}
+        {renderPreview()}
       </div>
       <div className="success-actions">
         <Button variant="primary" onClick={onDownload}>

@@ -390,7 +390,9 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
     await expect(page.locator('#transparent')).toBeDisabled();
     await expect(page.locator('#transparent')).not.toBeChecked();
     await expect(
-      page.getByText(/Transparent MOV requires ProRes 4444 encoding/i)
+      page.getByText(
+        /Transparency only supported for formats with alpha channel support\./i
+      )
     ).toBeVisible();
   });
 

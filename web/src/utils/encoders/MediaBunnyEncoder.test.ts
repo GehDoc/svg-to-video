@@ -66,32 +66,78 @@ describe('MediaBunnyFormat & MediaBunnyEncoder', () => {
     mockGetFirstEncodableVideoCodec.mockResolvedValue('vp9');
   });
 
-  it('declares mov as opaque in Web Studio with alphaUnsupportedReason and mkv as alpha-capable', () => {
-    const mov = MEDIABUNNY_FORMATS.find((f) => f.id === 'mov');
-    const mkv = MEDIABUNNY_FORMATS.find((f) => f.id === 'mkv');
-    const webm = MEDIABUNNY_FORMATS.find((f) => f.id === 'webm');
+  it('probes prores for mov alpha and filters out non-prores codecs when transparent', async () => {
+    const mov = MEDIABUNNY_FORMATS.find((f) => f.id === 'mov')!;
 
-    expect(mov?.supportsAlpha).toBe(false);
-    expect(mov?.alphaUnsupportedReason).toMatch(/CLI\/MCP/i);
-    expect(mkv?.supportsAlpha).toBe(true);
-    expect(webm?.supportsAlpha).toBe(true);
+    mockGetFirstEncodableVideoCodec.mockResolvedValueOnce(null);
+    await expect(
+      mov.isAlphaSupported({ width: 120, height: 80 })
+    ).resolves.toBe(false);
+    expect(mockGetFirstEncodableVideoCodec).toHaveBeenCalledWith(['prores'], {
+      width: 120,
+      height: 80,
+    });
+
+    mockGetFirstEncodableVideoCodec.mockResolvedValueOnce('prores');
+    await expect(
+      mov.isAlphaSupported({ width: 120, height: 80 })
+    ).resolves.toBe(true);
+
+    mockGetFirstEncodableVideoCodec.mockResolvedValueOnce(null);
+    await expect(
+      mov
+        .createEncoder()
+        .init({ ...baseOptions, isTransparent: true }, mockCanvas)
+    ).rejects.toThrow(
+      'No supported transparent video codec found for this format and resolution.'
+    );
+    expect(mockOutputStart).not.toHaveBeenCalled();
+
+    mockGetFirstEncodableVideoCodec.mockResolvedValueOnce('avc');
+    await mov
+      .createEncoder()
+      .init({ ...baseOptions, isTransparent: false }, mockCanvas);
+    expect(mockGetFirstEncodableVideoCodec).toHaveBeenLastCalledWith(
+      ['avc', 'hevc', 'vp9', 'av1', 'vp8', 'prores'],
+      { width: 120, height: 80 }
+    );
+    expect(mockOutputStart).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects transparent init when format declaration disables supportsAlpha', async () => {
-    const mov = MEDIABUNNY_FORMATS.find((f) => f.id === 'mov')!;
-    const encoder = mov.createEncoder();
+  it('rejects mp4 alpha without probing WebCodecs', async () => {
+    const mp4 = MEDIABUNNY_FORMATS.find((f) => f.id === 'mp4')!;
 
     await expect(
-      encoder.init({ ...baseOptions, isTransparent: true }, mockCanvas)
-    ).rejects.toThrow(/does not support alpha transparency/i);
-
+      mp4.isAlphaSupported({ width: 120, height: 80 })
+    ).resolves.toBe(false);
     expect(mockGetFirstEncodableVideoCodec).not.toHaveBeenCalled();
-    expect(mockOutputStart).not.toHaveBeenCalled();
+
+    await expect(
+      mp4.createEncoder().init(
+        {
+          ...baseOptions,
+          format: 'mp4',
+          mimeType: 'video/mp4',
+          isTransparent: true,
+        },
+        mockCanvas
+      )
+    ).rejects.toThrow(
+      'No supported transparent video codec found for this format and resolution.'
+    );
   });
 
-  it('filters mkv codecs to transparentCodecs when isTransparent is true', async () => {
+  it('filters mkv codecs to alpha-capable codecs when isTransparent is true', async () => {
     const mkv = MEDIABUNNY_FORMATS.find((f) => f.id === 'mkv')!;
     const encoder = mkv.createEncoder();
+
+    await expect(
+      mkv.isAlphaSupported({ width: 120, height: 80 })
+    ).resolves.toBe(true);
+    expect(mockGetFirstEncodableVideoCodec).toHaveBeenCalledWith(
+      ['vp9', 'av1', 'vp8'],
+      { width: 120, height: 80 }
+    );
 
     await encoder.init(
       {
@@ -103,7 +149,7 @@ describe('MediaBunnyFormat & MediaBunnyEncoder', () => {
       mockCanvas
     );
 
-    expect(mockGetFirstEncodableVideoCodec).toHaveBeenCalledWith(
+    expect(mockGetFirstEncodableVideoCodec).toHaveBeenLastCalledWith(
       ['vp9', 'av1', 'vp8'],
       { width: 120, height: 80 }
     );
@@ -130,13 +176,10 @@ describe('MediaBunnyFormat & MediaBunnyEncoder', () => {
     );
   });
 
-  it('throws a specific error when transparentCodecs has no encodable or matching codec', async () => {
+  it('throws a specific error when codec selector returns no encodable or matching transparent codec', async () => {
     const emptyTransparentEncoder = new MediaBunnyEncoder(
       new Mediabunny.Mp4OutputFormat(),
-      {
-        supportsAlpha: true,
-        transparentCodecs: [],
-      }
+      (_fmt, isTransparent) => (isTransparent ? [] : ['avc'])
     );
 
     await expect(

@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useRef,
   useState,
   useMemo,
   type ChangeEvent,
@@ -121,12 +122,23 @@ export const ConfigPanel = ({
   onUploadError,
 }: ConfigPanelProps) => {
   const [formats, setFormats] = useState<VideoFormat[]>([]);
+  const formatsRef = useRef<VideoFormat[]>([]);
 
   const isRenderingOrSuccess = state.isRendering || !!renderedUrl;
   const hasSource = Boolean(inputSource);
   const isOptionsDisabled = isRenderingOrSuccess || !hasSource;
 
-  const currentFormatInfo = useMemo(() => getFormatById(format), [format]);
+  const discoveredFormat = useMemo(
+    () => formats.find((f) => f.id === format),
+    [formats, format]
+  );
+  const currentFormatInfo = useMemo(
+    () => discoveredFormat ?? getFormatById(format),
+    [discoveredFormat, format]
+  );
+  const supportsAlphaForCurrentFormat = discoveredFormat
+    ? discoveredFormat.supportsAlpha
+    : isTransparencySupported(format);
   const loopDisabledTitle = !currentFormatInfo?.supportsLoop
     ? 'Looping is only supported for animated image formats (WebP, aPNG, GIF).'
     : undefined;
@@ -213,7 +225,9 @@ export const ConfigPanel = ({
 
   const handleFormatChange = useCallback(
     (newFormatId: string) => {
-      const formatInfo = getFormatById(newFormatId);
+      const formatInfo =
+        formatsRef.current.find((f) => f.id === newFormatId) ??
+        getFormatById(newFormatId);
       onFormatChange(newFormatId);
       if (formatInfo) {
         const newName = fileName.replace(/\.[^/.]+$/, formatInfo.extension);
@@ -226,23 +240,45 @@ export const ConfigPanel = ({
     [fileName, onFileNameChange, onFormatChange, onIsTransparentChange]
   );
 
+  const effectiveWidth = effectiveTargetDim?.width;
+  const effectiveHeight = effectiveTargetDim?.height;
+
   useEffect(() => {
     let ignore = false;
-    discoverFormats(effectiveTargetDim || undefined).then((discovered) => {
+    const resolution =
+      effectiveWidth && effectiveHeight
+        ? { width: effectiveWidth, height: effectiveHeight }
+        : undefined;
+    discoverFormats(resolution).then((discovered) => {
       if (ignore) return;
+      formatsRef.current = discovered;
       setFormats(discovered);
-      const currentFormatObj = discovered.find((f) => f.id === format);
-      if (currentFormatObj && currentFormatObj.isSupported === false) {
-        const firstSupported = discovered.find((f) => f.isSupported !== false);
-        if (firstSupported) {
-          handleFormatChange(firstSupported.id);
-        }
-      }
     });
     return () => {
       ignore = true;
     };
-  }, [effectiveTargetDim, format, handleFormatChange]);
+  }, [effectiveWidth, effectiveHeight]);
+
+  useEffect(() => {
+    const currentFormatObj = formats.find((f) => f.id === format);
+    if (!currentFormatObj) return;
+    if (currentFormatObj.isSupported === false) {
+      const firstSupported = formats.find((f) => f.isSupported !== false);
+      if (firstSupported) {
+        handleFormatChange(firstSupported.id);
+        return;
+      }
+    }
+    if (!currentFormatObj.supportsAlpha && isTransparent) {
+      onIsTransparentChange(false);
+    }
+  }, [
+    formats,
+    format,
+    handleFormatChange,
+    isTransparent,
+    onIsTransparentChange,
+  ]);
 
   return (
     <aside className="config-panel">
@@ -466,17 +502,17 @@ export const ConfigPanel = ({
                 id="transparent"
                 checked={isTransparent}
                 onChange={(e) => onIsTransparentChange(e.target.checked)}
-                disabled={isOptionsDisabled || !isTransparencySupported(format)}
+                disabled={isOptionsDisabled || !supportsAlphaForCurrentFormat}
               />
               <label htmlFor="transparent">Transparent Background</label>
             </div>
-            {!isTransparencySupported(format) && (
+            {!supportsAlphaForCurrentFormat && (
               <p
                 className="hint-text hint-text--info"
                 aria-disabled={isOptionsDisabled}
               >
-                {currentFormatInfo?.alphaUnsupportedReason ??
-                  'Transparency only supported for formats with alpha channel support.'}
+                Transparency only supported for formats with alpha channel
+                support.
               </p>
             )}
           </div>

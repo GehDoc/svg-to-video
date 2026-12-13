@@ -15,6 +15,7 @@ import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 
 beforeEach(() => {
   vi.mocked(discoverFormats.getFormatById).mockReset();
+  vi.mocked(discoverFormats.discoverFormats).mockReset();
   vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([]);
   vi.mocked(isTransparencySupported.isTransparencySupported).mockReset();
 });
@@ -485,22 +486,21 @@ test('ConfigPanel derives output fileName via provider.getBaseName on file uploa
   }
 });
 
-test('ConfigPanel renders format alphaUnsupportedReason when transparency is disabled', async () => {
-  vi.mocked(discoverFormats.getFormatById).mockReturnValue({
-    id: 'mov',
-    label: 'MOV',
-    extension: '.mov',
-    mimeType: 'video/quicktime',
-    supportsAlpha: false,
-    alphaUnsupportedReason:
-      'Transparent MOV requires ProRes 4444 encoding and is available via CLI/MCP; Web Studio exports opaque MOV.',
-    supportsMetadata: true,
-    supportsLoop: false,
-    needsColorKeying: false,
-  });
-  vi.mocked(isTransparencySupported.isTransparencySupported).mockReturnValue(
-    false
-  );
+test('ConfigPanel disables transparency, resets isTransparent, and shows uniform hint when discovered format lacks alpha support', async () => {
+  const onIsTransparentChange = vi.fn();
+  vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
+    {
+      id: 'mov',
+      label: 'MOV',
+      extension: '.mov',
+      mimeType: 'video/quicktime',
+      supportsAlpha: false,
+      supportsMetadata: true,
+      supportsLoop: false,
+      needsColorKeying: false,
+      isSupported: true,
+    },
+  ]);
 
   await act(async () => {
     render(
@@ -508,13 +508,87 @@ test('ConfigPanel renders format alphaUnsupportedReason when transparency is dis
         {...defaultProps}
         inputSource={SVG_SOURCE}
         format="mov"
-        isTransparent={false}
+        isTransparent={true}
+        onIsTransparentChange={onIsTransparentChange}
       />
     );
   });
 
   expect(screen.getByLabelText(/Transparent Background/i)).toBeDisabled();
+  expect(onIsTransparentChange).toHaveBeenCalledWith(false);
   expect(
-    screen.getByText(/Transparent MOV requires ProRes 4444 encoding/i)
+    screen.getByText(
+      /Transparency only supported for formats with alpha channel support\./i
+    )
   ).toBeInTheDocument();
+});
+
+test('ConfigPanel resets transparency when user switches to discovered opaque format without re-probing', async () => {
+  const onFormatChange = vi.fn();
+  const onFileNameChange = vi.fn();
+  const onIsTransparentChange = vi.fn();
+  vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
+    {
+      id: 'webm',
+      label: 'WebM',
+      extension: '.webm',
+      mimeType: 'video/webm',
+      supportsAlpha: true,
+      supportsMetadata: true,
+      supportsLoop: false,
+      needsColorKeying: false,
+      isSupported: true,
+    },
+    {
+      id: 'mov',
+      label: 'MOV',
+      extension: '.mov',
+      mimeType: 'video/quicktime',
+      supportsAlpha: false,
+      supportsMetadata: true,
+      supportsLoop: false,
+      needsColorKeying: false,
+      isSupported: true,
+    },
+  ]);
+
+  let rerender!: ReturnType<typeof render>['rerender'];
+  await act(async () => {
+    ({ rerender } = render(
+      <ConfigPanel
+        {...defaultProps}
+        inputSource={SVG_SOURCE}
+        format="webm"
+        isTransparent={true}
+        onFormatChange={onFormatChange}
+        onFileNameChange={onFileNameChange}
+        onIsTransparentChange={onIsTransparentChange}
+      />
+    ));
+  });
+
+  fireEvent.change(screen.getByLabelText('Output Format'), {
+    target: { value: 'mov' },
+  });
+
+  expect(onFormatChange).toHaveBeenCalledWith('mov');
+  expect(onFileNameChange).toHaveBeenCalledWith('animation.mov');
+  expect(onIsTransparentChange).toHaveBeenCalledWith(false);
+
+  // Simulate Studio passing fresh inline callbacks at unchanged resolution
+  await act(async () => {
+    rerender(
+      <ConfigPanel
+        {...defaultProps}
+        inputSource={SVG_SOURCE}
+        format="mov"
+        isTransparent={false}
+        onFormatChange={(f) => onFormatChange(f)}
+        onFileNameChange={(name) => onFileNameChange(name)}
+        onIsTransparentChange={(t) => onIsTransparentChange(t)}
+      />
+    );
+  });
+
+  expect(discoverFormats.discoverFormats).toHaveBeenCalledTimes(1);
 });

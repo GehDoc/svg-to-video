@@ -3,20 +3,16 @@ import {
   VideoEncoder,
   EncoderOptions,
   BaseFormat,
-  BaseFormatOverrides,
   EncoderCanvas,
 } from './types';
 import { mergeMetadataComments } from '@shared/metadata';
 import type { VideoMetadata } from '@shared/metadata';
 import pkg from '../../../../package.json';
 
-export interface MediaBunnyEncoderOptions {
-  readonly supportsAlpha?: boolean;
-  readonly transparentCodecs?: readonly Mediabunny.VideoCodec[];
-}
-
-export interface MediaBunnyFormatOptions
-  extends BaseFormatOverrides, MediaBunnyEncoderOptions {}
+export type MediaBunnyCodecSelector = (
+  outputFormat: Mediabunny.OutputFormat,
+  isTransparent: boolean
+) => readonly Mediabunny.VideoCodec[];
 
 export class MediaBunnyEncoder implements VideoEncoder {
   private options: EncoderOptions | null = null;
@@ -24,51 +20,30 @@ export class MediaBunnyEncoder implements VideoEncoder {
   private target: Mediabunny.BufferTarget | null = null;
   private output: Mediabunny.Output | null = null;
   private source: Mediabunny.CanvasSource | null = null;
-  private readonly supportsAlpha: boolean;
-  private readonly transparentCodecs?: readonly Mediabunny.VideoCodec[];
 
   constructor(
     private outputFormat: Mediabunny.OutputFormat,
-    encoderOptions: MediaBunnyEncoderOptions = {}
-  ) {
-    this.supportsAlpha = encoderOptions.supportsAlpha ?? true;
-    this.transparentCodecs = encoderOptions.transparentCodecs;
-  }
+    private selectVideoCodecs: MediaBunnyCodecSelector = (fmt) =>
+      fmt.getSupportedVideoCodecs()
+  ) {}
 
   async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
-    if (options.isTransparent && !this.supportsAlpha) {
-      throw new Error(
-        `Format "${options.format}" does not support alpha transparency in this encoder.`
-      );
-    }
-
-    const supportedCodecs = this.outputFormat.getSupportedVideoCodecs();
-    const candidateCodecs =
-      options.isTransparent && this.transparentCodecs
-        ? supportedCodecs.filter((codec) =>
-            this.transparentCodecs!.includes(codec)
-          )
-        : supportedCodecs;
-
-    if (candidateCodecs.length === 0) {
-      throw new Error(
-        options.isTransparent && this.transparentCodecs
-          ? 'No supported transparent video codec found for this format and resolution.'
-          : 'No supported video codec found.'
-      );
-    }
-
-    const videoCodec = await Mediabunny.getFirstEncodableVideoCodec(
-      candidateCodecs,
-      {
-        width: options.width,
-        height: options.height,
-      }
+    const candidateCodecs = this.selectVideoCodecs(
+      this.outputFormat,
+      options.isTransparent
     );
+
+    const videoCodec =
+      candidateCodecs.length > 0
+        ? await Mediabunny.getFirstEncodableVideoCodec([...candidateCodecs], {
+            width: options.width,
+            height: options.height,
+          })
+        : null;
 
     if (!videoCodec) {
       throw new Error(
-        options.isTransparent && this.transparentCodecs
+        options.isTransparent
           ? 'No supported transparent video codec found for this format and resolution.'
           : 'No supported video codec found.'
       );
@@ -148,37 +123,39 @@ export class MediaBunnyEncoder implements VideoEncoder {
   }
 }
 
-export class MediaBunnyFormat extends BaseFormat {
-  private readonly transparentCodecs?: readonly Mediabunny.VideoCodec[];
-
+export abstract class MediaBunnyFormat extends BaseFormat {
   constructor(
     id: string,
-    private OutputFormatClass: new () => Mediabunny.OutputFormat,
-    options: MediaBunnyFormatOptions = {}
+    private OutputFormatClass: new () => Mediabunny.OutputFormat
   ) {
-    super(id, {
-      supportsAlpha: options.supportsAlpha,
-      alphaUnsupportedReason: options.alphaUnsupportedReason,
-    });
-    this.transparentCodecs = options.transparentCodecs;
+    super(id);
+  }
+
+  protected getVideoCodecs(
+    outputFormat: Mediabunny.OutputFormat,
+    _isTransparent: boolean
+  ): readonly Mediabunny.VideoCodec[] {
+    return outputFormat.getSupportedVideoCodecs();
   }
 
   createEncoder(): VideoEncoder {
-    return new MediaBunnyEncoder(new this.OutputFormatClass(), {
-      supportsAlpha: this.supportsAlpha,
-      transparentCodecs: this.transparentCodecs,
-    });
+    return new MediaBunnyEncoder(
+      new this.OutputFormatClass(),
+      (outputFormat, isTransparent) =>
+        this.getVideoCodecs(outputFormat, isTransparent)
+    );
   }
 
-  override async isSupported(resolution: {
-    width: number;
-    height: number;
-  }): Promise<boolean> {
+  private async hasEncodableCodec(
+    resolution: { width: number; height: number },
+    isTransparent: boolean
+  ): Promise<boolean> {
     try {
       const instance = new this.OutputFormatClass();
-      const codecs = instance.getSupportedVideoCodecs();
+      const codecs = this.getVideoCodecs(instance, isTransparent);
+      if (codecs.length === 0) return false;
       const bestCodec = await Mediabunny.getFirstEncodableVideoCodec(
-        codecs,
+        [...codecs],
         resolution
       );
       return !!bestCodec;
@@ -186,17 +163,84 @@ export class MediaBunnyFormat extends BaseFormat {
       return false;
     }
   }
+
+  override async isSupported(resolution: {
+    width: number;
+    height: number;
+  }): Promise<boolean> {
+    return this.hasEncodableCodec(resolution, false);
+  }
+
+  override async isAlphaSupported(resolution: {
+    width: number;
+    height: number;
+  }): Promise<boolean> {
+    if (!this.supportsAlpha) return false;
+    return this.hasEncodableCodec(resolution, true);
+  }
 }
 
-export const MEDIABUNNY_FORMATS = [
-  new MediaBunnyFormat('mp4', Mediabunny.Mp4OutputFormat),
-  new MediaBunnyFormat('webm', Mediabunny.WebMOutputFormat),
-  new MediaBunnyFormat('mkv', Mediabunny.MkvOutputFormat, {
-    transparentCodecs: ['vp9', 'av1', 'vp8'],
-  }),
-  new MediaBunnyFormat('mov', Mediabunny.MovOutputFormat, {
-    supportsAlpha: false,
-    alphaUnsupportedReason:
-      'Transparent MOV requires ProRes 4444 encoding and is available via CLI/MCP; Web Studio exports opaque MOV.',
-  }),
+export class Mp4Format extends MediaBunnyFormat {
+  constructor() {
+    super('mp4', Mediabunny.Mp4OutputFormat);
+  }
+
+  protected override getVideoCodecs(
+    outputFormat: Mediabunny.OutputFormat,
+    isTransparent: boolean
+  ): readonly Mediabunny.VideoCodec[] {
+    return isTransparent ? [] : outputFormat.getSupportedVideoCodecs();
+  }
+}
+
+export class WebmFormat extends MediaBunnyFormat {
+  constructor() {
+    super('webm', Mediabunny.WebMOutputFormat);
+  }
+}
+
+const MKV_TRANSPARENT_CODECS: ReadonlySet<Mediabunny.VideoCodec> = new Set([
+  'vp9',
+  'av1',
+  'vp8',
+]);
+
+export class MkvFormat extends MediaBunnyFormat {
+  constructor() {
+    super('mkv', Mediabunny.MkvOutputFormat);
+  }
+
+  protected override getVideoCodecs(
+    outputFormat: Mediabunny.OutputFormat,
+    isTransparent: boolean
+  ): readonly Mediabunny.VideoCodec[] {
+    const codecs = outputFormat.getSupportedVideoCodecs();
+    return isTransparent
+      ? codecs.filter((codec) => MKV_TRANSPARENT_CODECS.has(codec))
+      : codecs;
+  }
+}
+
+export class MovFormat extends MediaBunnyFormat {
+  constructor() {
+    super('mov', Mediabunny.MovOutputFormat);
+  }
+
+  protected override getVideoCodecs(
+    outputFormat: Mediabunny.OutputFormat,
+    isTransparent: boolean
+  ): readonly Mediabunny.VideoCodec[] {
+    const codecs = outputFormat.getSupportedVideoCodecs();
+    // IsobmffMuxer only stores alpha channels for Apple ProRes 4444 ('ap4h'/'ap4x').
+    return isTransparent
+      ? codecs.filter((codec) => codec === 'prores')
+      : codecs;
+  }
+}
+
+export const MEDIABUNNY_FORMATS: MediaBunnyFormat[] = [
+  new Mp4Format(),
+  new WebmFormat(),
+  new MkvFormat(),
+  new MovFormat(),
 ];

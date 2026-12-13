@@ -1,7 +1,11 @@
 import { compositeFrame } from '@shared/canvasCompositing';
 import { registerFormats } from './discoverFormats';
 import { formatRegistry } from './encoders/Registry';
-import type { EncoderOptions, VideoEncoder } from './encoders/types';
+import {
+  formatAlphaUnsupportedError,
+  type EncoderOptions,
+  type VideoEncoder,
+} from './encoders/types';
 import type {
   EncodingWorkerRequest,
   EncodingWorkerResponse,
@@ -255,10 +259,14 @@ export class MainThreadEncodingSession implements EncodingSession {
     if (!format) {
       throw new Error(`Format "${options.format}" is not supported.`);
     }
-    if (options.isTransparent && !format.supportsAlpha) {
-      throw new Error(
-        `Format "${options.format}" does not support alpha transparency in this encoder.`
-      );
+    if (
+      options.isTransparent &&
+      !(await format.isAlphaSupported({
+        width: options.width,
+        height: options.height,
+      }))
+    ) {
+      throw new Error(formatAlphaUnsupportedError(options.format));
     }
 
     const encoder = format.createEncoder();

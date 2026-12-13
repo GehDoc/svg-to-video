@@ -266,7 +266,7 @@ test('SuccessView shows browser preview fallback notice on video error and reset
   );
   expect(fallback).toHaveTextContent(/animation\.mov/i);
   expect(screen.queryByTestId('video-preview')).not.toBeInTheDocument();
-  expect(preview).not.toHaveClass('success-preview--transparent');
+  expect(preview).toHaveClass('success-preview--transparent');
 
   rerenderWithProviders(
     <SuccessView

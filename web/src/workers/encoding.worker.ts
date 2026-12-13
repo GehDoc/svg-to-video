@@ -1,7 +1,10 @@
 import { compositeFrame } from '@shared/canvasCompositing';
 import { registerFormats } from '../utils/discoverFormats';
 import { formatRegistry } from '../utils/encoders/Registry';
-import type { VideoEncoder } from '../utils/encoders/types';
+import {
+  formatAlphaUnsupportedError,
+  type VideoEncoder,
+} from '../utils/encoders/types';
 import type {
   EncodingWorkerRequest,
   EncodingWorkerResponse,
@@ -66,10 +69,14 @@ export function createEncodingWorkerHandler(
           if (!format) {
             throw new Error(`Unsupported format: ${msg.options.format}`);
           }
-          if (msg.options.isTransparent && !format.supportsAlpha) {
-            throw new Error(
-              `Format "${msg.options.format}" does not support alpha transparency in this encoder.`
-            );
+          if (
+            msg.options.isTransparent &&
+            !(await format.isAlphaSupported({
+              width: msg.options.width,
+              height: msg.options.height,
+            }))
+          ) {
+            throw new Error(formatAlphaUnsupportedError(msg.options.format));
           }
 
           const canvas = new OffscreenCanvas(

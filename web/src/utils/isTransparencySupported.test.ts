@@ -6,9 +6,9 @@ describe('isTransparencySupported', () => {
     expect(isTransparencySupported('webm')).toBe(true);
   });
 
-  it('should return false for mp4 and mov in Web Studio', () => {
+  it('should return false for mp4 and true for format capabilities with alpha', () => {
     expect(isTransparencySupported('mp4')).toBe(false);
-    expect(isTransparencySupported('mov')).toBe(false);
+    expect(isTransparencySupported('mov')).toBe(true);
   });
 
   it('should return true for mkv', () => {

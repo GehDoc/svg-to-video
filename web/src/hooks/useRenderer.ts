@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { AnimationRendererHandle } from '../types/renderer';
 import { formatRegistry } from '../utils/encoders/Registry';
+import { formatAlphaUnsupportedError } from '../utils/encoders/types';
 import type { VideoMetadata } from '@shared/metadata';
 import { ConversionTracker } from '@shared/rendererTracking';
 import { trackEvent } from '../utils/analytics';
@@ -104,9 +105,7 @@ export const useRenderer = (
       const format = formatRegistry.getFormat(settings.format);
       if (!format) throw new Error(`Unknown format: ${settings.format}`);
       if (settings.isTransparent && !format.supportsAlpha) {
-        throw new Error(
-          `Format "${settings.format}" does not support alpha transparency in this encoder.`
-        );
+        throw new Error(formatAlphaUnsupportedError(settings.format));
       }
 
       cancelRef.current = false;
@@ -173,6 +172,13 @@ export const useRenderer = (
           throw new Error(
             `The selected format ${format.label} is not supported at ${width}x${height} resolution in this browser.`
           );
+        }
+
+        if (
+          settings.isTransparent &&
+          !(await format.isAlphaSupported({ width, height }))
+        ) {
+          throw new Error(formatAlphaUnsupportedError(settings.format));
         }
 
         if (cancelRef.current) {
