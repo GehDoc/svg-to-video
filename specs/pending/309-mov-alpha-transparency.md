@@ -42,7 +42,7 @@ Resolve the Web Studio transparent MOV black-background bug via concrete Mediabu
     - `ConfigPanel` consumes discovered `formats` (falling back to `getFormatById` / `isTransparencySupported` before discovery resolves) and keeps its uniform non-alpha hint (`"Transparency only supported for formats with alpha channel support."`) with zero encoder-specific strings.
     - `FormatSelector` automatically places `MOV` under `Standard` once `discoverFormats` reports `supportsAlpha: false`.
     - `LandingView` updates `FORMAT_BADGE_SUBTITLES.mov` (`'QuickTime / H.264'`) and the `Alpha Channel Transparency` highlight card copy.
-    - `SuccessView` keeps `.success-preview` class logic simple (`isTransparent ? 'success-preview--transparent' : ''`) and extracts a flat early-return `renderPreview()` helper (no nested ternaries) for `<video>` `onError` fallback (`role="status"`).
+    - `SuccessView` delegates media rendering to a dedicated `SuccessPreview` component (`web/src/components/SuccessPreview.tsx` + `SuccessPreview.scss`) encapsulating `previewErrorUrl === renderedUrl` atomic fallback state and `<video>` `onError` handling (`role="status"`).
   - **Public Documentation, Format Comparison Table & SEO Surfaces**:
     - `docs/data/formats.json` (rendered into Web Studio's `#formats` comparison table via `SeoContent.tsx`): update the `MOV` entry to accurately reflect both surfaces (`codec`: `'H.264 / VP9 (Web) • ProRes 4444 (CLI)'`, `transparency`: `'CLI / MCP Only (ProRes 4444)'`, `bestFor`: `'macOS / Apple ecosystem, QuickTime, ProRes/NLE editing pipelines (CLI alpha)'`, `description`: `'QuickTime container tailored for creative suites. Web Studio exports opaque MOV via WebCodecs; CLI and MCP support Apple ProRes 4444 alpha transparency.'`).
     - `docs/FAQ.md`: update the Web Studio transparency FAQ (`Select WebM, MKV, WebP, aPNG, or GIF in the Web Studio; use CLI or MCP for transparent ProRes 4444 MOV`).
@@ -52,9 +52,9 @@ Resolve the Web Studio transparent MOV black-background bug via concrete Mediabu
     - `web/src/app/layout.tsx` (`jsonLd.featureList`), `web/public/llms.txt`, and `web/src/components/SeoFallback.tsx`: align transparency format lists with Web vs CLI/MCP behavior.
 - **State Architecture & Source of Truth**:
   - `shared/formatCapabilities.ts` remains the clean baseline capability registry; Web Studio-specific container codec rules and dynamic `isAlphaSupported(resolution)` probing live in `MediaBunnyEncoder.ts`.
-  - `SuccessView` derives `hasPreviewError = previewErrorUrl === renderedUrl`, guaranteeing atomic reset whenever `renderedUrl` changes without effect-based state synchronization.
+  - `SuccessPreview` derives `hasPreviewError = previewErrorUrl === renderedUrl`, guaranteeing atomic reset whenever `renderedUrl` changes without effect-based state synchronization.
 - **UI, Interaction & Motion Budget**:
-  - Layout stability: `ConfigPanel` reuses its existing conditional hint slot; `SuccessView` replaces `<video>` inside the flex `.success-preview` container so action buttons do not shift.
+  - Layout stability: `ConfigPanel` reuses its existing conditional hint slot; `SuccessPreview` replaces `<video>` inside the flex `.success-preview` container so action buttons do not shift.
   - Motion constraints: Zero `translateY`/`scale` hover effects.
   - CSS hygiene: Zero `!important` in new/modified styles; use semantic tokens from `web/src/index.scss` (`var(--panel)`, `var(--border)`, `var(--text)`, `var(--text-muted)`).
 - **Security & Trust Boundaries**:
@@ -97,7 +97,7 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs Engineer (`0204c79c-
 - [x] **Web Studio UI & Preview Fallback**
   - [x] Update `ConfigPanel.tsx` to read `supportsAlpha` from discovered `formats` (splitting format discovery from enforcement effects, auto-resetting `isTransparent` if unsupported) with its clean uniform hint (`"Transparency only supported for formats with alpha channel support."`) and update `ConfigPanel.test.tsx` and `FormatSelector.test.tsx`
   - [x] Update `LandingView.tsx` MOV badge subtitle and Alpha Channel highlight copy
-  - [x] Simplify `SuccessView.tsx` (`renderPreview()` early-return helper, simple `success-preview--transparent` class) & `SuccessView.scss` with unit tests in `SuccessView.test.tsx`
+  - [x] Extract `SuccessPreview` component (`SuccessPreview.tsx` + `SuccessPreview.scss`) from `SuccessView.tsx` with unit tests in `SuccessPreview.test.tsx` and `SuccessView.test.tsx`
 - [x] **CLI & E2E Verification**
   - [x] Switch `MovFormatGenerator.ts` transparent MOV to Apple ProRes 4444 (`-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le`) and add unit tests in `src/formats/registry.test.ts`
   - [x] Add CLI integration tests in `tests/cli.spec.ts` for transparent MOV (`codec_name=prores`, `yuva444p10le`/`yuva444p12le`, alpha pixel check) and opaque MOV (`yuv420p`)
@@ -125,21 +125,21 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs Engineer (`0204c79c-
 
 ## 🧪 Verification Plan
 
-- [x] Shared & Web Unit Tests: `npm run test:unit` (including `shared/formatCapabilities.test.ts`, `discoverFormats.test.ts`, `isTransparencySupported.test.ts`, `MediaBunnyEncoder.test.ts`, `encodingWorkerClient.test.ts`, `ConfigPanel.test.tsx`, `FormatSelector.test.tsx`, `SuccessView.test.tsx`)
+- [x] Shared & Web Unit Tests: `npm run test:unit` (including `shared/formatCapabilities.test.ts`, `discoverFormats.test.ts`, `isTransparencySupported.test.ts`, `MediaBunnyEncoder.test.ts`, `encodingWorkerClient.test.ts`, `ConfigPanel.test.tsx`, `FormatSelector.test.tsx`, `SuccessPreview.test.tsx`, `SuccessView.test.tsx`)
 - [x] CLI & MCP Integration Tests: `npm run test:cli`, `npm run test:mcp`, and `npm run test:pack` (verifying transparent MOV `prores`/`yuva444p` and opaque MOV `libx264`/`yuv420p`)
 - [x] Web Studio E2E, Visual & Storybook Tests: `npm run test:web -w web`, `npm run test:visual -w web`, and `npm run test:storybook -w web` (verifying MOV transparency control disabled, opaque MOV export, and `LandingView`)
 - [x] Build, Lint, Format & Type-check: `npm run check:fast`, `npm run build`, `npm run build -w web`
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: Senior Frontend & WebCodecs Engineer (`004e06d1-25c8-4091-9aad-51a3fbc3257b`; prior passes: `2dd5716e-b8a4-421a-a2f0-7b074cbe65d5`, `7345862f-f1eb-47ad-9c7f-98b8caca2415`, `0e96f6e1-3b3c-4c71-ba10-f9b80c5aca9e`)_
+_Reviewed by: Senior Frontend & WebCodecs Engineer (`4918903b-0077-4bce-97f9-00c3158d7eb1`; prior passes: `004e06d1-25c8-4091-9aad-51a3fbc3257b`, `2dd5716e-b8a4-421a-a2f0-7b074cbe65d5`, `7345862f-f1eb-47ad-9c7f-98b8caca2415`, `0e96f6e1-3b3c-4c71-ba10-f9b80c5aca9e`)_
 
 ### 🎯 Scope & Diff Verification
 
 - Branch changes align tightly with `specs/pending/309-mov-alpha-transparency.md`, with zero debug logs or stray files remaining.
 - `shared/formatCapabilities.ts` is completely untouched; concrete Mediabunny strategies (`Mp4Format`, `WebmFormat`, `MkvFormat`, `MovFormat`) own container codec selection and runtime WebCodecs `isAlphaSupported(resolution)` probing, while `ConfigPanel` separates resolution discovery (`[effectiveWidth, effectiveHeight]`) from lightweight format/alpha enforcement (`[formats, format, handleFormatChange, isTransparent, onIsTransparentChange]`).
 - `MovFormatGenerator.ts` uses safe array-based `child_process.spawn` arguments (`-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le` when transparent; `libx264` `yuv420p` when opaque), matching `src/formats/registry.test.ts` and `tests/cli.spec.ts`.
-- `SuccessView.tsx` extracts flat early-return `renderPreview()` with simple `success-preview--transparent` class logic and atomic `previewErrorUrl === renderedUrl` reset; `SuccessView.scss` uses semantic CSS tokens (`--panel`, `--warning-border`, `--text`, `--warning-text`, `--text-muted`), zero `!important`, zero inline styles, zero hover transforms, and `overflow-wrap: anywhere`.
+- `SuccessView.tsx` delegates preview rendering and atomic `previewErrorUrl === renderedUrl` state to `SuccessPreview.tsx`; `SuccessPreview.scss` and `SuccessView.scss` use semantic CSS tokens (`--panel`, `--warning-border`, `--text`, `--warning-text`, `--text-muted`), zero `!important` in modified rules, zero inline styles, zero hover transforms, and `overflow-wrap: anywhere`.
 
 ### 🛡️ Runtime Safety, Memory & Security
 
@@ -192,3 +192,4 @@ _Reviewed by: External Web Studio Security Auditor (`c2a1f8b5-1957-4720-99af-c66
 - _2026-12-13: Detailed exact Web Studio format presentation (`LandingView`, `SeoContent` / `docs/data/formats.json`) and documentation/SEO updates plus `Studio.spec.tsx` visual baseline verification._
 - _2026-12-13: Implemented declarative Web format contract, encoder/worker/renderer alpha guards, `SuccessView` fallback, CLI/Web E2E & unit tests, and documentation/SEO updates; completed Subagent PR Review (`0e96f6e1-3b3c-4c71-ba10-f9b80c5aca9e`) and Web Studio Security Audit (`c2a1f8b5-1957-4720-99af-c667385670ec`); transitioned status to `🟡 To be reviewed`._
 - _2026-12-13: Per developer PR review, removed `alphaUnsupportedReason` / `BaseFormatOverrides` flag bags; refactored `MediaBunnyEncoder.ts` into concrete container strategies (`Mp4Format`, `WebmFormat`, `MkvFormat`, `MovFormat`) with dynamic WebCodecs `isAlphaSupported(resolution)` probing in `discoverFormats.ts`, simplified `SuccessView.tsx` with `renderPreview()`, split `ConfigPanel.tsx`'s discovery vs. enforcement effects, updated `docs/ARCHITECTURE.md`, completed final Subagent PR Review (`004e06d1-25c8-4091-9aad-51a3fbc3257b`), and transitioned status back to `🟡 To be reviewed`._
+- _2026-12-13: Extracted `<SuccessPreview>` (`SuccessPreview.tsx`, `SuccessPreview.scss`, `SuccessPreview.test.tsx`) from `SuccessView.tsx` per follow-up PR review comment._
