@@ -1,7 +1,7 @@
 # Spec: 309 - Fix MOV Transparency Handling & Browser Preview Fallback
 
 **GitHub Issue**: [#309](https://github.com/GehDoc/svg-to-video/issues/309)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -225,3 +225,4 @@ _Reviewed by: External Web Studio Security Auditor (`c2a1f8b5-1957-4720-99af-c66
 - _2026-12-13: Extracted `<SuccessPreview>` (`SuccessPreview.tsx`, `SuccessPreview.scss`, `SuccessPreview.test.tsx`) from `SuccessView.tsx` per follow-up PR review comment._
 - _2026-12-13: Adopted Proposal 2 (`MediaBunnyEngine` anti-corruption layer in `engines/MediaBunnyEngine.ts` + dedicated per-format classes `Mp4Format`, `WebmFormat`, `MkvFormat`, `MovFormat` under `formats/`), updated `docs/ARCHITECTURE.md`, completed Subagent PR Review (`411aeb24-32e7-4b9c-8841-0e3a0535455f`), and transitioned status back to `🟡 To be reviewed`._
 - _2026-12-13: Completed Staff Full-Stack Architect Review (`270f7c2c-7924-4bc0-b1c2-a642a145761c`), implemented all 5 Recommendations + `output.start()` cleanup (`DiscoveredVideoFormat`/`StaticFormatMetadata`, removed `isTransparencySupported.ts` & `discoverSupportedFormats()`, added shared `useDiscoveredFormats`, moved `isSupported`/`isAlphaSupported` guards before `loadSource`, updated `docs/ARCHITECTURE.md`), verified via final PR Review (`ec5eb608-d50c-48ab-90ba-17e2d0059319`), and transitioned status to `🟡 To be reviewed`._
+- _2026-12-13: PR #310 approved by human developer; bumped version to `0.49.1` and archived spec to `specs/completed/309-mov-alpha-transparency.md` (`🟢 Completed`)._
