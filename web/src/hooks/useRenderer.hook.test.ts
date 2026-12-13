@@ -321,7 +321,7 @@ describe('useRenderer hook', () => {
     }
   });
 
-  it('rejects transparent render when format.isAlphaSupported resolves false', async () => {
+  it('rejects transparent render before loadSource when format.isAlphaSupported resolves false', async () => {
     const movFormat: VideoFormat = {
       ...mockFormat,
       id: 'mov',
@@ -347,6 +347,7 @@ describe('useRenderer hook', () => {
     ).rejects.toThrow(
       'Format "mov" does not support alpha transparency in this encoder.'
     );
+    expect(mockRenderer.loadSource).not.toHaveBeenCalled();
   });
 
   it('rejects render with a clear error when rendererRef is not mounted', async () => {

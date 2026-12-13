@@ -194,9 +194,9 @@ To add a new output format across CLI and Web Studio:
 
 #### 1. Web Studio Format Registry (`web/src/utils/encoders/`)
 
-- **Encoder Implementation**: Create a new encoder class (if needed) in `web/src/utils/encoders/` implementing `VideoEncoder`.
-- **Format Factory**: Implement a `VideoFormat` class (extending `BaseFormat`).
-- **Registration**: Register format instances in `web/src/utils/discoverFormats.ts`.
+- **Single-Format Encoders & Formats (`encoders/{Apng,Gif,Webp}Encoder.ts`)**: Dedicated standalone image encoders and their matching `BaseFormat` implementations live together 1-to-1.
+- **Multi-Container Engines & Formats (`encoders/engines/` + `encoders/formats/`)**: Shared adapters (e.g., `engines/MediaBunnyEngine.ts` encapsulating `mediabunny`) sit behind an anti-corruption boundary, while each container format (`formats/{Mp4,Webm,Mkv,Mov}Format.ts`) implements `BaseFormat` and remains independently swappable.
+- **Discovery & Registration (`web/src/utils/discoverFormats.ts` & `useDiscoveredFormats.ts`)**: Registers all formats in `formatRegistry`, separates `StaticFormatMetadata` (`getFormatById`) from runtime-probed `DiscoveredVideoFormat` (`discoverFormats` probing `isSupported` + `isAlphaSupported`), and shares one probe result across `Studio` and `ConfigPanel`.
 
 ```typescript
 // Example: web/src/utils/discoverFormats.ts

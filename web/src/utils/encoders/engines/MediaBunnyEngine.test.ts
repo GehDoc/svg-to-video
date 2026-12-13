@@ -219,5 +219,14 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     await expect(
       canEncodeWithMediaBunny({ container: 'webm' }, { width: 120, height: 80 })
     ).resolves.toBe(false);
+
+    mockOutputStart.mockRejectedValueOnce(new Error('start failed'));
+    await expect(
+      engine.init(
+        { ...baseOptions, format: 'webm', isTransparent: false },
+        mockCanvas
+      )
+    ).rejects.toThrow('start failed');
+    expect(mockOutputCancel).toHaveBeenCalledTimes(1);
   });
 });

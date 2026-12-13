@@ -138,7 +138,12 @@ export class MediaBunnyEngine implements VideoEncoder {
     });
     this.output.addVideoTrack(this.source);
 
-    await this.output.start();
+    try {
+      await this.output.start();
+    } catch (err) {
+      this.cancel();
+      throw err;
+    }
   }
 
   async addFrame(timestampMs: number, durationMs: number): Promise<void> {

@@ -7,16 +7,19 @@ import { ApngFormat } from './encoders/ApngEncoder';
 import { GifFormat } from './encoders/GifEncoder';
 import { WebpFormat } from './encoders/WebpEncoder';
 
-export interface VideoFormat {
+export interface StaticFormatMetadata {
   id: string;
   label: string;
   extension: string;
   mimeType: string;
-  supportsAlpha: boolean;
   supportsMetadata: boolean;
   supportsLoop: boolean;
   needsColorKeying: boolean;
-  isSupported?: boolean;
+}
+
+export interface DiscoveredVideoFormat extends StaticFormatMetadata {
+  supportsAlpha: boolean;
+  isSupported: boolean;
 }
 
 /**
@@ -43,7 +46,7 @@ export const registerFormats = () => {
   formatRegistry.register(new GifFormat());
 };
 
-export const getFormatById = (id: string): VideoFormat | undefined => {
+export const getFormatById = (id: string): StaticFormatMetadata | undefined => {
   registerFormats();
   const format = formatRegistry.getFormat(id);
   if (!format) return undefined;
@@ -53,7 +56,6 @@ export const getFormatById = (id: string): VideoFormat | undefined => {
     label: format.label,
     extension: format.extension,
     mimeType: format.mimeType,
-    supportsAlpha: format.supportsAlpha,
     supportsMetadata: format.supportsMetadata,
     supportsLoop: format.supportsLoop,
     needsColorKeying: format.needsColorKeying,
@@ -73,7 +75,7 @@ export const isImageMimeType = (mimeType: string): boolean => {
 export const discoverFormats = async (resolution?: {
   width: number;
   height: number;
-}): Promise<VideoFormat[]> => {
+}): Promise<DiscoveredVideoFormat[]> => {
   registerFormats();
   const formats = formatRegistry.getAllFormats();
   const res =

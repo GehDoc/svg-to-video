@@ -1,8 +1,8 @@
 import { type ChangeEvent } from 'react';
-import type { VideoFormat } from '../../utils/discoverFormats';
+import type { DiscoveredVideoFormat } from '../../utils/discoverFormats';
 
 interface FormatSelectorProps {
-  formats: VideoFormat[];
+  formats: DiscoveredVideoFormat[];
   value: string;
   onChange: (formatId: string) => void;
   disabled?: boolean;

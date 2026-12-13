@@ -98,11 +98,12 @@ describe('discoverFormats', () => {
     expect(mkv?.supportsAlpha).toBe(true);
   });
 
-  it('should get format by id', () => {
+  it('should return static metadata without ambiguous runtime alpha flag in getFormatById', () => {
     const mp4 = getFormatById('mp4');
     expect(mp4).toBeDefined();
     expect(mp4?.id).toBe('mp4');
     expect(mp4?.mimeType).toBe('video/mp4');
+    expect('supportsAlpha' in mp4!).toBe(false);
   });
 
   it('should return undefined for unknown format', () => {

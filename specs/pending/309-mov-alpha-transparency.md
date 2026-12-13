@@ -35,11 +35,12 @@ Resolve the Web Studio transparent MOV black-background bug via an isolated `Med
       - `MkvFormat`: declares `{ container: 'mkv', alphaCodecs: ['vp9', 'av1', 'vp8'] }` so transparent MKV selects Matroska alpha-interoperable codecs instead of `avc`.
       - `MovFormat`: declares `{ container: 'mov', alphaCodecs: ['prores'] }` so `isAlphaSupported` probes `Mediabunny.getFirstEncodableVideoCodec(['prores'], resolution)` cleanly (returning `false` unless WebCodecs supports ProRes encoding).
     - `MediaBunnyEngine.init()` resolves container codecs for `options.isTransparent` and calls `Mediabunny.getFirstEncodableVideoCodec(...)`, failing fast before allocating `BufferTarget`/`Output` if no codec is encodable.
-  - **Runtime Discovery & Guards (`discoverFormats.ts`, `useRenderer.ts`, `encoding.worker.ts`, `encodingWorkerClient.ts`)**:
-    - `discoverFormats(resolution)` probes both `isSupported(resolution)` and `isAlphaSupported(resolution)` in parallel so `VideoFormat.supportsAlpha` reflects real browser encoding support.
-    - `useRenderer.ts`, `encoding.worker.ts`, and `MainThreadEncodingSession.init()` enforce `isAlphaSupported({ width, height })` when `isTransparent` is true.
+  - **Runtime Discovery & Guards (`discoverFormats.ts`, `useDiscoveredFormats.ts`, `useRenderer.ts`, `encoding.worker.ts`, `encodingWorkerClient.ts`)**:
+    - Rename the discovered DTO in `discoverFormats.ts` to `DiscoveredVideoFormat` (and `StaticFormatMetadata` without static `supportsAlpha` for `getFormatById`, removing `isTransparencySupported.ts` and `FormatRegistry.discoverSupportedFormats()`).
+    - Share one resolution-keyed `useDiscoveredFormats(resolution)` hook across `Studio.tsx` and standalone `ConfigPanel.tsx`, eliminating duplicate `isSupported()` / `discoverFormats()` probing while calling `registerFormats()` explicitly in `useRenderer.ts`.
+    - Validate `format.isSupported({ width, height })` and `format.isAlphaSupported({ width, height })` in `useRenderer.ts` **before** heavy `rendererRef.current.loadSource(...)` setup, and wrap `this.output.start()` in `MediaBunnyEngine.init()` with `try/catch` (`this.cancel()`).
   - **Clean Consumer UI (`ConfigPanel.tsx`, `FormatSelector.tsx`, `LandingView.tsx`, `SuccessView.tsx`)**:
-    - `ConfigPanel` consumes discovered `formats` (falling back to `getFormatById` / `isTransparencySupported` before discovery resolves) and keeps its uniform non-alpha hint (`"Transparency only supported for formats with alpha channel support."`) with zero encoder-specific strings.
+    - `ConfigPanel` consumes discovered `DiscoveredVideoFormat[]` (from `Studio` when provided, or its own `useDiscoveredFormats` when rendered standalone), conservatively defaults pre-probe alpha support to `false`, uses `getFormatById` only for static `StaticFormatMetadata` (`extension`, `supportsLoop`, `needsColorKeying`), and keeps its uniform non-alpha hint (`"Transparency only supported for formats with alpha channel support."`).
     - `FormatSelector` automatically places `MOV` under `Standard` once `discoverFormats` reports `supportsAlpha: false`.
     - `LandingView` updates `FORMAT_BADGE_SUBTITLES.mov` (`'QuickTime / H.264'`) and the `Alpha Channel Transparency` highlight card copy.
     - `SuccessView` delegates media rendering to a dedicated `SuccessPreview` component (`web/src/components/SuccessPreview.tsx` + `SuccessPreview.scss`) encapsulating `previewErrorUrl === renderedUrl` atomic fallback state and `<video>` `onError` handling (`role="status"`).
@@ -94,6 +95,10 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs Engineer (`0204c79c-
   - [x] Isolate all `mediabunny` imports inside `web/src/utils/encoders/engines/MediaBunnyEngine.ts` (`MediaBunnyEngine` + `canEncodeWithMediaBunny`) and extract dedicated `Mp4Format`, `WebmFormat`, `MkvFormat`, and `MovFormat` classes under `web/src/utils/encoders/formats/`
   - [x] Register all 7 formats uniformly and probe `f.isAlphaSupported(res)` in `web/src/utils/discoverFormats.ts`, enforcing `format.isAlphaSupported({ width, height })` across `useRenderer.ts`, `encoding.worker.ts`, and `encodingWorkerClient.ts`
   - [x] Update unit tests in `web/src/utils/encoders/engines/MediaBunnyEngine.test.ts`, `web/src/utils/encoders/formats/formats.test.ts`, `web/src/utils/discoverFormats.test.ts`, `web/src/utils/encodingWorkerClient.test.ts`, and `web/src/hooks/useRenderer.hook.test.ts` (keeping `shared/formatCapabilities.ts` unchanged)
+  - [x] **Architecture Review Hardening & Unification**
+    - [x] Resolve `VideoFormat` / `supportsAlpha` semantic split (`DiscoveredVideoFormat` + `StaticFormatMetadata` in `discoverFormats.ts`, remove `isTransparencySupported.ts` and dead `FormatRegistry.discoverSupportedFormats()`)
+    - [x] Share `useDiscoveredFormats` across `Studio.tsx` and standalone `ConfigPanel.tsx` (conservative `false` pre-probe alpha default), call `registerFormats()` explicitly in `useRenderer.ts`, and move `isSupported`/`isAlphaSupported` checks before `loadSource`
+    - [x] Add `try/catch` (`this.cancel()`) around `this.output.start()` in `MediaBunnyEngine.init()` and update `docs/ARCHITECTURE.md` directory conventions (`engines/` + `formats/` vs single-format encoders)
 - [x] **Web Studio UI & Preview Fallback**
   - [x] Update `ConfigPanel.tsx` to read `supportsAlpha` from discovered `formats` (splitting format discovery from enforcement effects, auto-resetting `isTransparent` if unsupported) with its clean uniform hint (`"Transparency only supported for formats with alpha channel support."`) and update `ConfigPanel.test.tsx` and `FormatSelector.test.tsx`
   - [x] Update `LandingView.tsx` MOV badge subtitle and Alpha Channel highlight copy
@@ -125,40 +130,65 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs Engineer (`0204c79c-
 
 ## 🧪 Verification Plan
 
-- [x] Shared & Web Unit Tests: `npm run test:unit` (including `shared/formatCapabilities.test.ts`, `discoverFormats.test.ts`, `isTransparencySupported.test.ts`, `MediaBunnyEngine.test.ts`, `formats.test.ts`, `encodingWorkerClient.test.ts`, `ConfigPanel.test.tsx`, `FormatSelector.test.tsx`, `SuccessPreview.test.tsx`, `SuccessView.test.tsx`)
+- [x] Shared & Web Unit Tests: `npm run test:unit` (including `shared/formatCapabilities.test.ts`, `discoverFormats.test.ts`, `MediaBunnyEngine.test.ts`, `formats.test.ts`, `encodingWorkerClient.test.ts`, `useRenderer.hook.test.ts`, `ConfigPanel.test.tsx`, `FormatSelector.test.tsx`, `SuccessPreview.test.tsx`, `SuccessView.test.tsx`)
 - [x] CLI & MCP Integration Tests: `npm run test:cli`, `npm run test:mcp`, and `npm run test:pack` (verifying transparent MOV `prores`/`yuva444p` and opaque MOV `libx264`/`yuv420p`)
 - [x] Web Studio E2E, Visual & Storybook Tests: `npm run test:web -w web`, `npm run test:visual -w web`, and `npm run test:storybook -w web` (verifying MOV transparency control disabled, opaque MOV export, and `LandingView`)
 - [x] Build, Lint, Format & Type-check: `npm run check:fast`, `npm run build`, `npm run build -w web`
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: Senior Frontend & WebCodecs Engineer (`411aeb24-32e7-4b9c-8841-0e3a0535455f`; prior passes: `4918903b-0077-4bce-97f9-00c3158d7eb1`, `004e06d1-25c8-4091-9aad-51a3fbc3257b`, `2dd5716e-b8a4-421a-a2f0-7b074cbe65d5`, `7345862f-f1eb-47ad-9c7f-98b8caca2415`, `0e96f6e1-3b3c-4c71-ba10-f9b80c5aca9e`)_
+_Reviewed by: Staff Full-Stack Architect & Senior WebCodecs Engineer (`ec5eb608-d50c-48ab-90ba-17e2d0059319`; prior passes: `411aeb24-32e7-4b9c-8841-0e3a0535455f`, `4918903b-0077-4bce-97f9-00c3158d7eb1`, `004e06d1-25c8-4091-9aad-51a3fbc3257b`, `2dd5716e-b8a4-421a-a2f0-7b074cbe65d5`, `7345862f-f1eb-47ad-9c7f-98b8caca2415`, `0e96f6e1-3b3c-4c71-ba10-f9b80c5aca9e`)_
 
 ### 🎯 Scope & Diff Verification
 
 - Branch changes align tightly with `specs/pending/309-mov-alpha-transparency.md`, with zero debug logs or stray files remaining.
-- `shared/formatCapabilities.ts` is completely untouched; `web/src/utils/encoders/engines/MediaBunnyEngine.ts` is the sole file importing `mediabunny` and exports only domain-owned types (`MediaBunnyContainer`, `MediaBunnyCodec`, `MediaBunnyEngineConfig`, `MediaBunnyEngine`, `canEncodeWithMediaBunny`), while dedicated `BaseFormat` classes under `web/src/utils/encoders/formats/` (`Mp4Format`, `WebmFormat`, `MkvFormat`, `MovFormat`) own container capabilities and can swap engines independently.
+- `shared/formatCapabilities.ts` is completely untouched; `web/src/utils/encoders/engines/MediaBunnyEngine.ts` is the sole file importing `mediabunny` and exports only domain-owned types (`MediaBunnyContainer`, `MediaBunnyCodec`, `MediaBunnyEngineConfig`, `MediaBunnyEngine`, `canEncodeWithMediaBunny`), while dedicated `BaseFormat` classes under `web/src/utils/encoders/formats/` (`Mp4Format`, `WebmFormat`, `MkvFormat`, `MovFormat`) remain independently swappable.
+- Verified Staff Architect hardening (`270f7c2c-7924-4bc0-b1c2-a642a145761c`): `StaticFormatMetadata` vs `DiscoveredVideoFormat` DTO separation, removal of `isTransparencySupported.ts` and `FormatRegistry.discoverSupportedFormats()`, unified resolution-keyed `useDiscoveredFormats` shared by `Studio` and standalone `ConfigPanel`, explicit `registerFormats()` and pre-`loadSource` format/alpha checks in `useRenderer.ts`, and `MediaBunnyEngine.init()` `output.start()` failure cleanup.
 - `MovFormatGenerator.ts` uses safe array-based `child_process.spawn` arguments (`-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le` when transparent; `libx264` `yuv420p` when opaque), matching `src/formats/registry.test.ts` and `tests/cli.spec.ts`.
 - `SuccessView.tsx` delegates preview rendering and atomic `previewErrorUrl === renderedUrl` state to `SuccessPreview.tsx`; `SuccessPreview.scss` and `SuccessView.scss` use semantic CSS tokens (`--panel`, `--warning-border`, `--text`, `--warning-text`, `--text-muted`), zero `!important` in modified rules, zero inline styles, zero hover transforms, and `overflow-wrap: anywhere`.
 
 ### 🛡️ Runtime Safety, Memory & Security
 
-- `MediaBunnyEngine.init()` fails fast before allocating `BufferTarget`, `Output`, or `CanvasSource`; `useRenderer.ts`, `encoding.worker.ts`, and `MainThreadEncodingSession.init()` share `formatAlphaUnsupportedError` from `web/src/utils/encoders/types.ts` and enforce `format.isAlphaSupported({ width, height })` when `isTransparent` is true.
+- `MediaBunnyEngine.init()` fails fast before allocating `BufferTarget`, `Output`, or `CanvasSource` and cleans up via `this.cancel()` if `output.start()` rejects; `useRenderer.ts`, `encoding.worker.ts`, and `MainThreadEncodingSession.init()` share `formatAlphaUnsupportedError` and enforce `format.isAlphaSupported({ width, height })` when `isTransparent` is true.
 - `MovFormatGenerator.ts` executes FFmpeg with typed argument arrays and zero shell interpolation.
 
 ### 📝 Documentation, Security & SEO Audit
 
-- Repo-wide audit confirms zero stale `MediaBunnyEncoder` / `MediaBunnyFormat` / `PNG RGBA` / `alphaUnsupportedReason` / `transparentCodecs` references remain; `README.md`, `docs/data/formats.json`, `docs/FAQ.md`, `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `web/public/llms.txt`, `web/src/app/layout.tsx`, and `LandingView.tsx` consistently document `MediaBunnyEngine` + per-format classes (`Mp4Format`, `WebmFormat`, `MkvFormat`, `MovFormat`), `isAlphaSupported(resolution)` runtime probing, and CLI/MCP Apple ProRes 4444 transparent MOV, alongside bundled `AGENTS.md` and `CONTRIBUTING.md` external release-sync updates.
+- Repo-wide audit confirms zero stale `MediaBunnyEncoder` / `MediaBunnyFormat` / `isTransparencySupported` / `PNG RGBA` / `alphaUnsupportedReason` / `transparentCodecs` references remain; `README.md`, `docs/data/formats.json`, `docs/FAQ.md`, `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `web/public/llms.txt`, `web/src/app/layout.tsx`, and `LandingView.tsx` consistently document `MediaBunnyEngine` + per-format classes (`Mp4Format`, `WebmFormat`, `MkvFormat`, `MovFormat`), `StaticFormatMetadata` / `DiscoveredVideoFormat`, `useDiscoveredFormats`, and CLI/MCP Apple ProRes 4444 transparent MOV, alongside bundled `AGENTS.md` and `CONTRIBUTING.md` external release-sync updates.
 
 ### 🔍 Findings
 
 - **🔴 Action Required**: None.
 - **🟡 Recommendation**: None.
-- **💡 Suggestion**: Update Verification Plan line 128 (`MediaBunnyEngine.test.ts`, `formats.test.ts`) during spec transition (**Addressed**).
+- **💡 Suggestion**: Remove two stale `isTransparencySupported` spec mentions during final transition (**Addressed**).
 
 ### 🚦 Verdict
 
 - **🟢 Ready for Human Review**
+
+## 🏛️ Subagent Architecture Review
+
+_Reviewed by: Staff Full-Stack Architect (`270f7c2c-7924-4bc0-b1c2-a642a145761c`)_
+
+### 🎯 Architectural Assessment
+
+- Confirmed `shared/formatCapabilities.ts` remains the untouched single source of truth, `engines/MediaBunnyEngine.ts` isolates `'mediabunny'` cleanly behind domain-owned contracts, dedicated `Mp4Format`/`WebmFormat`/`MkvFormat`/`MovFormat` modules remain independently swappable, and Worker bundling / `ImageBitmap` cleanup / `SuccessPreview` state atomicity hold cleanly.
+
+### 🔍 Findings
+
+- **🔴 Blockers**: None.
+- **🟡 Recommendations (Tracked in Task List Above)**:
+  1. Resolve `supportsAlpha` / `VideoFormat` semantic split across `discoverFormats.ts`, `isTransparencySupported.ts`, and `ConfigPanel.tsx`.
+  2. Eliminate duplicated probing between `Studio.tsx` (`checkSupport`) and `ConfigPanel.tsx` (`discoverFormats`), and remove implicit `registerFormats()` mount ordering.
+  3. Move `isSupported` and `isAlphaSupported` checks before `loadSource` in `useRenderer.ts`.
+  4. Remove unused/divergent `FormatRegistry.discoverSupportedFormats()` in `Registry.ts`.
+  5. Update `docs/ARCHITECTURE.md` directory description for `engines/` + `formats/` vs single-format encoder files.
+- **💡 Suggestions**:
+  - Consider `{ isTransparent }` in `VideoFormat.createEncoder()` if `MovFormat` splits opaque vs WASM ProRes engines later; wrap `this.output.start()` in `try/catch` (`this.cancel()`) in `MediaBunnyEngine.init()`.
+
+### 🚦 Verdict
+
+- **🟡 Approved with Recommendations** (Recommendations 1–5 and Suggestion #2 scheduled for implementation on PR #310).
 
 ## 🛡️ Subagent Security Review
 
@@ -194,3 +224,4 @@ _Reviewed by: External Web Studio Security Auditor (`c2a1f8b5-1957-4720-99af-c66
 - _2026-12-13: Per developer PR review, removed `alphaUnsupportedReason` / `BaseFormatOverrides` flag bags; refactored `MediaBunnyEncoder.ts` into concrete container strategies (`Mp4Format`, `WebmFormat`, `MkvFormat`, `MovFormat`) with dynamic WebCodecs `isAlphaSupported(resolution)` probing in `discoverFormats.ts`, simplified `SuccessView.tsx` with `renderPreview()`, split `ConfigPanel.tsx`'s discovery vs. enforcement effects, updated `docs/ARCHITECTURE.md`, completed final Subagent PR Review (`004e06d1-25c8-4091-9aad-51a3fbc3257b`), and transitioned status back to `🟡 To be reviewed`._
 - _2026-12-13: Extracted `<SuccessPreview>` (`SuccessPreview.tsx`, `SuccessPreview.scss`, `SuccessPreview.test.tsx`) from `SuccessView.tsx` per follow-up PR review comment._
 - _2026-12-13: Adopted Proposal 2 (`MediaBunnyEngine` anti-corruption layer in `engines/MediaBunnyEngine.ts` + dedicated per-format classes `Mp4Format`, `WebmFormat`, `MkvFormat`, `MovFormat` under `formats/`), updated `docs/ARCHITECTURE.md`, completed Subagent PR Review (`411aeb24-32e7-4b9c-8841-0e3a0535455f`), and transitioned status back to `🟡 To be reviewed`._
+- _2026-12-13: Completed Staff Full-Stack Architect Review (`270f7c2c-7924-4bc0-b1c2-a642a145761c`), implemented all 5 Recommendations + `output.start()` cleanup (`DiscoveredVideoFormat`/`StaticFormatMetadata`, removed `isTransparencySupported.ts` & `discoverSupportedFormats()`, added shared `useDiscoveredFormats`, moved `isSupported`/`isAlphaSupported` guards before `loadSource`, updated `docs/ARCHITECTURE.md`), verified via final PR Review (`ec5eb608-d50c-48ab-90ba-17e2d0059319`), and transitioned status to `🟡 To be reviewed`._

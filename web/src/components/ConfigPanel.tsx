@@ -1,7 +1,6 @@
 import {
   useEffect,
   useRef,
-  useState,
   useMemo,
   type ChangeEvent,
   useCallback,
@@ -11,10 +10,9 @@ import {
   type ResolutionPreset,
   type RenderState,
 } from '../hooks/useRenderer';
-import { isTransparencySupported } from '../utils/isTransparencySupported';
+import { useDiscoveredFormats } from '../hooks/useDiscoveredFormats';
 import {
-  discoverFormats,
-  type VideoFormat,
+  type DiscoveredVideoFormat,
   getFormatById,
 } from '../utils/discoverFormats';
 import { Dropzone } from './Dropzone';
@@ -79,6 +77,7 @@ interface ConfigPanelProps {
   onOpenSamples?: () => void;
   onClearSvg?: () => void;
   onUploadError?: (error: string | null) => void;
+  discoveredFormats?: DiscoveredVideoFormat[];
 }
 
 export const ConfigPanel = ({
@@ -120,28 +119,14 @@ export const ConfigPanel = ({
   onOpenSamples,
   onClearSvg,
   onUploadError,
+  discoveredFormats,
 }: ConfigPanelProps) => {
-  const [formats, setFormats] = useState<VideoFormat[]>([]);
-  const formatsRef = useRef<VideoFormat[]>([]);
+  const formatsRef = useRef<DiscoveredVideoFormat[]>([]);
 
   const isRenderingOrSuccess = state.isRendering || !!renderedUrl;
   const hasSource = Boolean(inputSource);
   const isOptionsDisabled = isRenderingOrSuccess || !hasSource;
 
-  const discoveredFormat = useMemo(
-    () => formats.find((f) => f.id === format),
-    [formats, format]
-  );
-  const currentFormatInfo = useMemo(
-    () => discoveredFormat ?? getFormatById(format),
-    [discoveredFormat, format]
-  );
-  const supportsAlphaForCurrentFormat = discoveredFormat
-    ? discoveredFormat.supportsAlpha
-    : isTransparencySupported(format);
-  const loopDisabledTitle = !currentFormatInfo?.supportsLoop
-    ? 'Looping is only supported for animated image formats (WebP, aPNG, GIF).'
-    : undefined;
   const inputCapability = useMemo(
     () =>
       inputSource
@@ -162,6 +147,27 @@ export const ConfigPanel = ({
         : null),
     [targetDim, originalDim.width, originalDim.height, preset, scale]
   );
+
+  const localDiscoveredFormats = useDiscoveredFormats(
+    effectiveTargetDim,
+    !discoveredFormats
+  );
+  const formats = discoveredFormats ?? localDiscoveredFormats;
+
+  const discoveredFormat = useMemo(
+    () => formats.find((f) => f.id === format),
+    [formats, format]
+  );
+  const currentFormatInfo = useMemo(
+    () => discoveredFormat ?? getFormatById(format),
+    [discoveredFormat, format]
+  );
+  // Keep alpha disabled until runtime discovery confirms WebCodecs/format support.
+  const supportsAlphaForCurrentFormat =
+    discoveredFormat?.supportsAlpha ?? false;
+  const loopDisabledTitle = !currentFormatInfo?.supportsLoop
+    ? 'Looping is only supported for animated image formats (WebP, aPNG, GIF).'
+    : undefined;
 
   const processFile = (file: File, method: 'file-picker' | 'drag-and-drop') => {
     const provider = detectInputProviderForFile(file);
@@ -225,45 +231,26 @@ export const ConfigPanel = ({
 
   const handleFormatChange = useCallback(
     (newFormatId: string) => {
-      const formatInfo =
-        formatsRef.current.find((f) => f.id === newFormatId) ??
-        getFormatById(newFormatId);
+      const discovered = formatsRef.current.find((f) => f.id === newFormatId);
+      const formatInfo = discovered ?? getFormatById(newFormatId);
       onFormatChange(newFormatId);
       if (formatInfo) {
         const newName = fileName.replace(/\.[^/.]+$/, formatInfo.extension);
         onFileNameChange(newName);
-        if (!formatInfo.supportsAlpha) {
-          onIsTransparentChange(false);
-        }
+      }
+      if (discovered && !discovered.supportsAlpha) {
+        onIsTransparentChange(false);
       }
     },
     [fileName, onFileNameChange, onFormatChange, onIsTransparentChange]
   );
 
-  const effectiveWidth = effectiveTargetDim?.width;
-  const effectiveHeight = effectiveTargetDim?.height;
-
   useEffect(() => {
-    let ignore = false;
-    const resolution =
-      effectiveWidth && effectiveHeight
-        ? { width: effectiveWidth, height: effectiveHeight }
-        : undefined;
-    discoverFormats(resolution).then((discovered) => {
-      if (ignore) return;
-      formatsRef.current = discovered;
-      setFormats(discovered);
-    });
-    return () => {
-      ignore = true;
-    };
-  }, [effectiveWidth, effectiveHeight]);
-
-  useEffect(() => {
+    formatsRef.current = formats;
     const currentFormatObj = formats.find((f) => f.id === format);
     if (!currentFormatObj) return;
-    if (currentFormatObj.isSupported === false) {
-      const firstSupported = formats.find((f) => f.isSupported !== false);
+    if (!currentFormatObj.isSupported) {
+      const firstSupported = formats.find((f) => f.isSupported);
       if (firstSupported) {
         handleFormatChange(firstSupported.id);
         return;
