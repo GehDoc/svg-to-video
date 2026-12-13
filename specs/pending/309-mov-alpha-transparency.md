@@ -5,7 +5,7 @@
 
 ## 🎯 Objective
 
-Resolve the Web Studio transparent MOV black-background bug by encapsulating WebCodecs/Mediabunny format limitations strictly inside Web Studio's format declaration objects (keeping `shared/formatCapabilities.ts` clean and preserving CLI/MCP transparent PNG-in-MOV export), add a browser video playback fallback warning in `SuccessView`, and bundle the `AGENTS.md` / `CONTRIBUTING.md` external release sync documentation updates.
+Resolve the Web Studio transparent MOV black-background bug by encapsulating WebCodecs/Mediabunny format limitations strictly inside Web Studio's format declaration objects (keeping `shared/formatCapabilities.ts` clean and upgrading CLI/MCP transparent MOV to Apple ProRes 4444), add a browser video playback fallback warning in `SuccessView`, and bundle the `AGENTS.md` / `CONTRIBUTING.md` external release sync documentation updates.
 
 ## 🔍 Root-Cause & Dependency Investigation Summary
 
@@ -16,16 +16,15 @@ Resolve the Web Studio transparent MOV black-background bug by encapsulating Web
    - **Mediabunny Ecosystem Check (`1.66.6` / `1.66.7`)**: `@mediabunny/prores` is a WASM decoder only (not an encoder). While third-party `prores-wasm-encoder` exists (~38 KB, **LGPL-2.1+**), browser `<video>` elements still cannot decode ProRes 4444 in `SuccessView`, ProRes 4444 produces massive bitrates (~330 Mbps at 1080p30), and adding an LGPL dependency conflicts with keeping the Web Studio lightweight and MIT-licensed.
    - Browser `<video>` elements (Chrome, Firefox, Edge) also cannot decode transparent QuickTime formats (ProRes 4444 or PNG-in-MOV) natively.
 2. **CLI / MCP MOV Output (`src/formats/generators/MovFormatGenerator.ts`)**:
-   - Verified directly against `tests/fixtures/transparent-loop-test.svg` with `--format mov --transparent`: CLI emits `-c:v png -pix_fmt rgba`, producing `codec_name=png`, `pix_fmt=rgba`, and genuine `rgba(0,0,0,0)` alpha pixels.
+   - Previously emitted `-c:v png -pix_fmt rgba` for `--transparent`; switched to **Apple ProRes 4444** (`-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le`, codec tag `ap4h`) per Issue #309 and developer decision, producing `codec_name=prores`, `profile=4444`, `pix_fmt=yuva444p12le`, and verified `rgba(0,0,0,0)` alpha pixels.
    - Opaque CLI MOV emits `-c:v libx264 -pix_fmt yuv420p`.
-   - **Target Codec Decision**: Keep CLI transparent MOV on `png` (`rgba`) for lossless RGB accuracy, compact vector file sizes, and universal FFmpeg/NLE compatibility (and keep `prores_ks` `yuva444p10le` as an explicit kickoff option if native macOS QuickTime playback is preferred over lossless PNG-in-MOV).
 
 ## 🛠 Technical Strategy
 
 - **Core Technologies**: Shared TypeScript contracts (`shared/`), Mediabunny (`^1.61.3`, resolved `1.66.6`), WebCodecs, React, FFmpeg CLI (`MovFormatGenerator`).
 - **Architecture (Zero Leakage Outside Format Declarations)**:
   - **Shared Format Capabilities (`shared/formatCapabilities.ts`) — Unchanged**:
-    - `FORMAT_CAPABILITIES.mov.supportsAlpha` remains `true` (accurate for the MOV container and CLI/MCP `-c:v png -pix_fmt rgba`). No Web-specific override flags are added to `FormatCapability`.
+    - `FORMAT_CAPABILITIES.mov.supportsAlpha` remains `true` (accurate for the MOV container and CLI/MCP `-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le`). No Web-specific override flags are added to `FormatCapability`.
   - **Declarative Web Studio Format Objects (`web/src/utils/encoders/types.ts`, `MediaBunnyEncoder.ts`, `discoverFormats.ts`)**:
     - `BaseFormat` accepts optional format-declaration overrides (`BaseFormatOverrides`: `{ supportsAlpha?: boolean; alphaUnsupportedReason?: string }`), defaulting `supportsAlpha` from `FORMAT_CAPABILITIES`.
     - `VideoFormat` (`types.ts` & `discoverFormats.ts`) exposes optional `readonly alphaUnsupportedReason?: string`.
@@ -33,7 +32,7 @@ Resolve the Web Studio transparent MOV black-background bug by encapsulating Web
       - `new MediaBunnyFormat('mp4', Mediabunny.Mp4OutputFormat)`
       - `new MediaBunnyFormat('webm', Mediabunny.WebMOutputFormat)`
       - `new MediaBunnyFormat('mkv', Mediabunny.MkvOutputFormat, { transparentCodecs: ['vp9', 'av1', 'vp8'] })`
-      - `new MediaBunnyFormat('mov', Mediabunny.MovOutputFormat, { supportsAlpha: false, alphaUnsupportedReason: 'Transparent MOV requires PNG or ProRes 4444 encoding and is available via CLI/MCP; Web Studio exports opaque MOV.' })`
+      - `new MediaBunnyFormat('mov', Mediabunny.MovOutputFormat, { supportsAlpha: false, alphaUnsupportedReason: 'Transparent MOV requires ProRes 4444 encoding and is available via CLI/MCP; Web Studio exports opaque MOV.' })`
     - `MediaBunnyFormat.createEncoder()` passes `{ supportsAlpha: this.supportsAlpha, transparentCodecs: this.transparentCodecs }` to `MediaBunnyEncoder` (with `options: MediaBunnyEncoderOptions = {}` default for backwards compatibility).
   - **Format-Agnostic Encoder & Worker Guards (`MediaBunnyEncoder.ts`, `encoding.worker.ts`, `encodingWorkerClient.ts`)**:
     - `MediaBunnyEncoder` has zero hardcoded format IDs (`'mov'`, `'mkv'`):
@@ -48,11 +47,11 @@ Resolve the Web Studio transparent MOV black-background bug by encapsulating Web
       - `Alpha Channel Transparency` highlight card: `'Full 8-bit alpha support for WebM, MKV, WebP, and aPNG, plus indexed GIF transparency (transparent MOV via CLI/MCP).'`
     - `SuccessView` tracks `<video>` playback/decode errors via `onError` (`previewErrorUrl: string | null`). When `previewErrorUrl === renderedUrl`, replace `<video>` inside `.success-preview` with an accessible inline notice (`role="status"`, rendered on an opaque `var(--panel)` surface for readable contrast even when `isTransparent` is true) explaining that browser preview is unavailable for this format/codec and prompting the user to download `fileName` for local playback.
   - **Public Documentation, Format Comparison Table & SEO Surfaces**:
-    - `docs/data/formats.json` (rendered into Web Studio's `#formats` comparison table via `SeoContent.tsx`): update the `MOV` entry to accurately reflect both surfaces (`codec`: `'H.264 / VP9 (Web) • PNG RGBA (CLI)'`, `transparency`: `'CLI / MCP Only (PNG RGBA)'`, `bestFor`: `'macOS / Apple ecosystem, QuickTime, NLE editing pipelines (CLI alpha)'`, `description`: `'QuickTime container tailored for creative suites. Web Studio exports opaque MOV via WebCodecs; CLI and MCP support lossless RGBA PNG transparency.'`).
-    - `docs/FAQ.md`: update the Web Studio transparency FAQ (`Select WebM, MKV, WebP, aPNG, or GIF in the Web Studio; use CLI or MCP for transparent PNG-in-MOV`).
-    - `README.md`: update `<!-- seo:why:start -->` `Transparent Backgrounds` bullet (`WebM, MKV, WebP, or aPNG`, plus `MOV` via CLI/MCP) so both GitHub README and Web Studio's `Why Use SVG to Video?` section match.
-    - `docs/CLI.md` & `docs/MCP.md`: clarify that CLI/MCP transparent `mov` uses lossless `-c:v png -pix_fmt rgba` (noting Web Studio `mov` is opaque).
-    - `docs/ARCHITECTURE.md`: document CLI `MovFormatGenerator` (`png`/`rgba` vs `libx264`/`yuv420p`) and Web Studio `MEDIABUNNY_FORMATS` (`mov` opaque override + `mkv` `transparentCodecs`).
+    - `docs/data/formats.json` (rendered into Web Studio's `#formats` comparison table via `SeoContent.tsx`): update the `MOV` entry to accurately reflect both surfaces (`codec`: `'H.264 / VP9 (Web) • ProRes 4444 (CLI)'`, `transparency`: `'CLI / MCP Only (ProRes 4444)'`, `bestFor`: `'macOS / Apple ecosystem, QuickTime, ProRes/NLE editing pipelines (CLI alpha)'`, `description`: `'QuickTime container tailored for creative suites. Web Studio exports opaque MOV via WebCodecs; CLI and MCP support Apple ProRes 4444 alpha transparency.'`).
+    - `docs/FAQ.md`: update the Web Studio transparency FAQ (`Select WebM, MKV, WebP, aPNG, or GIF in the Web Studio; use CLI or MCP for transparent ProRes 4444 MOV`).
+    - `README.md`: update `<!-- seo:why:start -->` `Transparent Backgrounds` bullet (`WebM, MKV, WebP, or aPNG`, plus `MOV` `ProRes 4444` via CLI/MCP) so both GitHub README and Web Studio's `Why Use SVG to Video?` section match.
+    - `docs/CLI.md` & `docs/MCP.md`: clarify that CLI/MCP transparent `mov` uses `ProRes 4444` (noting Web Studio `mov` is opaque).
+    - `docs/ARCHITECTURE.md`: document CLI `MovFormatGenerator` (`prores_ks` `4444` / `yuva444p10le` vs `libx264`/`yuv420p`) and Web Studio `MEDIABUNNY_FORMATS` (`mov` opaque override + `mkv` `transparentCodecs`).
     - `web/src/app/layout.tsx` (`jsonLd.featureList`), `web/public/llms.txt`, and `web/src/components/SeoFallback.tsx`: align transparency format lists with Web vs CLI/MCP behavior.
 - **State Architecture & Source of Truth**:
   - `shared/formatCapabilities.ts` remains the clean baseline capability registry; Web Studio-specific encoder constraints live exclusively in the `MEDIABUNNY_FORMATS` format declarations (`MediaBunnyEncoder.ts`).
@@ -103,7 +102,8 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs Engineer (`0204c79c-
   - [x] Update `LandingView.tsx` MOV badge subtitle and Alpha Channel highlight copy
   - [x] Add `<video>` playback error fallback warning (`previewErrorUrl === renderedUrl`, `role="status"`, opaque `var(--panel)` surface contrast) in `SuccessView.tsx` & `SuccessView.scss` with unit tests in `SuccessView.test.tsx` (including `renderedUrl` reset)
 - [x] **CLI & E2E Verification**
-  - [x] Add CLI integration tests in `tests/cli.spec.ts` for transparent MOV (`codec_name=png`, `pix_fmt=rgba`, alpha pixel check) and opaque MOV (`yuv420p`)
+  - [x] Switch `MovFormatGenerator.ts` transparent MOV to Apple ProRes 4444 (`-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le`) and add unit tests in `src/formats/registry.test.ts`
+  - [x] Add CLI integration tests in `tests/cli.spec.ts` for transparent MOV (`codec_name=prores`, `yuva444p10le`/`yuva444p12le`, alpha pixel check) and opaque MOV (`yuv420p`)
   - [x] Add Web Studio E2E verification in `web/tests/rendering-transparency.spec.ts` for MOV disabled transparency toggle (including switching from WebM) and opaque MOV background export
 - [x] **Documentation, Security & SEO Pre-Flight**
   - [x] Include `AGENTS.md` and `CONTRIBUTING.md` Docker Hub / HuggingFace live-source-check updates in PR
@@ -129,34 +129,35 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs Engineer (`0204c79c-
 ## 🧪 Verification Plan
 
 - [x] Shared & Web Unit Tests: `npm run test:unit` (including `shared/formatCapabilities.test.ts`, `discoverFormats.test.ts`, `isTransparencySupported.test.ts`, `MediaBunnyEncoder.test.ts`, `encodingWorkerClient.test.ts`, `ConfigPanel.test.tsx`, `FormatSelector.test.tsx`, `SuccessView.test.tsx`)
-- [x] CLI & MCP Integration Tests: `npm run test:cli`, `npm run test:mcp`, and `npm run test:pack` (verifying transparent MOV `png`/`rgba` and opaque MOV `libx264`/`yuv420p`)
+- [x] CLI & MCP Integration Tests: `npm run test:cli`, `npm run test:mcp`, and `npm run test:pack` (verifying transparent MOV `prores`/`yuva444p` and opaque MOV `libx264`/`yuv420p`)
 - [x] Web Studio E2E, Visual & Storybook Tests: `npm run test:web -w web`, `npm run test:visual -w web`, and `npm run test:storybook -w web` (verifying MOV transparency control disabled, opaque MOV export, and `LandingView`)
 - [x] Build, Lint, Format & Type-check: `npm run check:fast`, `npm run build`, `npm run build -w web`
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: Senior Frontend & WebCodecs Engineer (`0e96f6e1-3b3c-4c71-ba10-f9b80c5aca9e`)_
+_Reviewed by: Senior Node.js & Systems / WebCodecs Engineer (`7345862f-f1eb-47ad-9c7f-98b8caca2415`; prior Web Studio pass `0e96f6e1-3b3c-4c71-ba10-f9b80c5aca9e`)_
 
 ### 🎯 Scope & Diff Verification
 
-- Working tree and branch commits (`941aea5`, `475c499`, `e9f8b17`) align tightly with `specs/pending/309-mov-alpha-transparency.md`, with zero debug logs or stray files remaining.
+- Branch commits (`941aea5`, `475c499`, `e9f8b17`, `e9b8656`) and ProRes 4444 CLI/docs delta align tightly with `specs/pending/309-mov-alpha-transparency.md`, with zero debug logs or stray files remaining.
 - `shared/formatCapabilities.ts` is completely untouched; zero format IDs (`mov`, `mkv`) leaked into `MediaBunnyEncoder.init()`, `ConfigPanel.tsx`, `encoding.worker.ts`, or `MainThreadEncodingSession`.
+- `MovFormatGenerator.ts` uses safe array-based `child_process.spawn` arguments (`-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le` when transparent; `libx264` `yuv420p` when opaque), matching `src/formats/registry.test.ts` and `tests/cli.spec.ts`.
 - `SuccessView.scss` uses semantic CSS tokens (`--panel`, `--warning-border`, `--text`, `--warning-text`, `--text-muted`), zero `!important`, zero inline styles, and zero hover transforms; `SuccessView.tsx` resets fallback state atomically via `previewErrorUrl === renderedUrl`.
 
 ### 🛡️ Runtime Safety, Memory & Security
 
-- `MediaBunnyEncoder.init()` fails fast before allocating `BufferTarget`, `Output`, or `CanvasSource`; `encoding.worker.ts` cleans up on `INIT` entry and error; `MainThreadEncodingSession.init()` rejects `!format.supportsAlpha` before creating canvas elements.
-- **Recommendation (Addressed)**: Wrapped `await encoder.init(options, canvas)` in `MainThreadEncodingSession.init()` (`web/src/utils/encodingWorkerClient.ts`) in `try/catch` calling `this.cleanup(true)` so failed `encoder.init()` releases canvas and cancels encoder immediately, plus added `LandingView.test.tsx` copy assertions.
+- `MediaBunnyEncoder.init()` fails fast before allocating `BufferTarget`, `Output`, or `CanvasSource`; `encoding.worker.ts` cleans up on `INIT` entry and error; `MainThreadEncodingSession.init()` rejects `!format.supportsAlpha` before creating canvas elements and wraps `encoder.init()` in `try/catch` (`this.cleanup(true)`).
+- `MovFormatGenerator.ts` executes FFmpeg with typed argument arrays and zero shell interpolation.
 
 ### 📝 Documentation, Security & SEO Audit
 
-- Synchronized `README.md`, `docs/data/formats.json`, `docs/FAQ.md`, `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `web/public/llms.txt`, `web/src/app/layout.tsx`, and `LandingView.tsx`, plus bundled `AGENTS.md` and `CONTRIBUTING.md` external release-sync guidelines.
+- Repo-wide audit confirms zero stale `PNG RGBA` / `PNG-in-MOV` references remain; `README.md`, `docs/data/formats.json`, `docs/FAQ.md`, `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `web/public/llms.txt`, `web/src/app/layout.tsx`, and `LandingView.tsx` consistently document opaque Web Studio MOV vs CLI/MCP Apple ProRes 4444 transparent MOV, alongside bundled `AGENTS.md` and `CONTRIBUTING.md` external release-sync updates.
 
 ### 🔍 Findings
 
 - **🔴 Action Required**: None.
-- **🟡 Recommendation**: `MainThreadEncodingSession.init()` `try/catch` cleanup parity (**Addressed** with unit test).
-- **💡 Suggestion**: Assert updated `LandingView` copy in `LandingView.test.tsx` (**Addressed**).
+- **🟡 Recommendation**: None (earlier recommendation on `MainThreadEncodingSession.init()` `try/catch` cleanup and `LandingView.test.tsx` assertions implemented and verified).
+- **💡 Suggestion**: Record final ProRes 4444 PR review pass (`7345862f-f1eb-47ad-9c7f-98b8caca2415`) in spec (**Addressed**).
 
 ### 🚦 Verdict
 
@@ -193,3 +194,4 @@ _Reviewed by: External Web Studio Security Auditor (`c2a1f8b5-1957-4720-99af-c66
 - _2026-12-13: Completed fresh Subagent Spec Review (`0204c79c-7475-402d-a9bb-0f8d3b1925c3`); incorporated Recommendations 1–3 into Strategy and Task List._
 - _2026-12-13: Detailed exact Web Studio format presentation (`LandingView`, `SeoContent` / `docs/data/formats.json`) and documentation/SEO updates plus `Studio.spec.tsx` visual baseline verification._
 - _2026-12-13: Implemented declarative Web format contract, encoder/worker/renderer alpha guards, `SuccessView` fallback, CLI/Web E2E & unit tests, and documentation/SEO updates; completed Subagent PR Review (`0e96f6e1-3b3c-4c71-ba10-f9b80c5aca9e`) and Web Studio Security Audit (`c2a1f8b5-1957-4720-99af-c667385670ec`); transitioned status to `🟡 To be reviewed`._
+- _2026-12-13: Per developer review, switched CLI transparent MOV in `MovFormatGenerator.ts` from `png` (`rgba`) to Apple ProRes 4444 (`-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le`), updated docs, `alphaUnsupportedReason`, and unit/CLI/Web E2E tests._

@@ -879,7 +879,7 @@ describe('CLI Functionality', () => {
       assert.ok(fs.existsSync(`${gifOutDir}/lottie-dot.gif`));
     });
 
-    test('should render transparent MOV with PNG RGBA alpha and opaque MOV with libx264 yuv420p', () => {
+    test('should render transparent MOV with ProRes 4444 alpha and opaque MOV with libx264 yuv420p', () => {
       const { inputFile } = getTestPaths('transparent-loop-test');
       const transDir = `${outputDir}/mov-transparent`;
       const opaqueDir = `${outputDir}/mov-opaque`;
@@ -900,8 +900,8 @@ describe('CLI Functionality', () => {
       assert.ok(fs.existsSync(transFile));
 
       const transMeta = getProbeMetadata(transFile);
-      assert.strictEqual(transMeta.codec_name, 'png');
-      assert.strictEqual(transMeta.pix_fmt, 'rgba');
+      assert.strictEqual(transMeta.codec_name, 'prores');
+      assert.match(transMeta.pix_fmt, /^yuva444p(10|12)le$/);
       assert.strictEqual(hasAlphaStream(transFile), true);
 
       const transFrame = `${transDir}/frame.png`;

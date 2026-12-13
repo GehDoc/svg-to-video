@@ -392,4 +392,39 @@ describe('CLIFormatRegistry', () => {
       '3'
     );
   });
+
+  test('should build correct FFmpeg args for MOV (ProRes 4444 transparent and libx264 opaque)', () => {
+    const movGen = formatRegistry.get('mov')!;
+
+    const transparentArgs = movGen.buildFfmpegArgs({
+      ...baseOptions,
+      outputFileName: 'test.mov',
+      transparent: true,
+    });
+    assert.strictEqual(
+      transparentArgs[transparentArgs.indexOf('-c:v') + 1],
+      'prores_ks'
+    );
+    assert.strictEqual(
+      transparentArgs[transparentArgs.indexOf('-profile:v') + 1],
+      '4444'
+    );
+    assert.strictEqual(
+      transparentArgs[transparentArgs.indexOf('-pix_fmt') + 1],
+      'yuva444p10le'
+    );
+
+    const opaqueArgs = movGen.buildFfmpegArgs({
+      ...baseOptions,
+      outputFileName: 'test.mov',
+      transparent: false,
+      crf: 18,
+    });
+    assert.strictEqual(opaqueArgs[opaqueArgs.indexOf('-c:v') + 1], 'libx264');
+    assert.strictEqual(opaqueArgs[opaqueArgs.indexOf('-crf') + 1], '18');
+    assert.strictEqual(
+      opaqueArgs[opaqueArgs.indexOf('-pix_fmt') + 1],
+      'yuv420p'
+    );
+  });
 });

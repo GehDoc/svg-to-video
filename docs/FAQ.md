@@ -20,7 +20,7 @@ Most browser-based GIF tools either snap colors coarsely (causing color banding)
 
 ### Q: How do I preserve transparent backgrounds in exported videos?
 
-In the **Web Studio**, select **WebM**, **MKV**, **WebP**, **aPNG**, or **GIF** as your output format, check the "Transparent Background" toggle, and ensure your source animation does not cover the viewport with an opaque background shape. For transparent **MOV** (`PNG RGBA`), use the **CLI** or **MCP** server.
+In the **Web Studio**, select **WebM**, **MKV**, **WebP**, **aPNG**, or **GIF** as your output format, check the "Transparent Background" toggle, and ensure your source animation does not cover the viewport with an opaque background shape. For transparent **MOV** (`ProRes 4444`), use the **CLI** or **MCP** server.
 
 ### Q: How do I disable looping for animated WebPs, GIFs, or aPNGs?
 

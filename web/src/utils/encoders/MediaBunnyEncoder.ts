@@ -197,6 +197,6 @@ export const MEDIABUNNY_FORMATS = [
   new MediaBunnyFormat('mov', Mediabunny.MovOutputFormat, {
     supportsAlpha: false,
     alphaUnsupportedReason:
-      'Transparent MOV requires PNG or ProRes 4444 encoding and is available via CLI/MCP; Web Studio exports opaque MOV.',
+      'Transparent MOV requires ProRes 4444 encoding and is available via CLI/MCP; Web Studio exports opaque MOV.',
   }),
 ];

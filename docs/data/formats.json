@@ -43,9 +43,9 @@
   },
   {
     "format": "MOV",
-    "codec": "H.264 / VP9 (Web) • PNG RGBA (CLI)",
-    "transparency": "CLI / MCP Only (PNG RGBA)",
-    "bestFor": "macOS / Apple ecosystem, QuickTime, NLE editing pipelines (CLI alpha)",
-    "description": "QuickTime container tailored for creative suites. Web Studio exports opaque MOV via WebCodecs; CLI and MCP support lossless RGBA PNG transparency."
+    "codec": "H.264 / VP9 (Web) • ProRes 4444 (CLI)",
+    "transparency": "CLI / MCP Only (ProRes 4444)",
+    "bestFor": "macOS / Apple ecosystem, QuickTime, ProRes/NLE editing pipelines (CLI alpha)",
+    "description": "QuickTime container tailored for creative suites. Web Studio exports opaque MOV via WebCodecs; CLI and MCP support Apple ProRes 4444 alpha transparency."
   }
 ]

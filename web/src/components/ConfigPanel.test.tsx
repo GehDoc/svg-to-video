@@ -493,7 +493,7 @@ test('ConfigPanel renders format alphaUnsupportedReason when transparency is dis
     mimeType: 'video/quicktime',
     supportsAlpha: false,
     alphaUnsupportedReason:
-      'Transparent MOV requires PNG or ProRes 4444 encoding and is available via CLI/MCP; Web Studio exports opaque MOV.',
+      'Transparent MOV requires ProRes 4444 encoding and is available via CLI/MCP; Web Studio exports opaque MOV.',
     supportsMetadata: true,
     supportsLoop: false,
     needsColorKeying: false,
@@ -515,6 +515,6 @@ test('ConfigPanel renders format alphaUnsupportedReason when transparency is dis
 
   expect(screen.getByLabelText(/Transparent Background/i)).toBeDisabled();
   expect(
-    screen.getByText(/Transparent MOV requires PNG or ProRes 4444 encoding/i)
+    screen.getByText(/Transparent MOV requires ProRes 4444 encoding/i)
   ).toBeInTheDocument();
 });
