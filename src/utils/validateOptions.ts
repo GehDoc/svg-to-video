@@ -115,10 +115,7 @@ export function validateOptions(options: ValidateOptionsParams): void {
   }
 
   const { generator, format: resolvedFormat } =
-    formatRegistry.resolveFormatAndExtension(
-      options.format,
-      options.transparent
-    );
+    formatRegistry.resolveFormatAndExtension(options.format);
 
   if (options.transparent) {
     if (!generator.supportsAlpha) {

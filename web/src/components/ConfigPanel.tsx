@@ -127,6 +127,9 @@ export const ConfigPanel = ({
   const isOptionsDisabled = isRenderingOrSuccess || !hasSource;
 
   const currentFormatInfo = useMemo(() => getFormatById(format), [format]);
+  const loopDisabledTitle = !currentFormatInfo?.supportsLoop
+    ? 'Looping is only supported for animated image formats (WebP, aPNG, GIF).'
+    : undefined;
   const inputCapability = useMemo(
     () =>
       inputSource
@@ -314,20 +317,9 @@ export const ConfigPanel = ({
                 checked={loop}
                 onChange={(e) => onLoopChange?.(e.target.checked)}
                 disabled={isOptionsDisabled || !currentFormatInfo?.supportsLoop}
-                title={
-                  !currentFormatInfo?.supportsLoop
-                    ? 'Looping is only supported for animated image formats (WebP, aPNG, GIF).'
-                    : undefined
-                }
+                title={loopDisabledTitle}
               />
-              <label
-                htmlFor="loop-animation"
-                title={
-                  !currentFormatInfo?.supportsLoop
-                    ? 'Looping is only supported for animated image formats (WebP, aPNG, GIF).'
-                    : undefined
-                }
-              >
+              <label htmlFor="loop-animation" title={loopDisabledTitle}>
                 Loop Animation
               </label>
             </div>

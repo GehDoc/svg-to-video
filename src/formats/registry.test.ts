@@ -57,21 +57,17 @@ describe('CLIFormatRegistry', () => {
   });
 
   test('should resolve format and extension with default fallbacks', () => {
-    const res1 = formatRegistry.resolveFormatAndExtension(undefined, false);
+    const res1 = formatRegistry.resolveFormatAndExtension(undefined);
     assert.strictEqual(res1.format, 'webm');
     assert.strictEqual(res1.extension, '.webm');
 
-    const res2 = formatRegistry.resolveFormatAndExtension(undefined, true);
-    assert.strictEqual(res2.format, 'webm');
-    assert.strictEqual(res2.extension, '.webm');
+    const res2 = formatRegistry.resolveFormatAndExtension('gif');
+    assert.strictEqual(res2.format, 'gif');
+    assert.strictEqual(res2.extension, '.gif');
 
-    const res3 = formatRegistry.resolveFormatAndExtension('gif', false);
-    assert.strictEqual(res3.format, 'gif');
-    assert.strictEqual(res3.extension, '.gif');
-
-    const res4 = formatRegistry.resolveFormatAndExtension('webp', true);
-    assert.strictEqual(res4.format, 'webp');
-    assert.strictEqual(res4.extension, '.webp');
+    const res3 = formatRegistry.resolveFormatAndExtension('webp');
+    assert.strictEqual(res3.format, 'webp');
+    assert.strictEqual(res3.extension, '.webp');
 
     assert.throws(
       () => formatRegistry.resolveFormatAndExtension('invalid'),

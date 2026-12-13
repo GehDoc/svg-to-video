@@ -53,10 +53,11 @@ export class CLIFormatRegistry {
     return Array.from(names);
   }
 
-  resolveFormatAndExtension(
-    rawFormat?: string,
-    _transparent?: boolean
-  ): { generator: CLIFormatGenerator; format: string; extension: string } {
+  resolveFormatAndExtension(rawFormat?: string): {
+    generator: CLIFormatGenerator;
+    format: string;
+    extension: string;
+  } {
     const selectedFormat = rawFormat ? rawFormat.toLowerCase().trim() : 'webm';
 
     const generator = this.get(selectedFormat);

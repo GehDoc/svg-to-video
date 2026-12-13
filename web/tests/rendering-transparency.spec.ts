@@ -282,7 +282,9 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
     extractFrame(outputPath, framePath);
     expect(isPixelTransparent(framePath, 10, 10)).toBe(true);
 
-    // Also verify end-to-end decoding in Chromium's native ImageDecoder
+    // Verify end-to-end decoding of both the first and final frames via Chromium's ImageDecoder.
+    // Checking fLast proves multi-frame ANMF disposal (`DISPOSE_BG`) clears the circle's starting
+    // position (50, 50) without ghosting and renders its progressed position (t = 0.4s -> cx = 110).
     const fs = await import('node:fs');
     const webpBase64 = fs.readFileSync(outputPath).toString('base64');
     const decoded = await page.evaluate(async (b64) => {
@@ -290,25 +292,37 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
       const decoder = new ImageDecoder({ data: bytes, type: 'image/webp' });
       await decoder.tracks.ready;
       const track = decoder.tracks.selectedTrack!;
+
+      const sampleFrame = (frame: VideoFrame) => {
+        const canvas = new OffscreenCanvas(
+          frame.displayWidth,
+          frame.displayHeight
+        );
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(frame, 0, 0);
+        return {
+          outer: Array.from(ctx.getImageData(10, 10, 1, 1).data),
+          startCenter: Array.from(ctx.getImageData(50, 50, 1, 1).data),
+          progressedCenter: Array.from(ctx.getImageData(110, 50, 1, 1).data),
+        };
+      };
+
       const f0 = await decoder.decode({ frameIndex: 0 });
       const fLast = await decoder.decode({ frameIndex: track.frameCount - 1 });
-      const canvas = new OffscreenCanvas(
-        f0.image.displayWidth,
-        f0.image.displayHeight
-      );
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(f0.image, 0, 0);
-      const outer = Array.from(ctx.getImageData(10, 10, 1, 1).data);
-      const center = Array.from(ctx.getImageData(50, 50, 1, 1).data);
+      const first = sampleFrame(f0.image);
+      const last = sampleFrame(fLast.image);
       f0.image.close();
       fLast.image.close();
       decoder.close();
-      return { frameCount: track.frameCount, outer, center };
+      return { frameCount: track.frameCount, first, last };
     }, webpBase64);
 
     expect(decoded.frameCount).toBe(5);
-    expect(decoded.outer[3]).toBeLessThanOrEqual(5);
-    expect(decoded.center[3]).toBeGreaterThan(240);
+    expect(decoded.first.outer[3]).toBeLessThanOrEqual(5);
+    expect(decoded.first.startCenter[3]).toBeGreaterThan(240);
+    expect(decoded.last.outer[3]).toBeLessThanOrEqual(5);
+    expect(decoded.last.startCenter[3]).toBeLessThanOrEqual(5);
+    expect(decoded.last.progressedCenter[3]).toBeGreaterThan(240);
   });
 
   test('should successfully render an SVG into an opaque WebP (with background backfilling)', async ({

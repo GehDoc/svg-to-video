@@ -207,10 +207,7 @@ async function run(
 
   // Resolve format generator and output file extension via format registry
   const { generator, format, extension } =
-    formatRegistry.resolveFormatAndExtension(
-      options.format,
-      options.transparent
-    );
+    formatRegistry.resolveFormatAndExtension(options.format);
 
   try {
     if (!Number.isFinite(fps) || fps < 1 || fps > MAX_FPS) {
