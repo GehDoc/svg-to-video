@@ -1,5 +1,8 @@
 import { formatRegistry } from './encoders/Registry';
-import { MEDIABUNNY_FORMATS } from './encoders/MediaBunnyEncoder';
+import { Mp4Format } from './encoders/formats/Mp4Format';
+import { WebmFormat } from './encoders/formats/WebmFormat';
+import { MkvFormat } from './encoders/formats/MkvFormat';
+import { MovFormat } from './encoders/formats/MovFormat';
 import { ApngFormat } from './encoders/ApngEncoder';
 import { GifFormat } from './encoders/GifEncoder';
 import { WebpFormat } from './encoders/WebpEncoder';
@@ -31,7 +34,10 @@ export const registerFormats = () => {
   // Check if already registered to avoid duplicates
   if (formatRegistry.getAllFormats().length > 0) return;
 
-  MEDIABUNNY_FORMATS.forEach((f) => formatRegistry.register(f));
+  formatRegistry.register(new Mp4Format());
+  formatRegistry.register(new WebmFormat());
+  formatRegistry.register(new MkvFormat());
+  formatRegistry.register(new MovFormat());
   formatRegistry.register(new WebpFormat());
   formatRegistry.register(new ApngFormat());
   formatRegistry.register(new GifFormat());

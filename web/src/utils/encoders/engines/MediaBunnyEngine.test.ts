@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { MediaBunnyEncoder, MEDIABUNNY_FORMATS } from './MediaBunnyEncoder';
-import type { EncoderCanvas, EncoderOptions } from './types';
-import * as Mediabunny from 'mediabunny';
+import { MediaBunnyEngine, canEncodeWithMediaBunny } from './MediaBunnyEngine';
+import type { EncoderCanvas, EncoderOptions } from '../types';
 
 const mockGetFirstEncodableVideoCodec = vi.fn();
 const mockOutputStart = vi.fn().mockResolvedValue(undefined);
@@ -9,6 +8,8 @@ const mockOutputFinalize = vi.fn().mockResolvedValue(undefined);
 const mockOutputCancel = vi.fn().mockResolvedValue(undefined);
 const mockSetMetadataTags = vi.fn();
 const mockAddVideoTrack = vi.fn();
+const mockCanvasSourceAdd = vi.fn().mockResolvedValue(undefined);
+let lastCanvasSourceOptions: Record<string, unknown> | null = null;
 
 vi.mock('mediabunny', () => {
   class MockOutputFormat {
@@ -27,7 +28,10 @@ vi.mock('mediabunny', () => {
     cancel = mockOutputCancel;
   }
   class MockCanvasSource {
-    add = vi.fn().mockResolvedValue(undefined);
+    add = mockCanvasSourceAdd;
+    constructor(_canvas: unknown, options: Record<string, unknown>) {
+      lastCanvasSourceOptions = options;
+    }
   }
   return {
     Mp4OutputFormat: class extends MockOutputFormat {},
@@ -60,18 +64,21 @@ const baseOptions: EncoderOptions = {
 
 const mockCanvas = {} as EncoderCanvas;
 
-describe('MediaBunnyFormat & MediaBunnyEncoder', () => {
+describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    lastCanvasSourceOptions = null;
     mockGetFirstEncodableVideoCodec.mockResolvedValue('vp9');
   });
 
-  it('probes prores for mov alpha and filters out non-prores codecs when transparent', async () => {
-    const mov = MEDIABUNNY_FORMATS.find((f) => f.id === 'mov')!;
-
+  it('probes prores for mov alpha and allows all codecs for opaque mov', async () => {
     mockGetFirstEncodableVideoCodec.mockResolvedValueOnce(null);
     await expect(
-      mov.isAlphaSupported({ width: 120, height: 80 })
+      canEncodeWithMediaBunny(
+        { container: 'mov', alphaCodecs: ['prores'] },
+        { width: 120, height: 80 },
+        true
+      )
     ).resolves.toBe(false);
     expect(mockGetFirstEncodableVideoCodec).toHaveBeenCalledWith(['prores'], {
       width: 120,
@@ -80,40 +87,40 @@ describe('MediaBunnyFormat & MediaBunnyEncoder', () => {
 
     mockGetFirstEncodableVideoCodec.mockResolvedValueOnce('prores');
     await expect(
-      mov.isAlphaSupported({ width: 120, height: 80 })
+      canEncodeWithMediaBunny(
+        { container: 'mov', alphaCodecs: ['prores'] },
+        { width: 120, height: 80 },
+        true
+      )
     ).resolves.toBe(true);
 
-    mockGetFirstEncodableVideoCodec.mockResolvedValueOnce(null);
-    await expect(
-      mov
-        .createEncoder()
-        .init({ ...baseOptions, isTransparent: true }, mockCanvas)
-    ).rejects.toThrow(
-      'No supported transparent video codec found for this format and resolution.'
-    );
-    expect(mockOutputStart).not.toHaveBeenCalled();
-
     mockGetFirstEncodableVideoCodec.mockResolvedValueOnce('avc');
-    await mov
-      .createEncoder()
-      .init({ ...baseOptions, isTransparent: false }, mockCanvas);
+    await expect(
+      canEncodeWithMediaBunny(
+        { container: 'mov', alphaCodecs: ['prores'] },
+        { width: 120, height: 80 },
+        false
+      )
+    ).resolves.toBe(true);
     expect(mockGetFirstEncodableVideoCodec).toHaveBeenLastCalledWith(
       ['avc', 'hevc', 'vp9', 'av1', 'vp8', 'prores'],
       { width: 120, height: 80 }
     );
-    expect(mockOutputStart).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects mp4 alpha without probing WebCodecs', async () => {
-    const mp4 = MEDIABUNNY_FORMATS.find((f) => f.id === 'mp4')!;
-
+  it('short-circuits probing and rejects transparent init when alphaCodecs is empty', async () => {
     await expect(
-      mp4.isAlphaSupported({ width: 120, height: 80 })
+      canEncodeWithMediaBunny(
+        { container: 'mp4', alphaCodecs: [] },
+        { width: 120, height: 80 },
+        true
+      )
     ).resolves.toBe(false);
     expect(mockGetFirstEncodableVideoCodec).not.toHaveBeenCalled();
 
+    const engine = new MediaBunnyEngine({ container: 'mp4', alphaCodecs: [] });
     await expect(
-      mp4.createEncoder().init(
+      engine.init(
         {
           ...baseOptions,
           format: 'mp4',
@@ -125,21 +132,16 @@ describe('MediaBunnyFormat & MediaBunnyEncoder', () => {
     ).rejects.toThrow(
       'No supported transparent video codec found for this format and resolution.'
     );
+    expect(mockOutputStart).not.toHaveBeenCalled();
   });
 
-  it('filters mkv codecs to alpha-capable codecs when isTransparent is true', async () => {
-    const mkv = MEDIABUNNY_FORMATS.find((f) => f.id === 'mkv')!;
-    const encoder = mkv.createEncoder();
+  it('filters mkv codecs to alphaCodecs when isTransparent is true', async () => {
+    const engine = new MediaBunnyEngine({
+      container: 'mkv',
+      alphaCodecs: ['vp9', 'av1', 'vp8'],
+    });
 
-    await expect(
-      mkv.isAlphaSupported({ width: 120, height: 80 })
-    ).resolves.toBe(true);
-    expect(mockGetFirstEncodableVideoCodec).toHaveBeenCalledWith(
-      ['vp9', 'av1', 'vp8'],
-      { width: 120, height: 80 }
-    );
-
-    await encoder.init(
+    await engine.init(
       {
         ...baseOptions,
         format: 'mkv',
@@ -149,18 +151,26 @@ describe('MediaBunnyFormat & MediaBunnyEncoder', () => {
       mockCanvas
     );
 
-    expect(mockGetFirstEncodableVideoCodec).toHaveBeenLastCalledWith(
+    expect(mockGetFirstEncodableVideoCodec).toHaveBeenCalledWith(
       ['vp9', 'av1', 'vp8'],
       { width: 120, height: 80 }
     );
+    expect(lastCanvasSourceOptions).toEqual({
+      codec: 'vp9',
+      bitrate: 1,
+      alpha: 'keep',
+    });
     expect(mockOutputStart).toHaveBeenCalledTimes(1);
   });
 
-  it('allows all container codecs for opaque mkv exports', async () => {
-    const mkv = MEDIABUNNY_FORMATS.find((f) => f.id === 'mkv')!;
-    const encoder = mkv.createEncoder();
+  it('uses all container codecs for opaque init and handles finalize/cancel lifecycle', async () => {
+    mockGetFirstEncodableVideoCodec.mockResolvedValueOnce('avc');
+    const engine = new MediaBunnyEngine({
+      container: 'mkv',
+      alphaCodecs: ['vp9', 'av1', 'vp8'],
+    });
 
-    await encoder.init(
+    await engine.init(
       {
         ...baseOptions,
         format: 'mkv',
@@ -174,45 +184,40 @@ describe('MediaBunnyFormat & MediaBunnyEncoder', () => {
       ['avc', 'hevc', 'vp9', 'av1', 'vp8', 'prores'],
       { width: 120, height: 80 }
     );
+    expect(lastCanvasSourceOptions).toEqual({
+      codec: 'avc',
+      bitrate: 1,
+      alpha: 'discard',
+    });
+
+    await engine.addFrame(500, 33);
+    expect(mockCanvasSourceAdd).toHaveBeenCalledWith(0.5, 0.033);
+
+    const blob = await engine.finalize();
+    expect(blob.type).toBe('video/x-matroska');
+    expect(mockOutputFinalize).toHaveBeenCalledTimes(1);
+
+    engine.cancel();
   });
 
-  it('throws a specific error when codec selector returns no encodable or matching transparent codec', async () => {
-    const emptyTransparentEncoder = new MediaBunnyEncoder(
-      new Mediabunny.Mp4OutputFormat(),
-      (_fmt, isTransparent) => (isTransparent ? [] : ['avc'])
-    );
+  it('throws clear errors when no encodable codec is found or canEncode throws', async () => {
+    mockGetFirstEncodableVideoCodec.mockResolvedValueOnce(null);
+    const engine = new MediaBunnyEngine({ container: 'webm' });
 
     await expect(
-      emptyTransparentEncoder.init(
-        { ...baseOptions, format: 'mkv', isTransparent: true },
+      engine.init(
+        { ...baseOptions, format: 'webm', isTransparent: true },
         mockCanvas
       )
     ).rejects.toThrow(
       'No supported transparent video codec found for this format and resolution.'
     );
-    expect(mockGetFirstEncodableVideoCodec).not.toHaveBeenCalled();
 
-    mockGetFirstEncodableVideoCodec.mockResolvedValueOnce(null);
-    const mkv = MEDIABUNNY_FORMATS.find((f) => f.id === 'mkv')!;
+    mockGetFirstEncodableVideoCodec.mockRejectedValueOnce(
+      new Error('probe err')
+    );
     await expect(
-      mkv
-        .createEncoder()
-        .init(
-          { ...baseOptions, format: 'mkv', isTransparent: true },
-          mockCanvas
-        )
-    ).rejects.toThrow(
-      'No supported transparent video codec found for this format and resolution.'
-    );
-    expect(mockOutputStart).not.toHaveBeenCalled();
-  });
-
-  it('keeps default MediaBunnyEncoder constructor backwards-compatible', async () => {
-    const encoder = new MediaBunnyEncoder(new Mediabunny.WebMOutputFormat());
-    await encoder.init(
-      { ...baseOptions, format: 'webm', isTransparent: true },
-      mockCanvas
-    );
-    expect(mockOutputStart).toHaveBeenCalledTimes(1);
+      canEncodeWithMediaBunny({ container: 'webm' }, { width: 120, height: 80 })
+    ).resolves.toBe(false);
   });
 });
