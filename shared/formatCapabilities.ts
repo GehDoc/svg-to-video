@@ -10,7 +10,7 @@ export interface FormatCapability {
   readonly needsColorKeying: boolean;
 }
 
-export const FORMAT_CAPABILITIES: Record<string, FormatCapability> = {
+export const FORMAT_CAPABILITIES = {
   mp4: {
     id: 'mp4',
     label: 'MP4',
@@ -55,6 +55,17 @@ export const FORMAT_CAPABILITIES: Record<string, FormatCapability> = {
     supportsLoop: true,
     needsColorKeying: false,
   },
+  webp: {
+    id: 'webp',
+    label: 'WebP',
+    extension: '.webp',
+    extensions: ['.webp'],
+    mimeType: 'image/webp',
+    supportsAlpha: true,
+    supportsMetadata: true,
+    supportsLoop: true,
+    needsColorKeying: false,
+  },
   mkv: {
     id: 'mkv',
     label: 'MKV',
@@ -77,21 +88,24 @@ export const FORMAT_CAPABILITIES: Record<string, FormatCapability> = {
     supportsLoop: false,
     needsColorKeying: false,
   },
-};
+} as const satisfies Record<string, FormatCapability>;
+
+export type FormatId = keyof typeof FORMAT_CAPABILITIES;
 
 export function getFormatCapability(
   formatOrExtension: string
 ): FormatCapability | undefined {
   if (!formatOrExtension) return undefined;
   const rawKey = formatOrExtension.toLowerCase().trim();
-  if (FORMAT_CAPABILITIES[rawKey]) {
-    return FORMAT_CAPABILITIES[rawKey];
+  const capabilityMap: Record<string, FormatCapability> = FORMAT_CAPABILITIES;
+  if (Object.hasOwn(capabilityMap, rawKey)) {
+    return capabilityMap[rawKey];
   }
 
   const cleanKey = rawKey.startsWith('.') ? rawKey.slice(1) : rawKey;
   const extKey = rawKey.startsWith('.') ? rawKey : `.${rawKey}`;
 
-  for (const cap of Object.values(FORMAT_CAPABILITIES)) {
+  for (const cap of Object.values(capabilityMap)) {
     if (
       cap.id === cleanKey ||
       cap.extensions.includes(extKey) ||
