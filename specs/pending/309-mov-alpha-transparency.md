@@ -40,11 +40,20 @@ Resolve the Web Studio transparent MOV black-background bug by encapsulating Web
       - `init()` fails fast before instantiating `BufferTarget`/`Output` if `options.isTransparent && !this.supportsAlpha`.
       - When `options.isTransparent && this.transparentCodecs`, `init()` filters `this.outputFormat.getSupportedVideoCodecs()` by `this.transparentCodecs`, short-circuiting if empty and throwing an actionable error (`'No supported transparent video codec found for this format and resolution.'`) if `getFirstEncodableVideoCodec(...)` returns `null`.
     - `createEncodingWorkerHandler` (`encoding.worker.ts`) and `MainThreadEncodingSession.init()` (`encodingWorkerClient.ts`) generically reject `options.isTransparent && !format.supportsAlpha` before initializing any encoder or canvas.
-  - **Format-Agnostic Web Studio UI (`ConfigPanel.tsx`, `FormatSelector.tsx`, `LandingView.tsx`, `SuccessView.tsx`)**:
+  - **Format-Agnostic Web Studio UI & Format Presentation (`ConfigPanel.tsx`, `FormatSelector.tsx`, `LandingView.tsx`, `SuccessView.tsx`)**:
     - `FormatSelector` automatically places `MOV` under the `Standard` `<optgroup>` because its registered `VideoFormat.supportsAlpha` is `false`.
     - `ConfigPanel` disables `Transparent Background` for formats with `!isTransparencySupported(format)` (auto-resetting `isTransparent` to `false` via `handleFormatChange`) and reuses its existing conditional hint slot (`{!isTransparencySupported(format) && <p ...>}`), displaying `currentFormatInfo?.alphaUnsupportedReason ?? 'Transparency only supported for formats with alpha channel support.'` with zero format-ID checks.
-    - `LandingView` updates `FORMAT_BADGE_SUBTITLES.mov` and the `Alpha Channel Transparency` highlight card copy to match Web Studio alpha formats accurately.
+    - `LandingView` updates the Web Studio hero format presentation:
+      - `FORMAT_BADGE_SUBTITLES.mov`: `'QuickTime / Alpha'` ➔ `'QuickTime / H.264'` (matching `mp4: 'H.264'`).
+      - `Alpha Channel Transparency` highlight card: `'Full 8-bit alpha support for WebM, MKV, WebP, and aPNG, plus indexed GIF transparency (transparent MOV via CLI/MCP).'`
     - `SuccessView` tracks `<video>` playback/decode errors via `onError` (`previewErrorUrl: string | null`). When `previewErrorUrl === renderedUrl`, replace `<video>` inside `.success-preview` with an accessible inline notice (`role="status"`, rendered on an opaque `var(--panel)` surface for readable contrast even when `isTransparent` is true) explaining that browser preview is unavailable for this format/codec and prompting the user to download `fileName` for local playback.
+  - **Public Documentation, Format Comparison Table & SEO Surfaces**:
+    - `docs/data/formats.json` (rendered into Web Studio's `#formats` comparison table via `SeoContent.tsx`): update the `MOV` entry to accurately reflect both surfaces (`codec`: `'H.264 / VP9 (Web) • PNG RGBA (CLI)'`, `transparency`: `'CLI / MCP Only (PNG RGBA)'`, `bestFor`: `'macOS / Apple ecosystem, QuickTime, NLE editing pipelines (CLI alpha)'`, `description`: `'QuickTime container tailored for creative suites. Web Studio exports opaque MOV via WebCodecs; CLI and MCP support lossless RGBA PNG transparency.'`).
+    - `docs/FAQ.md`: update the Web Studio transparency FAQ (`Select WebM, MKV, WebP, aPNG, or GIF in the Web Studio; use CLI or MCP for transparent PNG-in-MOV`).
+    - `README.md`: update `<!-- seo:why:start -->` `Transparent Backgrounds` bullet (`WebM, MKV, WebP, or aPNG`, plus `MOV` via CLI/MCP) so both GitHub README and Web Studio's `Why Use SVG to Video?` section match.
+    - `docs/CLI.md` & `docs/MCP.md`: clarify that CLI/MCP transparent `mov` uses lossless `-c:v png -pix_fmt rgba` (noting Web Studio `mov` is opaque).
+    - `docs/ARCHITECTURE.md`: document CLI `MovFormatGenerator` (`png`/`rgba` vs `libx264`/`yuv420p`) and Web Studio `MEDIABUNNY_FORMATS` (`mov` opaque override + `mkv` `transparentCodecs`).
+    - `web/src/app/layout.tsx` (`jsonLd.featureList`), `web/public/llms.txt`, and `web/src/components/SeoFallback.tsx`: align transparency format lists with Web vs CLI/MCP behavior.
 - **State Architecture & Source of Truth**:
   - `shared/formatCapabilities.ts` remains the clean baseline capability registry; Web Studio-specific encoder constraints live exclusively in the `MEDIABUNNY_FORMATS` format declarations (`MediaBunnyEncoder.ts`).
   - `SuccessView` derives `hasPreviewError = previewErrorUrl === renderedUrl`, guaranteeing atomic reset whenever `renderedUrl` changes without effect-based state synchronization.
@@ -102,6 +111,7 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs Engineer (`0204c79c-
   - [ ] Audit `docs/SECURITY.md` and `docs/ANALYTICS.md` (verify no changes needed or update if applicable)
   - [ ] Audit `web/src/app/layout.tsx` (`jsonLd.featureList`), `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `web/package.json` (`description`), and root `package.json` keywords/descriptions for MOV transparency accuracy
   - [ ] Regenerate SEO JSON via `npm run generate:seo -w web` and run `generate-seo-data.test.ts`
+  - [ ] Refresh affected `Studio.spec.tsx` visual baselines (`npm run test:visual:update -w web`) after `LandingView` format presentation copy updates
 - [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
   - [ ] State atomicity verified (single source of truth, atomic reset, no loose duplicate setters)
   - [ ] CSS hygiene verified (zero `!important` in modified/added CSS, semantic variables from `index.scss`)
@@ -120,7 +130,7 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs Engineer (`0204c79c-
 
 - [ ] Shared & Web Unit Tests: `npm run test:unit` (including `shared/formatCapabilities.test.ts`, `discoverFormats.test.ts`, `isTransparencySupported.test.ts`, `MediaBunnyEncoder.test.ts`, `encodingWorkerClient.test.ts`, `ConfigPanel.test.tsx`, `FormatSelector.test.tsx`, `SuccessView.test.tsx`)
 - [ ] CLI Integration Tests: `npm run test:cli` (verifying transparent MOV `png`/`rgba` and opaque MOV `libx264`/`yuv420p`)
-- [ ] Web Studio E2E Tests: `npm run test:web -w web` (verifying MOV transparency control disabled and opaque MOV export)
+- [ ] Web Studio E2E & Visual Tests: `npm run test:web -w web` and `npm run test:visual -w web` (verifying MOV transparency control disabled, opaque MOV export, and `LandingView` visual snapshots)
 - [ ] Build, Lint, Format & Type-check: `npm run check:fast`, `npm run build`, `npm run build -w web`
 
 ## 🕵️ Subagent PR Review
@@ -169,3 +179,4 @@ _Reviewed by: Pending (N/A unless parser/renderer/subprocess surface changes)_
 - _2026-12-13: Completed Subagent Spec Review (`d7d54655-d10d-44e2-8616-9815bebc4011`); addressed Blocker #1._
 - _2026-12-13: Refactored strategy to keep `shared/formatCapabilities.ts` clean and encapsulate all WebCodecs/Mediabunny overrides strictly inside `MEDIABUNNY_FORMATS` declaration objects; verified `mediabunny@1.66.6` (latest `1.66.7`) and `@mediabunny/prores` decoder-only status._
 - _2026-12-13: Completed fresh Subagent Spec Review (`0204c79c-7475-402d-a9bb-0f8d3b1925c3`); incorporated Recommendations 1–3 into Strategy and Task List._
+- _2026-12-13: Detailed exact Web Studio format presentation (`LandingView`, `SeoContent` / `docs/data/formats.json`) and documentation/SEO updates plus `Studio.spec.tsx` visual baseline refresh._
