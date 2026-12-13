@@ -24,20 +24,6 @@ export class FormatRegistry {
   public getAllFormats(): VideoFormat[] {
     return Array.from(this.formats.values());
   }
-
-  public async discoverSupportedFormats(resolution: {
-    width: number;
-    height: number;
-  }): Promise<VideoFormat[]> {
-    const all = this.getAllFormats();
-    const results = await Promise.all(
-      all.map(async (f) => {
-        const supported = await f.isSupported(resolution);
-        return supported ? f : null;
-      })
-    );
-    return results.filter((f): f is VideoFormat => f !== null);
-  }
 }
 
 export const formatRegistry = FormatRegistry.getInstance();

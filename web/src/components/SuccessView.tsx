@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Button } from './Button/Button';
 import { StarButton } from './StarButton';
+import { SuccessPreview } from './SuccessPreview';
 import { FaHeart, FaCopy, FaCheck, FaTimes } from 'react-icons/fa';
 import { trackEvent } from '../utils/analytics';
 import pkg from '../../package.json';
 import { copyDataUrl } from '../utils/clipboard';
-import { isImageMimeType } from '../utils/discoverFormats';
 import './SuccessView.scss';
 
 interface SuccessViewProps {
@@ -67,8 +67,6 @@ export const SuccessView = ({
     return <FaCopy />;
   };
 
-  const isImage = isImageMimeType(mimeType);
-
   return (
     <div className="success-card">
       <header className="success-header">
@@ -80,25 +78,13 @@ export const SuccessView = ({
           {fileName} • {fileSize}
         </p>
       </header>
-      <div
-        className={`success-preview ${isTransparent ? 'success-preview--transparent' : ''}`.trim()}
-      >
-        {isImage ? (
-          <img src={renderedUrl} alt="Rendered animation preview" />
-        ) : (
-          <video
-            src={renderedUrl}
-            controls
-            autoPlay
-            loop={loop !== false}
-            preload="none"
-            data-testid="video-preview"
-          >
-            <track kind="captions" srcLang="en" label="English" default />
-            Your browser does not support the video tag.
-          </video>
-        )}
-      </div>
+      <SuccessPreview
+        fileName={fileName}
+        renderedUrl={renderedUrl}
+        mimeType={mimeType}
+        isTransparent={isTransparent}
+        loop={loop}
+      />
       <div className="success-actions">
         <Button variant="primary" onClick={onDownload}>
           Download

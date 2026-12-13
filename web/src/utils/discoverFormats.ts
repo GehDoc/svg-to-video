@@ -1,19 +1,25 @@
 import { formatRegistry } from './encoders/Registry';
-import { MEDIABUNNY_FORMATS } from './encoders/MediaBunnyEncoder';
+import { Mp4Format } from './encoders/formats/Mp4Format';
+import { WebmFormat } from './encoders/formats/WebmFormat';
+import { MkvFormat } from './encoders/formats/MkvFormat';
+import { MovFormat } from './encoders/formats/MovFormat';
 import { ApngFormat } from './encoders/ApngEncoder';
 import { GifFormat } from './encoders/GifEncoder';
 import { WebpFormat } from './encoders/WebpEncoder';
 
-export interface VideoFormat {
+export interface StaticFormatMetadata {
   id: string;
   label: string;
   extension: string;
   mimeType: string;
-  supportsAlpha: boolean;
   supportsMetadata: boolean;
   supportsLoop: boolean;
   needsColorKeying: boolean;
-  isSupported?: boolean;
+}
+
+export interface DiscoveredVideoFormat extends StaticFormatMetadata {
+  supportsAlpha: boolean;
+  isSupported: boolean;
 }
 
 /**
@@ -31,13 +37,16 @@ export const registerFormats = () => {
   // Check if already registered to avoid duplicates
   if (formatRegistry.getAllFormats().length > 0) return;
 
-  MEDIABUNNY_FORMATS.forEach((f) => formatRegistry.register(f));
+  formatRegistry.register(new Mp4Format());
+  formatRegistry.register(new WebmFormat());
+  formatRegistry.register(new MkvFormat());
+  formatRegistry.register(new MovFormat());
   formatRegistry.register(new WebpFormat());
   formatRegistry.register(new ApngFormat());
   formatRegistry.register(new GifFormat());
 };
 
-export const getFormatById = (id: string): VideoFormat | undefined => {
+export const getFormatById = (id: string): StaticFormatMetadata | undefined => {
   registerFormats();
   const format = formatRegistry.getFormat(id);
   if (!format) return undefined;
@@ -47,7 +56,6 @@ export const getFormatById = (id: string): VideoFormat | undefined => {
     label: format.label,
     extension: format.extension,
     mimeType: format.mimeType,
-    supportsAlpha: format.supportsAlpha,
     supportsMetadata: format.supportsMetadata,
     supportsLoop: format.supportsLoop,
     needsColorKeying: format.needsColorKeying,
@@ -67,7 +75,7 @@ export const isImageMimeType = (mimeType: string): boolean => {
 export const discoverFormats = async (resolution?: {
   width: number;
   height: number;
-}): Promise<VideoFormat[]> => {
+}): Promise<DiscoveredVideoFormat[]> => {
   registerFormats();
   const formats = formatRegistry.getAllFormats();
   const res =
@@ -77,18 +85,16 @@ export const discoverFormats = async (resolution?: {
 
   return Promise.all(
     formats.map(async (f) => {
-      let isSupported: boolean;
-      try {
-        isSupported = await f.isSupported(res);
-      } catch {
-        isSupported = false;
-      }
+      const [isSupported, supportsAlpha] = await Promise.all([
+        f.isSupported(res).catch(() => false),
+        f.isAlphaSupported(res).catch(() => false),
+      ]);
       return {
         id: f.id,
         label: f.label,
         extension: f.extension,
         mimeType: f.mimeType,
-        supportsAlpha: f.supportsAlpha,
+        supportsAlpha,
         supportsMetadata: f.supportsMetadata,
         supportsLoop: f.supportsLoop,
         needsColorKeying: f.needsColorKeying,

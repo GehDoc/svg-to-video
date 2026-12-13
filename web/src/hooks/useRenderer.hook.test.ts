@@ -72,6 +72,7 @@ describe('useRenderer hook', () => {
     needsColorKeying: false,
     createEncoder: vi.fn().mockReturnValue(mockEncoder),
     isSupported: vi.fn().mockResolvedValue(true),
+    isAlphaSupported: vi.fn().mockResolvedValue(false),
   };
 
   const defaultSettings: RenderSettings = {
@@ -90,6 +91,7 @@ describe('useRenderer hook', () => {
     vi.clearAllMocks();
     vi.mocked(formatRegistry.getFormat).mockReturnValue(mockFormat);
     vi.mocked(mockFormat.isSupported).mockResolvedValue(true);
+    vi.mocked(mockFormat.isAlphaSupported).mockResolvedValue(false);
     vi.mocked(mockRenderer.loadSource).mockResolvedValue(undefined);
     vi.mocked(mockRenderer.seek).mockResolvedValue(undefined);
   });
@@ -317,6 +319,35 @@ describe('useRenderer hook', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('rejects transparent render before loadSource when format.isAlphaSupported resolves false', async () => {
+    const movFormat: VideoFormat = {
+      ...mockFormat,
+      id: 'mov',
+      label: 'MOV',
+      extension: '.mov',
+      mimeType: 'video/quicktime',
+      supportsAlpha: true,
+      isAlphaSupported: vi.fn().mockResolvedValue(false),
+    };
+    vi.mocked(formatRegistry.getFormat).mockReturnValue(movFormat);
+
+    const rendererRef = { current: mockRenderer };
+    const { result } = renderHook(() =>
+      useRenderer(rendererRef as React.RefObject<AnimationRendererHandle>)
+    );
+
+    await expect(
+      result.current.render(sampleSource, {
+        ...defaultSettings,
+        format: 'mov',
+        isTransparent: true,
+      })
+    ).rejects.toThrow(
+      'Format "mov" does not support alpha transparency in this encoder.'
+    );
+    expect(mockRenderer.loadSource).not.toHaveBeenCalled();
   });
 
   it('rejects render with a clear error when rendererRef is not mounted', async () => {

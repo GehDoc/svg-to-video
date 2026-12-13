@@ -2,13 +2,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { FormatSelector } from './FormatSelector';
-import type { VideoFormat } from '../../utils/discoverFormats';
+import type { DiscoveredVideoFormat } from '../../utils/discoverFormats';
 
 describe('FormatSelector', () => {
   afterEach(() => {
     cleanup();
   });
-  const mockFormats: VideoFormat[] = [
+  const mockFormats: DiscoveredVideoFormat[] = [
     {
       id: 'webm',
       label: 'WebM',
@@ -18,6 +18,7 @@ describe('FormatSelector', () => {
       extension: '.webm',
       mimeType: 'video/webm',
       needsColorKeying: false,
+      isSupported: true,
     },
     {
       id: 'mp4',
@@ -28,6 +29,7 @@ describe('FormatSelector', () => {
       extension: '.mp4',
       mimeType: 'video/mp4',
       needsColorKeying: false,
+      isSupported: true,
     },
     {
       id: 'apng',
@@ -38,6 +40,7 @@ describe('FormatSelector', () => {
       extension: '.png',
       mimeType: 'image/png',
       needsColorKeying: false,
+      isSupported: true,
     },
     {
       id: 'gif',
@@ -48,6 +51,18 @@ describe('FormatSelector', () => {
       extension: '.gif',
       mimeType: 'image/gif',
       needsColorKeying: true,
+      isSupported: true,
+    },
+    {
+      id: 'mov',
+      label: 'MOV',
+      supportsAlpha: false,
+      supportsMetadata: true,
+      supportsLoop: false,
+      extension: '.mov',
+      mimeType: 'video/quicktime',
+      needsColorKeying: false,
+      isSupported: true,
     },
   ];
 
@@ -73,6 +88,7 @@ describe('FormatSelector', () => {
       groups[1].querySelectorAll('option')
     ).map((o) => o.value);
     expect(standardOptions).toContain('mp4');
+    expect(standardOptions).toContain('mov');
   });
 
   it('should call onChange when selection changes', () => {
@@ -93,7 +109,7 @@ describe('FormatSelector', () => {
   });
 
   it('should disable unsupported options and show hint text below selector', () => {
-    const formatsWithUnsupported: VideoFormat[] = [
+    const formatsWithUnsupported: DiscoveredVideoFormat[] = [
       {
         id: 'webm',
         label: 'WebM',

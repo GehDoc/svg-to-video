@@ -194,9 +194,9 @@ To add a new output format across CLI and Web Studio:
 
 #### 1. Web Studio Format Registry (`web/src/utils/encoders/`)
 
-- **Encoder Implementation**: Create a new encoder class (if needed) in `web/src/utils/encoders/` implementing `VideoEncoder`.
-- **Format Factory**: Implement a `VideoFormat` class (extending `BaseFormat`).
-- **Registration**: Register format instances in `web/src/utils/discoverFormats.ts`.
+- **Single-Format Encoders & Formats (`encoders/{Apng,Gif,Webp}Encoder.ts`)**: Dedicated standalone image encoders and their matching `BaseFormat` implementations live together 1-to-1.
+- **Multi-Container Engines & Formats (`encoders/engines/` + `encoders/formats/`)**: Shared adapters (e.g., `engines/MediaBunnyEngine.ts` encapsulating `mediabunny`) sit behind an anti-corruption boundary, while each container format (`formats/{Mp4,Webm,Mkv,Mov}Format.ts`) implements `BaseFormat` and remains independently swappable.
+- **Discovery & Registration (`web/src/utils/discoverFormats.ts` & `useDiscoveredFormats.ts`)**: Registers all formats in `formatRegistry`, separates `StaticFormatMetadata` (`getFormatById`) from runtime-probed `DiscoveredVideoFormat` (`discoverFormats` probing `isSupported` + `isAlphaSupported`), and shares one probe result across `Studio` and `ConfigPanel`.
 
 ```typescript
 // Example: web/src/utils/discoverFormats.ts
@@ -236,7 +236,7 @@ Animated image formats (`webp`, `gif`, `apng`) declare `supportsLoop: true` in `
 ### Handling Transparency (Alpha Channel)
 
 - **Canvas Initialization**: Always use `canvas.getContext('2d', { alpha: true })` for transparency support. For non-transparent exports, explicitly fill the background with the chosen color.
-- **Encoder Configuration**: When using transparency, ensure `alpha: 'keep'` is passed to the `CanvasSource` configuration.
+- **Encoder Configuration**: When using transparency, ensure `alpha: 'keep'` is passed to the `CanvasSource` configuration. In Web Studio, `web/src/utils/encoders/engines/MediaBunnyEngine.ts` isolates all `mediabunny` imports behind a clean anti-corruption adapter (`MediaBunnyEngine` and `canEncodeWithMediaBunny`), while dedicated format classes under `web/src/utils/encoders/formats/` (`Mp4Format`, `WebmFormat`, `MkvFormat`, `MovFormat`) declare each container's Web Studio capabilities (`Mp4Format` disables alpha via `BaseFormat`; `WebmFormat` probes WebM codecs; `MkvFormat` constrains transparent exports to Matroska-interoperable `vp9`/`av1`/`vp8`; `MovFormat` constrains alpha probing to `prores` because `IsobmffMuxer` drops `packet.sideData.alpha`). Each format remains independently swappable (e.g., plugging a dedicated ProRes WASM encoder into `MovFormat`), keeping `shared/formatCapabilities.ts` pure for CLI/MCP `MovFormatGenerator` (`-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le`).
 - **GIF Transparency & Dithering**: The Web Studio's `GifEncoder` streams frames with an optimal palette reservation and dithering strategy:
   - **Streaming Palette Quantization ($O(1)$ Frame RAM)**: Rather than buffering all decoded RGBA frames in memory, `GifEncoder` quantizes and encodes each frame incrementally during `addFrame()`. When transparency is enabled, opaque pixels ($\alpha \ge 128$) for the current frame are quantized using `rgb565` into up to 255 color slots, reserving index 0 for fully transparent `rgba(0,0,0,0)`. Transparent pixels ($\alpha < 128$) map directly to index 0, eliminating intermediate semi-transparent alpha pollution and edge flickering. Frame 0 writes the Global Color Table while subsequent frames attach per-frame Local Color Tables using a fresh per-frame `colorCache`—trading a small per-frame palette header for bounded $O(1)$ frame memory on long or high-resolution exports.
   - **Deterministic Bayer Ordered Dithering**: `GifEncoder` implements `applyBayerPalette` using an 8x8 Bayer dithering matrix and RGB memoization cache. Unlike Floyd-Steinberg error diffusion (which causes temporal flickering and crawling pixels in animations), ordered Bayer dithering applies deterministic spatial dispersion to smooth subtle gradients without frame-to-frame noise.
@@ -258,7 +258,7 @@ To verify if an export correctly contains an alpha channel:
 
 The project supports embedding custom Title and Comment/Description metadata across output formats:
 
-- **Video Formats (MP4, WebM, MKV, MOV)**: Managed via `MediaBunnyEncoder.ts`, passing metadata tags directly to the Mediabunny container multiplexer.
+- **Video Formats (MP4, WebM, MKV, MOV)**: Managed via per-format classes backed by `engines/MediaBunnyEngine.ts`, passing metadata tags directly to the Mediabunny container multiplexer.
 - **Animated WebP (`webp`)**: Implemented in `shared/webpMuxer.ts` (`muxAnimatedWebp` & `injectWebpMetadata`). Encodes each Web Studio frame natively via `OffscreenCanvas.convertToBlob({ type: 'image/webp' })` (with `HTMLCanvasElement.toBlob` fallback), deduplicates container-level `ICCP` profiles, stitches frames into `VP8X` + `ANIM` + `ANMF` chunks (`0x03` dispose/no-blend flags for clean alpha), and embeds standard Adobe `XMP ` (`dc:title` / `dc:description`) metadata across both CLI post-processing and Web Studio.
 - **Animated PNG (aPNG)**: Implemented in `injectApngMetadata` (`ApngEncoder.ts`). Injects standard PNG `tEXt` chunks (`Title` and `Description`) into the binary buffer immediately after the `IHDR` chunk, calculating IEEE 802.3 CRC-32 checksums for each chunk.
 - **GIF**: Implemented in `injectGifMetadata` (`GifEncoder.ts`). Combines Title and Comment into a single text payload and injects a GIF89a Comment Extension block (`0x21 0xFE` with 255-byte sub-block chunking) directly before the GIF trailer byte (`0x3B`).
@@ -269,7 +269,7 @@ Web Studio keeps the React UI thread responsive during long exports by offloadin
 
 - **Dedicated Worker Pipeline (`web/src/workers/encoding.worker.ts`)**: When `Worker` and `OffscreenCanvas` are available, `WorkerEncodingSession` spawns a module Worker (`type: 'module'`), registers formats via the DOM-free `registerFormats()` helper (`web/src/utils/discoverFormats.ts`), and transfers each captured `ImageBitmap` zero-copy into the Worker (`ADD_FRAME`). The Worker composites frames onto an `OffscreenCanvas` using the shared pure `compositeFrame` helper and closes every `ImageBitmap` in a `finally` block.
 - **Hold Frame Reuse**: For trailing hold frames, `useRenderer` sends `PREPARE_HOLD` once with the final `ImageBitmap` (composited onto `OffscreenCanvas` and immediately closed) followed by lightweight `ADD_HOLD_FRAME` requests with zero extra IPC bitmap transfers.
-- **Finalize & Deterministic Teardown**: `FINALIZE` transfers the finished output `ArrayBuffer` zero-copy back to the main thread (`FINALIZE_OK`), shrinks `OffscreenCanvas` to `0x0`, and terminates the Worker. Cancellation (`cancel()`), errors, or React hook unmount (`dispose()`) reject pending IPC requests cleanly and invoke `worker.terminate()` plus `MediaBunnyEncoder` `Output.cancel()` / `ApngEncoder` buffer clearing so GPU bitmaps and codecs never leak. When Workers or `OffscreenCanvas` are unavailable (such as JSDOM unit tests), `createEncodingSession()` falls back transparently to `MainThreadEncodingSession`.
+- **Finalize & Deterministic Teardown**: `FINALIZE` transfers the finished output `ArrayBuffer` zero-copy back to the main thread (`FINALIZE_OK`), shrinks `OffscreenCanvas` to `0x0`, and terminates the Worker. Cancellation (`cancel()`), errors, or React hook unmount (`dispose()`) reject pending IPC requests cleanly and invoke `worker.terminate()` plus `MediaBunnyEngine` `Output.cancel()` / `ApngEncoder` buffer clearing so GPU bitmaps and codecs never leak. When Workers or `OffscreenCanvas` are unavailable (such as JSDOM unit tests), `createEncodingSession()` falls back transparently to `MainThreadEncodingSession`.
 
 ### UI Dependency Logic
 
@@ -379,9 +379,10 @@ Puppeteer (headless Chrome)
 
 The CLI format generators implement rate-control strategies suited to each output format:
 
-1. **H.264 Video (`MP4`, `MKV`, `MOV`)**:
-   - **Constant Rate Factor (CRF)**: Used by default (`-crf 20`) or when `--crf <val>` is set. Focuses on perceptual visual quality.
+1. **H.264 / ProRes 4444 Video (`MP4`, `MKV`, `MOV`)**:
+   - **Constant Rate Factor (CRF)**: Used by default (`-crf 20`) or when `--crf <val>` is set for opaque `libx264` (`yuv420p`) exports. Focuses on perceptual visual quality.
    - **Target Bitrate**: When `--bitrate <rate>` is supplied without `--crf`, `-crf` is omitted and `-b:v <rate>` is emitted, allowing `libx264` to encode cleanly in target average bitrate mode without rate-control conflicts.
+   - **Transparent MOV (`--transparent`)**: `MovFormatGenerator` switches to `-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le` (`ap4h`) for Apple ProRes 4444 alpha channel preservation.
 2. **VP9 Video (`WebM`, `MKV`)**:
    - **Constant Quality Mode**: When `--crf <val>` is supplied without bitrate, FFmpeg requires `-crf <val> -b:v 0` to uncap bitrate and enable true constant quality.
    - **Target Bitrate / Constrained Quality**: When `--bitrate` is specified, `-b:v <rate>` is set. If both are passed, VP9 runs in standard Constrained Quality (CQ) mode.

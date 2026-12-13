@@ -54,6 +54,15 @@ export interface VideoFormat {
   isSupported(resolution: { width: number; height: number }): Promise<boolean>;
 
   /**
+   * Checks if alpha transparency is supported for this format at the given resolution
+   * in the current browser environment.
+   */
+  isAlphaSupported(resolution: {
+    width: number;
+    height: number;
+  }): Promise<boolean>;
+
+  /**
    * Returns true if this format requires color keying for transparency.
    */
   readonly needsColorKeying: boolean;
@@ -96,4 +105,15 @@ export abstract class BaseFormat implements VideoFormat {
   }): Promise<boolean> {
     return true; // Most formats work everywhere; MediaBunny will override this.
   }
+
+  async isAlphaSupported(_resolution: {
+    width: number;
+    height: number;
+  }): Promise<boolean> {
+    return this.supportsAlpha;
+  }
+}
+
+export function formatAlphaUnsupportedError(formatId: string): string {
+  return `Format "${formatId}" does not support alpha transparency in this encoder.`;
 }

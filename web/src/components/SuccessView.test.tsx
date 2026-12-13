@@ -239,3 +239,50 @@ test('SuccessView renders img tag for png/gif (image/ MIME types)', () => {
   expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:test.gif');
   expect(screen.queryByTestId('video-preview')).not.toBeInTheDocument();
 });
+
+test('SuccessView shows browser preview fallback notice on video error and resets on new URL', () => {
+  const { container, rerenderWithProviders } = renderWithProviders(
+    <SuccessView
+      fileName="animation.mov"
+      fileSize="1.5 MB"
+      renderedUrl="blob:mov-1"
+      mimeType="video/quicktime"
+      format="mov"
+      inputFormat="svg"
+      isTransparent={true}
+      onDownload={vi.fn()}
+      onBack={vi.fn()}
+    />
+  );
+
+  const preview = container.querySelector('.success-preview');
+  expect(preview).toHaveClass('success-preview--transparent');
+
+  fireEvent.error(screen.getByTestId('video-preview'));
+
+  const fallback = screen.getByRole('status');
+  expect(fallback).toHaveTextContent(
+    /Browser preview is unavailable for this video format/i
+  );
+  expect(fallback).toHaveTextContent(/animation\.mov/i);
+  expect(screen.queryByTestId('video-preview')).not.toBeInTheDocument();
+  expect(preview).toHaveClass('success-preview--transparent');
+
+  rerenderWithProviders(
+    <SuccessView
+      fileName="animation.webm"
+      fileSize="1.1 MB"
+      renderedUrl="blob:webm-2"
+      mimeType="video/webm"
+      format="webm"
+      inputFormat="svg"
+      isTransparent={true}
+      onDownload={vi.fn()}
+      onBack={vi.fn()}
+    />
+  );
+
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  expect(screen.getByTestId('video-preview')).toBeInTheDocument();
+  expect(preview).toHaveClass('success-preview--transparent');
+});

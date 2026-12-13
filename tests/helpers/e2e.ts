@@ -42,7 +42,7 @@ export const getProbeMetadata = (filePath: string): Record<string, string> => {
       '-select_streams',
       'v:0',
       '-show_entries',
-      'stream=width,height,pix_fmt:format=duration:format_tags:stream_tags',
+      'stream=width,height,pix_fmt,codec_name:format=duration:format_tags:stream_tags',
       '-of',
       'default=noprint_wrappers=1:nokey=0',
       filePath,

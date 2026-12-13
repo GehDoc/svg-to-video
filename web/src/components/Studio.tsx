@@ -11,7 +11,7 @@ import { getMimeTypeById } from '../utils/discoverFormats';
 import { getMaxInputBytesForProvider } from '../utils/inputFiles';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 import type { SamplePreset } from '../utils/samples';
-import { formatRegistry } from '../utils/encoders/Registry';
+import { useDiscoveredFormats } from '../hooks/useDiscoveredFormats';
 import { Header } from './Header';
 import { HeroStrip } from './HeroStrip';
 import { ConfigPanel } from './ConfigPanel';
@@ -76,47 +76,34 @@ export const Studio = () => {
     });
   }, [originalDim, preset, scale]);
 
-  useEffect(() => {
-    let ignore = false;
+  const discoveredFormats = useDiscoveredFormats(targetDim);
 
+  useEffect(() => {
     if (!inputSource) {
       return;
     }
 
-    const checkSupport = async () => {
-      const { width, height } = targetDim;
-      if (
-        width > MAX_WEB_DIMENSION ||
-        height > MAX_WEB_DIMENSION ||
-        width * height > MAX_WEB_PIXELS
-      ) {
-        if (!ignore) {
-          setSupportError(
-            `Target resolution ${width}x${height} exceeds safe browser canvas memory limits (${MAX_WEB_DIMENSION}px max side). Reduce Scale or select 1080p/720p.`
-          );
-        }
-        return;
-      }
+    const { width, height } = targetDim;
+    if (
+      width > MAX_WEB_DIMENSION ||
+      height > MAX_WEB_DIMENSION ||
+      width * height > MAX_WEB_PIXELS
+    ) {
+      setSupportError(
+        `Target resolution ${width}x${height} exceeds safe browser canvas memory limits (${MAX_WEB_DIMENSION}px max side). Reduce Scale or select 1080p/720p.`
+      );
+      return;
+    }
 
-      const formatObj = formatRegistry.getFormat(format);
-
-      if (formatObj) {
-        const isSupported = await formatObj.isSupported({ width, height });
-        if (!ignore) {
-          setSupportError(
-            isSupported
-              ? null
-              : `The selected format is not supported at ${width}x${height} in this browser.`
-          );
-        }
-      }
-    };
-
-    checkSupport();
-    return () => {
-      ignore = true;
-    };
-  }, [format, targetDim, inputSource, setSupportError]);
+    const currentFormatObj = discoveredFormats.find((f) => f.id === format);
+    if (currentFormatObj) {
+      setSupportError(
+        currentFormatObj.isSupported
+          ? null
+          : `The selected format is not supported at ${width}x${height} in this browser.`
+      );
+    }
+  }, [discoveredFormats, format, targetDim, inputSource, setSupportError]);
 
   const validationError = useMemo(() => {
     if (!inputSource) return supportError;
@@ -393,6 +380,7 @@ export const Studio = () => {
               onOpenSamples={() => handleOpenSamples('config-source')}
               onClearSvg={() => handleHome('config-source')}
               onUploadError={setUploadError}
+              discoveredFormats={discoveredFormats}
             />
             <MonitorPanel
               inputSource={inputSource}

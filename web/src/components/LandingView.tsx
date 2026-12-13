@@ -15,7 +15,7 @@ const FORMAT_BADGE_SUBTITLES: Record<FormatId, string> = {
   apng: 'RGBA PNG',
   gif: 'GIF89a',
   mkv: 'Matroska / Alpha',
-  mov: 'QuickTime / Alpha',
+  mov: 'QuickTime / H.264',
 };
 
 const DISPLAY_FORMAT_ORDER: readonly FormatId[] = [
@@ -85,8 +85,8 @@ export const LandingView = ({ onSelectSample }: LandingViewProps) => {
               <div className="highlight-text">
                 <h4>Alpha Channel Transparency</h4>
                 <p>
-                  Full 8-bit alpha support for WebM, MKV, MOV, WebP, and aPNG,
-                  plus indexed GIF transparency.
+                  Full 8-bit alpha support for WebM, MKV, WebP, and aPNG, plus
+                  indexed GIF transparency (transparent MOV via CLI/MCP).
                 </p>
               </div>
             </div>
