@@ -1,9 +1,11 @@
 import path from 'path';
 import { spawnSync, execFileSync } from 'child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import { PNG } from 'pngjs';
 import ffprobeStatic from 'ffprobe-static';
 import { resolveFfmpegPath } from '../../src/utils/ffmpegResolver.js';
+import { parseWebpInfo } from '../../shared/webpMuxer.js';
 
 export const FIXTURE_DIR_RELATIVE = './tests/fixtures';
 export const OUTPUT_DIR_RELATIVE = './out-dir-test';
@@ -15,14 +17,104 @@ export const ensureOutputDir = () => {
   }
 };
 
-export const getTestPaths = (fixtureName: string, extension = '.mp4') => {
+export const getTestPaths = (fixtureName: string, extension = '.webm') => {
   return {
     inputFile: path.join(FIXTURE_DIR_RELATIVE, `${fixtureName}.svg`),
     outputFile: path.join(OUTPUT_DIR_RELATIVE, `${fixtureName}${extension}`),
   };
 };
 
+function buildStaticWebpFromFirstAnmf(webpBytes: Buffer): {
+  buffer: Buffer;
+  frameX: number;
+  frameY: number;
+  frameW: number;
+  frameH: number;
+  canvasW: number;
+  canvasH: number;
+} | null {
+  if (webpBytes.length < 12) return null;
+  const info = parseWebpInfo(webpBytes);
+  let offset = 12;
+  let iccpChunk: Buffer | null = null;
+  let firstFramePayload: Buffer | null = null;
+  let frameX = 0;
+  let frameY = 0;
+  let frameW = info.width;
+  let frameH = info.height;
+
+  while (offset + 8 <= webpBytes.length) {
+    const fourcc = webpBytes.toString('ascii', offset, offset + 4);
+    const size = webpBytes.readUInt32LE(offset + 4);
+    const padded = 8 + size + (size & 1);
+    if (offset + padded > webpBytes.length) break;
+    if (fourcc === 'ICCP' && !iccpChunk) {
+      iccpChunk = webpBytes.subarray(offset, offset + padded);
+    } else if (fourcc === 'ANMF' && size > 16 && !firstFramePayload) {
+      const anmf = webpBytes.subarray(offset + 8, offset + 8 + size);
+      frameX = (anmf[0] | (anmf[1] << 8) | (anmf[2] << 16)) * 2;
+      frameY = (anmf[3] | (anmf[4] << 8) | (anmf[5] << 16)) * 2;
+      frameW = (anmf[6] | (anmf[7] << 8) | (anmf[8] << 16)) + 1;
+      frameH = (anmf[9] | (anmf[10] << 8) | (anmf[11] << 16)) + 1;
+      firstFramePayload = webpBytes.subarray(offset + 24, offset + 8 + size);
+    }
+    offset += padded;
+  }
+
+  if (!firstFramePayload) return null;
+  const vp8xPayload = Buffer.alloc(10);
+  vp8xPayload[0] = (info.hasAlpha ? 0x10 : 0) | (iccpChunk ? 0x20 : 0);
+  vp8xPayload[4] = (frameW - 1) & 0xff;
+  vp8xPayload[5] = ((frameW - 1) >> 8) & 0xff;
+  vp8xPayload[6] = ((frameW - 1) >> 16) & 0xff;
+  vp8xPayload[7] = (frameH - 1) & 0xff;
+  vp8xPayload[8] = ((frameH - 1) >> 8) & 0xff;
+  vp8xPayload[9] = ((frameH - 1) >> 16) & 0xff;
+
+  const vp8xChunk = Buffer.alloc(18);
+  vp8xChunk.write('VP8X', 0, 'ascii');
+  vp8xChunk.writeUInt32LE(10, 4);
+  vp8xPayload.copy(vp8xChunk, 8);
+
+  const chunks: Uint8Array[] = [vp8xChunk];
+  if (iccpChunk) chunks.push(iccpChunk);
+  chunks.push(firstFramePayload);
+  const body = Buffer.concat(chunks);
+  const header = Buffer.alloc(12);
+  header.write('RIFF', 0, 'ascii');
+  header.writeUInt32LE(4 + body.length, 4);
+  header.write('WEBP', 8, 'ascii');
+  return {
+    buffer: Buffer.concat([header, body]),
+    frameX,
+    frameY,
+    frameW,
+    frameH,
+    canvasW: info.width,
+    canvasH: info.height,
+  };
+}
+
 export const getProbeMetadata = (filePath: string): Record<string, string> => {
+  if (filePath.toLowerCase().endsWith('.webp') && fs.existsSync(filePath)) {
+    const info = parseWebpInfo(fs.readFileSync(filePath));
+    const data: Record<string, string> = {
+      width: String(info.width),
+      height: String(info.height),
+      pix_fmt: info.hasAlpha ? 'yuva420p' : 'yuv420p',
+    };
+    if (info.loopCount !== undefined) {
+      data['loop'] = String(info.loopCount);
+    }
+    if (info.xmpTitle !== undefined) {
+      data['TAG:title'] = info.xmpTitle;
+    }
+    if (info.xmpComment !== undefined) {
+      data['TAG:comment'] = info.xmpComment;
+    }
+    return data;
+  }
+
   const output = execFileSync(
     ffprobeStatic.path,
     [
@@ -103,6 +195,10 @@ export const getProbeMetadata = (filePath: string): Record<string, string> => {
 };
 
 export const getFrameCount = (filePath: string): number => {
+  if (filePath.toLowerCase().endsWith('.webp') && fs.existsSync(filePath)) {
+    return parseWebpInfo(fs.readFileSync(filePath)).frameCount;
+  }
+
   // Try nb_frames first (fast, from metadata)
   const output = execFileSync(
     ffprobeStatic.path,
@@ -151,32 +247,78 @@ export const extractFrame = (
   framePath: string,
   timestampSeconds?: number
 ): boolean => {
-  const args = ['-y'];
-  if (videoPath.endsWith('.webm')) {
-    // Explicitly use libvpx-vp9 to preserve the alpha channel during decoding,
-    // as the default decoder may flatten transparent backgrounds to black.
-    args.push('-c:v', 'libvpx-vp9');
-  }
-  args.push('-i', videoPath);
-  if (timestampSeconds !== undefined && timestampSeconds > 0) {
-    args.push('-ss', String(timestampSeconds));
-  }
-  args.push('-vframes', '1', '-pix_fmt', 'rgba', framePath);
+  let tmpDir: string | null = null;
+  let sourcePath = videoPath;
+  let anmfBox: ReturnType<typeof buildStaticWebpFromFirstAnmf> = null;
+  let rawFramePath = framePath;
 
-  const ffmpegCmd = resolveFfmpegPath();
-  const result = spawnSync(ffmpegCmd, args, { stdio: 'pipe' });
+  try {
+    if (videoPath.toLowerCase().endsWith('.webp')) {
+      anmfBox = buildStaticWebpFromFirstAnmf(fs.readFileSync(videoPath));
+      if (anmfBox) {
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webp-frame-'));
+        sourcePath = path.join(tmpDir, 'frame0.webp');
+        rawFramePath = path.join(tmpDir, 'raw-frame0.png');
+        fs.writeFileSync(sourcePath, anmfBox.buffer);
+      }
+    }
 
-  if (result.status !== 0) {
-    throw new Error(
-      `ffmpeg failed to extract frame: ${result.stderr.toString()}`
-    );
+    const args = ['-y'];
+    if (sourcePath.endsWith('.webm')) {
+      // Explicitly use libvpx-vp9 to preserve the alpha channel during decoding,
+      // as the default decoder may flatten transparent backgrounds to black.
+      args.push('-c:v', 'libvpx-vp9');
+    }
+    args.push('-i', sourcePath);
+    if (timestampSeconds !== undefined && timestampSeconds > 0 && !tmpDir) {
+      args.push('-ss', String(timestampSeconds));
+    }
+    args.push('-vframes', '1', '-pix_fmt', 'rgba', rawFramePath);
+
+    const ffmpegCmd = resolveFfmpegPath();
+    const result = spawnSync(ffmpegCmd, args, { stdio: 'pipe' });
+
+    if (result.status !== 0) {
+      throw new Error(
+        `ffmpeg failed to extract frame: ${result.stderr.toString()}`
+      );
+    }
+
+    if (!fs.existsSync(rawFramePath)) {
+      throw new Error(`ffmpeg failed to create frame at ${rawFramePath}`);
+    }
+
+    if (anmfBox) {
+      const subPng = PNG.sync.read(fs.readFileSync(rawFramePath));
+      const fullPng = new PNG({
+        width: anmfBox.canvasW,
+        height: anmfBox.canvasH,
+        fill: true,
+      });
+      fullPng.data.fill(0);
+      for (let y = 0; y < subPng.height; y++) {
+        const dstY = anmfBox.frameY + y;
+        if (dstY < 0 || dstY >= anmfBox.canvasH) continue;
+        for (let x = 0; x < subPng.width; x++) {
+          const dstX = anmfBox.frameX + x;
+          if (dstX < 0 || dstX >= anmfBox.canvasW) continue;
+          const srcIdx = (y * subPng.width + x) << 2;
+          const dstIdx = (dstY * anmfBox.canvasW + dstX) << 2;
+          fullPng.data[dstIdx] = subPng.data[srcIdx];
+          fullPng.data[dstIdx + 1] = subPng.data[srcIdx + 1];
+          fullPng.data[dstIdx + 2] = subPng.data[srcIdx + 2];
+          fullPng.data[dstIdx + 3] = subPng.data[srcIdx + 3];
+        }
+      }
+      fs.writeFileSync(framePath, PNG.sync.write(fullPng));
+    }
+
+    return true;
+  } finally {
+    if (tmpDir) {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   }
-
-  if (!fs.existsSync(framePath)) {
-    throw new Error(`ffmpeg failed to create frame at ${framePath}`);
-  }
-
-  return true;
 };
 
 export const getPixelRGBA = (
@@ -206,6 +348,9 @@ export const isPixelTransparent = (
 };
 
 export const hasAlphaStream = (filePath: string): boolean => {
+  if (filePath.toLowerCase().endsWith('.webp') && fs.existsSync(filePath)) {
+    return parseWebpInfo(fs.readFileSync(filePath)).hasAlpha;
+  }
   const data = getProbeMetadata(filePath);
   // WebM uses alpha_mode tag
   if (data['TAG:alpha_mode'] === '1') return true;

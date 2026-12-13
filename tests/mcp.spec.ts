@@ -4,7 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { OUTPUT_DIR_RELATIVE, getProbeMetadata } from './helpers/e2e.js';
+import {
+  OUTPUT_DIR_RELATIVE,
+  getProbeMetadata,
+  hasAlphaStream,
+} from './helpers/e2e.js';
 
 const outputDir = path.resolve(OUTPUT_DIR_RELATIVE, 'mcp');
 const exampleSvg = path.resolve('examples/example.svg');
@@ -155,6 +159,55 @@ describe('MCP Server Integration', () => {
     assert.ok(
       typeof imageContent.data === 'string' && imageContent.data.length > 0
     );
+  });
+
+  test('should render transparent animated WebP via render_svg_to_video and default to webm when format is omitted', async () => {
+    const webpRes = await client.callTool({
+      name: 'render_svg_to_video',
+      arguments: {
+        svgFilePath: exampleSvg,
+        outDir: outputDir,
+        fps: 10,
+        duration: 0.5,
+        format: 'webp',
+        transparent: true,
+        loop: false,
+      },
+    });
+
+    assert.strictEqual(webpRes.isError, undefined);
+    const webpData = JSON.parse(
+      (webpRes.content as Array<{ text: string }>)[0].text
+    );
+    assert.strictEqual(webpData.success, true);
+    assert.strictEqual(webpData.format, 'webp');
+    assert.ok(fs.existsSync(webpData.outputFile));
+    assert.strictEqual(hasAlphaStream(webpData.outputFile), true);
+    assert.strictEqual(getProbeMetadata(webpData.outputFile).loop, '1');
+
+    const webpImage = (
+      webpRes.content as Array<{
+        type: string;
+        data: string;
+        mimeType: string;
+      }>
+    )[1];
+    assert.strictEqual(webpImage.type, 'image');
+    assert.strictEqual(webpImage.mimeType, 'image/webp');
+
+    const defaultRes = await client.callTool({
+      name: 'render_svg_to_video',
+      arguments: {
+        svgFilePath: exampleSvg,
+        fps: 10,
+        duration: 0.5,
+      },
+    });
+    assert.strictEqual(defaultRes.isError, undefined);
+    const defaultData = JSON.parse(
+      (defaultRes.content as Array<{ text: string }>)[0].text
+    );
+    assert.strictEqual(defaultData.format, 'webm');
   });
 
   test('should accept quality, crf, and bitrate parameters in render_svg_to_video tool', async () => {

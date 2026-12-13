@@ -11,6 +11,7 @@ const REQUIRED_FILES = [
   'dist/src/utils/logger.js',
   'dist/src/utils/ffmpegResolver.js',
   'dist/src/formats/BaseCLIFormatGenerator.js',
+  'dist/src/formats/generators/WebpFormatGenerator.js',
   'dist/src/inputs/index.js',
   'dist/src/inputs/registry.js',
   'dist/src/inputs/LottieCLIStrategy.js',
@@ -18,6 +19,7 @@ const REQUIRED_FILES = [
   'dist/src/inputs/types.js',
   'dist/shared/canvasCompositing.js',
   'dist/shared/formatCapabilities.js',
+  'dist/shared/webpMuxer.js',
   'dist/shared/inputFormats/index.js',
   'dist/shared/inputFormats/lottieContainer.js',
   'dist/shared/inputFormats/registry.js',
@@ -118,8 +120,8 @@ describe('npm pack & compiled dist smoke verification', () => {
     // 3. Assert exact match against expected file count
     assert.strictEqual(
       shippedPaths.length,
-      44,
-      `Expected exactly 44 files in npm package, found ${shippedPaths.length}: ${JSON.stringify(shippedPaths)}`
+      46,
+      `Expected exactly 46 files in npm package, found ${shippedPaths.length}: ${JSON.stringify(shippedPaths)}`
     );
   });
 

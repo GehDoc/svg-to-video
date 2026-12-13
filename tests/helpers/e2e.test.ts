@@ -24,7 +24,7 @@ describe('e2e helper functions', () => {
     );
     assert.strictEqual(
       defaultPaths.outputFile,
-      path.join('./out-dir-test', 'sample.mp4')
+      path.join('./out-dir-test', 'sample.webm')
     );
 
     const gifPaths = getTestPaths('sample', '.gif');

@@ -81,6 +81,19 @@ describe('validateOptions', () => {
       /--transparent and --bg-color cannot be used together for format "apng"/
     );
 
+    // webp has needsColorKeying: false, so transparent + custom bgColor throws
+    assert.throws(
+      () =>
+        validateOptions({
+          scale: 1,
+          resolution: 'original',
+          transparent: true,
+          bgColor: '#000000',
+          format: 'webp',
+        }),
+      /--transparent and --bg-color cannot be used together for format "webp"/
+    );
+
     // Transparent format without bgColor passes
     assert.doesNotThrow(() =>
       validateOptions({
