@@ -1,6 +1,6 @@
 # Spec: Animated Transparent WebP Export & WebM Default Format
 
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -235,3 +235,4 @@ _Reviewed by: Web Studio Security Auditor (`24f58a6f-09e2-4c8b-95f5-7f378cc8c7f9
 - 2026-12-13: Updated spec to resolve all 4 blockers and incorporate recommendations from Subagent Spec Review (`2a91f391-3d28-4dd2-92fd-b11d3a45dfb5`).
 - 2026-12-13: PR #308 created and developer kickoff approved (`🟠 Pending` ➔ `🔵 In Progress`).
 - 2026-12-13: Implementation, documentation/SEO/security pre-flight, independent PR & security reviews, and post-remediation verification completed (`🔵 In Progress` ➔ `🟡 To be reviewed`).
+- 2026-12-13: Addressed all 6 PR review comments one-by-one (`e9a5929`), formalized threaded PR reply requirements (`84da104`), bumped version to `0.49.0`, and archived spec on developer approval (`🟡 To be reviewed` ➔ `🟢 Completed`).
