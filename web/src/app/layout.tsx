@@ -129,7 +129,7 @@ const jsonLd = {
     'Automatic duration, viewport dimension, and native Lottie FPS detection',
     'Configurable animation looping (infinite or play-once for WebP, aPNG, and GIF)',
     'Granular encoding quality & bitrate control (CRF, target bitrate, WebP/GIF/aPNG quality)',
-    'Transparent background support (WebM, MKV, MOV, WebP, aPNG, GIF89a)',
+    'Transparent background support (WebM, MKV, WebP, aPNG, GIF89a; plus MOV via CLI/MCP)',
     'Metadata embedding across video and animated images (including WebP XMP)',
     'Frame-accurate Web Animations API, SVG SMIL, and sandboxed Lottie canvas scrubbing',
     'Model Context Protocol (MCP) server & Agent Skill support',

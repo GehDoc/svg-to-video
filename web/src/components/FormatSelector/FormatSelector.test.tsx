@@ -49,6 +49,16 @@ describe('FormatSelector', () => {
       mimeType: 'image/gif',
       needsColorKeying: true,
     },
+    {
+      id: 'mov',
+      label: 'MOV',
+      supportsAlpha: false,
+      supportsMetadata: true,
+      supportsLoop: false,
+      extension: '.mov',
+      mimeType: 'video/quicktime',
+      needsColorKeying: false,
+    },
   ];
 
   it('should render options grouped by alpha support', () => {
@@ -73,6 +83,7 @@ describe('FormatSelector', () => {
       groups[1].querySelectorAll('option')
     ).map((o) => o.value);
     expect(standardOptions).toContain('mp4');
+    expect(standardOptions).toContain('mov');
   });
 
   it('should call onChange when selection changes', () => {

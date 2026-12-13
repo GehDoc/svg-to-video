@@ -6,12 +6,18 @@ import {
   fireEvent,
   act,
 } from '@testing-library/react';
-import { test, expect, afterEach, vi } from 'vitest';
+import { test, expect, afterEach, beforeEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { ConfigPanel } from './ConfigPanel';
 import * as discoverFormats from '../utils/discoverFormats';
 import * as isTransparencySupported from '../utils/isTransparencySupported';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
+
+beforeEach(() => {
+  vi.mocked(discoverFormats.getFormatById).mockReset();
+  vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([]);
+  vi.mocked(isTransparencySupported.isTransparencySupported).mockReset();
+});
 
 afterEach(cleanup);
 
@@ -477,4 +483,38 @@ test('ConfigPanel derives output fileName via provider.getBaseName on file uploa
   } finally {
     vi.stubGlobal('FileReader', originalFileReader);
   }
+});
+
+test('ConfigPanel renders format alphaUnsupportedReason when transparency is disabled', async () => {
+  vi.mocked(discoverFormats.getFormatById).mockReturnValue({
+    id: 'mov',
+    label: 'MOV',
+    extension: '.mov',
+    mimeType: 'video/quicktime',
+    supportsAlpha: false,
+    alphaUnsupportedReason:
+      'Transparent MOV requires PNG or ProRes 4444 encoding and is available via CLI/MCP; Web Studio exports opaque MOV.',
+    supportsMetadata: true,
+    supportsLoop: false,
+    needsColorKeying: false,
+  });
+  vi.mocked(isTransparencySupported.isTransparencySupported).mockReturnValue(
+    false
+  );
+
+  await act(async () => {
+    render(
+      <ConfigPanel
+        {...defaultProps}
+        inputSource={SVG_SOURCE}
+        format="mov"
+        isTransparent={false}
+      />
+    );
+  });
+
+  expect(screen.getByLabelText(/Transparent Background/i)).toBeDisabled();
+  expect(
+    screen.getByText(/Transparent MOV requires PNG or ProRes 4444 encoding/i)
+  ).toBeInTheDocument();
 });

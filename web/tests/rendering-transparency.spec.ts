@@ -360,4 +360,72 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
     expect(pixel.b).toBeLessThan(15);
     expect(pixel.a).toBe(255);
   });
+
+  test('should disable transparency and group MOV under Standard when switching from WebM', async ({
+    page,
+  }) => {
+    await gotoIsolated(page);
+
+    const svgPath = path.resolve(
+      __dirname,
+      '../../tests/fixtures/transparent-loop-test.svg'
+    );
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible();
+    await expect(loadingPanel).toBeHidden();
+
+    await page.setInputFiles('input[type="file"]', svgPath);
+
+    await page.selectOption('#format', 'webm');
+    await page.check('#transparent');
+    await expect(page.locator('#transparent')).toBeChecked();
+
+    const movOptionGroup = await page
+      .locator('#format option[value="mov"]')
+      .evaluate((opt) => opt.parentElement?.getAttribute('label'));
+    expect(movOptionGroup).toBe('Standard');
+
+    await page.selectOption('#format', 'mov');
+    await expect(page.locator('#transparent')).toBeDisabled();
+    await expect(page.locator('#transparent')).not.toBeChecked();
+    await expect(
+      page.getByText(/Transparent MOV requires PNG or ProRes 4444 encoding/i)
+    ).toBeVisible();
+  });
+
+  test('should successfully render an SVG into a MOV (opaque with background backfilling)', async ({
+    page,
+  }, testInfo) => {
+    await gotoIsolated(page);
+
+    const svgPath = path.resolve(
+      __dirname,
+      '../../tests/fixtures/transparent-loop-test.svg'
+    );
+
+    const download = await exportStudioVideo(page, svgPath, {
+      format: 'mov',
+      isTransparent: false,
+      backgroundColor: TEST_BG_COLOR,
+      duration: TEST_DURATION,
+      fps: TEST_FPS,
+    });
+
+    const suggestedName = download.suggestedFilename();
+    expect(suggestedName).toBe('transparent-loop-test.mov');
+
+    const outputPath = getTestOutputPath(testInfo, suggestedName);
+    await download.saveAs(outputPath);
+
+    expect(hasAlphaStream(outputPath)).toBe(false);
+    const framePath = getTestOutputPath(testInfo, 'frame.png');
+    extractFrame(outputPath, framePath);
+    const pixel = getPixelRGBA(framePath, 10, 10);
+
+    expect(pixel.r).toBeGreaterThan(240);
+    expect(pixel.g).toBeLessThan(15);
+    expect(pixel.b).toBeLessThan(15);
+    expect(pixel.a).toBe(255);
+  });
 });

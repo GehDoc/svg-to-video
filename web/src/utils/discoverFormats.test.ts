@@ -81,6 +81,14 @@ describe('discoverFormats', () => {
     expect(webp?.supportsAlpha).toBe(true);
     expect(webp?.supportsLoop).toBe(true);
     expect(webp?.mimeType).toBe('image/webp');
+
+    const mov = formats.find((f) => f.id === 'mov');
+    expect(mov?.supportsAlpha).toBe(false);
+    expect(mov?.alphaUnsupportedReason).toBeTruthy();
+    expect(mov?.mimeType).toBe('video/quicktime');
+
+    const mkv = formats.find((f) => f.id === 'mkv');
+    expect(mkv?.supportsAlpha).toBe(true);
   });
 
   it('should get format by id', () => {

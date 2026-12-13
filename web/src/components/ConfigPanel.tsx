@@ -475,8 +475,8 @@ export const ConfigPanel = ({
                 className="hint-text hint-text--info"
                 aria-disabled={isOptionsDisabled}
               >
-                Transparency only supported for formats with alpha channel
-                support.
+                {currentFormatInfo?.alphaUnsupportedReason ??
+                  'Transparency only supported for formats with alpha channel support.'}
               </p>
             )}
           </div>

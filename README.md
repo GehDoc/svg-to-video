@@ -23,7 +23,7 @@ A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`
 
 ### 🎨 Visual Fidelity & Formats
 
-- **Transparent Backgrounds**: Export your animations with a full alpha channel using **WebM, MKV, MOV, WebP, or aPNG**, and optimized indexed transparency with **GIF89a**. Perfect for overlays in video editing tools or web use.
+- **Transparent Backgrounds**: Export your animations with a full alpha channel using **WebM, MKV, WebP, or aPNG** (plus lossless **MOV** `PNG RGBA` via CLI/MCP), and optimized indexed transparency with **GIF89a**. Perfect for overlays in video editing tools or web use.
 - **Universal Animated Formats**: Beyond video, generate lightweight **Animated WebP**, **Animated PNGs (aPNG)**, and **GIFs** with deterministic 8x8 Bayer ordered dithering to eliminate temporal fluttering on animated gradients, with full control over background transparency.
 - **Multi-Format Input (SVG, Lottie JSON, dotLottie & TGS)**: Convert CSS/SMIL SVGs or self-contained Lottie (`.json`, `.lottie`, `.tgs`) animations seamlessly across Web Studio, CLI, and MCP with automatic native FPS, dimension, and duration detection.
 - **Frame-Accurate**: Our engine scrubs the **Web Animations API**, native **SVG SMIL**, and sandboxed **Lottie canvas** timelines frame by frame, ensuring every frame is captured as rendered.

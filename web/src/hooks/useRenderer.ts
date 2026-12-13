@@ -103,6 +103,11 @@ export const useRenderer = (
 
       const format = formatRegistry.getFormat(settings.format);
       if (!format) throw new Error(`Unknown format: ${settings.format}`);
+      if (settings.isTransparent && !format.supportsAlpha) {
+        throw new Error(
+          `Format "${settings.format}" does not support alpha transparency in this encoder.`
+        );
+      }
 
       cancelRef.current = false;
       const videoDurationSec = settings.duration + settings.hold;

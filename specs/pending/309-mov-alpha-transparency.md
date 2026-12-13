@@ -1,7 +1,7 @@
 # Spec: 309 - Fix MOV Transparency Handling & Browser Preview Fallback
 
 **GitHub Issue**: [#309](https://github.com/GehDoc/svg-to-video/issues/309)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -89,38 +89,38 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs Engineer (`0204c79c-
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above (`0204c79c-7475-402d-a9bb-0f8d3b1925c3`)
-  - [ ] Commit updated spec, push branch, and update PR for review
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Core Logic & Declarative Format Contract**
-  - [ ] Add `BaseFormatOverrides` (`supportsAlpha`, `alphaUnsupportedReason`) to `BaseFormat` and `VideoFormat` in `web/src/utils/encoders/types.ts` and propagate `alphaUnsupportedReason` in `web/src/utils/discoverFormats.ts`
-  - [ ] Add `MediaBunnyFormatOptions` (`supportsAlpha`, `alphaUnsupportedReason`, `transparentCodecs`) on `MediaBunnyFormat` in `web/src/utils/encoders/MediaBunnyEncoder.ts` and configure `mkv` (`transparentCodecs: ['vp9', 'av1', 'vp8']`) and `mov` (`supportsAlpha: false`, `alphaUnsupportedReason`) directly on `MEDIABUNNY_FORMATS`
-  - [ ] Guard `options.isTransparent && !this.supportsAlpha` in `MediaBunnyEncoder.init()`, filter codecs via `this.transparentCodecs` with explicit empty/unsupported transparent codec error, default `MediaBunnyEncoderOptions = {}`, and add generic `!format.supportsAlpha` guards in `encoding.worker.ts` and `encodingWorkerClient.ts`
-  - [ ] Add unit tests in `web/src/utils/encoders/MediaBunnyEncoder.test.ts`, `web/src/utils/discoverFormats.test.ts`, `web/src/utils/isTransparencySupported.test.ts`, and `web/src/utils/encodingWorkerClient.test.ts` (keeping `shared/formatCapabilities.ts` unchanged)
-- [ ] **Web Studio UI & Preview Fallback**
-  - [ ] Update `ConfigPanel.tsx` transparency hint to render `currentFormatInfo?.alphaUnsupportedReason ?? 'Transparency only supported for formats with alpha channel support.'` and test in `ConfigPanel.test.tsx` (with clean mock reset) and `FormatSelector.test.tsx` (`MOV` in `Standard` group)
-  - [ ] Update `LandingView.tsx` MOV badge subtitle and Alpha Channel highlight copy
-  - [ ] Add `<video>` playback error fallback warning (`previewErrorUrl === renderedUrl`, `role="status"`, opaque `var(--panel)` surface contrast) in `SuccessView.tsx` & `SuccessView.scss` with unit tests in `SuccessView.test.tsx` (including `renderedUrl` reset)
-- [ ] **CLI & E2E Verification**
-  - [ ] Add CLI integration tests in `tests/cli.spec.ts` for transparent MOV (`codec_name=png`, `pix_fmt=rgba`, alpha pixel check) and opaque MOV (`yuv420p`)
-  - [ ] Add Web Studio E2E verification in `web/tests/rendering-transparency.spec.ts` for MOV disabled transparency toggle (including switching from WebM) and opaque MOV background export
-- [ ] **Documentation, Security & SEO Pre-Flight**
+  - [x] Commit updated spec, push branch, and update PR for review
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Core Logic & Declarative Format Contract**
+  - [x] Add `BaseFormatOverrides` (`supportsAlpha`, `alphaUnsupportedReason`) to `BaseFormat` and `VideoFormat` in `web/src/utils/encoders/types.ts` and propagate `alphaUnsupportedReason` in `web/src/utils/discoverFormats.ts`
+  - [x] Add `MediaBunnyFormatOptions` (`supportsAlpha`, `alphaUnsupportedReason`, `transparentCodecs`) on `MediaBunnyFormat` in `web/src/utils/encoders/MediaBunnyEncoder.ts` and configure `mkv` (`transparentCodecs: ['vp9', 'av1', 'vp8']`) and `mov` (`supportsAlpha: false`, `alphaUnsupportedReason`) directly on `MEDIABUNNY_FORMATS`
+  - [x] Guard `options.isTransparent && !this.supportsAlpha` in `MediaBunnyEncoder.init()`, filter codecs via `this.transparentCodecs` with explicit empty/unsupported transparent codec error, default `MediaBunnyEncoderOptions = {}`, and add generic `!format.supportsAlpha` guards in `encoding.worker.ts` and `encodingWorkerClient.ts`
+  - [x] Add unit tests in `web/src/utils/encoders/MediaBunnyEncoder.test.ts`, `web/src/utils/discoverFormats.test.ts`, `web/src/utils/isTransparencySupported.test.ts`, and `web/src/utils/encodingWorkerClient.test.ts` (keeping `shared/formatCapabilities.ts` unchanged)
+- [x] **Web Studio UI & Preview Fallback**
+  - [x] Update `ConfigPanel.tsx` transparency hint to render `currentFormatInfo?.alphaUnsupportedReason ?? 'Transparency only supported for formats with alpha channel support.'` and test in `ConfigPanel.test.tsx` (with clean mock reset) and `FormatSelector.test.tsx` (`MOV` in `Standard` group)
+  - [x] Update `LandingView.tsx` MOV badge subtitle and Alpha Channel highlight copy
+  - [x] Add `<video>` playback error fallback warning (`previewErrorUrl === renderedUrl`, `role="status"`, opaque `var(--panel)` surface contrast) in `SuccessView.tsx` & `SuccessView.scss` with unit tests in `SuccessView.test.tsx` (including `renderedUrl` reset)
+- [x] **CLI & E2E Verification**
+  - [x] Add CLI integration tests in `tests/cli.spec.ts` for transparent MOV (`codec_name=png`, `pix_fmt=rgba`, alpha pixel check) and opaque MOV (`yuv420p`)
+  - [x] Add Web Studio E2E verification in `web/tests/rendering-transparency.spec.ts` for MOV disabled transparency toggle (including switching from WebM) and opaque MOV background export
+- [x] **Documentation, Security & SEO Pre-Flight**
   - [x] Include `AGENTS.md` and `CONTRIBUTING.md` Docker Hub / HuggingFace live-source-check updates in PR
-  - [ ] Update `docs/data/formats.json`, `docs/FAQ.md`, `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, and `README.md` for accurate MOV Web vs CLI/MCP transparency & codec info
-  - [ ] Audit `docs/SECURITY.md` and `docs/ANALYTICS.md` (verify no changes needed or update if applicable)
-  - [ ] Audit `web/src/app/layout.tsx` (`jsonLd.featureList`), `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `web/package.json` (`description`), and root `package.json` keywords/descriptions for MOV transparency accuracy
-  - [ ] Regenerate SEO JSON via `npm run generate:seo -w web` and run `generate-seo-data.test.ts`
-  - [ ] Refresh affected `Studio.spec.tsx` visual baselines (`npm run test:visual:update -w web`) after `LandingView` format presentation copy updates
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] State atomicity verified (single source of truth, atomic reset, no loose duplicate setters)
-  - [ ] CSS hygiene verified (zero `!important` in modified/added CSS, semantic variables from `index.scss`)
-  - [ ] UI stability & motion verified (no layout shifting, no unprompted hover transforms)
-  - [ ] Full verification tests passing cleanly
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Evaluate whether adversarial security review is needed (not touching untrusted parsers/subprocesses/CSP, or run lightweight check if applicable)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Update `docs/data/formats.json`, `docs/FAQ.md`, `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, and `README.md` for accurate MOV Web vs CLI/MCP transparency & codec info
+  - [x] Audit `docs/SECURITY.md` and `docs/ANALYTICS.md` (verified no changes needed)
+  - [x] Audit `web/src/app/layout.tsx` (`jsonLd.featureList`), `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `web/package.json` (`description`), and root `package.json` keywords/descriptions for MOV transparency accuracy
+  - [x] Regenerate SEO JSON via `npm run generate:seo -w web` and verify `generate-seo-data.test.ts`
+  - [x] Verify `Studio.spec.tsx` visual suite (`npm run test:visual -w web` passed 16/16; no snapshot updates needed)
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] State atomicity verified (single source of truth, atomic reset, no loose duplicate setters)
+  - [x] CSS hygiene verified (zero `!important` in modified/added CSS, semantic variables from `index.scss`)
+  - [x] UI stability & motion verified (no layout shifting, no unprompted hover transforms)
+  - [x] Full verification tests passing cleanly
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent adversarial security review below (Web Studio Security Auditor; resolved all hardening findings)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Description, About URL & Topics (propose 1-for-1 topic swaps if at 20-topic cap)
   - [ ] Fetch live Docker Hub metadata (`https://hub.docker.com/v2/repositories/gehdoc/svg-to-video/`) and draft surgical diff for Short Description & Overview Markdown
@@ -128,50 +128,62 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs Engineer (`0204c79c-
 
 ## 🧪 Verification Plan
 
-- [ ] Shared & Web Unit Tests: `npm run test:unit` (including `shared/formatCapabilities.test.ts`, `discoverFormats.test.ts`, `isTransparencySupported.test.ts`, `MediaBunnyEncoder.test.ts`, `encodingWorkerClient.test.ts`, `ConfigPanel.test.tsx`, `FormatSelector.test.tsx`, `SuccessView.test.tsx`)
-- [ ] CLI Integration Tests: `npm run test:cli` (verifying transparent MOV `png`/`rgba` and opaque MOV `libx264`/`yuv420p`)
-- [ ] Web Studio E2E & Visual Tests: `npm run test:web -w web` and `npm run test:visual -w web` (verifying MOV transparency control disabled, opaque MOV export, and `LandingView` visual snapshots)
-- [ ] Build, Lint, Format & Type-check: `npm run check:fast`, `npm run build`, `npm run build -w web`
+- [x] Shared & Web Unit Tests: `npm run test:unit` (including `shared/formatCapabilities.test.ts`, `discoverFormats.test.ts`, `isTransparencySupported.test.ts`, `MediaBunnyEncoder.test.ts`, `encodingWorkerClient.test.ts`, `ConfigPanel.test.tsx`, `FormatSelector.test.tsx`, `SuccessView.test.tsx`)
+- [x] CLI & MCP Integration Tests: `npm run test:cli`, `npm run test:mcp`, and `npm run test:pack` (verifying transparent MOV `png`/`rgba` and opaque MOV `libx264`/`yuv420p`)
+- [x] Web Studio E2E, Visual & Storybook Tests: `npm run test:web -w web`, `npm run test:visual -w web`, and `npm run test:storybook -w web` (verifying MOV transparency control disabled, opaque MOV export, and `LandingView`)
+- [x] Build, Lint, Format & Type-check: `npm run check:fast`, `npm run build`, `npm run build -w web`
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: Pending_
+_Reviewed by: Senior Frontend & WebCodecs Engineer (`0e96f6e1-3b3c-4c71-ba10-f9b80c5aca9e`)_
 
 ### 🎯 Scope & Diff Verification
 
-- Pending implementation.
+- Working tree and branch commits (`941aea5`, `475c499`, `e9f8b17`) align tightly with `specs/pending/309-mov-alpha-transparency.md`, with zero debug logs or stray files remaining.
+- `shared/formatCapabilities.ts` is completely untouched; zero format IDs (`mov`, `mkv`) leaked into `MediaBunnyEncoder.init()`, `ConfigPanel.tsx`, `encoding.worker.ts`, or `MainThreadEncodingSession`.
+- `SuccessView.scss` uses semantic CSS tokens (`--panel`, `--warning-border`, `--text`, `--warning-text`, `--text-muted`), zero `!important`, zero inline styles, and zero hover transforms; `SuccessView.tsx` resets fallback state atomically via `previewErrorUrl === renderedUrl`.
 
 ### 🛡️ Runtime Safety, Memory & Security
 
-- Pending implementation.
+- `MediaBunnyEncoder.init()` fails fast before allocating `BufferTarget`, `Output`, or `CanvasSource`; `encoding.worker.ts` cleans up on `INIT` entry and error; `MainThreadEncodingSession.init()` rejects `!format.supportsAlpha` before creating canvas elements.
+- **Recommendation (Addressed)**: Wrapped `await encoder.init(options, canvas)` in `MainThreadEncodingSession.init()` (`web/src/utils/encodingWorkerClient.ts`) in `try/catch` calling `this.cleanup(true)` so failed `encoder.init()` releases canvas and cancels encoder immediately, plus added `LandingView.test.tsx` copy assertions.
 
 ### 📝 Documentation, Security & SEO Audit
 
-- Pending implementation.
+- Synchronized `README.md`, `docs/data/formats.json`, `docs/FAQ.md`, `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `web/public/llms.txt`, `web/src/app/layout.tsx`, and `LandingView.tsx`, plus bundled `AGENTS.md` and `CONTRIBUTING.md` external release-sync guidelines.
 
 ### 🔍 Findings
 
-- Pending implementation.
+- **🔴 Action Required**: None.
+- **🟡 Recommendation**: `MainThreadEncodingSession.init()` `try/catch` cleanup parity (**Addressed** with unit test).
+- **💡 Suggestion**: Assert updated `LandingView` copy in `LandingView.test.tsx` (**Addressed**).
 
 ### 🚦 Verdict
 
-- Pending
+- **🟢 Ready for Human Review**
 
 ## 🛡️ Subagent Security Review
 
-_Reviewed by: Pending (N/A unless parser/renderer/subprocess surface changes)_
+_Reviewed by: External Web Studio Security Auditor (`c2a1f8b5-1957-4720-99af-c667385670ec`)_
 
 ### 🧭 Trust Boundary & Surface Assessment
 
-- Pending implementation.
+- Audited `SuccessView.tsx` / `SuccessView.scss` (`<video>` `onError` preview fallback), `ConfigPanel.tsx`, `MediaBunnyEncoder.ts`, `encoding.worker.ts`, `encodingWorkerClient.ts`, `docs/SECURITY.md`, and `web/src/app/layout.tsx` CSP.
+- `SuccessView` renders React-escaped JSX text (`{fileName}`) with no `dangerouslySetInnerHTML`, preserves `rel="noopener noreferrer"` on external links, and maintains existing upload bounds, pixel limits, and CSP directives untouched.
 
 ### 🔍 Security Findings
 
-- Pending implementation.
+- **Web Studio (Preview, Worker & Format Enforcement)**:
+  - **🔴 Critical / High**: None.
+  - **🟠 Medium**: None.
+  - **🟡 Low / Hardening (Addressed)**:
+    1. Wrapped `await encoder.init(options, canvas)` in `MainThreadEncodingSession.init()` with `try/catch` calling `this.cleanup(true)` for self-contained canvas/encoder cleanup.
+    2. Added `overflow-wrap: anywhere` to `.success-preview__fallback-text` in `SuccessView.scss` so long unbroken filenames wrap cleanly.
+  - **💡 Defense-in-Depth (Addressed)**: Added pre-`loadSource` `!format.supportsAlpha` guard in `useRenderer.ts`.
 
 ### 🚦 Security Verdict
 
-- Pending
+- **🟡 Approved with Hardening** (All Low hardening and Defense-in-Depth items implemented and verified).
 
 ## 📝 Change Log
 
@@ -179,4 +191,5 @@ _Reviewed by: Pending (N/A unless parser/renderer/subprocess surface changes)_
 - _2026-12-13: Completed Subagent Spec Review (`d7d54655-d10d-44e2-8616-9815bebc4011`); addressed Blocker #1._
 - _2026-12-13: Refactored strategy to keep `shared/formatCapabilities.ts` clean and encapsulate all WebCodecs/Mediabunny overrides strictly inside `MEDIABUNNY_FORMATS` declaration objects; verified `mediabunny@1.66.6` (latest `1.66.7`) and `@mediabunny/prores` decoder-only status._
 - _2026-12-13: Completed fresh Subagent Spec Review (`0204c79c-7475-402d-a9bb-0f8d3b1925c3`); incorporated Recommendations 1–3 into Strategy and Task List._
-- _2026-12-13: Detailed exact Web Studio format presentation (`LandingView`, `SeoContent` / `docs/data/formats.json`) and documentation/SEO updates plus `Studio.spec.tsx` visual baseline refresh._
+- _2026-12-13: Detailed exact Web Studio format presentation (`LandingView`, `SeoContent` / `docs/data/formats.json`) and documentation/SEO updates plus `Studio.spec.tsx` visual baseline verification._
+- _2026-12-13: Implemented declarative Web format contract, encoder/worker/renderer alpha guards, `SuccessView` fallback, CLI/Web E2E & unit tests, and documentation/SEO updates; completed Subagent PR Review (`0e96f6e1-3b3c-4c71-ba10-f9b80c5aca9e`) and Web Studio Security Audit (`c2a1f8b5-1957-4720-99af-c667385670ec`); transitioned status to `🟡 To be reviewed`._

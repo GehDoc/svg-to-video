@@ -404,5 +404,111 @@ describe('encodingWorkerClient & worker protocol', () => {
       expect(createdCanvases[0]?.width).toBe(0);
       expect(createdCanvases[0]?.height).toBe(0);
     });
+
+    it('rejects transparent init when format.supportsAlpha is false in MainThreadEncodingSession and worker INIT', async () => {
+      const mockEncoder: VideoEncoder = {
+        init: vi.fn().mockResolvedValue(undefined),
+        addFrame: vi.fn().mockResolvedValue(undefined),
+        finalize: vi.fn(),
+        cancel: vi.fn(),
+      };
+      vi.spyOn(formatRegistry, 'getFormat').mockReturnValue({
+        id: 'mov',
+        label: 'MOV',
+        extension: '.mov',
+        mimeType: 'video/quicktime',
+        supportsAlpha: false,
+        supportsMetadata: true,
+        supportsLoop: false,
+        needsColorKeying: false,
+        createEncoder: () => mockEncoder,
+        isSupported: vi.fn().mockResolvedValue(true),
+      });
+
+      const createElementSpy = vi.spyOn(document, 'createElement');
+      const session = new MainThreadEncodingSession();
+      await expect(
+        session.init({
+          ...baseOptions,
+          format: 'mov',
+          mimeType: 'video/quicktime',
+          isTransparent: true,
+        })
+      ).rejects.toThrow(/does not support alpha transparency/i);
+      expect(mockEncoder.init).not.toHaveBeenCalled();
+      expect(createElementSpy).not.toHaveBeenCalled();
+
+      const posted: Array<{ msg: EncodingWorkerResponse }> = [];
+      const handler = createEncodingWorkerHandler((msg) =>
+        posted.push({ msg })
+      );
+      await handler({
+        id: 7,
+        type: 'INIT',
+        options: {
+          ...baseOptions,
+          format: 'mov',
+          mimeType: 'video/quicktime',
+          isTransparent: true,
+        },
+      });
+      expect(posted[0]?.msg).toEqual({
+        id: 7,
+        type: 'ERROR',
+        message:
+          'Format "mov" does not support alpha transparency in this encoder.',
+      });
+      expect(mockEncoder.init).not.toHaveBeenCalled();
+    });
+
+    it('cleans up canvas and cancels encoder if encoder.init throws in MainThreadEncodingSession', async () => {
+      const createdCanvases: HTMLCanvasElement[] = [];
+      const origCreateElement = document.createElement.bind(document);
+      vi.spyOn(document, 'createElement').mockImplementation((tagName) => {
+        const el = origCreateElement(tagName);
+        if (tagName === 'canvas') {
+          (el as HTMLCanvasElement).getContext = vi.fn().mockReturnValue({});
+          createdCanvases.push(el as HTMLCanvasElement);
+        }
+        return el;
+      });
+
+      const mockEncoder: VideoEncoder = {
+        init: vi
+          .fn()
+          .mockRejectedValue(
+            new Error('No supported transparent video codec found.')
+          ),
+        addFrame: vi.fn(),
+        finalize: vi.fn(),
+        cancel: vi.fn(),
+      };
+      vi.spyOn(formatRegistry, 'getFormat').mockReturnValue({
+        id: 'mkv',
+        label: 'MKV',
+        extension: '.mkv',
+        mimeType: 'video/x-matroska',
+        supportsAlpha: true,
+        supportsMetadata: true,
+        supportsLoop: false,
+        needsColorKeying: false,
+        createEncoder: () => mockEncoder,
+        isSupported: vi.fn().mockResolvedValue(true),
+      });
+
+      const session = new MainThreadEncodingSession();
+      await expect(
+        session.init({
+          ...baseOptions,
+          format: 'mkv',
+          mimeType: 'video/x-matroska',
+          isTransparent: true,
+        })
+      ).rejects.toThrow('No supported transparent video codec found.');
+
+      expect(mockEncoder.cancel).toHaveBeenCalledTimes(1);
+      expect(createdCanvases[0]?.width).toBe(0);
+      expect(createdCanvases[0]?.height).toBe(0);
+    });
   });
 });

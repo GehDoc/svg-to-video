@@ -66,6 +66,11 @@ export function createEncodingWorkerHandler(
           if (!format) {
             throw new Error(`Unsupported format: ${msg.options.format}`);
           }
+          if (msg.options.isTransparent && !format.supportsAlpha) {
+            throw new Error(
+              `Format "${msg.options.format}" does not support alpha transparency in this encoder.`
+            );
+          }
 
           const canvas = new OffscreenCanvas(
             msg.options.width,

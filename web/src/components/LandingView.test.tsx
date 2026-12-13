@@ -27,6 +27,8 @@ test('LandingView renders welcome prompt, sample cards, and trust badges', () =>
   expect(screen.getByText(/Orbit Rings/i)).toBeInTheDocument();
   expect(screen.getByText(/100% Local & Private/i)).toBeInTheDocument();
   expect(screen.getByText(/Alpha Channel Transparency/i)).toBeInTheDocument();
+  expect(screen.getByText(/transparent MOV via CLI\/MCP/i)).toBeInTheDocument();
+  expect(screen.getByText(/QuickTime \/ H\.264/i)).toBeInTheDocument();
   expect(
     screen.getByText(/More guides, format specs & automation below/i)
   ).toBeInTheDocument();

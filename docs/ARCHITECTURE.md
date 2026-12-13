@@ -236,7 +236,7 @@ Animated image formats (`webp`, `gif`, `apng`) declare `supportsLoop: true` in `
 ### Handling Transparency (Alpha Channel)
 
 - **Canvas Initialization**: Always use `canvas.getContext('2d', { alpha: true })` for transparency support. For non-transparent exports, explicitly fill the background with the chosen color.
-- **Encoder Configuration**: When using transparency, ensure `alpha: 'keep'` is passed to the `CanvasSource` configuration.
+- **Encoder Configuration**: When using transparency, ensure `alpha: 'keep'` is passed to the `CanvasSource` configuration. Web Studio `MediaBunnyFormat` entries in `web/src/utils/encoders/MediaBunnyEncoder.ts` declare WebCodecs/Mediabunny constraints directly on each format object (`mov` sets `supportsAlpha: false` with `alphaUnsupportedReason` because `IsobmffMuxer` does not mux `packet.sideData.alpha` and WebCodecs cannot encode ProRes 4444; `mkv` sets `transparentCodecs: ['vp9', 'av1', 'vp8']` so Chromium avoids `avc` for alpha exports). CLI `MovFormatGenerator` preserves alpha via `-c:v png -pix_fmt rgba`.
 - **GIF Transparency & Dithering**: The Web Studio's `GifEncoder` streams frames with an optimal palette reservation and dithering strategy:
   - **Streaming Palette Quantization ($O(1)$ Frame RAM)**: Rather than buffering all decoded RGBA frames in memory, `GifEncoder` quantizes and encodes each frame incrementally during `addFrame()`. When transparency is enabled, opaque pixels ($\alpha \ge 128$) for the current frame are quantized using `rgb565` into up to 255 color slots, reserving index 0 for fully transparent `rgba(0,0,0,0)`. Transparent pixels ($\alpha < 128$) map directly to index 0, eliminating intermediate semi-transparent alpha pollution and edge flickering. Frame 0 writes the Global Color Table while subsequent frames attach per-frame Local Color Tables using a fresh per-frame `colorCache`—trading a small per-frame palette header for bounded $O(1)$ frame memory on long or high-resolution exports.
   - **Deterministic Bayer Ordered Dithering**: `GifEncoder` implements `applyBayerPalette` using an 8x8 Bayer dithering matrix and RGB memoization cache. Unlike Floyd-Steinberg error diffusion (which causes temporal flickering and crawling pixels in animations), ordered Bayer dithering applies deterministic spatial dispersion to smooth subtle gradients without frame-to-frame noise.
@@ -379,9 +379,10 @@ Puppeteer (headless Chrome)
 
 The CLI format generators implement rate-control strategies suited to each output format:
 
-1. **H.264 Video (`MP4`, `MKV`, `MOV`)**:
-   - **Constant Rate Factor (CRF)**: Used by default (`-crf 20`) or when `--crf <val>` is set. Focuses on perceptual visual quality.
+1. **H.264 / PNG Video (`MP4`, `MKV`, `MOV`)**:
+   - **Constant Rate Factor (CRF)**: Used by default (`-crf 20`) or when `--crf <val>` is set for opaque `libx264` (`yuv420p`) exports. Focuses on perceptual visual quality.
    - **Target Bitrate**: When `--bitrate <rate>` is supplied without `--crf`, `-crf` is omitted and `-b:v <rate>` is emitted, allowing `libx264` to encode cleanly in target average bitrate mode without rate-control conflicts.
+   - **Transparent MOV (`--transparent`)**: `MovFormatGenerator` switches to `-c:v png -pix_fmt rgba` for lossless 8-bit alpha channel preservation.
 2. **VP9 Video (`WebM`, `MKV`)**:
    - **Constant Quality Mode**: When `--crf <val>` is supplied without bitrate, FFmpeg requires `-crf <val> -b:v 0` to uncap bitrate and enable true constant quality.
    - **Target Bitrate / Constrained Quality**: When `--bitrate` is specified, `-b:v <rate>` is set. If both are passed, VP9 runs in standard Constrained Quality (CQ) mode.

@@ -40,6 +40,7 @@ export interface VideoFormat {
   readonly extension: string;
   readonly mimeType: string;
   readonly supportsAlpha: boolean;
+  readonly alphaUnsupportedReason?: string;
   readonly supportsMetadata: boolean;
   readonly supportsLoop: boolean;
 
@@ -59,9 +60,15 @@ export interface VideoFormat {
   readonly needsColorKeying: boolean;
 }
 
+export interface BaseFormatOverrides {
+  readonly supportsAlpha?: boolean;
+  readonly alphaUnsupportedReason?: string;
+}
+
 /**
  * Abstract base class for VideoFormat implementations to reduce redundancy.
- * Automatically resolves format capability metadata from shared/formatCapabilities.ts.
+ * Automatically resolves format capability metadata from shared/formatCapabilities.ts
+ * while allowing browser-specific declaration overrides.
  */
 export abstract class BaseFormat implements VideoFormat {
   readonly id: string;
@@ -69,11 +76,12 @@ export abstract class BaseFormat implements VideoFormat {
   readonly extension: string;
   readonly mimeType: string;
   readonly supportsAlpha: boolean;
+  readonly alphaUnsupportedReason?: string;
   readonly supportsMetadata: boolean;
   readonly supportsLoop: boolean;
   readonly needsColorKeying: boolean;
 
-  constructor(formatId: string) {
+  constructor(formatId: string, overrides?: BaseFormatOverrides) {
     const cap = getFormatCapability(formatId);
     if (!cap) {
       throw new Error(`Unknown format capability for ID: ${formatId}`);
@@ -82,7 +90,8 @@ export abstract class BaseFormat implements VideoFormat {
     this.label = cap.label;
     this.extension = cap.extension;
     this.mimeType = cap.mimeType;
-    this.supportsAlpha = cap.supportsAlpha;
+    this.supportsAlpha = overrides?.supportsAlpha ?? cap.supportsAlpha;
+    this.alphaUnsupportedReason = overrides?.alphaUnsupportedReason;
     this.supportsMetadata = cap.supportsMetadata;
     this.supportsLoop = cap.supportsLoop;
     this.needsColorKeying = cap.needsColorKeying;

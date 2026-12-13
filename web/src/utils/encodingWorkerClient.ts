@@ -255,6 +255,11 @@ export class MainThreadEncodingSession implements EncodingSession {
     if (!format) {
       throw new Error(`Format "${options.format}" is not supported.`);
     }
+    if (options.isTransparent && !format.supportsAlpha) {
+      throw new Error(
+        `Format "${options.format}" does not support alpha transparency in this encoder.`
+      );
+    }
 
     const encoder = format.createEncoder();
     const canvas = document.createElement('canvas');
@@ -271,7 +276,12 @@ export class MainThreadEncodingSession implements EncodingSession {
     this.canvas = canvas;
     this.ctx = ctx;
 
-    await encoder.init(options, canvas);
+    try {
+      await encoder.init(options, canvas);
+    } catch (err) {
+      this.cleanup(true);
+      throw err;
+    }
 
     this.backgroundColor =
       !options.isTransparent || encoder.needsColorKeying
