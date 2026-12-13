@@ -622,9 +622,10 @@ When adding new features or core capabilities, systematically update public-faci
 4. **`docs/ANALYTICS.md`**:
    - Audit and update telemetry documentation if any Umami event payloads, tracking methods, properties, or triggers changed.
    - Reference and update inbound traffic UTM guidelines whenever new distribution channels or link placements are introduced.
-5. **`docs/data/*.json`** (`hero.json`, `formats.json`, `playgrounds.json`):
+5. **`docs/data/*.json` & Home Page Format Lists** (`hero.json`, `formats.json`, `playgrounds.json`, `LandingView.tsx`):
    - Landing page `headline` and `tagline` live in `docs/data/hero.json` (intentionally not sourced from `package.json`).
    - Structured format comparisons (validated against `FORMAT_CAPABILITIES`) and playground badge metadata live in `docs/data/formats.json` and `docs/data/playgrounds.json`.
+   - **Home Page Format List Sync Reminder**: Whenever output formats are added, removed, or renamed in `shared/formatCapabilities.ts`, always keep **both** `docs/data/formats.json` (the `#formats` comparison table) **and** `web/src/components/LandingView.tsx` (the "Supported Export Formats" pills & alpha capability summary) synchronized, along with matching format color tokens/badge classes in `web/src/index.scss`, `web/src/components/LandingView.scss`, and `web/src/components/SeoContent.scss`.
 6. **`mcp.json` (MCP Registry Manifest)**:
    - Update `description` field when project capabilities or MCP tool features change. Ensure the description is strictly under 100 characters and focuses exclusively on describing the features of the MCP server (not the Web Studio or other elements provided by the package) so as not to exceed this limit.
    - Keep placeholder versions `0.0.0-0` intact in source control (`version`, npm `packages[].version`, and `:0.0.0-0` on the OCI identifier) — `tests/mcp.spec.ts` asserts them and `.github/workflows/release.yml` injects the real version dynamically on tag push.
@@ -640,8 +641,8 @@ When adding new features or core capabilities, systematically update public-faci
    - Update repository **Topics** (tags) via GitHub Web UI or GitHub CLI (note: GitHub enforces a **20-topic maximum**; inspect existing topics with `gh repo view --json repositoryTopics` and use `--remove-topic` + `--add-topic` swaps if already at 20):
      ```bash
      gh repo edit \
-       --description "High-fidelity SVG (CSS/SMIL) & Lottie (.json, .lottie, .tgs) converter to MP4, WebM, MKV, MOV, GIF & aPNG with transparency" \
-       --add-topic "svg,lottie,dotlottie,tgs,video,converter,apng,gif,webm,mp4,mcp"
+       --description "High-fidelity SVG (CSS/SMIL) & Lottie (.json, .lottie, .tgs) converter to WebM, MP4, MKV, MOV, WebP, aPNG & GIF with transparency" \
+       --add-topic "svg,lottie,dotlottie,tgs,video,converter,webp,apng,gif,webm,mp4,mcp"
      ```
 9. **Docker Hub Overview Metadata** _(manual, post-release `vX.Y.Z`)_:
    - Prepare ready-to-paste **Short Description** (`<= 100` chars) and **Overview** Markdown whenever releasing new formats, CLI options, or MCP modes, and update [hub.docker.com/r/gehdoc/svg-to-video](https://hub.docker.com/r/gehdoc/svg-to-video) via the web UI.

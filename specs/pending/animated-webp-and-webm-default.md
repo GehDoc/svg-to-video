@@ -1,6 +1,6 @@
 # Spec: Animated Transparent WebP Export & WebM Default Format
 
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -136,47 +136,47 @@ _Reviewed by: Staff Full-Stack Architect (`2a91f391-3d28-4dd2-92fd-b11d3a45dfb5`
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above (`2a91f391-3d28-4dd2-92fd-b11d3a45dfb5`)
   - [x] Address all `🔴 Blocker` findings in the spec
-  - [ ] Commit initial spec, push branch, and open PR (`gh pr create`)
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Shared Contracts & RIFF WebP Muxer/Metadata**
-  - [ ] Narrow `FORMAT_CAPABILITIES` (`as const satisfies`, `FormatId` union) and add `webp` capability definition in `shared/formatCapabilities.ts`; update `shared/formatCapabilities.test.ts`
-  - [ ] Implement pure TypeScript single-pass RIFF WebP muxer & XMP (`<?xpacket?>`) metadata injector in `shared/webpMuxer.ts` with strict bounds checks (`MAX_WEBP_DIMENSION`, `MAX_WEBP_CHUNKS`, uint32 overflow guard), `VP8 `/`VP8L` promotion, `[B, G, R, A]` `ANIM` encoding, and XML/control-char sanitization
-  - [ ] Add unit tests in `shared/webpMuxer.test.ts` covering alpha detection, `VP8X`/`ANIM`/`ANMF` chunk structure, loop counts (`0` vs `1`), `ICCP` deduplication, XMP metadata injection/XML escaping, `VP8`/`VP8L` promotion, and malformed RIFF rejection
-- [ ] **CLI & MCP Support + WebM Default**
-  - [ ] Implement `src/formats/generators/WebpFormatGenerator.ts` (`libwebp_anim`, `yuva420p`/`bgra` lossless at quality 100, `-loop`, `slice` metadata parsing + XMP post-processing)
-  - [ ] Register `WebpFormatGenerator` and update `resolveFormatAndExtension` default from `'mp4'` to `'webm'` in `src/formats/registry.ts`
-  - [ ] Update `src/index.ts` CLI description to include `WebP` and verify `--format webp` / `--quality` / `--loop` / `--no-loop` / `--transparent` / 16,383 px dimension bounds
-  - [ ] Update `src/mcp.ts` schema (dynamic `format.enum` including `'webp'`, default `'webm'`, updated tool, `transparent`, `quality`, and `loop` descriptions)
-  - [ ] Update `tests/helpers/e2e.ts` (bypass `ffprobe`/`ffmpeg` for `.webp` via RIFF inspection & default `extension = '.webm'`), `tests/helpers/e2e.test.ts`, `src/formats/registry.test.ts`, `src/utils/validateOptions.test.ts`, `tests/cli.spec.ts`, and `tests/mcp.spec.ts`
-- [ ] **Web Studio WebP Encoder & WebM Default**
-  - [ ] Implement `web/src/utils/encoders/WebpEncoder.ts` (`WebpEncoder` with `OffscreenCanvas.convertToBlob` + `HTMLCanvasElement.toBlob` fallback, `blob.type === 'image/webp'` check, cumulative duration drift fix, `256 MiB` buffer cap, single-pass `muxAnimatedWebp`; `WebpFormat` with `getContext('2d')` cached capability probe and `16,383` px cap)
-  - [ ] Register `WebpFormat` in `web/src/utils/discoverFormats.ts` and update `web/src/utils/discoverFormats.test.ts`
-  - [ ] Update `DEFAULT_STUDIO_CONFIG.format` and `DEFAULT_SOURCE_STATE.fileName` to `'webm'` in `web/src/types/studio.ts`, fallback extension and loop tooltip `(WebP, aPNG, GIF)` in `web/src/components/ConfigPanel.tsx`
-  - [ ] Add unit tests in `web/src/utils/encoders/WebpEncoder.test.ts`
-  - [ ] Update existing unit, Storybook & E2E tests (`ConfigPanel.test.tsx`, `ConfigPanel.stories.tsx`, `Studio.spec.tsx`, `web/tests/helpers/web-e2e.ts`, `web/tests/smoke.spec.ts`, `web/tests/golden-path.spec.ts`, `web/tests/rendering-transparency.spec.ts`, `web/tests/metadata-integrity.spec.ts`) to cover WebP transparency/metadata/looping (via `ImageDecoder`) and WebM default
-- [ ] **Home Page Format List, Styling & Documentation Guidelines**
-  - [ ] Update `docs/data/formats.json` to include all 7 formats (`WebM`, `MP4`, `MKV`, `MOV`, `WebP`, `aPNG`, `GIF`), enforce uniqueness & completeness in `web/scripts/generate-seo-data.ts`, and update `web/scripts/generate-seo-data.test.ts`
-  - [ ] Add semantic light/dark CSS tokens (`--format-{webp,mkv,mov}-{bg,text}`) in `web/src/index.scss` and badge/pill rules in `SeoContent.scss` and `LandingView.scss`
-  - [ ] Update `web/src/components/LandingView.tsx` (keyed by `FormatId` against `FORMAT_CAPABILITIES`, updated alpha highlight text) and `LandingView.test.tsx` (assert all `FORMAT_CAPABILITIES` formats rendered & 1280×720 fold check); update visual baselines via `npm run test:visual:update -w web` if needed
-  - [ ] Add explicit format-list sync reminder (`LandingView.tsx`, `docs/data/formats.json`, and format CSS tokens) to `AGENTS.md` and `CONTRIBUTING.md`
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `README.md` (top-level capabilities under "🌟 Why SVG to Video?", CLI & Web quickstarts) & `docs/ARCHITECTURE.md`
-  - [ ] Update `docs/CLI.md`, `docs/MCP.md`, `docs/FAQ.md`, and `skills/svg-to-video/SKILL.md`
-  - [ ] Update `docs/SECURITY.md` (RIFF chunk bounds, XMP XML sanitization, Worker `256 MiB` buffer cap) and audit `docs/ANALYTICS.md`
-  - [ ] Update `web/src/app/layout.tsx` (`title`, `keywords`, `jsonLd.featureList`), `web/src/components/SeoFallback.tsx`, and `web/public/llms.txt`
-  - [ ] Update `package.json`, `web/package.json`, and `mcp.json` (if within 100-char MCP description limit)
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] State atomicity verified (`DEFAULT_STUDIO_CONFIG`, atomic reset, no loose duplicate setters)
-  - [ ] CSS hygiene verified (zero `!important`, semantic variables across light & dark themes)
-  - [ ] UI stability & motion verified (no layout shifting, `.studio-scroll-cue` visible within 1280×720 fold, no unprompted hover transforms)
-  - [ ] Full verification suite passing (`npm run check`)
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review (`git diff main`)
-  - [ ] Complete independent adversarial security review(s) (CLI/Core & Web Studio)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Commit initial spec, push branch, and open PR (`gh pr create`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Shared Contracts & RIFF WebP Muxer/Metadata**
+  - [x] Narrow `FORMAT_CAPABILITIES` (`as const satisfies`, `FormatId` union) and add `webp` capability definition in `shared/formatCapabilities.ts`; update `shared/formatCapabilities.test.ts`
+  - [x] Implement pure TypeScript single-pass RIFF WebP muxer & XMP (`<?xpacket?>`) metadata injector in `shared/webpMuxer.ts` with strict bounds checks (`MAX_WEBP_DIMENSION`, `MAX_WEBP_CHUNKS`, uint32 overflow guard), `VP8 `/`VP8L` promotion, `[B, G, R, A]` `ANIM` encoding, and XML/control-char sanitization
+  - [x] Add unit tests in `shared/webpMuxer.test.ts` covering alpha detection, `VP8X`/`ANIM`/`ANMF` chunk structure, loop counts (`0` vs `1`), `ICCP` deduplication, XMP metadata injection/XML escaping, `VP8`/`VP8L` promotion, and malformed RIFF rejection
+- [x] **CLI & MCP Support + WebM Default**
+  - [x] Implement `src/formats/generators/WebpFormatGenerator.ts` (`libwebp_anim`, `yuva420p`/`bgra` lossless at quality 100, `-loop`, `slice` metadata parsing + XMP post-processing)
+  - [x] Register `WebpFormatGenerator` and update `resolveFormatAndExtension` default from `'mp4'` to `'webm'` in `src/formats/registry.ts`
+  - [x] Update `src/index.ts` CLI description to include `WebP` and verify `--format webp` / `--quality` / `--loop` / `--no-loop` / `--transparent` / 16,383 px dimension bounds
+  - [x] Update `src/mcp.ts` schema (dynamic `format.enum` including `'webp'`, default `'webm'`, updated tool, `transparent`, `quality`, and `loop` descriptions)
+  - [x] Update `tests/helpers/e2e.ts` (bypass `ffprobe`/`ffmpeg` for `.webp` via RIFF inspection & default `extension = '.webm'`), `tests/helpers/e2e.test.ts`, `src/formats/registry.test.ts`, `src/utils/validateOptions.test.ts`, `tests/cli.spec.ts`, and `tests/mcp.spec.ts`
+- [x] **Web Studio WebP Encoder & WebM Default**
+  - [x] Implement `web/src/utils/encoders/WebpEncoder.ts` (`WebpEncoder` with `OffscreenCanvas.convertToBlob` + `HTMLCanvasElement.toBlob` fallback, `blob.type === 'image/webp'` check, cumulative duration drift fix, `256 MiB` buffer cap, single-pass `muxAnimatedWebp`; `WebpFormat` with `getContext('2d')` cached capability probe and `16,383` px cap)
+  - [x] Register `WebpFormat` in `web/src/utils/discoverFormats.ts` and update `web/src/utils/discoverFormats.test.ts`
+  - [x] Update `DEFAULT_STUDIO_CONFIG.format` and `DEFAULT_SOURCE_STATE.fileName` to `'webm'` in `web/src/types/studio.ts`, fallback extension and loop tooltip `(WebP, aPNG, GIF)` in `web/src/components/ConfigPanel.tsx`
+  - [x] Add unit tests in `web/src/utils/encoders/WebpEncoder.test.ts`
+  - [x] Update existing unit, Storybook & E2E tests (`ConfigPanel.test.tsx`, `ConfigPanel.stories.tsx`, `Studio.spec.tsx`, `web/tests/helpers/web-e2e.ts`, `web/tests/smoke.spec.ts`, `web/tests/golden-path.spec.ts`, `web/tests/rendering-transparency.spec.ts`, `web/tests/metadata-integrity.spec.ts`) to cover WebP transparency/metadata/looping (via `ImageDecoder`) and WebM default
+- [x] **Home Page Format List, Styling & Documentation Guidelines**
+  - [x] Update `docs/data/formats.json` to include all 7 formats (`WebM`, `MP4`, `MKV`, `MOV`, `WebP`, `aPNG`, `GIF`), enforce uniqueness & completeness in `web/scripts/generate-seo-data.ts`, and update `web/scripts/generate-seo-data.test.ts`
+  - [x] Add semantic light/dark CSS tokens (`--format-{webp,mkv,mov}-{bg,text}`) in `web/src/index.scss` and badge/pill rules in `SeoContent.scss` and `LandingView.scss`
+  - [x] Update `web/src/components/LandingView.tsx` (keyed by `FormatId` against `FORMAT_CAPABILITIES`, updated alpha highlight text) and `LandingView.test.tsx` (assert all `FORMAT_CAPABILITIES` formats rendered & 1280×720 fold check); update visual baselines via `npm run test:visual:update -w web` if needed
+  - [x] Add explicit format-list sync reminder (`LandingView.tsx`, `docs/data/formats.json`, and format CSS tokens) to `AGENTS.md` and `CONTRIBUTING.md`
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Update `README.md` (top-level capabilities under "🌟 Why SVG to Video?", CLI & Web quickstarts) & `docs/ARCHITECTURE.md`
+  - [x] Update `docs/CLI.md`, `docs/MCP.md`, `docs/FAQ.md`, and `skills/svg-to-video/SKILL.md`
+  - [x] Update `docs/SECURITY.md` (RIFF chunk bounds, XMP XML sanitization, Worker `256 MiB` buffer cap) and audit `docs/ANALYTICS.md`
+  - [x] Update `web/src/app/layout.tsx` (`title`, `keywords`, `jsonLd.featureList`), `web/src/components/SeoFallback.tsx`, and `web/public/llms.txt`
+  - [x] Update `package.json`, `web/package.json`, and `mcp.json` (if within 100-char MCP description limit)
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] State atomicity verified (`DEFAULT_STUDIO_CONFIG`, atomic reset, no loose duplicate setters)
+  - [x] CSS hygiene verified (zero `!important`, semantic variables across light & dark themes)
+  - [x] UI stability & motion verified (no layout shifting, `.studio-scroll-cue` visible within 1280×720 fold, no unprompted hover transforms)
+  - [x] Full verification suite passing (`npm run check`)
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review (`git diff main`)
+  - [x] Complete independent adversarial security review(s) (CLI/Core & Web Studio)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Description, About URL & Topics (propose 1-for-1 topic swaps if at 20-topic cap)
   - [ ] Draft updated Docker Hub Short Description (`<= 100` chars) & Overview Markdown
@@ -184,20 +184,54 @@ _Reviewed by: Staff Full-Stack Architect (`2a91f391-3d28-4dd2-92fd-b11d3a45dfb5`
 
 ## 🧪 Verification Plan
 
-- [ ] Unit Tests: `npm run test:unit` (root + `shared/` + `web/`, including `webpMuxer.test.ts`, `WebpEncoder.test.ts`, `formatCapabilities.test.ts`, `registry.test.ts`, `generate-seo-data.test.ts`, `LandingView.test.tsx`)
-- [ ] CLI & MCP Integration Tests: `npm run test:cli` and `npm run test:mcp` (verifying animated transparent WebP output, RIFF `VP8X`/`ANIM`/`ANMF`/`XMP ` structure, loop/quality flags, and WebM default)
-- [ ] Web Studio E2E & Visual Tests: `npm run test:web -w web` (verifying WebP transparency via Chromium `ImageDecoder`, XMP metadata integrity, and WebM default), `npm run test:storybook:all -w web`, `npm run test:visual -w web`
-- [ ] Build & Lint: `npm run check:fast`, `npm run build`, `npm run build -w web`, `npm run test:pack`
+- [x] Unit Tests: `npm run test:unit` (root + `shared/` + `web/`, including `webpMuxer.test.ts`, `WebpEncoder.test.ts`, `formatCapabilities.test.ts`, `registry.test.ts`, `generate-seo-data.test.ts`, `LandingView.test.tsx`)
+- [x] CLI & MCP Integration Tests: `npm run test:cli` and `npm run test:mcp` (verifying animated transparent WebP output, RIFF `VP8X`/`ANIM`/`ANMF`/`XMP ` structure, loop/quality flags, and WebM default)
+- [x] Web Studio E2E & Visual Tests: `npm run test:web -w web` (verifying WebP transparency via Chromium `ImageDecoder`, XMP metadata integrity, and WebM default), `npm run test:storybook:all -w web`, `npm run test:visual -w web`
+- [x] Build & Lint: `npm run check:fast`, `npm run build`, `npm run build -w web`, `npm run test:pack`
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation._
+_Reviewed by: Staff Full-Stack Architect (`36467d2a-beef-4e49-9ef0-a134485dc2e1`)_
+
+- **`🔴 Action Required` (Resolved)**:
+  1. Remove untracked auto-generated `web/AGENTS.md` (`next build` / `next dev` artifact) prior to staging/commit.
+- **`🟡 Recommendations` (Resolved)**:
+  1. Synced `docs/data/hero.json` tagline (`WebM, MP4, MKV, MOV, WebP, aPNG, or GIF`) and regenerated `web/src/generated/seoDocumentation.json`.
+  2. Updated `docs/ARCHITECTURE.md` `postProcess` section to document `WebpFormatGenerator` (`injectWebpMetadata`).
+  3. Added strict `ANMF` subchunk bounds checking in `parseWebpInfo` and `Number.isFinite(frame.durationMs)` validation in `muxAnimatedWebp` (`shared/webpMuxer.ts`).
+  4. Updated spec checkboxes and transitioned status to `🟡 To be reviewed`.
+- **`💡 Suggestions` (Applied)**:
+  - Switched `web/scripts/generate-seo-data.ts` format check to `!Object.hasOwn(FORMAT_CAPABILITIES, key)` and wrapped `muxAnimatedWebp` in `try ... finally` inside `WebpEncoder.finalize()`.
+- **Verdict**: **`🟢 Ready for Human Review`** _(initial verdict `🔴 Action Required` solely due to untracked `web/AGENTS.md`; all required and recommended items resolved and verified)._
 
 ## 🛡️ Subagent Security Review
 
-_Pending implementation._
+### 1. CLI, MCP & Shared Core Security Audit
+
+_Reviewed by: CLI & Core Security Auditor (`babe4c30-2e71-4410-a2d2-ed2a1ebfe5f7`)_
+
+- **`🔴 Critical / High`**: None.
+- **`🟠 Medium` (Resolved & Tested)**:
+  1. Enforced strict `ANMF` subchunk boundary, `ALPH` (`>= 1` byte), `VP8L` (`>= 5` bytes), and hoisted `DataView` bounds in `parseWebpInfo` (`shared/webpMuxer.ts`).
+  2. Enforced `1..MAX_WEBP_DIMENSION` (`16,383`) & 10-byte `VP8X` validation across `parseWebpInfo` and `injectWebpMetadata` (existing `VP8X` + promotion paths), and validated `VP8 ` keyframe headers & single-bitstream uniqueness in `extractWebpFramePayload` (`shared/webpMuxer.ts`), covered by `shared/webpMuxer.test.ts`.
+- **`🟡 Low / Hardening` (Applied where in scope)**:
+  - Added `U+FFFE`/`U+FFFF` XML noncharacter stripping, bounded XMP metadata text & O(N) `indexOf` XMP parsing (`shared/webpMuxer.ts`), explicit `inputFilePath`/`svgFilePath` hosted check (`src/mcp.ts`), and `50 MiB` raw-file pre-Base64 wording precision in `docs/SECURITY.md`. Remaining strict primitive coercion improvements for pre-existing CLI/MCP flags noted as follow-up hardening.
+- **Verdict**: **`🟡 Approved with Hardening Recommendations`** _(both `🟠 Medium` findings resolved and verified via unit, CLI WebP, and MCP tests)._
+
+### 2. Web Studio & SEO Build Pipeline Security Audit
+
+_Reviewed by: Web Studio Security Auditor (`24f58a6f-09e2-4c8b-95f5-7f378cc8c7f9`)_
+
+- **`🔴 Critical / High`**: None.
+- **`🟠 Medium` (Resolved & Tested)**:
+  1. Refactored `muxAnimatedWebp()` (`shared/webpMuxer.ts`) to pre-compute exact container byte size and write `VP8X`/`ICCP`/`ANIM`/`ANMF`/`XMP ` directly into a single pre-sized `Uint8Array`, eliminating ~3× intermediate heap amplification in the Dedicated Encoding Worker.
+- **`🟡 Low / Hardening` (Applied where in scope)**:
+  - Enforced `Number.isInteger` dimension validation in `WebpEncoder.init` and `WebpFormat.isSupported`, `Number.isFinite(durationMs) && durationMs > 0` in `WebpEncoder.addFrame`, `ANMF` framing + `ICCP` accounting against `MAX_WEBP_BUFFER_BYTES`, and safe `mimeType || 'image/webp'` fallback (`web/src/utils/encoders/WebpEncoder.ts`). Pre-existing UI input bounds (`duration`/`hold`/`maxLength`) and Markdown link scheme checks noted as out-of-scope hardening suggestions.
+- **Verdict**: **`🟡 Approved with Hardening Recommendations`** _(the `🟠 Medium` memory amplification finding and all `WebpEncoder` hardening items resolved and verified via unit and Playwright E2E tests)._
 
 ## 📝 Change Log
 
 - 2026-12-13: Initial spec drafted by Antigravity.
 - 2026-12-13: Updated spec to resolve all 4 blockers and incorporate recommendations from Subagent Spec Review (`2a91f391-3d28-4dd2-92fd-b11d3a45dfb5`).
+- 2026-12-13: PR #308 created and developer kickoff approved (`🟠 Pending` ➔ `🔵 In Progress`).
+- 2026-12-13: Implementation, documentation/SEO/security pre-flight, independent PR & security reviews, and post-remediation verification completed (`🔵 In Progress` ➔ `🟡 To be reviewed`).

@@ -222,12 +222,14 @@ formatRegistry.register(new ApngFormatGenerator());
 
 ### Animation Looping (`supportsLoop`)
 
-Animated image formats (`gif`, `apng`) declare `supportsLoop: true` in `shared/formatCapabilities.ts`. Looping configuration is handled consistently across environments:
+Animated image formats (`webp`, `gif`, `apng`) declare `supportsLoop: true` in `shared/formatCapabilities.ts`. Looping configuration is handled consistently across environments:
 
 - **Web Studio**:
+  - `WebpEncoder` writes the `ANIM` loop count directly during single-pass RIFF muxing (`0` for infinite, `1` for play once).
   - `GifEncoder` controls looping on frame 0 using `options.repeat`: setting `repeat: 0` writes the standard Netscape 2.0 application extension block for infinite looping; `repeat: -1` suppresses the block so conforming decoders play once.
   - `ApngEncoder` injects `num_plays` via `setApngNumPlays(buffer, numPlays)` in `shared/apngMetadataInjector.ts`. This directly locates the `acTL` chunk, updates the 4-byte big-endian `num_plays` field (offset +12), and recomputes the chunk's CRC32 checksum over chunk type and data without re-encoding frames.
 - **CLI & FFmpeg**:
+  - WebP outputs pass `-loop 0` for infinite loops, `-loop 1` for play once (`--no-loop`), or `-loop N`.
   - GIF outputs pass `-loop 0` for infinite loops, `-loop -1` for play once (`--no-loop`), or `-loop N`.
   - aPNG outputs pass `-plays 0` for infinite loops, `-plays 1` for play once (`--no-loop`), or `-plays N`.
 
@@ -257,6 +259,7 @@ To verify if an export correctly contains an alpha channel:
 The project supports embedding custom Title and Comment/Description metadata across output formats:
 
 - **Video Formats (MP4, WebM, MKV, MOV)**: Managed via `MediaBunnyEncoder.ts`, passing metadata tags directly to the Mediabunny container multiplexer.
+- **Animated WebP (`webp`)**: Implemented in `shared/webpMuxer.ts` (`muxAnimatedWebp` & `injectWebpMetadata`). Encodes each Web Studio frame natively via `OffscreenCanvas.convertToBlob({ type: 'image/webp' })` (with `HTMLCanvasElement.toBlob` fallback), deduplicates container-level `ICCP` profiles, stitches frames into `VP8X` + `ANIM` + `ANMF` chunks (`0x03` dispose/no-blend flags for clean alpha), and embeds standard Adobe `XMP ` (`dc:title` / `dc:description`) metadata across both CLI post-processing and Web Studio.
 - **Animated PNG (aPNG)**: Implemented in `injectApngMetadata` (`ApngEncoder.ts`). Injects standard PNG `tEXt` chunks (`Title` and `Description`) into the binary buffer immediately after the `IHDR` chunk, calculating IEEE 802.3 CRC-32 checksums for each chunk.
 - **GIF**: Implemented in `injectGifMetadata` (`GifEncoder.ts`). Combines Title and Comment into a single text payload and injects a GIF89a Comment Extension block (`0x21 0xFE` with 255-byte sub-block chunking) directly before the GIF trailer byte (`0x3B`).
 
@@ -362,7 +365,7 @@ Puppeteer (headless Chrome)
 3. **`writeFrameToStdin(stdin, buffer)`** — a thin wrapper around `stdin.write()`. Resolves/rejects exclusively via the write callback (the callback always fires once data is accepted, regardless of backpressure). The return value of `write()` is intentionally ignored for resolution — it is only a flow-control hint.
 4. **`stdin.end()`** after the loop — signals EOF to FFmpeg, causing it to finalize the output container and exit cleanly.
 5. **`--keep-frames` flag** — when set, each frame buffer is _also_ written to `outDir/%05d.png` before being piped to FFmpeg. This preserves the previous behavior for debugging. On failure, any partially written frames are left on disk (intentional — useful as a debugging aid).
-6. **`postProcess` hook** — called after FFmpeg exits cleanly (exit code 0). Used by `GifFormatGenerator` (`injectGifMetadata`) and `ApngFormatGenerator` (`injectApngMetadata`) to inject attribution metadata and loop configuration (`num_plays`).
+6. **`postProcess` hook** — called after FFmpeg exits cleanly (exit code 0). Used by `GifFormatGenerator` (`injectGifMetadata`), `ApngFormatGenerator` (`injectApngMetadata`), and `WebpFormatGenerator` (`injectWebpMetadata`) to inject attribution metadata and loop configuration.
 
 > [!NOTE]
 > **FFmpeg Resolution Architecture**: Executable resolution follows a Puppeteer-style priority:

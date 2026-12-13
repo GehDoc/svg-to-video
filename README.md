@@ -8,7 +8,7 @@
 [![MCP Registry](https://img.shields.io/badge/MCP-io.github.GehDoc%2Fsvg--to--video-purple?logo=modelcontextprotocol&logoColor=white)](https://registry.modelcontextprotocol.io/?q=io.github.GehDoc%2Fsvg-to-video)
 [![llms.txt](https://img.shields.io/badge/llms.txt-available-blue)](https://gehdoc.github.io/svg-to-video/llms.txt)
 
-A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`, `.lottie`, `.tgs`) animations into high-quality videos (MP4, WebM, MKV, MOV) or lightweight animated formats (aPNG, GIF) with perfect alpha-channel transparency directly in your browser or via CLI/MCP server.
+A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`, `.lottie`, `.tgs`) animations into high-quality videos (WebM, MP4, MKV, MOV) or lightweight animated formats (WebP, aPNG, GIF) with perfect alpha-channel transparency directly in your browser or via CLI/MCP server.
 
 <div align="center">
   <a href="https://gehdoc.github.io/svg-to-video/?utm_source=readme&utm_medium=docs"><img src="https://gehdoc.github.io/svg-to-video/assets/demo.gif" width="800" alt="SVG to Video Demo"></a>
@@ -23,17 +23,17 @@ A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`
 
 ### 🎨 Visual Fidelity & Formats
 
-- **Transparent Backgrounds**: Export your animations with a full alpha channel using **WebM, MKV, MOV, or aPNG**, and optimized indexed transparency with **GIF89a**. Perfect for overlays in video editing tools or web use.
-- **Universal Animated Formats**: Beyond video, generate lightweight **Animated PNGs (aPNG)** and **GIFs** with deterministic 8x8 Bayer ordered dithering to eliminate temporal fluttering on animated gradients, with full control over background transparency.
+- **Transparent Backgrounds**: Export your animations with a full alpha channel using **WebM, MKV, MOV, WebP, or aPNG**, and optimized indexed transparency with **GIF89a**. Perfect for overlays in video editing tools or web use.
+- **Universal Animated Formats**: Beyond video, generate lightweight **Animated WebP**, **Animated PNGs (aPNG)**, and **GIFs** with deterministic 8x8 Bayer ordered dithering to eliminate temporal fluttering on animated gradients, with full control over background transparency.
 - **Multi-Format Input (SVG, Lottie JSON, dotLottie & TGS)**: Convert CSS/SMIL SVGs or self-contained Lottie (`.json`, `.lottie`, `.tgs`) animations seamlessly across Web Studio, CLI, and MCP with automatic native FPS, dimension, and duration detection.
 - **Frame-Accurate**: Our engine scrubs the **Web Animations API**, native **SVG SMIL**, and sandboxed **Lottie canvas** timelines frame by frame, ensuring every frame is captured as rendered.
 
 ### ⚙️ Granular Control & Ergonomics
 
-- **Granular Quality & Rate Control**: Fine-tune output file size and visual fidelity with custom target bitrates (`--bitrate`), Constant Rate Factor (`--crf 0-63`), and quality percentages (`--quality 1-100`) across video (MP4, WebM, MKV, MOV) and animated formats (GIF color quantization, aPNG compression).
-- **Configurable Animation Looping**: Full control over animation playback loops for animated formats (GIF, aPNG) and live preview—toggle infinite looping or single-play export across Web Studio, CLI (`--loop <count>`, `--no-loop`), and MCP integrations.
+- **Granular Quality & Rate Control**: Fine-tune output file size and visual fidelity with custom target bitrates (`--bitrate`), Constant Rate Factor (`--crf 0-63`), and quality percentages (`--quality 1-100`) across video (WebM, MP4, MKV, MOV) and animated formats (WebP lossy/lossless, GIF color quantization, aPNG compression).
+- **Configurable Animation Looping**: Full control over animation playback loops for animated formats (WebP, aPNG, GIF) and live preview—toggle infinite looping or single-play export across Web Studio, CLI (`--loop <count>`, `--no-loop`), and MCP integrations.
 - **Copy to Clipboard**: Instant export to **Base64 Data URL**—copy your video and embed it directly into your HTML, CSS, or JS code without manual downloads. Perfect for rapid prototyping and developers.
-- **Metadata Injection**: Support for custom titles and comments across video (MP4, WebM, MKV, MOV) and animated image (aPNG, GIF) formats.
+- **Metadata Injection**: Support for custom titles and comments across video (WebM, MP4, MKV, MOV) and animated image (WebP XMP, aPNG, GIF) formats.
 
 ### 🤖 AI Agents & Architecture
 
@@ -49,7 +49,7 @@ A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`
 
 Choose the entry point that matches your needs:
 
-- **[Web Studio](https://gehdoc.github.io/svg-to-video/?utm_source=readme&utm_medium=docs)**: The easiest way to convert SVGs and Lottie animations to video, **high-fidelity aPNG, or optimized GIF** in your browser without any installation.
+- **[Web Studio](https://gehdoc.github.io/svg-to-video/?utm_source=readme&utm_medium=docs)**: The easiest way to convert SVGs and Lottie animations to video, **animated WebP, high-fidelity aPNG, or optimized GIF** in your browser without any installation.
 - **[CLI / Docker Tool](#-cli--docker-tool)**: For batch processing, server-side automation, and CI/CD integration.
 - **[AI Agent & MCP Server](#-ai-agent--mcp-integration)**: For Claude Desktop, Cursor, Antigravity, and autonomous LLM workflows.
 - **[Interactive MCP Playgrounds](#-interactive-mcp-playgrounds)**: Explore tool schemas and test SVG and Lottie conversions online via HuggingFace Spaces and Glama.ai.
@@ -107,6 +107,9 @@ npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir --resolution 
 
 # Node.js (custom bitrate, CRF, and quality)
 npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir --bitrate 5M --crf 18 --quality 80
+
+# Node.js (animated WebP with transparency & play-once / no loop)
+npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir -d 5 --format webp --transparent --no-loop
 
 # Node.js (animated PNG output with play-once / no loop)
 npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out-dir -d 5 --format apng --no-loop
