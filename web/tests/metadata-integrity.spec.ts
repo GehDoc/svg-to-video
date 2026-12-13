@@ -19,10 +19,11 @@ const TEST_METADATA = {
 ensureOutputDir();
 
 test.describe('Rendering Pipeline: Metadata Integrity', () => {
-  test.describe('Supported Formats (MP4, WebM)', () => {
+  test.describe('Supported Formats (MP4, WebM, WebP, aPNG, GIF)', () => {
     const supportedFormats = [
       { id: 'mp4', extension: '.mp4' },
       { id: 'webm', extension: '.webm' },
+      { id: 'webp', extension: '.webp' },
       { id: 'apng', extension: '.png' },
       { id: 'gif', extension: '.gif' },
     ];

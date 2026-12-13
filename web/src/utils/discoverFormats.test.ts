@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { discoverFormats, getFormatById } from './discoverFormats';
+import { resetWebpSupportCache } from './encoders/WebpEncoder';
 
 // Mock Mediabunny
 vi.mock('mediabunny', () => {
@@ -43,6 +44,22 @@ vi.mock('mediabunny', () => {
 describe('discoverFormats', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetWebpSupportCache();
+    class MockOffscreenCanvas {
+      width = 1;
+      height = 1;
+      getContext() {
+        return {};
+      }
+      async convertToBlob() {
+        return new Blob([new Uint8Array(4)], { type: 'image/webp' });
+      }
+    }
+    vi.stubGlobal('OffscreenCanvas', MockOffscreenCanvas);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('should discover all registered formats', async () => {
@@ -52,11 +69,18 @@ describe('discoverFormats', () => {
     const ids = formats.map((f) => f.id);
     expect(ids).toContain('apng');
     expect(ids).toContain('gif');
+    expect(ids).toContain('webp');
     expect(ids).toContain('mp4');
+    expect(ids).toContain('webm');
 
     const apng = formats.find((f) => f.id === 'apng');
     expect(apng?.supportsAlpha).toBe(true);
     expect(apng?.mimeType).toBe('image/png');
+
+    const webp = formats.find((f) => f.id === 'webp');
+    expect(webp?.supportsAlpha).toBe(true);
+    expect(webp?.supportsLoop).toBe(true);
+    expect(webp?.mimeType).toBe('image/webp');
   });
 
   it('should get format by id', () => {

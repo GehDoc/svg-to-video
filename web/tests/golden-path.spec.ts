@@ -12,11 +12,22 @@ import { getTestOutputPath, gotoIsolated } from './helpers/web-e2e.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+const findTag = (metadata: Record<string, string>, tagName: string) => {
+  const lowerTag = tagName.toLowerCase();
+  for (const [key, value] of Object.entries(metadata)) {
+    const cleanKey = key.replace(/^TAG:/, '').toLowerCase();
+    if (cleanKey === lowerTag || cleanKey.endsWith('/' + lowerTag)) {
+      return value;
+    }
+  }
+  return undefined;
+};
+
 // Ensure output dir for E2E verification
 ensureOutputDir();
 
 test.describe('SVG to Video Golden Path', () => {
-  test('should successfully render an SVG into an MP4', async ({
+  test('should successfully render an SVG into a WebM by default', async ({
     page,
   }, testInfo) => {
     // 1. Load the page
@@ -67,15 +78,15 @@ test.describe('SVG to Video Golden Path', () => {
 
     // Verify download filename
     const suggestedName = download.suggestedFilename();
-    expect(suggestedName).toBe('font-test.mp4');
+    expect(suggestedName).toBe('font-test.webm');
 
     // Verify metadata of the downloaded file
     const downloadPath = getTestOutputPath(testInfo, suggestedName);
     await download.saveAs(downloadPath);
 
     const data = getProbeMetadata(downloadPath);
-    expect(data['TAG:title']).toBeUndefined();
-    expect(data['TAG:comment']).toMatch(
+    expect(findTag(data, 'title')).toBeUndefined();
+    expect(findTag(data, 'comment') || findTag(data, 'description')).toMatch(
       /^Converted from SVG by svg-to-video v\d+\.\d+\.\d+ \(https:\/\/gehdoc\.github\.io\/svg-to-video\/\)$/
     );
 
@@ -123,7 +134,7 @@ test.describe('SVG to Video Golden Path', () => {
     await page.fill('#fps', '10');
 
     const exportButton = page.getByRole('button', {
-      name: /Export MP4/i,
+      name: /Export WebM/i,
     });
     await expect(exportButton).toBeEnabled();
     await exportButton.click();
@@ -140,20 +151,20 @@ test.describe('SVG to Video Golden Path', () => {
     const download = await downloadPromise;
 
     const suggestedName = download.suggestedFilename();
-    expect(suggestedName).toBe('font-test.mp4');
+    expect(suggestedName).toBe('font-test.webm');
 
     // Verify metadata of the downloaded file
     const downloadPath = getTestOutputPath(testInfo, suggestedName);
     await download.saveAs(downloadPath);
 
     const data = getProbeMetadata(downloadPath);
-    expect(data['TAG:title']).toBe('Web Title');
-    expect(data['TAG:comment']).toMatch(
+    expect(findTag(data, 'title')).toBe('Web Title');
+    expect(findTag(data, 'comment') || findTag(data, 'description')).toMatch(
       /^Web Comment \| Converted from SVG by svg-to-video v\d+\.\d+\.\d+ \(https:\/\/gehdoc\.github\.io\/svg-to-video\/\)$/
     );
   });
 
-  test('should render a Lottie (.json) file into MP4 with native FPS, disabled capture method, and Lottie attribution', async ({
+  test('should render a Lottie (.json) file into WebM by default with native FPS, disabled capture method, and Lottie attribution', async ({
     page,
   }, testInfo) => {
     await gotoIsolated(page);
@@ -174,7 +185,7 @@ test.describe('SVG to Video Golden Path', () => {
     await expect(page.locator('#duration')).toHaveValue('1');
 
     await page.fill('#meta-title', 'Lottie Web');
-    const exportButton = page.getByRole('button', { name: /Export MP4/i });
+    const exportButton = page.getByRole('button', { name: /Export WebM/i });
     await expect(exportButton).toBeEnabled();
     await exportButton.click();
 
@@ -188,14 +199,14 @@ test.describe('SVG to Video Golden Path', () => {
     const download = await downloadPromise;
 
     const suggestedName = download.suggestedFilename();
-    expect(suggestedName).toBe('lottie-dot.mp4');
+    expect(suggestedName).toBe('lottie-dot.webm');
 
     const downloadPath = getTestOutputPath(testInfo, suggestedName);
     await download.saveAs(downloadPath);
 
     const data = getProbeMetadata(downloadPath);
-    expect(data['TAG:title']).toBe('Lottie Web');
-    expect(data['TAG:comment']).toMatch(
+    expect(findTag(data, 'title')).toBe('Lottie Web');
+    expect(findTag(data, 'comment') || findTag(data, 'description')).toMatch(
       /^Converted from Lottie JSON by svg-to-video v\d+\.\d+\.\d+ \(https:\/\/gehdoc\.github\.io\/svg-to-video\/\)$/
     );
 
@@ -458,7 +469,7 @@ test.describe('SVG to Video Golden Path', () => {
       .toBeCloseTo(2, 1);
   });
 
-  test('should upload, preview, and convert binary .lottie and .tgs files into MP4 with format attribution', async ({
+  test('should upload, preview, and convert binary .lottie and .tgs files into WebM with format attribution', async ({
     page,
   }, testInfo) => {
     await gotoIsolated(page);
@@ -478,7 +489,7 @@ test.describe('SVG to Video Golden Path', () => {
     await expect(page.locator('#fps')).toHaveValue('20');
     await expect(page.locator('#duration')).toHaveValue('1');
 
-    await page.getByRole('button', { name: /Export MP4/i }).click();
+    await page.getByRole('button', { name: /Export WebM/i }).click();
     const successCard = page.locator('.success-card');
     await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
 
@@ -487,12 +498,13 @@ test.describe('SVG to Video Golden Path', () => {
       .getByRole('button', { name: 'Download', exact: true })
       .click();
     const dotDownload = await dotDownloadPromise;
-    expect(dotDownload.suggestedFilename()).toBe('lottie-dot.mp4');
-    const dotOut = getTestOutputPath(testInfo, 'from-dotlottie.mp4');
+    expect(dotDownload.suggestedFilename()).toBe('lottie-dot.webm');
+    const dotOut = getTestOutputPath(testInfo, 'from-dotlottie.webm');
     await dotDownload.saveAs(dotOut);
-    expect(getProbeMetadata(dotOut)['TAG:comment']).toMatch(
-      /^Converted from dotLottie by svg-to-video/
-    );
+    const dotMeta = getProbeMetadata(dotOut);
+    expect(
+      findTag(dotMeta, 'comment') || findTag(dotMeta, 'description')
+    ).toMatch(/^Converted from dotLottie by svg-to-video/);
 
     // Clear and upload Telegram .tgs file
     await successCard.getByRole('button', { name: /Back to Studio/i }).click();
@@ -504,7 +516,7 @@ test.describe('SVG to Video Golden Path', () => {
 
     await expect(page.getByTestId('lottie-renderer')).toBeVisible();
     await expect(page.locator('#fps')).toHaveValue('20');
-    await page.getByRole('button', { name: /Export MP4/i }).click();
+    await page.getByRole('button', { name: /Export WebM/i }).click();
     await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
 
     const tgsDownloadPromise = page.waitForEvent('download');
@@ -512,11 +524,12 @@ test.describe('SVG to Video Golden Path', () => {
       .getByRole('button', { name: 'Download', exact: true })
       .click();
     const tgsDownload = await tgsDownloadPromise;
-    expect(tgsDownload.suggestedFilename()).toBe('lottie-dot.mp4');
-    const tgsOut = getTestOutputPath(testInfo, 'from-tgs.mp4');
+    expect(tgsDownload.suggestedFilename()).toBe('lottie-dot.webm');
+    const tgsOut = getTestOutputPath(testInfo, 'from-tgs.webm');
     await tgsDownload.saveAs(tgsOut);
-    expect(getProbeMetadata(tgsOut)['TAG:comment']).toMatch(
-      /^Converted from TGS by svg-to-video/
-    );
+    const tgsMeta = getProbeMetadata(tgsOut);
+    expect(
+      findTag(tgsMeta, 'comment') || findTag(tgsMeta, 'description')
+    ).toMatch(/^Converted from TGS by svg-to-video/);
   });
 });

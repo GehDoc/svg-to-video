@@ -175,7 +175,7 @@ export const ConfigPanel = ({
         return;
       }
       const baseName = provider.getBaseName(file.name);
-      const outExt = currentFormatInfo?.extension ?? '.mp4';
+      const outExt = currentFormatInfo?.extension ?? '.webm';
       onInputSourceChange(
         {
           formatId: provider.capability.id,
@@ -316,7 +316,7 @@ export const ConfigPanel = ({
                 disabled={isOptionsDisabled || !currentFormatInfo?.supportsLoop}
                 title={
                   !currentFormatInfo?.supportsLoop
-                    ? 'Looping is only supported for animated image formats (GIF, aPNG).'
+                    ? 'Looping is only supported for animated image formats (WebP, aPNG, GIF).'
                     : undefined
                 }
               />
@@ -324,7 +324,7 @@ export const ConfigPanel = ({
                 htmlFor="loop-animation"
                 title={
                   !currentFormatInfo?.supportsLoop
-                    ? 'Looping is only supported for animated image formats (GIF, aPNG).'
+                    ? 'Looping is only supported for animated image formats (WebP, aPNG, GIF).'
                     : undefined
                 }
               >

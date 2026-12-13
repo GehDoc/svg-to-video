@@ -251,4 +251,99 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
     expect(pixel.b).toBeLessThan(15);
     expect(pixel.a).toBe(255);
   });
+
+  test('should successfully render an SVG into an animated transparent WebP and decode via ImageDecoder', async ({
+    page,
+  }, testInfo) => {
+    await gotoIsolated(page);
+
+    const svgPath = path.resolve(
+      __dirname,
+      '../../tests/fixtures/transparent-loop-test.svg'
+    );
+
+    const download = await exportStudioVideo(page, svgPath, {
+      format: 'webp',
+      isTransparent: true,
+      duration: TEST_DURATION,
+      fps: TEST_FPS,
+    });
+
+    const suggestedName = download.suggestedFilename();
+    expect(suggestedName).toBe('transparent-loop-test.webp');
+
+    const outputPath = getTestOutputPath(testInfo, suggestedName);
+    await download.saveAs(outputPath);
+
+    expect(getFrameCount(outputPath)).toBe(5);
+    expect(hasAlphaStream(outputPath)).toBe(true);
+
+    const framePath = getTestOutputPath(testInfo, 'frame.png');
+    extractFrame(outputPath, framePath);
+    expect(isPixelTransparent(framePath, 10, 10)).toBe(true);
+
+    // Also verify end-to-end decoding in Chromium's native ImageDecoder
+    const fs = await import('node:fs');
+    const webpBase64 = fs.readFileSync(outputPath).toString('base64');
+    const decoded = await page.evaluate(async (b64) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const decoder = new ImageDecoder({ data: bytes, type: 'image/webp' });
+      await decoder.tracks.ready;
+      const track = decoder.tracks.selectedTrack!;
+      const f0 = await decoder.decode({ frameIndex: 0 });
+      const fLast = await decoder.decode({ frameIndex: track.frameCount - 1 });
+      const canvas = new OffscreenCanvas(
+        f0.image.displayWidth,
+        f0.image.displayHeight
+      );
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(f0.image, 0, 0);
+      const outer = Array.from(ctx.getImageData(10, 10, 1, 1).data);
+      const center = Array.from(ctx.getImageData(50, 50, 1, 1).data);
+      f0.image.close();
+      fLast.image.close();
+      decoder.close();
+      return { frameCount: track.frameCount, outer, center };
+    }, webpBase64);
+
+    expect(decoded.frameCount).toBe(5);
+    expect(decoded.outer[3]).toBeLessThanOrEqual(5);
+    expect(decoded.center[3]).toBeGreaterThan(240);
+  });
+
+  test('should successfully render an SVG into an opaque WebP (with background backfilling)', async ({
+    page,
+  }, testInfo) => {
+    await gotoIsolated(page);
+
+    const svgPath = path.resolve(
+      __dirname,
+      '../../tests/fixtures/transparent-loop-test.svg'
+    );
+
+    const download = await exportStudioVideo(page, svgPath, {
+      format: 'webp',
+      isTransparent: false,
+      backgroundColor: TEST_BG_COLOR,
+      duration: TEST_DURATION,
+      fps: TEST_FPS,
+    });
+
+    const suggestedName = download.suggestedFilename();
+    expect(suggestedName).toBe('transparent-loop-test.webp');
+
+    const outputPath = getTestOutputPath(testInfo, suggestedName);
+    await download.saveAs(outputPath);
+
+    expect(getFrameCount(outputPath)).toBe(5);
+
+    const framePath = getTestOutputPath(testInfo, 'frame.png');
+    extractFrame(outputPath, framePath);
+    const pixel = getPixelRGBA(framePath, 10, 10);
+
+    expect(pixel.r).toBeGreaterThan(240);
+    expect(pixel.g).toBeLessThan(15);
+    expect(pixel.b).toBeLessThan(15);
+    expect(pixel.a).toBe(255);
+  });
 });

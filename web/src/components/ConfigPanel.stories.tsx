@@ -15,7 +15,7 @@ const meta: Meta<typeof ConfigPanel> = {
   args: {
     inputSource: null,
     onInputSourceChange: (_s, n) => console.log('Input source change', n),
-    fileName: 'animation.mp4',
+    fileName: 'animation.webm',
     onFileNameChange: (n) => console.log('File name change', n),
     duration: 5,
     onDurationChange: (d) => console.log('Duration change', d),
@@ -29,7 +29,7 @@ const meta: Meta<typeof ConfigPanel> = {
     onScaleChange: (s) => console.log('Scale change', s),
     backgroundColor: '#ffffff',
     onBackgroundColorChange: (c) => console.log('Background color change', c),
-    format: 'mp4',
+    format: 'webm',
     onFormatChange: (f) => console.log('Format change', f),
     isTransparent: false,
     onIsTransparentChange: (t) => console.log('Is transparent change', t),
