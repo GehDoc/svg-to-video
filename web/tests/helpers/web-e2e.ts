@@ -36,7 +36,7 @@ export async function exportStudioVideo(
   options: RenderOptions = {}
 ): Promise<Download> {
   const {
-    format = 'mp4',
+    format = 'webm',
     isTransparent = false,
     backgroundColor,
     duration,
@@ -53,9 +53,7 @@ export async function exportStudioVideo(
 
   await page.setInputFiles('input[type="file"]', svgPath);
 
-  if (format !== 'mp4') {
-    await page.selectOption('#format', format);
-  }
+  await page.selectOption('#format', format);
 
   if (isTransparent) {
     await page.check('#transparent');

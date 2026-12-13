@@ -39,6 +39,7 @@ You are an AI collaborator working on the `svg-to-video` project. To ensure cons
    - `docs/ARCHITECTURE.md` (if design or format strategies changed)
    - `docs/SECURITY.md` (audit subprocess calls, temp file cleanup, and type guards per [CONTRIBUTING.md](./CONTRIBUTING.md#-security--sandboxing-standards))
    - `web/src/app/layout.tsx` (`title`, `description` from `pkg`, `keywords` & `jsonLd.featureList`)
+   - `web/src/components/LandingView.tsx` & `docs/data/formats.json` (whenever output formats are added or changed, keep **both** the LandingView format badges/alpha highlight copy and `docs/data/formats.json` synchronized with `shared/formatCapabilities.ts`, plus format badge color tokens in `web/src/index.scss`, `LandingView.scss`, and `SeoContent.scss`)
    - `web/src/components/SeoFallback.tsx` (static fallback description and ecosystem links via `ECOSYSTEM_LINKS`)
    - `web/public/llms.txt` & `robots.txt` (AI model context file & crawler permissions)
    - `web/src/utils/constants.ts` (`ECOSYSTEM_LINKS` centralized link helper)
@@ -58,6 +59,7 @@ You are an AI collaborator working on the `svg-to-video` project. To ensure cons
    - Mark the active spec status as `🟡 To be reviewed` (keep file in `specs/pending/`).
    - Commit all changes and push the branch to `origin`.
    - Update the Pull Request with both the Subagent PR Review and Subagent Security Review verdicts plus verification evidence, and indicate the spec is ready for human review.
+   - **One-by-One PR Review Comment Replies (MANDATORY)**: Whenever a human reviewer leaves PR review comments (submitted or `PENDING`), **every individual comment MUST receive a direct threaded reply** (e.g., via GraphQL `reviewThreads` + `addPullRequestReviewThreadReply` / REST replies) explaining clearly how it was **addressed** (with commit SHA/file reference), **refused** (with technical rationale), or **deferred to an existing GitHub Issue** (linking the issue).
    - **Strict Non-Merge Policy**: Review is strictly on GitHub by the human developer. NEVER merge into `main` or archive the spec without explicit human approval and passing remote CI checks (`gh pr checks <PR-number> --watch`).
 8. **Post-Approval Archival & Release (`🟢 Completed`)**: Strictly AFTER the Pull Request has been approved by the human developer:
    - **Version Bump**: Increment version across root `package.json` and `web/package.json`, then run `npm install` for `package-lock.json` per [CONTRIBUTING.md](./CONTRIBUTING.md#-versioning-policy).

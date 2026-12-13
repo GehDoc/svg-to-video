@@ -6,7 +6,7 @@ This document describes how to connect `svg-to-video` to AI Assistants (Claude D
 
 ## 🌟 Overview
 
-AI coding assistants frequently generate or process animated vector graphics (SVGs with CSS keyframes/SMIL and Lottie `.json`, `.lottie`, `.tgs` animations). However, running in text/headless contexts, LLMs lack native tools to compile these animations into downloadable video or animated image assets (`.mp4`, `.webm`, `.gif`, `.apng`).
+AI coding assistants frequently generate or process animated vector graphics (SVGs with CSS keyframes/SMIL and Lottie `.json`, `.lottie`, `.tgs` animations). However, running in text/headless contexts, LLMs lack native tools to compile these animations into downloadable video or animated image assets (`.webm`, `.mp4`, `.webp`, `.gif`, `.apng`).
 
 `svg-to-video` provides a standard Model Context Protocol (MCP) server and file-based agent skill (`SKILL.md`) that allow AI assistants to render SVG, Lottie `.json`, dotLottie (`.lottie`), and Telegram sticker (`.tgs`) animations programmatically with high fidelity, background transparency, native FPS reporting, and auto-detected durations.
 
@@ -41,7 +41,7 @@ Ask your agent to convert an SVG, Lottie `.json`, `.lottie`, or `.tgs` file, or 
 
 ### Step 3: Receive Generated Media
 
-The AI assistant invokes `render_svg_to_video` in the background and returns JSON metadata plus Base64 media in-band (`image` content for `gif`/`apng`, or an embedded `resource` at `urn:svg-to-video:media` for video formats). When `outDir` is supplied in local mode, the JSON payload also includes the saved `outputFile` path.
+The AI assistant invokes `render_svg_to_video` in the background and returns JSON metadata plus Base64 media in-band (`image` content for `webp`/`gif`/`apng`, or an embedded `resource` at `urn:svg-to-video:media` for video formats). When `outDir` is supplied in local mode, the JSON payload also includes the saved `outputFile` path.
 
 ---
 
@@ -130,16 +130,16 @@ Converts raw SVG or Lottie JSON UTF-8 content (or a local `.svg`, `.json`, `.lot
 | `outDir`        | `string`            | _ephemeral (in-band Base64 only)_    | Local output directory to preserve the generated file. When omitted (or in hosted mode), renders to a purged temp directory, omits `outputFile`, and delivers Base64 media strictly in-band.                |
 | `fps`           | `number`            | `60`                                 | Frames per second.                                                                                                                                                                                          |
 | `duration`      | `number`            | _auto-detected_                      | Desired animation duration in seconds.                                                                                                                                                                      |
-| `format`        | `string`            | `mp4` / `webm`                       | Output format (`mp4`, `webm`, `gif`, `apng`, `mkv`, `mov`).                                                                                                                                                 |
-| `transparent`   | `boolean`           | `false`                              | Enable full alpha-channel background transparency (`webm`, `mkv`, `mov`, `gif`, `apng`). Can be used with `bgColor` for formats requiring color keying (e.g. `gif`).                                        |
+| `format`        | `string`            | `webm`                               | Output format (`webm`, `mp4`, `webp`, `gif`, `apng`, `mkv`, `mov`).                                                                                                                                         |
+| `transparent`   | `boolean`           | `false`                              | Enable full alpha-channel background transparency (`webm`, `mkv`, `mov`, `webp`, `gif`, `apng`). Can be used with `bgColor` for formats requiring color keying (e.g. `gif`).                                |
 | `resolution`    | `string`            | `original`                           | Resolution preset (`original`, `1080p`, `720p`) or custom formatted string (e.g. `1080x1080`, `1080x1920`).                                                                                                 |
 | `scale`         | `number`            | `1`                                  | Scale factor (1-4) for original resolution.                                                                                                                                                                 |
 | `bgColor`       | `string`            | —                                    | Background hex color (e.g. `#ffffff`). Can be used with `transparent` for formats requiring color keying (e.g. `gif`).                                                                                      |
 | `hold`          | `number`            | `0`                                  | Seconds to freeze the final frame.                                                                                                                                                                          |
 | `bitrate`       | `string`            | —                                    | Target video bitrate (e.g., `5M`, `2000k`) for video formats (`mp4`, `webm`, `mov`, `mkv`).                                                                                                                 |
 | `crf`           | `number`            | `20` (opaque `libx264`: mp4/mkv/mov) | Constant Rate Factor (`0`-`63`) for video formats (e.g., `18`-`28`).                                                                                                                                        |
-| `quality`       | `number`            | —                                    | Quality/compression level (`1`-`100`) for animated exports (`gif` palette max colors 16-256, `apng` zlib compression 1-9).                                                                                  |
-| `loop`          | `number \| boolean` | `0` (infinite)                       | Number of times to loop animated formats (`gif`, `apng`), or `false` to disable looping. `0` = infinite, `1` or `-1` / `false` = play once, `N` = loop N times.                                             |
+| `quality`       | `number`            | `85` (webp), `100` (gif)             | Quality/compression level (`1`-`100`) for animated exports (`webp` lossy 1-99 or lossless RGBA at 100, `gif` palette max colors 16-256, `apng` zlib compression 1-9).                                       |
+| `loop`          | `number \| boolean` | `0` (infinite)                       | Number of times to loop animated formats (`webp`, `gif`, `apng`), or `false` to disable looping. `0` = infinite, `1` or `-1` / `false` = play once, `N` = loop N times.                                     |
 
 ### 2. `inspect_svg_animation`
 

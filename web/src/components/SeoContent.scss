@@ -194,6 +194,10 @@
       background: var(--format-webm-bg);
       color: var(--format-webm-text);
     }
+    &.format-webp {
+      background: var(--format-webp-bg);
+      color: var(--format-webp-text);
+    }
     &.format-apng {
       background: var(--format-apng-bg);
       color: var(--format-apng-text);
@@ -201,6 +205,14 @@
     &.format-gif {
       background: var(--format-gif-bg);
       color: var(--format-gif-text);
+    }
+    &.format-mkv {
+      background: var(--format-mkv-bg);
+      color: var(--format-mkv-text);
+    }
+    &.format-mov {
+      background: var(--format-mov-bg);
+      color: var(--format-mov-text);
     }
   }
 

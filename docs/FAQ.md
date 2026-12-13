@@ -20,11 +20,11 @@ Most browser-based GIF tools either snap colors coarsely (causing color banding)
 
 ### Q: How do I preserve transparent backgrounds in exported videos?
 
-Select **WebM**, **MKV**, **MOV**, **aPNG**, or **GIF** as your output format, check the "Transparent Background" toggle, and ensure your source animation does not cover the viewport with an opaque background shape.
+Select **WebM**, **MKV**, **MOV**, **WebP**, **aPNG**, or **GIF** as your output format, check the "Transparent Background" toggle, and ensure your source animation does not cover the viewport with an opaque background shape.
 
-### Q: How do I disable looping for animated GIFs or aPNGs?
+### Q: How do I disable looping for animated WebPs, GIFs, or aPNGs?
 
-In the **Web Studio**, uncheck the **Loop Animation** toggle under the Output Format selector (enabled for animated formats like GIF and aPNG; disabled for video formats). In the **CLI**, use `--no-loop` (or `--loop 1` / `--loop -1`). In the **MCP** server, set `"loop": false` or `"loop": 1`.
+In the **Web Studio**, uncheck the **Loop Animation** toggle under the Output Format selector (enabled for animated formats like WebP, GIF, and aPNG; disabled for video formats). In the **CLI**, use `--no-loop` (or `--loop 1` / `--loop -1`). In the **MCP** server, set `"loop": false` or `"loop": 1`.
 
 ## CLI, Docker & MCP Automation
 
@@ -38,4 +38,4 @@ No. The CLI automatically uses system FFmpeg if present on your `$PATH`, or fall
 
 ### Q: How do I control output video quality and file size?
 
-You can fine-tune output size and visual fidelity in the CLI and MCP tools using `--bitrate <rate>` (e.g. `5M`, `2000k`), Constant Rate Factor `--crf <0-63>` (e.g. `18` for near-lossless, `20` by default, `28` for compact), or `--quality <1-100>` for animated GIF (color palette quantization) and aPNG (zlib compression).
+You can fine-tune output size and visual fidelity in the CLI and MCP tools using `--bitrate <rate>` (e.g. `5M`, `2000k`), Constant Rate Factor `--crf <0-63>` (e.g. `18` for near-lossless, `20` by default, `28` for compact), or `--quality <1-100>` for animated WebP (`85` default lossy, `100` lossless RGBA), GIF (color palette quantization), and aPNG (zlib compression).

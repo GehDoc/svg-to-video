@@ -6,6 +6,8 @@ import {
   OUTPUT_DIR_RELATIVE as outputDir,
   getTestPaths,
   getProbeMetadata,
+  getFrameCount,
+  hasAlphaStream,
   extractFrame,
   getPixelRGBA,
 } from './helpers/e2e.js';
@@ -110,7 +112,7 @@ describe('CLI Functionality', () => {
   });
 
   describe('Rendering', () => {
-    test('should render font-test.svg into a valid mp4 file and output standard progress logs', () => {
+    test('should render font-test.svg into a valid webm file by default and output standard progress logs', () => {
       const { inputFile, outputFile } = getTestPaths('font-test');
       const result = runCli([inputFile, '24', outputDir, '-d', '1', '--force']);
       assert.strictEqual(result.status, 0, result.stderr);
@@ -124,7 +126,7 @@ describe('CLI Functionality', () => {
       assert.ok(parseFloat(data.duration) >= 1.0);
       assert.strictEqual(data['TAG:title'], undefined);
       assert.match(
-        data['TAG:comment'],
+        data['TAG:comment'] ?? data['TAG:COMMENT'],
         /^Converted from SVG by svg-to-video v\d+\.\d+\.\d+ \(https:\/\/gehdoc\.github\.io\/svg-to-video\/\)$/
       );
     });
@@ -200,7 +202,7 @@ describe('CLI Functionality', () => {
 
     test('should render transparent-test.svg with explicit background color (blue)', () => {
       const { inputFile, outputFile } = getTestPaths('transparent-test');
-      const framePath = outputFile.replace('.mp4', '.png');
+      const framePath = outputFile.replace(/\.[^.]+$/, '.png');
 
       const result = runCli([
         inputFile,
@@ -300,7 +302,7 @@ describe('CLI Functionality', () => {
       const data = getProbeMetadata(outputFile);
       assert.strictEqual(data['TAG:title'], 'Custom Title');
       assert.match(
-        data['TAG:comment'],
+        data['TAG:comment'] ?? data['TAG:COMMENT'],
         /^Test Comment \| Converted from SVG by svg-to-video v\d+\.\d+\.\d+ \(https:\/\/gehdoc\.github\.io\/svg-to-video\/\)$/
       );
     });
@@ -524,7 +526,7 @@ describe('CLI Functionality', () => {
         '--force',
       ]);
       assert.strictEqual(result.status, 0, result.stderr);
-      assert.ok(fs.existsSync(`${keepTestDir}/font-test.mp4`));
+      assert.ok(fs.existsSync(`${keepTestDir}/font-test.webm`));
 
       const files = fs.readdirSync(keepTestDir);
       const pngFiles = files.filter((f) => f.endsWith('.png'));
@@ -548,7 +550,7 @@ describe('CLI Functionality', () => {
         '--force',
       ]);
       assert.strictEqual(result.status, 0, result.stderr);
-      assert.ok(fs.existsSync(`${keepTestDir}/font-test.mp4`));
+      assert.ok(fs.existsSync(`${keepTestDir}/font-test.webm`));
 
       const files = fs.readdirSync(keepTestDir);
       const pngFiles = files.filter((f) => /^\d+\.png$/.test(f));
@@ -670,6 +672,83 @@ describe('CLI Functionality', () => {
       assert.strictEqual(result.status, 0, result.stderr);
       assert.ok(fs.existsSync(outputFile));
       assert.ok(result.stdout.includes('Loop: 1'));
+    });
+
+    test('should render transparent-loop-test.svg to transparent animated WebP with metadata, loop control, and alpha', () => {
+      const { inputFile, outputFile } = getTestPaths(
+        'transparent-loop-test',
+        '.webp'
+      );
+      const framePath = `${outputDir}/transparent-loop-test-webp-frame.png`;
+      const result = runCli([
+        inputFile,
+        '12',
+        outputDir,
+        '-d',
+        '1',
+        '--format',
+        'webp',
+        '--transparent',
+        '--quality',
+        '85',
+        '--no-loop',
+        '--metadata',
+        'title=WebP Title',
+        'comment=WebP Comment',
+        '--force',
+      ]);
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.ok(fs.existsSync(outputFile));
+      assert.strictEqual(getFrameCount(outputFile), 12);
+      assert.strictEqual(hasAlphaStream(outputFile), true);
+
+      const meta = getProbeMetadata(outputFile);
+      assert.strictEqual(meta.loop, '1');
+      assert.strictEqual(meta['TAG:title'], 'WebP Title');
+      assert.match(
+        meta['TAG:comment'],
+        /^WebP Comment \| Converted from SVG by svg-to-video v\d+\.\d+\.\d+ \(https:\/\/gehdoc\.github\.io\/svg-to-video\/\)$/
+      );
+
+      assert.ok(
+        extractFrame(outputFile, framePath),
+        'WebP frame should be extracted'
+      );
+      assert.strictEqual(
+        getPixelRGBA(framePath, 10, 10).a,
+        0,
+        'Outer pixel should be transparent in animated WebP'
+      );
+      assert.ok(
+        getPixelRGBA(framePath, 50, 50).a > 240,
+        'Center pixel should be opaque in animated WebP'
+      );
+    });
+
+    test('should render transparent-loop-test.svg to lossless animated WebP (--quality 100)', () => {
+      const { inputFile, outputFile } = getTestPaths(
+        'transparent-loop-test',
+        '.webp'
+      );
+      const result = runCli([
+        inputFile,
+        '10',
+        outputDir,
+        '-d',
+        '0.5',
+        '--format',
+        'webp',
+        '--transparent',
+        '--quality',
+        '100',
+        '--force',
+      ]);
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.ok(fs.existsSync(outputFile));
+      assert.strictEqual(getFrameCount(outputFile), 5);
+      assert.strictEqual(hasAlphaStream(outputFile), true);
+      const meta = getProbeMetadata(outputFile);
+      assert.strictEqual(meta.loop, '0');
     });
 
     test('should convert Lottie (.json) to MP4 with auto-detected duration, scaled viewport, and Lottie attribution', () => {

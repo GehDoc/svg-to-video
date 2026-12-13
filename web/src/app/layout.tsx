@@ -13,7 +13,7 @@ import { Providers } from '../components/Providers';
 
 const siteName = 'SVG to Video';
 const title =
-  'SVG to Video – Free SVG & Lottie Converter (MP4, WebM, GIF, aPNG)';
+  'SVG to Video – Free SVG & Lottie Converter (WebM, MP4, WebP, aPNG, GIF)';
 const description = pkg.description;
 const url = pkg.homepage;
 const imageUrl = `${url}assets/social-preview.svg`;
@@ -47,10 +47,17 @@ export const metadata: Metadata = {
     'telegram sticker to mp4',
     'lottie to video',
     'lottie to mp4',
+    'lottie to webm',
+    'lottie to webp',
     'lottie to gif',
+    'dotlottie to webp',
+    'tgs to webp',
     'svg to video',
     'svg to mp4',
     'svg to webm',
+    'svg to webp',
+    'animated webp',
+    'transparent webp',
     'svg to apng',
     'svg to gif',
     'transparent background',
@@ -117,13 +124,13 @@ const jsonLd = {
   ],
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
   featureList: [
-    'High-fidelity animated SVG (CSS & SMIL) and Lottie (.json, .lottie, .tgs) to video conversion (MP4, WebM, MKV, MOV)',
-    'Optimized animated image export (aPNG, GIF)',
+    'High-fidelity animated SVG (CSS & SMIL) and Lottie (.json, .lottie, .tgs) to video conversion (WebM, MP4, MKV, MOV)',
+    'Optimized animated image export (WebP, aPNG, GIF)',
     'Automatic duration, viewport dimension, and native Lottie FPS detection',
-    'Configurable animation looping (infinite or play-once for GIF and aPNG)',
-    'Granular encoding quality & bitrate control (CRF, target bitrate, GIF/aPNG quality)',
-    'Transparent background support (WebM, aPNG, GIF89a)',
-    'Metadata embedding across video and animated images',
+    'Configurable animation looping (infinite or play-once for WebP, aPNG, and GIF)',
+    'Granular encoding quality & bitrate control (CRF, target bitrate, WebP/GIF/aPNG quality)',
+    'Transparent background support (WebM, MKV, MOV, WebP, aPNG, GIF89a)',
+    'Metadata embedding across video and animated images (including WebP XMP)',
     'Frame-accurate Web Animations API, SVG SMIL, and sandboxed Lottie canvas scrubbing',
     'Model Context Protocol (MCP) server & Agent Skill support',
     'HuggingFace hosted MCP server (zero-install demo)',

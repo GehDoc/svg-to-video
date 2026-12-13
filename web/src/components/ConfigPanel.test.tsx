@@ -33,7 +33,7 @@ vi.mock('../utils/isTransparencySupported', () => ({
 const defaultProps = {
   inputSource: null,
   onInputSourceChange: vi.fn(),
-  fileName: 'animation.mp4',
+  fileName: 'animation.webm',
   onFileNameChange: vi.fn(),
   duration: 5,
   onDurationChange: vi.fn(),
@@ -47,7 +47,7 @@ const defaultProps = {
   onScaleChange: vi.fn(),
   backgroundColor: '#ffffff',
   onBackgroundColorChange: vi.fn(),
-  format: 'mp4' as const,
+  format: 'webm' as const,
   onFormatChange: vi.fn(),
   isTransparent: false,
   onIsTransparentChange: vi.fn(),
@@ -144,7 +144,7 @@ test('ConfigPanel: displays validation error and disables export button', async 
   });
 
   expect(screen.getByText('Format not supported')).toBeInTheDocument();
-  const exportButton = screen.getByRole('button', { name: /Export MP4/i });
+  const exportButton = screen.getByRole('button', { name: /Export WebM/i });
   expect(exportButton).toBeDisabled();
 });
 
@@ -435,6 +435,17 @@ test('ConfigPanel derives output fileName via provider.getBaseName on file uploa
     }
   }
 
+  vi.mocked(discoverFormats.getFormatById).mockReturnValue({
+    id: 'webm',
+    label: 'WebM',
+    extension: '.webm',
+    mimeType: 'video/webm',
+    supportsAlpha: true,
+    supportsMetadata: true,
+    supportsLoop: false,
+    needsColorKeying: false,
+  });
+
   vi.stubGlobal('FileReader', MockFileReader);
   try {
     render(
@@ -460,7 +471,7 @@ test('ConfigPanel derives output fileName via provider.getBaseName on file uploa
         data: '<svg width="10" height="10"></svg>',
         fileName: 'My.Hero.SVG',
       },
-      'My.Hero.mp4',
+      'My.Hero.webm',
       'file-picker'
     );
   } finally {

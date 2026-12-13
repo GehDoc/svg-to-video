@@ -3,6 +3,7 @@ import { Mp4FormatGenerator } from './generators/Mp4FormatGenerator.js';
 import { WebmFormatGenerator } from './generators/WebmFormatGenerator.js';
 import { GifFormatGenerator } from './generators/GifFormatGenerator.js';
 import { ApngFormatGenerator } from './generators/ApngFormatGenerator.js';
+import { WebpFormatGenerator } from './generators/WebpFormatGenerator.js';
 import { MkvFormatGenerator } from './generators/MkvFormatGenerator.js';
 import { MovFormatGenerator } from './generators/MovFormatGenerator.js';
 
@@ -52,15 +53,12 @@ export class CLIFormatRegistry {
     return Array.from(names);
   }
 
-  resolveFormatAndExtension(
-    rawFormat?: string,
-    transparent?: boolean
-  ): { generator: CLIFormatGenerator; format: string; extension: string } {
-    const selectedFormat = rawFormat
-      ? rawFormat.toLowerCase().trim()
-      : transparent
-        ? 'webm'
-        : 'mp4';
+  resolveFormatAndExtension(rawFormat?: string): {
+    generator: CLIFormatGenerator;
+    format: string;
+    extension: string;
+  } {
+    const selectedFormat = rawFormat ? rawFormat.toLowerCase().trim() : 'webm';
 
     const generator = this.get(selectedFormat);
     if (!generator) {
@@ -82,6 +80,7 @@ export class CLIFormatRegistry {
     this.register(new WebmFormatGenerator());
     this.register(new GifFormatGenerator());
     this.register(new ApngFormatGenerator());
+    this.register(new WebpFormatGenerator());
     this.register(new MkvFormatGenerator());
     this.register(new MovFormatGenerator());
   }

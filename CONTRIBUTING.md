@@ -387,6 +387,7 @@ All significant modifications, refactoring tasks, or new features follow this fl
    - Spawn an independent, fresh-context, read-only PR review subagent on `git diff main` to audit scope alignment, memory/resource lifecycles, CSS hygiene, debug logs, and test completeness (`## 🕵️ Subagent PR Review`).
    - Whenever changes touch untrusted input formats, archives, file uploads, previews/samples, players/renderers, CSP, CLI limits, subprocesses, or MCP sandboxing, spawn independent, fresh-context, read-only adversarial security reviewer(s) — split by **CLI/Core** and **Web Studio** when both surfaces change — to audit trust boundaries, DoS/OOM caps, CSS/DOM/SSRF vectors, and `docs/SECURITY.md` claims (`## 🛡️ Subagent Security Review`), resolving all `🔴 Critical / High` and `🟠 Medium` findings before handover.
    - Mark the spec status `🟡 To be reviewed` (keep the file in `specs/pending/`), commit, push the branch, and update the Pull Request description with verification evidence and both PR & Security review verdicts.
+   - **PR Review Comment Replies**: Whenever a human reviewer leaves PR comments (check both submitted comments and GraphQL `reviewThreads` for `PENDING` reviews), **reply to every comment individually in its thread** explaining how it was **addressed** (commit SHA + file), **refused** (rationale), or **deferred to another existing GitHub Issue** (issue link).
 7. **Post-Approval Archival & Release**: Once the Pull Request is approved on GitHub by the human developer:
    - Bump version across root `package.json` and `web/package.json`, then run `npm install` to synchronize `package-lock.json` per the [Versioning Policy](#-versioning-policy).
    - Update spec status to `🟢 Completed` and move the file from `specs/pending/[name].md` to `specs/completed/[name].md`.
@@ -427,7 +428,7 @@ Follow Conventional Commits: `<type>(<scope>): <purpose-driven title>`
 | `test`     | Adding or updating test suites and baseline visual snapshots.       | `test(e2e): add alpha channel transparency assertions`                  |
 | `chore`    | Maintenance tasks, dependency updates, or build pipeline tweaks.    | `chore(deps): update Vitest and Storybook override dependencies`        |
 
-### 💻 GitHub CLI PR Creation Workflow
+### 💻 GitHub CLI PR Creation & Review Reply Workflow
 
 Create Pull Requests directly from the command line (aligned with `.github/pull_request_template.md`), and update the PR body with `gh pr edit` when handing over for review (`🟡 To be reviewed`):
 
@@ -440,6 +441,8 @@ gh pr create \
 
 Introduces high-fidelity aPNG and optimized GIF export capabilities to the CLI tool."
 ```
+
+When responding to human review feedback on an open PR, query `reviewThreads` (which covers both submitted and `PENDING` review threads) and reply to **each comment individually** using `addPullRequestReviewThreadReply`, stating whether the point was **addressed**, **refused**, or **deferred to an existing issue**.
 
 ---
 
@@ -622,9 +625,10 @@ When adding new features or core capabilities, systematically update public-faci
 4. **`docs/ANALYTICS.md`**:
    - Audit and update telemetry documentation if any Umami event payloads, tracking methods, properties, or triggers changed.
    - Reference and update inbound traffic UTM guidelines whenever new distribution channels or link placements are introduced.
-5. **`docs/data/*.json`** (`hero.json`, `formats.json`, `playgrounds.json`):
+5. **`docs/data/*.json` & Home Page Format Lists** (`hero.json`, `formats.json`, `playgrounds.json`, `LandingView.tsx`):
    - Landing page `headline` and `tagline` live in `docs/data/hero.json` (intentionally not sourced from `package.json`).
    - Structured format comparisons (validated against `FORMAT_CAPABILITIES`) and playground badge metadata live in `docs/data/formats.json` and `docs/data/playgrounds.json`.
+   - **Home Page Format List Sync Reminder**: Whenever output formats are added, removed, or renamed in `shared/formatCapabilities.ts`, always keep **both** `docs/data/formats.json` (the `#formats` comparison table) **and** `web/src/components/LandingView.tsx` (the "Supported Export Formats" pills & alpha capability summary) synchronized, along with matching format color tokens/badge classes in `web/src/index.scss`, `web/src/components/LandingView.scss`, and `web/src/components/SeoContent.scss`.
 6. **`mcp.json` (MCP Registry Manifest)**:
    - Update `description` field when project capabilities or MCP tool features change. Ensure the description is strictly under 100 characters and focuses exclusively on describing the features of the MCP server (not the Web Studio or other elements provided by the package) so as not to exceed this limit.
    - Keep placeholder versions `0.0.0-0` intact in source control (`version`, npm `packages[].version`, and `:0.0.0-0` on the OCI identifier) — `tests/mcp.spec.ts` asserts them and `.github/workflows/release.yml` injects the real version dynamically on tag push.
@@ -640,8 +644,8 @@ When adding new features or core capabilities, systematically update public-faci
    - Update repository **Topics** (tags) via GitHub Web UI or GitHub CLI (note: GitHub enforces a **20-topic maximum**; inspect existing topics with `gh repo view --json repositoryTopics` and use `--remove-topic` + `--add-topic` swaps if already at 20):
      ```bash
      gh repo edit \
-       --description "High-fidelity SVG (CSS/SMIL) & Lottie (.json, .lottie, .tgs) converter to MP4, WebM, MKV, MOV, GIF & aPNG with transparency" \
-       --add-topic "svg,lottie,dotlottie,tgs,video,converter,apng,gif,webm,mp4,mcp"
+       --description "High-fidelity SVG (CSS/SMIL) & Lottie (.json, .lottie, .tgs) converter to WebM, MP4, MKV, MOV, WebP, aPNG & GIF with transparency" \
+       --add-topic "svg,lottie,dotlottie,tgs,video,converter,webp,apng,gif,webm,mp4,mcp"
      ```
 9. **Docker Hub Overview Metadata** _(manual, post-release `vX.Y.Z`)_:
    - Prepare ready-to-paste **Short Description** (`<= 100` chars) and **Overview** Markdown whenever releasing new formats, CLI options, or MCP modes, and update [hub.docker.com/r/gehdoc/svg-to-video](https://hub.docker.com/r/gehdoc/svg-to-video) via the web UI.

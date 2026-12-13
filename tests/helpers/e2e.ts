@@ -4,6 +4,13 @@ import fs from 'node:fs';
 import { PNG } from 'pngjs';
 import ffprobeStatic from 'ffprobe-static';
 import { resolveFfmpegPath } from '../../src/utils/ffmpegResolver.js';
+import {
+  extractWebpFirstFrame,
+  getWebpFrameCount,
+  getWebpProbeMetadata,
+  hasWebpAlphaStream,
+  isWebpFile,
+} from './webpE2e.js';
 
 export const FIXTURE_DIR_RELATIVE = './tests/fixtures';
 export const OUTPUT_DIR_RELATIVE = './out-dir-test';
@@ -15,7 +22,7 @@ export const ensureOutputDir = () => {
   }
 };
 
-export const getTestPaths = (fixtureName: string, extension = '.mp4') => {
+export const getTestPaths = (fixtureName: string, extension = '.webm') => {
   return {
     inputFile: path.join(FIXTURE_DIR_RELATIVE, `${fixtureName}.svg`),
     outputFile: path.join(OUTPUT_DIR_RELATIVE, `${fixtureName}${extension}`),
@@ -23,6 +30,10 @@ export const getTestPaths = (fixtureName: string, extension = '.mp4') => {
 };
 
 export const getProbeMetadata = (filePath: string): Record<string, string> => {
+  if (isWebpFile(filePath) && fs.existsSync(filePath)) {
+    return getWebpProbeMetadata(filePath);
+  }
+
   const output = execFileSync(
     ffprobeStatic.path,
     [
@@ -103,6 +114,10 @@ export const getProbeMetadata = (filePath: string): Record<string, string> => {
 };
 
 export const getFrameCount = (filePath: string): number => {
+  if (isWebpFile(filePath) && fs.existsSync(filePath)) {
+    return getWebpFrameCount(filePath);
+  }
+
   // Try nb_frames first (fast, from metadata)
   const output = execFileSync(
     ffprobeStatic.path,
@@ -146,18 +161,18 @@ export const getFrameCount = (filePath: string): number => {
   return count;
 };
 
-export const extractFrame = (
-  videoPath: string,
+function decodeFrameWithFfmpeg(
+  sourcePath: string,
   framePath: string,
   timestampSeconds?: number
-): boolean => {
+): void {
   const args = ['-y'];
-  if (videoPath.endsWith('.webm')) {
+  if (sourcePath.endsWith('.webm')) {
     // Explicitly use libvpx-vp9 to preserve the alpha channel during decoding,
     // as the default decoder may flatten transparent backgrounds to black.
     args.push('-c:v', 'libvpx-vp9');
   }
-  args.push('-i', videoPath);
+  args.push('-i', sourcePath);
   if (timestampSeconds !== undefined && timestampSeconds > 0) {
     args.push('-ss', String(timestampSeconds));
   }
@@ -175,7 +190,20 @@ export const extractFrame = (
   if (!fs.existsSync(framePath)) {
     throw new Error(`ffmpeg failed to create frame at ${framePath}`);
   }
+}
 
+export const extractFrame = (
+  videoPath: string,
+  framePath: string,
+  timestampSeconds?: number
+): boolean => {
+  if (isWebpFile(videoPath)) {
+    return extractWebpFirstFrame(videoPath, framePath, (src, dst) =>
+      decodeFrameWithFfmpeg(src, dst)
+    );
+  }
+
+  decodeFrameWithFfmpeg(videoPath, framePath, timestampSeconds);
   return true;
 };
 
@@ -206,6 +234,9 @@ export const isPixelTransparent = (
 };
 
 export const hasAlphaStream = (filePath: string): boolean => {
+  if (isWebpFile(filePath) && fs.existsSync(filePath)) {
+    return hasWebpAlphaStream(filePath);
+  }
   const data = getProbeMetadata(filePath);
   // WebM uses alpha_mode tag
   if (data['TAG:alpha_mode'] === '1') return true;

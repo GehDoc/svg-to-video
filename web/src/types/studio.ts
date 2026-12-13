@@ -23,7 +23,7 @@ export const DEFAULT_STUDIO_CONFIG: Readonly<StudioConfig> = Object.freeze({
   preset: 'original',
   scale: 1,
   backgroundColor: '#ffffff',
-  format: 'mp4',
+  format: 'webm',
   isTransparent: false,
   captureMethod: 'high-fidelity',
   loop: true,
@@ -46,7 +46,7 @@ export interface StudioSourceState {
 
 export const DEFAULT_SOURCE_STATE: Readonly<StudioSourceState> = Object.freeze({
   inputSource: null,
-  fileName: 'animation.mp4',
+  fileName: 'animation.webm',
   detectedDuration: undefined,
   originalDim: Object.freeze({
     width: 0,

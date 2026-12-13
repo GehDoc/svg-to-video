@@ -153,7 +153,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: 'render_svg_to_video',
         description:
-          'Render an animated SVG (CSS/SMIL) or Lottie (.json, .lottie, .tgs) animation (from raw content or local file path) into a high-quality video (MP4, WebM, MKV, MOV) or animated image (aPNG, GIF) with Base64 media delivery. Use inspect_svg_animation first to detect duration, dimensions, and native FPS (if available). Specify inputContent for UTF-8 SVG/Lottie JSON input or inputFilePath for local .svg/.json/.lottie/.tgs files (svgContent / svgFilePath remain supported aliases). Pass transparent: true for WebM/MKV/MOV/GIF/aPNG transparency.',
+          'Render an animated SVG (CSS/SMIL) or Lottie (.json, .lottie, .tgs) animation (from raw content or local file path) into a high-quality video (WebM, MP4, MKV, MOV) or animated image (WebP, aPNG, GIF) with Base64 media delivery. Use inspect_svg_animation first to detect duration, dimensions, and native FPS (if available). Specify inputContent for UTF-8 SVG/Lottie JSON input or inputFilePath for local .svg/.json/.lottie/.tgs files (svgContent / svgFilePath remain supported aliases). Pass transparent: true for WebM/MKV/MOV/WebP/aPNG/GIF transparency.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -186,14 +186,14 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
             format: {
               type: 'string',
-              enum: ['mp4', 'webm', 'gif', 'apng', 'mkv', 'mov'],
-              description:
-                'Output media format. Defaults to webm if transparent is true, otherwise mp4.',
+              enum: formatRegistry.getAll().map((g) => g.id),
+              description: 'Output media format. Defaults to webm.',
+              default: 'webm',
             },
             transparent: {
               type: 'boolean',
               description:
-                'Render with full alpha-channel transparency (supported for webm, mkv, mov, gif, apng).',
+                'Render with full alpha-channel transparency (supported for webm, mkv, mov, webp, apng, gif).',
               default: false,
             },
             resolution: {
@@ -236,7 +236,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               minimum: 1,
               maximum: 100,
               description:
-                'Quality level (1-100) for animated exports (GIF palette generation max colors, APNG compression). Optional; defaults to max quality (100) if omitted.',
+                'Quality level (1-100) for animated exports (WebP lossy quality 1-99 with default 85 or lossless RGBA at 100; GIF palette max colors; aPNG compression). Optional.',
             },
             loop: {
               oneOf: [
@@ -245,7 +245,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
                   minimum: -1,
                   maximum: 65535,
                   description:
-                    'Loop count for animated formats (GIF, aPNG). 0 = infinite loop (default), 1 or -1 = play once, N = loop count.',
+                    'Loop count for animated formats (WebP, aPNG, GIF). 0 = infinite loop (default), 1 or -1 = play once, N = loop count.',
                 },
                 {
                   type: 'boolean',
@@ -254,7 +254,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
                 },
               ],
               description:
-                'Loop control for animated formats (GIF, aPNG). Accepts an integer loop count (0 = infinite [default], 1 or -1 = play once, N = loop count) or boolean (false = play once, true = infinite).',
+                'Loop control for animated formats (WebP, aPNG, GIF). Accepts an integer loop count (0 = infinite [default], 1 or -1 = play once, N = loop count) or boolean (false = play once, true = infinite).',
             },
           },
           ...(isHosted
@@ -564,7 +564,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const inputContent = rawContent as string | undefined;
     const explicitOutDir = params.outDir as string | undefined;
 
-    if (isHosted && (inputFilePath || explicitOutDir)) {
+    if (
+      isHosted &&
+      (params.inputFilePath !== undefined ||
+        params.svgFilePath !== undefined ||
+        explicitOutDir !== undefined)
+    ) {
       trackSecurityRejection();
       return {
         isError: true,

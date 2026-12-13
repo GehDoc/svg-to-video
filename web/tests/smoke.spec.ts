@@ -15,10 +15,23 @@ test.describe('SVG to Video Web Smoke Test', () => {
   test('should have a disabled render button by default', async ({ page }) => {
     await page.goto('/');
     const renderButton = page.getByRole('button', {
-      name: /Export MP4|Processing/i,
+      name: /Export WebM|Processing/i,
     });
     await expect(renderButton).toBeDisabled();
-    await expect(renderButton).toContainText('Export MP4');
+    await expect(renderButton).toContainText('Export WEBM');
+  });
+
+  test('should display all 7 format pills and keep scroll cue visible within 1280x720 fold', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/');
+    await expect(page.locator('.landing-view .format-pill')).toHaveCount(7);
+    const scrollCue = page.locator('.studio-scroll-cue');
+    await expect(scrollCue).toBeVisible();
+    const box = await scrollCue.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(720);
   });
 
   test('should have configuration inputs', async ({ page }) => {

@@ -25,11 +25,14 @@ describe('CLIFormatRegistry', () => {
     assert.strictEqual(formatRegistry.get('.apng')?.id, 'apng');
     assert.strictEqual(formatRegistry.get('png')?.id, 'apng');
     assert.strictEqual(formatRegistry.get('.png')?.id, 'apng');
+    assert.strictEqual(formatRegistry.get('webp')?.id, 'webp');
+    assert.strictEqual(formatRegistry.get('.webp')?.id, 'webp');
   });
 
   test('should assert format support correctly', () => {
     assert.strictEqual(formatRegistry.isSupported('mp4'), true);
     assert.strictEqual(formatRegistry.isSupported('gif'), true);
+    assert.strictEqual(formatRegistry.isSupported('webp'), true);
     assert.strictEqual(formatRegistry.isSupported('invalid_fmt'), false);
   });
 
@@ -38,6 +41,7 @@ describe('CLIFormatRegistry', () => {
     assert.strictEqual(formatRegistry.get('mp4')?.needsColorKeying, false);
     assert.strictEqual(formatRegistry.get('webm')?.needsColorKeying, false);
     assert.strictEqual(formatRegistry.get('apng')?.needsColorKeying, false);
+    assert.strictEqual(formatRegistry.get('webp')?.needsColorKeying, false);
     assert.strictEqual(formatRegistry.get('mkv')?.needsColorKeying, false);
     assert.strictEqual(formatRegistry.get('mov')?.needsColorKeying, false);
   });
@@ -45,6 +49,7 @@ describe('CLIFormatRegistry', () => {
   test('should expose supportsLoop flag correctly for format generators', () => {
     assert.strictEqual(formatRegistry.get('gif')?.supportsLoop, true);
     assert.strictEqual(formatRegistry.get('apng')?.supportsLoop, true);
+    assert.strictEqual(formatRegistry.get('webp')?.supportsLoop, true);
     assert.strictEqual(formatRegistry.get('mp4')?.supportsLoop, false);
     assert.strictEqual(formatRegistry.get('webm')?.supportsLoop, false);
     assert.strictEqual(formatRegistry.get('mkv')?.supportsLoop, false);
@@ -52,17 +57,17 @@ describe('CLIFormatRegistry', () => {
   });
 
   test('should resolve format and extension with default fallbacks', () => {
-    const res1 = formatRegistry.resolveFormatAndExtension(undefined, false);
-    assert.strictEqual(res1.format, 'mp4');
-    assert.strictEqual(res1.extension, '.mp4');
+    const res1 = formatRegistry.resolveFormatAndExtension(undefined);
+    assert.strictEqual(res1.format, 'webm');
+    assert.strictEqual(res1.extension, '.webm');
 
-    const res2 = formatRegistry.resolveFormatAndExtension(undefined, true);
-    assert.strictEqual(res2.format, 'webm');
-    assert.strictEqual(res2.extension, '.webm');
+    const res2 = formatRegistry.resolveFormatAndExtension('gif');
+    assert.strictEqual(res2.format, 'gif');
+    assert.strictEqual(res2.extension, '.gif');
 
-    const res3 = formatRegistry.resolveFormatAndExtension('gif', false);
-    assert.strictEqual(res3.format, 'gif');
-    assert.strictEqual(res3.extension, '.gif');
+    const res3 = formatRegistry.resolveFormatAndExtension('webp');
+    assert.strictEqual(res3.format, 'webp');
+    assert.strictEqual(res3.extension, '.webp');
 
     assert.throws(
       () => formatRegistry.resolveFormatAndExtension('invalid'),
@@ -177,7 +182,7 @@ describe('CLIFormatRegistry', () => {
   });
 
   test('should include -f image2pipe when inputPattern is pipe:0', () => {
-    const formats = ['mp4', 'webm', 'gif', 'apng', 'mkv', 'mov'];
+    const formats = ['mp4', 'webm', 'gif', 'apng', 'webp', 'mkv', 'mov'];
     for (const fmt of formats) {
       const gen = formatRegistry.get(fmt)!;
       const args = gen.buildFfmpegArgs({
@@ -321,6 +326,70 @@ describe('CLIFormatRegistry', () => {
     assert.strictEqual(
       customPlaysArgs[customPlaysArgs.indexOf('-plays') + 1],
       '4'
+    );
+  });
+
+  test('should build correct FFmpeg args for WebP (lossy, lossless, transparency, and loop)', () => {
+    const webpGen = formatRegistry.get('webp')!;
+
+    const defaultTransparentArgs = webpGen.buildFfmpegArgs({
+      ...baseOptions,
+      outputFileName: 'test.webp',
+      transparent: true,
+    });
+    assert.ok(defaultTransparentArgs.includes('libwebp_anim'));
+    assert.strictEqual(
+      defaultTransparentArgs[defaultTransparentArgs.indexOf('-lossless') + 1],
+      '0'
+    );
+    assert.strictEqual(
+      defaultTransparentArgs[defaultTransparentArgs.indexOf('-quality') + 1],
+      '85'
+    );
+    assert.strictEqual(
+      defaultTransparentArgs[defaultTransparentArgs.indexOf('-pix_fmt') + 1],
+      'yuva420p'
+    );
+    assert.strictEqual(
+      defaultTransparentArgs[defaultTransparentArgs.indexOf('-loop') + 1],
+      '0'
+    );
+
+    const losslessArgs = webpGen.buildFfmpegArgs({
+      ...baseOptions,
+      outputFileName: 'test.webp',
+      transparent: true,
+      quality: 100,
+      noLoop: true,
+    });
+    assert.strictEqual(
+      losslessArgs[losslessArgs.indexOf('-lossless') + 1],
+      '1'
+    );
+    assert.strictEqual(
+      losslessArgs[losslessArgs.indexOf('-pix_fmt') + 1],
+      'bgra'
+    );
+    assert.strictEqual(losslessArgs[losslessArgs.indexOf('-loop') + 1], '1');
+
+    const opaqueCustomLoopArgs = webpGen.buildFfmpegArgs({
+      ...baseOptions,
+      outputFileName: 'test.webp',
+      transparent: false,
+      quality: 75,
+      loop: 3,
+    });
+    assert.strictEqual(
+      opaqueCustomLoopArgs[opaqueCustomLoopArgs.indexOf('-pix_fmt') + 1],
+      'yuv420p'
+    );
+    assert.strictEqual(
+      opaqueCustomLoopArgs[opaqueCustomLoopArgs.indexOf('-quality') + 1],
+      '75'
+    );
+    assert.strictEqual(
+      opaqueCustomLoopArgs[opaqueCustomLoopArgs.indexOf('-loop') + 1],
+      '3'
     );
   });
 });

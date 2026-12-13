@@ -2,6 +2,7 @@ import { formatRegistry } from './encoders/Registry';
 import { MEDIABUNNY_FORMATS } from './encoders/MediaBunnyEncoder';
 import { ApngFormat } from './encoders/ApngEncoder';
 import { GifFormat } from './encoders/GifEncoder';
+import { WebpFormat } from './encoders/WebpEncoder';
 
 export interface VideoFormat {
   id: string;
@@ -31,6 +32,7 @@ export const registerFormats = () => {
   if (formatRegistry.getAllFormats().length > 0) return;
 
   MEDIABUNNY_FORMATS.forEach((f) => formatRegistry.register(f));
+  formatRegistry.register(new WebpFormat());
   formatRegistry.register(new ApngFormat());
   formatRegistry.register(new GifFormat());
 };

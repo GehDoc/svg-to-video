@@ -6,6 +6,7 @@ import { composeStories } from '@storybook/react';
 import * as stories from './LandingView.stories';
 import { LandingView } from './LandingView';
 import { SAMPLES } from '../utils/samples';
+import { FORMAT_CAPABILITIES } from '../../../shared/formatCapabilities';
 
 afterEach(cleanup);
 
@@ -117,4 +118,21 @@ test('LandingView renders Carousel controls around sample cards', () => {
     screen.getByRole('button', { name: /Next samples/i })
   ).toBeInTheDocument();
   expect(screen.getByTestId('sample-carousel-track')).toBeInTheDocument();
+});
+
+test('LandingView renders all supported export formats from FORMAT_CAPABILITIES', () => {
+  render(<LandingView />);
+
+  const formatsRegion = screen.getByRole('region', {
+    name: /Supported Export Formats/i,
+  });
+  const pills = formatsRegion.querySelectorAll('.format-pill');
+  const expectedCapabilities = Object.values(FORMAT_CAPABILITIES);
+  expect(pills).toHaveLength(expectedCapabilities.length);
+
+  for (const cap of expectedCapabilities) {
+    const pill = formatsRegion.querySelector(`.pill-${cap.id}`);
+    expect(pill).toBeInTheDocument();
+    expect(pill).toHaveTextContent(new RegExp(cap.label, 'i'));
+  }
 });

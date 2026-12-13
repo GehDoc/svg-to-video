@@ -1,8 +1,32 @@
 import { FaLock, FaCheckCircle } from 'react-icons/fa';
+import {
+  FORMAT_CAPABILITIES,
+  type FormatId,
+} from '../../../shared/formatCapabilities';
 import { SAMPLES, type SamplePreset } from '../utils/samples';
 import { Carousel } from './Carousel/Carousel';
 import { SampleCard } from './SampleCard';
 import './LandingView.scss';
+
+const FORMAT_BADGE_SUBTITLES: Record<FormatId, string> = {
+  webm: 'VP9 / Alpha',
+  mp4: 'H.264',
+  webp: 'Animated / Alpha',
+  apng: 'RGBA PNG',
+  gif: 'GIF89a',
+  mkv: 'Matroska / Alpha',
+  mov: 'QuickTime / Alpha',
+};
+
+const DISPLAY_FORMAT_ORDER: readonly FormatId[] = [
+  'webm',
+  'mp4',
+  'webp',
+  'apng',
+  'gif',
+  'mkv',
+  'mov',
+];
 
 interface LandingViewProps {
   onSelectSample?: (sample: SamplePreset) => void;
@@ -61,8 +85,8 @@ export const LandingView = ({ onSelectSample }: LandingViewProps) => {
               <div className="highlight-text">
                 <h4>Alpha Channel Transparency</h4>
                 <p>
-                  Full 8-bit alpha support for WebM and aPNG, plus indexed GIF
-                  transparency.
+                  Full 8-bit alpha support for WebM, MKV, MOV, WebP, and aPNG,
+                  plus indexed GIF transparency.
                 </p>
               </div>
             </div>
@@ -76,22 +100,15 @@ export const LandingView = ({ onSelectSample }: LandingViewProps) => {
         >
           <span className="formats-label">Supported Export Formats</span>
           <div className="format-badges">
-            <span className="format-pill pill-mp4">
-              <strong>MP4</strong>
-              <small>H.264</small>
-            </span>
-            <span className="format-pill pill-webm">
-              <strong>WEBM</strong>
-              <small>VP9 / Alpha</small>
-            </span>
-            <span className="format-pill pill-apng">
-              <strong>APNG</strong>
-              <small>RGBA PNG</small>
-            </span>
-            <span className="format-pill pill-gif">
-              <strong>GIF</strong>
-              <small>GIF89a</small>
-            </span>
+            {DISPLAY_FORMAT_ORDER.map((id) => {
+              const cap = FORMAT_CAPABILITIES[id];
+              return (
+                <span key={cap.id} className={`format-pill pill-${cap.id}`}>
+                  <strong>{cap.label.toUpperCase()}</strong>
+                  <small>{FORMAT_BADGE_SUBTITLES[id]}</small>
+                </span>
+              );
+            })}
           </div>
         </section>
       </div>

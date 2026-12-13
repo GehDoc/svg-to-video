@@ -404,20 +404,28 @@ export function isHeroCopy(data: unknown): data is HeroCopy {
 export function isFormatComparisonArray(
   data: unknown
 ): data is FormatComparisonItem[] {
-  return (
-    Array.isArray(data) &&
-    data.length > 0 &&
-    data.every(
-      (item) =>
-        isObj(item) &&
-        isStr(item.format) &&
-        item.format.toLowerCase() in FORMAT_CAPABILITIES &&
-        isStr(item.codec) &&
-        isStr(item.transparency) &&
-        isStr(item.bestFor) &&
-        isStr(item.description)
-    )
-  );
+  if (!Array.isArray(data) || data.length === 0) {
+    return false;
+  }
+  const seen = new Set<string>();
+  return data.every((item) => {
+    if (
+      !isObj(item) ||
+      !isStr(item.format) ||
+      !isStr(item.codec) ||
+      !isStr(item.transparency) ||
+      !isStr(item.bestFor) ||
+      !isStr(item.description)
+    ) {
+      return false;
+    }
+    const key = item.format.toLowerCase();
+    if (!Object.hasOwn(FORMAT_CAPABILITIES, key) || seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
 }
 
 export function isPlaygroundCatalogArray(
@@ -510,13 +518,26 @@ export function generateSeoDataFile(
   options: Partial<typeof DEFAULT_PATHS> = {}
 ) {
   const p = { ...DEFAULT_PATHS, ...options };
+  const formats = JSON.parse(fs.readFileSync(p.formatsPath, 'utf8'));
   const seoData = buildSeoData({
     readme: fs.readFileSync(p.readmePath, 'utf8'),
     faqMarkdown: fs.readFileSync(p.faqPath, 'utf8'),
     hero: JSON.parse(fs.readFileSync(p.heroPath, 'utf8')),
-    formats: JSON.parse(fs.readFileSync(p.formatsPath, 'utf8')),
+    formats,
     playgrounds: JSON.parse(fs.readFileSync(p.playgroundsPath, 'utf8')),
   });
+
+  const documentedFormats = new Set(
+    seoData.formatComparisons.map((item) => item.format.toLowerCase())
+  );
+  const missingFormats = Object.keys(FORMAT_CAPABILITIES).filter(
+    (id) => !documentedFormats.has(id)
+  );
+  if (missingFormats.length > 0) {
+    throw new Error(
+      `docs/data/formats.json is missing FORMAT_CAPABILITIES entries: ${missingFormats.join(', ')}`
+    );
+  }
 
   if (fs.existsSync(p.outputPath)) {
     try {
