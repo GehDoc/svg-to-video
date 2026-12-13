@@ -387,6 +387,7 @@ All significant modifications, refactoring tasks, or new features follow this fl
    - Spawn an independent, fresh-context, read-only PR review subagent on `git diff main` to audit scope alignment, memory/resource lifecycles, CSS hygiene, debug logs, and test completeness (`## 🕵️ Subagent PR Review`).
    - Whenever changes touch untrusted input formats, archives, file uploads, previews/samples, players/renderers, CSP, CLI limits, subprocesses, or MCP sandboxing, spawn independent, fresh-context, read-only adversarial security reviewer(s) — split by **CLI/Core** and **Web Studio** when both surfaces change — to audit trust boundaries, DoS/OOM caps, CSS/DOM/SSRF vectors, and `docs/SECURITY.md` claims (`## 🛡️ Subagent Security Review`), resolving all `🔴 Critical / High` and `🟠 Medium` findings before handover.
    - Mark the spec status `🟡 To be reviewed` (keep the file in `specs/pending/`), commit, push the branch, and update the Pull Request description with verification evidence and both PR & Security review verdicts.
+   - **PR Review Comment Replies**: Whenever a human reviewer leaves PR comments (check both submitted comments and GraphQL `reviewThreads` for `PENDING` reviews), **reply to every comment individually in its thread** explaining how it was **addressed** (commit SHA + file), **refused** (rationale), or **deferred to another existing GitHub Issue** (issue link).
 7. **Post-Approval Archival & Release**: Once the Pull Request is approved on GitHub by the human developer:
    - Bump version across root `package.json` and `web/package.json`, then run `npm install` to synchronize `package-lock.json` per the [Versioning Policy](#-versioning-policy).
    - Update spec status to `🟢 Completed` and move the file from `specs/pending/[name].md` to `specs/completed/[name].md`.
@@ -427,7 +428,7 @@ Follow Conventional Commits: `<type>(<scope>): <purpose-driven title>`
 | `test`     | Adding or updating test suites and baseline visual snapshots.       | `test(e2e): add alpha channel transparency assertions`                  |
 | `chore`    | Maintenance tasks, dependency updates, or build pipeline tweaks.    | `chore(deps): update Vitest and Storybook override dependencies`        |
 
-### 💻 GitHub CLI PR Creation Workflow
+### 💻 GitHub CLI PR Creation & Review Reply Workflow
 
 Create Pull Requests directly from the command line (aligned with `.github/pull_request_template.md`), and update the PR body with `gh pr edit` when handing over for review (`🟡 To be reviewed`):
 
@@ -440,6 +441,8 @@ gh pr create \
 
 Introduces high-fidelity aPNG and optimized GIF export capabilities to the CLI tool."
 ```
+
+When responding to human review feedback on an open PR, query `reviewThreads` (which covers both submitted and `PENDING` review threads) and reply to **each comment individually** using `addPullRequestReviewThreadReply`, stating whether the point was **addressed**, **refused**, or **deferred to an existing issue**.
 
 ---
 
