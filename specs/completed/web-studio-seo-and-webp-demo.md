@@ -1,7 +1,7 @@
 # Spec: Web Studio SEO Improvements, Storybook De-Indexing, and Animated WebP Demo
 
 **GitHub Issue**: N/A
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -153,3 +153,4 @@ _Not applicable — Independent PR Reviewer (`a52962ab-9804-46f7-825a-db4c596259
 - 2026-12-14: Implemented SEO metadata, canonical URL, raster favicons, Storybook `robots.txt` unblocking, animated WebP demo CI migration, and `verify-pages-site.mjs`; verified with `check:fast`, `test:unit`, `test:web`, production static builds, and Subagent PR Review (`🟢 Ready for Human Review`). Status moved to `🟡 To be reviewed`.
 - 2026-12-14: Tuned CI `demo.webp` encoding to `-q:v 65 -fps_mode vfr -vf "fps=12,scale=800:-1:flags=lanczos,mpdecimate"` after CI caught a 5,605,404-byte overshoot (> 5 MB Camo limit); local benchmark on the recorded demo measured 2,943,738 bytes (~2.81 MB vs 4.8 MB GIF) with exact 28.08s VFR timing preserved.
 - 2026-12-14: Added `social-preview.svg` / `social-preview.png` (`1280x640`) sync mandate to `AGENTS.md` and `CONTRIBUTING.md` whenever project description, formats, or primary surfaces change.
+- 2026-12-14: PR #316 approved by developer; bumped version to `0.49.2` and archived spec to `specs/completed/web-studio-seo-and-webp-demo.md`.
