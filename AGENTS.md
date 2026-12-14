@@ -38,7 +38,7 @@ You are an AI collaborator working on the `svg-to-video` project. To ensure cons
    - `README.md` (audit both top-level value propositions / capabilities under "🌟 Why SVG to Video?" AND CLI/Web quick-start usage blocks)
    - `docs/ARCHITECTURE.md` (if design or format strategies changed)
    - `docs/SECURITY.md` (audit subprocess calls, temp file cleanup, and type guards per [CONTRIBUTING.md](./CONTRIBUTING.md#-security--sandboxing-standards))
-   - `web/src/app/layout.tsx` (`title`, `description` from `pkg`, `keywords` & `jsonLd.featureList`)
+   - `web/src/app/layout.tsx` (`title`, `description` from `pkg`, `keywords` & `jsonLd.featureList`) and `web/public/assets/social-preview.svg` / `social-preview.png` (update tagline and re-rasterize the `1280x640` PNG whenever the project description, supported formats, or primary surfaces change)
    - `web/src/components/LandingView.tsx` & `docs/data/formats.json` (whenever output formats are added or changed, keep **both** the LandingView format badges/alpha highlight copy and `docs/data/formats.json` synchronized with `shared/formatCapabilities.ts`, plus format badge color tokens in `web/src/index.scss`, `LandingView.scss`, and `SeoContent.scss`)
    - `web/src/components/SeoFallback.tsx` (static fallback description and ecosystem links via `ECOSYSTEM_LINKS`)
    - `web/public/llms.txt` & `robots.txt` (AI model context file & crawler permissions)

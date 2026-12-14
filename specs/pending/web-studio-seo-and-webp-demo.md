@@ -90,7 +90,7 @@ _Reviewed by: Principal DevEx & SEO Spec Reviewer (`db360c86-ee48-4a85-a322-fe79
   - [x] Update `.github/workflows/ci.yml` `build-pages` job to encode `web/demo-assets/demo.webp` via FFmpeg `-c:v libwebp` (keeping `demo.gif` for backwards compatibility + `demo.webm`), deploy to `web/pages-site/assets/`, and upload in `demo-assets`
   - [x] Add deterministic post-assembly verification step in `build-pages` asserting `web/pages-site/index.html`, `robots.txt`, `storybook/*.html`, and `assets/demo.webp` (`RIFF/WEBP/ANIM`, `< 5 MB`)
   - [x] Update `README.md` demo image URL to `https://gehdoc.github.io/svg-to-video/assets/demo.webp`
-  - [x] Update `CONTRIBUTING.md` demo references (`demo.gif` ➔ `demo.webp`) and checklist item 2
+  - [x] Update `CONTRIBUTING.md` demo references (`demo.gif` ➔ `demo.webp`), checklist item 2, and SEO social-preview sync rule (`AGENTS.md` & `CONTRIBUTING.md`)
 - [x] **Tests & Verification**
   - [x] Update `web/tests/smoke.spec.ts` assertions for canonical URL, `robots.txt` Storybook crawlability, raster icon links, and Storybook `noindex` meta tags
   - [x] Verify Next.js production export (`npm run build -w web`) outputs expected `<link rel="canonical">`, `/svg-to-video/` icon links, `<meta name="description">`, and JSON-LD `@graph`
@@ -152,3 +152,4 @@ _Not applicable — Independent PR Reviewer (`a52962ab-9804-46f7-825a-db4c596259
 - 2026-12-14: Addressed Subagent Spec Review blockers (`Metadata.icons` `basePath` prefixing, valid `Organization` schema for `WebSite.publisher`) and recommendations (post-build `pages-site` verification, `social-preview` alignment, `demo.gif` backwards compatibility, `MKV` + `CONTRIBUTING.md` alignment, FFmpeg 7.1 flags, icon background padding).
 - 2026-12-14: Implemented SEO metadata, canonical URL, raster favicons, Storybook `robots.txt` unblocking, animated WebP demo CI migration, and `verify-pages-site.mjs`; verified with `check:fast`, `test:unit`, `test:web`, production static builds, and Subagent PR Review (`🟢 Ready for Human Review`). Status moved to `🟡 To be reviewed`.
 - 2026-12-14: Tuned CI `demo.webp` encoding to `-q:v 65 -fps_mode vfr -vf "fps=12,scale=800:-1:flags=lanczos,mpdecimate"` after CI caught a 5,605,404-byte overshoot (> 5 MB Camo limit); local benchmark on the recorded demo measured 2,943,738 bytes (~2.81 MB vs 4.8 MB GIF) with exact 28.08s VFR timing preserved.
+- 2026-12-14: Added `social-preview.svg` / `social-preview.png` (`1280x640`) sync mandate to `AGENTS.md` and `CONTRIBUTING.md` whenever project description, formats, or primary surfaces change.
