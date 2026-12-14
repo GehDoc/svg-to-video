@@ -1,7 +1,7 @@
 # Spec: Web Studio SEO Improvements, Storybook De-Indexing, and Animated WebP Demo
 
 **GitHub Issue**: N/A
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -76,49 +76,78 @@ _Reviewed by: Principal DevEx & SEO Spec Reviewer (`db360c86-ee48-4a85-a322-fe79
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete initial independent subagent spec review and address all blockers/recommendations
   - [x] Confirm re-review verdict (`🟢 Approved`)
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **SEO Metadata, Canonical, Icons & Robots**
-  - [ ] Generate and commit raster icons (`favicon-48x48.png`, `favicon-96x96.png`, `icon-192x192.png`, `apple-touch-icon.png`, `favicon.ico`) with `#0f172a` background padding
-  - [ ] Update `web/public/assets/social-preview.svg` subtitle copy and rasterize `web/public/assets/social-preview.png` (`1280x640`)
-  - [ ] Add `metadataBase`, `alternates.canonical`, `basePath`-aware `icons`, updated `title`/`imageUrl` (`1280x640`), and `@graph` (`WebSite` + `Organization` `logo` + `WebApplication`) in `web/src/app/layout.tsx`
-  - [ ] Remove `Disallow: /storybook/` and `Disallow: /storybook` from `web/public/robots.txt` while keeping `noindex, nofollow` in `web/.storybook/manager-head.html` and `web/.storybook/preview-head.html`
-  - [ ] Update `web/package.json` `description` to mention browser/Web Studio, CLI, and MCP with all 7 formats within `25..158` chars
-- [ ] **Animated WebP Demo Migration & CI Verification**
-  - [ ] Update `.github/workflows/ci.yml` `build-pages` job to encode `web/demo-assets/demo.webp` via FFmpeg `-c:v libwebp` (keeping `demo.gif` for backwards compatibility + `demo.webm`), deploy to `web/pages-site/assets/`, and upload in `demo-assets`
-  - [ ] Add deterministic post-assembly verification step in `build-pages` asserting `web/pages-site/index.html`, `robots.txt`, `storybook/*.html`, and `assets/demo.webp` (`RIFF/WEBP/ANIM`, `< 5 MB`)
-  - [ ] Update `README.md` demo image URL to `https://gehdoc.github.io/svg-to-video/assets/demo.webp`
-  - [ ] Update `CONTRIBUTING.md` demo references (`demo.gif` ➔ `demo.webp`) and checklist item 2
-- [ ] **Tests & Verification**
-  - [ ] Update `web/tests/smoke.spec.ts` assertions for canonical URL, `robots.txt` Storybook crawlability, raster icon links, and Storybook `noindex` meta tags
-  - [ ] Verify Next.js production export (`npm run build -w web`) outputs expected `<link rel="canonical">`, `/svg-to-video/` icon links, `<meta name="description">`, and JSON-LD `@graph`
-  - [ ] Verify Storybook build (`npm run build-storybook -w web`) outputs `<meta name="robots" content="noindex, nofollow" />` in `index.html` and `iframe.html`
-  - [ ] Verify `ffmpeg -c:v libwebp` animated WebP conversion locally on a sample WebM recording
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Audit `README.md`, `CONTRIBUTING.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `web/public/llms.txt`, `web/src/components/SeoFallback.tsx`, `mcp.json`, and root `package.json`
-- [ ] **Subagent PR Review and Handover (`🟡 To be reviewed`)**
-  - [ ] Complete independent subagent PR review on `git diff main`
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **SEO Metadata, Canonical, Icons & Robots**
+  - [x] Generate and commit raster icons (`favicon-48x48.png`, `favicon-96x96.png`, `icon-192x192.png`, `apple-touch-icon.png`, `favicon.ico`) with `#0f172a` background padding
+  - [x] Update `web/public/assets/social-preview.svg` subtitle copy and rasterize `web/public/assets/social-preview.png` (`1280x640`)
+  - [x] Add `metadataBase`, `alternates.canonical`, `basePath`-aware `icons`, updated `title`/`imageUrl` (`1280x640`), and `@graph` (`WebSite` + `Organization` `logo` + `WebApplication`) in `web/src/app/layout.tsx`
+  - [x] Remove `Disallow: /storybook/` and `Disallow: /storybook` from `web/public/robots.txt` while keeping `noindex, nofollow` in `web/.storybook/manager-head.html` and `web/.storybook/preview-head.html`
+  - [x] Update `web/package.json` `description` to mention browser/Web Studio, CLI, and MCP with all 7 formats within `25..158` chars
+- [x] **Animated WebP Demo Migration & CI Verification**
+  - [x] Update `.github/workflows/ci.yml` `build-pages` job to encode `web/demo-assets/demo.webp` via FFmpeg `-c:v libwebp` (keeping `demo.gif` for backwards compatibility + `demo.webm`), deploy to `web/pages-site/assets/`, and upload in `demo-assets`
+  - [x] Add deterministic post-assembly verification step in `build-pages` asserting `web/pages-site/index.html`, `robots.txt`, `storybook/*.html`, and `assets/demo.webp` (`RIFF/WEBP/ANIM`, `< 5 MB`)
+  - [x] Update `README.md` demo image URL to `https://gehdoc.github.io/svg-to-video/assets/demo.webp`
+  - [x] Update `CONTRIBUTING.md` demo references (`demo.gif` ➔ `demo.webp`) and checklist item 2
+- [x] **Tests & Verification**
+  - [x] Update `web/tests/smoke.spec.ts` assertions for canonical URL, `robots.txt` Storybook crawlability, raster icon links, and Storybook `noindex` meta tags
+  - [x] Verify Next.js production export (`npm run build -w web`) outputs expected `<link rel="canonical">`, `/svg-to-video/` icon links, `<meta name="description">`, and JSON-LD `@graph`
+  - [x] Verify Storybook build (`npm run build-storybook -w web`) outputs `<meta name="robots" content="noindex, nofollow" />` in `index.html` and `iframe.html`
+  - [x] Verify `ffmpeg -c:v libwebp` animated WebP conversion locally on a sample WebM recording
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Audit `README.md`, `CONTRIBUTING.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `web/public/llms.txt`, `web/src/components/SeoFallback.tsx`, `mcp.json`, and root `package.json`
+- [x] **Subagent PR Review and Handover (`🟡 To be reviewed`)**
+  - [x] Complete independent subagent PR review on `git diff main`
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Fast checks: `npm run check:fast` (lint, format, type-check)
-- [ ] Unit tests: `npm run test:unit` (including `SeoFallback.test.tsx` length bounds)
-- [ ] Web E2E / Smoke tests: `npm run test:web -w web`
-- [ ] Production static build inspection: Build `npm run build -w web` & `npm run build-storybook -w web` and run the same post-assembly assertions on `web/out/` and `web/storybook-static/`
-- [ ] FFmpeg WebP smoke check: Run the exact FFmpeg `-c:v libwebp` command on a short WebM video and verify `RIFF/WEBP/ANIM` header and file size
+- [x] Fast checks: `npm run check:fast` (lint, format, type-check)
+- [x] Unit tests: `npm run test:unit` (including `SeoFallback.test.tsx` length bounds)
+- [x] Web E2E / Smoke tests: `npm run test:web -w web`
+- [x] Production static build inspection: Build `npm run build -w web` & `npm run build-storybook -w web` and run the same post-assembly assertions on `web/out/` and `web/storybook-static/`
+- [x] FFmpeg WebP smoke check: Run the exact FFmpeg `-c:v libwebp` command on a short WebM video and verify `RIFF/WEBP/ANIM` header and file size
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation._
+_Reviewed by: Principal DevEx & Web SEO PR Reviewer (`a52962ab-9804-46f7-825a-db4c5962593f`)_
+
+### 🎯 Scope & Diff Verification
+
+- All modified and added files match the approved spec (`specs/pending/web-studio-seo-and-webp-demo.md`), with zero debug logs or stray Next.js artifacts (`web/AGENTS.md`, `web/next-env.d.ts` clean).
+- Confirmed Prettier formatting (`npx prettier --check .`) and ESLint (`--max-warnings=0` on root, `web`, and `web/scripts/verify-pages-site.mjs`) pass.
+- Verified Next.js 16 `Metadata.icons` explicit `basePath` prefixing (`/svg-to-video` in prod, `''` in dev), `alternates.canonical` trailing slash, and raster icon/social-preview PNGs (`1280x640`, `#0f172a` badge padding).
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- CSP in `web/src/app/layout.tsx` is untouched; JSON-LD serializes only compile-time package metadata via `JSON.stringify`.
+- Zero CSS/SCSS inline styles or `!important` overrides introduced.
+- `web/scripts/verify-pages-site.mjs` is read-only and `.github/workflows/ci.yml` uses explicit FFmpeg argument flags.
+
+### 📝 Documentation, Security & SEO Audit
+
+- Verified `canonical`, `Metadata.icons`, `openGraph.images` (`1280x640`), valid schema.org `@graph` (`WebSite` + `Organization` `logo` + `WebApplication`), and `web/package.json` description (`143` chars covering all 7 formats, browser, CLI, and MCP).
+- Verified `web/public/robots.txt` allows Storybook crawling so crawlers read `<meta name="robots" content="noindex, nofollow" />` in `manager-head.html` and `preview-head.html`.
+- Verified `README.md` (`assets/demo.webp`), `CONTRIBUTING.md`, `docs/`, `mcp.json`, `llms.txt`, and `demo.gif` backwards compatibility in CI.
+
+### 🔍 Findings
+
+- 🔴 Action Required: None.
+- 🟡 Recommendation: None.
+- 💡 Suggestions (non-blocking): Parent spec checkbox housekeeping (applied), optional multi-size `favicon.ico` `sizes` attribute, optional `og:image` check in `verify-pages-site.mjs`, and pre-existing unused `docs/assets/social-preview.svg`.
+
+### 🚦 Verdict
+
+- 🟢 Ready for Human Review
 
 ## 🛡️ Subagent Security Review
 
-_Not applicable unless untrusted input parsing, archives, renderers, CSP, subprocesses, or sandboxing are modified; confirm during PR review._
+_Not applicable — Independent PR Reviewer (`a52962ab-9804-46f7-825a-db4c5962593f`) confirmed no untrusted input parsers, archives/decompression, file uploads, previews/renderers, CSP directives, CLI/MCP subprocesses, or sandboxing boundaries were modified._
 
 ## 📝 Change Log
 
 - 2026-12-14: Initial spec created by Antigravity assistant.
 - 2026-12-14: Addressed Subagent Spec Review blockers (`Metadata.icons` `basePath` prefixing, valid `Organization` schema for `WebSite.publisher`) and recommendations (post-build `pages-site` verification, `social-preview` alignment, `demo.gif` backwards compatibility, `MKV` + `CONTRIBUTING.md` alignment, FFmpeg 7.1 flags, icon background padding).
+- 2026-12-14: Implemented SEO metadata, canonical URL, raster favicons, Storybook `robots.txt` unblocking, animated WebP demo CI migration, and `verify-pages-site.mjs`; verified with `check:fast`, `test:unit`, `test:web`, production static builds, and Subagent PR Review (`🟢 Ready for Human Review`). Status moved to `🟡 To be reviewed`.

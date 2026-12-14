@@ -12,12 +12,13 @@ import { ECOSYSTEM_LINKS } from '../utils/constants';
 import { Providers } from '../components/Providers';
 
 const siteName = 'SVG to Video';
-const title =
-  'SVG to Video – Free SVG & Lottie Converter (WebM, MP4, WebP, aPNG, GIF)';
+const title = 'SVG to Video – SVG & Lottie Converter (Web Studio, CLI & MCP)';
 const description = pkg.description;
 const url = pkg.homepage;
-const imageUrl = `${url}assets/social-preview.svg`;
+const imageUrl = `${url}assets/social-preview.png`;
+const logoUrl = `${url}icon-192x192.png`;
 const isProd = process.env.NODE_ENV === 'production';
+const basePath = isProd ? '/svg-to-video' : '';
 const cspContent = [
   "default-src 'self'",
   isProd
@@ -37,8 +38,40 @@ const cspContent = [
 ].join('; ');
 
 export const metadata: Metadata = {
+  metadataBase: new URL(url),
   title,
   description,
+  alternates: {
+    canonical: url,
+  },
+  icons: {
+    icon: [
+      { url: `${basePath}/favicon.ico`, sizes: '48x48' },
+      { url: `${basePath}/favicon.svg`, type: 'image/svg+xml' },
+      {
+        url: `${basePath}/favicon-48x48.png`,
+        sizes: '48x48',
+        type: 'image/png',
+      },
+      {
+        url: `${basePath}/favicon-96x96.png`,
+        sizes: '96x96',
+        type: 'image/png',
+      },
+      {
+        url: `${basePath}/icon-192x192.png`,
+        sizes: '192x192',
+        type: 'image/png',
+      },
+    ],
+    apple: [
+      {
+        url: `${basePath}/apple-touch-icon.png`,
+        sizes: '180x180',
+        type: 'image/png',
+      },
+    ],
+  },
   keywords: [
     'animated svg',
     'lottie json',
@@ -85,7 +118,7 @@ export const metadata: Metadata = {
     description,
     url,
     siteName,
-    images: [{ url: imageUrl, width: 1200, height: 630 }],
+    images: [{ url: imageUrl, width: 1280, height: 640 }],
     locale: 'en_US',
     type: 'website',
   },
@@ -100,42 +133,68 @@ export const metadata: Metadata = {
 
 const jsonLd = {
   '@context': 'https://schema.org',
-  '@type': 'WebApplication',
-  name: siteName,
-  alternateName: ['SVG to Video Converter', '@gehdoc/svg-to-video'],
-  description,
-  url,
-  applicationCategory: 'MultimediaApplication',
-  operatingSystem: 'All',
-  browserRequirements:
-    'Requires JavaScript and HTML5 Canvas / Web Animations API support',
-  image: imageUrl,
-  author: {
-    '@type': 'Person',
-    name: pkg.author,
-    url: `https://github.com/${pkg.author}`,
-  },
-  sameAs: [
-    ECOSYSTEM_LINKS.github,
-    ECOSYSTEM_LINKS.npm,
-    ECOSYSTEM_LINKS.docker,
-    ECOSYSTEM_LINKS.huggingface,
-    ECOSYSTEM_LINKS.glama,
-  ],
-  offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
-  featureList: [
-    'High-fidelity animated SVG (CSS & SMIL) and Lottie (.json, .lottie, .tgs) to video conversion (WebM, MP4, MKV, MOV)',
-    'Optimized animated image export (WebP, aPNG, GIF)',
-    'Automatic duration, viewport dimension, and native Lottie FPS detection',
-    'Configurable animation looping (infinite or play-once for WebP, aPNG, and GIF)',
-    'Granular encoding quality & bitrate control (CRF, target bitrate, WebP/GIF/aPNG quality)',
-    'Transparent background support (WebM, MKV, WebP, aPNG, GIF89a; plus MOV via CLI/MCP)',
-    'Metadata embedding across video and animated images (including WebP XMP)',
-    'Frame-accurate Web Animations API, SVG SMIL, and sandboxed Lottie canvas scrubbing',
-    'Model Context Protocol (MCP) server & Agent Skill support',
-    'HuggingFace hosted MCP server (zero-install demo)',
-    '100% Client-side serverless browser rendering',
-    'CLI & Docker automation support',
+  '@graph': [
+    {
+      '@type': 'WebSite',
+      '@id': `${url}#website`,
+      name: siteName,
+      alternateName: ['SVG to Video Converter', '@gehdoc/svg-to-video'],
+      url,
+      inLanguage: 'en',
+      publisher: {
+        '@type': 'Organization',
+        name: siteName,
+        url,
+        logo: {
+          '@type': 'ImageObject',
+          url: logoUrl,
+          width: 192,
+          height: 192,
+        },
+      },
+    },
+    {
+      '@type': 'WebApplication',
+      '@id': `${url}#webapp`,
+      isPartOf: { '@id': `${url}#website` },
+      name: siteName,
+      alternateName: ['SVG to Video Converter', '@gehdoc/svg-to-video'],
+      description,
+      url,
+      applicationCategory: 'MultimediaApplication',
+      operatingSystem: 'All',
+      browserRequirements:
+        'Requires JavaScript and HTML5 Canvas / Web Animations API support',
+      image: logoUrl,
+      screenshot: imageUrl,
+      author: {
+        '@type': 'Person',
+        name: pkg.author,
+        url: `https://github.com/${pkg.author}`,
+      },
+      sameAs: [
+        ECOSYSTEM_LINKS.github,
+        ECOSYSTEM_LINKS.npm,
+        ECOSYSTEM_LINKS.docker,
+        ECOSYSTEM_LINKS.huggingface,
+        ECOSYSTEM_LINKS.glama,
+      ],
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
+      featureList: [
+        'High-fidelity animated SVG (CSS & SMIL) and Lottie (.json, .lottie, .tgs) to video conversion (WebM, MP4, MKV, MOV)',
+        'Optimized animated image export (WebP, aPNG, GIF)',
+        'Automatic duration, viewport dimension, and native Lottie FPS detection',
+        'Configurable animation looping (infinite or play-once for WebP, aPNG, and GIF)',
+        'Granular encoding quality & bitrate control (CRF, target bitrate, WebP/GIF/aPNG quality)',
+        'Transparent background support (WebM, MKV, WebP, aPNG, GIF89a; plus MOV via CLI/MCP)',
+        'Metadata embedding across video and animated images (including WebP XMP)',
+        'Frame-accurate Web Animations API, SVG SMIL, and sandboxed Lottie canvas scrubbing',
+        'Model Context Protocol (MCP) server & Agent Skill support',
+        'HuggingFace hosted MCP server (zero-install demo)',
+        '100% Client-side serverless browser rendering',
+        'CLI & Docker automation support',
+      ],
+    },
   ],
 };
 
@@ -148,7 +207,6 @@ export default function RootLayout({
     <html lang="en">
       <head>
         <meta httpEquiv="Content-Security-Policy" content={cspContent} />
-        <link rel="icon" href="./favicon.svg" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}

@@ -226,7 +226,7 @@ We employ a comprehensive multi-tiered testing strategy:
 The project features an automated demo recorder that captures the Web Studio UI in action:
 
 - **Script**: `web/tests/demo.spec.ts` uses **Driver.js** to highlight UI elements and perform realistic SVG uploads, parameter tweaks, and video exports.
-- **CI/CD Integration**: Automatically runs during GitHub Actions deployment (`.github/workflows/ci.yml`) to keep the top README demo GIF up to date.
+- **CI/CD Integration**: Automatically runs during GitHub Actions deployment (`.github/workflows/ci.yml`) to keep the top README demo WebP up to date.
 - **Local Run**: `npm run test:demo -w web` generates `video.webm` in `web/test-results/`.
 
 ### ⚙️ Continuous Integration (CI)
@@ -298,7 +298,7 @@ The Web Studio, Storybook Gallery, and demo assets deploy automatically when cha
 
 - **Web Studio**: [https://gehdoc.github.io/svg-to-video/](https://gehdoc.github.io/svg-to-video/)
 - **Storybook Gallery**: [https://gehdoc.github.io/svg-to-video/storybook/](https://gehdoc.github.io/svg-to-video/storybook/)
-- **Demo GIF**: [https://gehdoc.github.io/svg-to-video/assets/demo.gif](https://gehdoc.github.io/svg-to-video/assets/demo.gif)
+- **Demo WebP**: [https://gehdoc.github.io/svg-to-video/assets/demo.webp](https://gehdoc.github.io/svg-to-video/assets/demo.webp)
 - **Asset pathing**: Next.js uses an environment-aware `basePath: '/svg-to-video'` in `web/next.config.js`.
 
 The workflow assembles these production outputs separately from Next.js build and development caches before publishing them to `gh-pages`.
@@ -617,7 +617,7 @@ When adding new features or core capabilities, systematically update public-faci
 2. **`package.json` (Root & Web)**:
    - Maintain the product description strategy:
      - **Root `package.json`**: Broad ecosystem description referencing all core tools (Web Studio, CLI automation, and Model Context Protocol (MCP) server integration).
-     - **Web Workspace `web/package.json`**: Focused Web Studio description, harmonized with and consumed directly by `web/src/app/layout.tsx`.
+     - **Web Workspace `web/package.json`**: Concise, search-snippet-friendly description (25–158 characters) consumed directly by `web/src/app/layout.tsx`, highlighting Web Studio capabilities alongside CLI and MCP availability.
    - Add new relevant search tags to the `keywords` array in root `package.json`.
 3. **`docs/FAQ.md`**:
    - Add or update FAQ entries here — **do not hardcode them in the script**. Each entry uses `### Q: <question>` under `## <Category>` (or legacy `## Q: <question>`; see [SEO Data Pipeline in ARCHITECTURE.md](./docs/ARCHITECTURE.md#-seo-data-pipeline)).
