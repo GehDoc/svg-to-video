@@ -48,7 +48,6 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
-    "coi-serviceworker": "^0.1.7",
     "fflate": "^0.8.4",
     "gifenc": "^1.0.3",
     "lottie-web": "^5.13.0",

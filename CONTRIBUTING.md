@@ -192,7 +192,7 @@ Navigate to `web/` (`cd web`) to run studio commands:
 > [!NOTE]
 > **Base Path & Deployment Configuration**:
 >
-> - `npm run build -w web` creates a static production build in `web/out` with base path `/svg-to-video` when `NODE_ENV=production` (the default for `next build`). For local E2E testing against the built output, run `NODE_ENV=development npm run build -w web` to build with root base path (`/`), then serve with `serve out -l 3000`.
+> - `npm run build -w web` creates a static production build in `web/out` with base path `/svg-to-video` (`next build` runs with `NODE_ENV=production`). For local Playwright E2E testing against `web/out`, run a local static server on `http://localhost:3000` mapping both `/` (for `/`, `/robots.txt`, `/sitemap.xml`) and `/svg-to-video/*` (for static asset URLs) to `web/out/*` before running `npm run test:web -w web` (whereas `npm run dev` serves `/` directly without a subpath).
 > - The `basePath` and `assetPrefix` are controlled by `isProd = process.env.NODE_ENV === 'production'` in `web/next.config.js`. The CI deployment workflow runs `next build` in production mode, which automatically sets the correct GitHub Pages sub-path.
 
 ### 🧪 Multi-Tiered Testing Strategy

@@ -1,7 +1,7 @@
 # Spec: Documentation Accuracy Audit & COI Service Worker Removal
 
 **GitHub Issue**: _None (standalone docs & cleanup branch)_
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -74,42 +74,87 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`b96f62d7-225f-4fa8-be40-7fa
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Commit initial spec, push branch, open PR, and obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Remove Unused `coi-serviceworker` & `COOP`/`COEP` Scaffolding**
-  - [ ] Delete `web/public/coi-serviceworker.js` and remove script tags from `web/src/app/layout.tsx` and `web/.storybook/preview-head.html`
-  - [ ] Remove `async headers()` / `server.headers` blocks from `web/next.config.js`, `web/.storybook/main.ts`, and `web/vitest.visual.config.ts`
-  - [ ] Remove `coi-serviceworker` from `web/package.json` and update `package-lock.json` via `npm install`
-  - [ ] Add legacy `/coi-serviceworker.js` Service Worker unregistration effect + unit test in `web/src/components/Providers.tsx`
-  - [ ] Audit removing `'wasm-unsafe-eval'` from `web/src/app/layout.tsx` `script-src` CSP
-- [ ] **Fix Documentation Inaccuracies**
-  - [ ] Update `docs/ARCHITECTURE.md` (Next.js static export + `mounted` guard + `stickyCoordinator.ts` SSR guards, `Transferable` Worker IPC instead of `SharedArrayBuffer`/COOP/COEP, Vitest visual snapshot docs, `.github/workflows/ci.yml` job IDs, MCP `--json --force` flags, shared metadata helper attribution)
-  - [ ] Update `README.md` (`Privacy-First` WebAssembly claim) and verify `npm run generate:seo -w web` regenerates `seoDocumentation.json` cleanly
-  - [ ] Audit `docs/CLI.md`, `docs/MCP.md`, `docs/SECURITY.md`, `docs/FAQ.md`, `docs/ANALYTICS.md`, `CONTRIBUTING.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `package.json`, and `mcp.json`
+  - [x] Commit initial spec, push branch, open PR, and obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Remove Unused `coi-serviceworker` & `COOP`/`COEP` Scaffolding**
+  - [x] Delete `web/public/coi-serviceworker.js` and remove script tags from `web/src/app/layout.tsx` and `web/.storybook/preview-head.html`
+  - [x] Remove `async headers()` / `server.headers` blocks from `web/next.config.js`, `web/.storybook/main.ts`, and `web/vitest.visual.config.ts`
+  - [x] Remove `coi-serviceworker` from `web/package.json` and update `package-lock.json` via `npm install`
+  - [x] Add legacy `/coi-serviceworker.js` Service Worker unregistration helper (`web/src/utils/legacyServiceWorkerCleanup.ts`) + mount effect & unit test (`web/src/components/Providers.tsx`, `web/src/components/Providers.test.tsx`)
+  - [x] Audit removing `'wasm-unsafe-eval'` from `web/src/app/layout.tsx` `script-src` CSP
+- [x] **Fix Documentation Inaccuracies**
+  - [x] Update `docs/ARCHITECTURE.md` (Next.js static export + `mounted` guard + `stickyCoordinator.ts` SSR guards, `Transferable` Worker IPC instead of `SharedArrayBuffer`/COOP/COEP, Vitest visual snapshot docs, `.github/workflows/ci.yml` job IDs, MCP `--json --force` flags, shared metadata helper attribution)
+  - [x] Update `README.md` (`Privacy-First` WebAssembly claim) and verify `npm run generate:seo -w web` regenerates `seoDocumentation.json` cleanly
+  - [x] Audit `docs/CLI.md`, `docs/MCP.md`, `docs/SECURITY.md`, `docs/FAQ.md`, `docs/ANALYTICS.md`, `CONTRIBUTING.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `package.json`, and `mcp.json` (and update `CONTRIBUTING.md` static export E2E note)
 - [ ] **Verification, Subagent Reviews & Handover (`🟡 To be reviewed`)**
-  - [ ] Run full verification (`npm run check:fast`, `npm run build`, `npm run build -w web`, `npm run build-storybook -w web`, `npm run test:unit`, `npm run test:visual -w web`, `npm run test:storybook:all -w web`, `npm run test:web -w web`, `verify-pages-site.mjs`)
-  - [ ] Complete independent Subagent PR Review (`git diff main`) and mandatory Web Studio Subagent Security Review (CSP + header/SW removal)
-  - [ ] Mark spec `🟡 To be reviewed`, push, and update PR description for human review
+  - [x] Run full verification (`npm run check:fast`, `npm run build`, `npm run build -w web`, `npm run build-storybook -w web`, `npm run test:unit`, `npm run test:visual -w web`, `npm run test:storybook:all -w web`, `npm run test:web -w web` against `npm run dev` AND against static `web/out` with zero `COOP`/`COEP` headers & `crossOriginIsolated === false`, `verify-pages-site.mjs`)
+  - [x] Complete independent Subagent PR Review (`git diff main`) and mandatory Web Studio Subagent Security Review (CSP + header/SW removal)
+  - [x] Mark spec `🟡 To be reviewed`, push, and update PR description for human review
 
 ## 🧪 Verification Plan
 
-- [ ] `npm run check:fast` (ESLint, Prettier, TypeScript across root and `web`)
-- [ ] `npm run build && npm run build -w web && npm run build-storybook -w web` (static Next.js + Storybook export build cleanly with zero `coi-serviceworker` references in `web/out/` and `web/storybook-static/`)
-- [ ] `node web/scripts/verify-pages-site.mjs <assembled-dir> --skip-demo`
-- [ ] `npm run test:unit`
-- [ ] `npm run test:visual -w web` and `npm run test:storybook:all -w web` (light & dark themes)
-- [ ] `npm run test:web -w web` (Playwright Web Studio E2E tests including WebCodecs/Worker exports)
-- [ ] `npm run test:pack` (tarball manifest intact)
+- [x] `npm run check:fast` (ESLint, Prettier, TypeScript across root and `web`)
+- [x] `npm run build && npm run build -w web && npm run build-storybook -w web` (static Next.js + Storybook export build cleanly with zero `coi-serviceworker` script tags or assets in `web/out/` and `web/storybook-static/`)
+- [x] `node web/scripts/verify-pages-site.mjs <assembled-dir> --skip-demo`
+- [x] `npm run test:unit`
+- [x] `npm run test:visual -w web` and `npm run test:storybook:all -w web` (light & dark themes)
+- [x] `npm run test:web -w web` against `npm run dev` AND against a plain static HTTP server serving `web/out` (zero `COOP`/`COEP` headers, asserting `window.crossOriginIsolated === false`, `hasSharedArrayBuffer: false`, 0 page errors)
+- [x] `npm run test:pack` (tarball manifest intact)
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: [Pending]_
+_Reviewed by: Senior Frontend & DevEx Reviewer (`3e8f8ab6-1369-495f-b4a2-5457cd6a8a51`)_
+
+### 🎯 Scope & Diff Verification
+
+- Diff across `CONTRIBUTING.md`, `README.md`, `docs/ARCHITECTURE.md`, `package-lock.json`, `web/.storybook/*`, `web/next.config.js`, `web/package.json`, deleted `web/public/coi-serviceworker.js`, `web/src/app/layout.tsx`, `web/src/components/Providers.tsx`, `web/vitest.visual.config.ts`, `web/src/utils/legacyServiceWorkerCleanup.ts`, and `web/src/components/Providers.test.tsx` strictly matches the approved spec scope with zero stray edits or debug logs.
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- `unregisterLegacyCoiServiceWorkers()` safely guards SSR/missing `serviceWorker` APIs, isolates per-registration `unregister()` failures, and `Providers.tsx` invokes cleanup idempotently on mount without React Refresh or Hook warnings.
+
+### 📝 Documentation, Security & SEO Audit
+
+- Verified `README.md`, `docs/ARCHITECTURE.md`, `web/src/generated/seoDocumentation.json`, `web/src/app/layout.tsx`, `web/next.config.js`, `web/.storybook/*`, and `web/vitest.visual.config.ts` are synchronized with the codebase.
+
+### 🔍 Findings
+
+- **🔴 Action Required**: None.
+- **🟡 Recommendation**:
+  1. Clarify in `CONTRIBUTING.md` that local Playwright E2E against `web/out` needs a static server mapping both `/` and `/svg-to-video/*` to `web/out/*` (`addressed`).
+- **💡 Suggestion**:
+  1. Add unit test cases for `navigator.serviceWorker === undefined` and `reg.unregister()` promise rejection, and strip `[?#]` in the fallback pathname check (`addressed`).
+
+### 🚦 Verdict
+
+- **🟢 Ready for Human Review**
 
 ## 🛡️ Subagent Security Review
 
-_Reviewed by: [Pending]_
+_Reviewed by: Web Studio Adversarial Security Auditor (`cea85456-ad20-4ef5-b1be-29f5bcb0d568`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- Confirmed `SvgRenderer` (`<iframe sandbox="allow-scripts">` with `blob:` opaque `'null'` origin and strict `postMessage` origin/source/payload checks), `LottieRenderer` (`lottie_light_canvas`), `encoding.worker.ts` (`Transferable` + `ImageBitmap.close()`), and `docs/SECURITY.md` remain completely intact without `COOP`/`COEP` or `coi-serviceworker.js`.
+- Tightening `cspContent` (`script-src`) by removing `'wasm-unsafe-eval'` reduces execution surface with zero `.wasm` dependencies in Web Studio.
+
+### 🔍 Security Findings
+
+- **Web Studio (CSP, Headers & Service Worker Cleanup)**:
+  - **🔴 Critical / High**: None.
+  - **🟠 Medium**: None.
+  - **🟡 Low / Hardening**:
+    1. Scope-check `reg.scope` and `scriptURL` against `/svg-to-video/` when deployed on shared `*.github.io` origins so sibling repo `coi-serviceworker.js` registrations on other subpaths are never touched (`addressed` in `web/src/utils/legacyServiceWorkerCleanup.ts` + `Providers.test.tsx`).
+  - **💡 Defense-in-Depth**:
+    1. Assert in `web/scripts/verify-pages-site.mjs` that `index.html` keeps `<meta http-equiv="Content-Security-Policy">` without `'wasm-unsafe-eval'` and ships neither `coi-serviceworker.js` nor `<script src="*coi-serviceworker.js">` (`addressed`).
+
+### 🚦 Security Verdict
+
+- **🟡 Approved with Hardening** (all Low/Hardening and Defense-in-Depth items implemented and verified).
 
 ## 📝 Change Log
 
 - _2026-12-15: Initial spec created after technical review of the dev.to Part 1 article surfaced stale `SharedArrayBuffer`/SSR/`--json --quiet`/`WebAssembly` documentation claims and confirmed `coi-serviceworker` has been unused since initial MVP._
+- _2026-12-15: Developer approved kickoff on PR #318 (`🟠 Pending` ➔ `🔵 In Progress`) and added explicit static-export (`web/out`) Playwright E2E verification with `crossOriginIsolated === false`._
+- _2026-12-15: Completed COI/header removal, `Providers` legacy SW cleanup, `docs/ARCHITECTURE.md` / `README.md` / `CONTRIBUTING.md` fixes, Subagent PR & Security reviews, and full verification (`🟡 To be reviewed`)._
