@@ -304,7 +304,7 @@ The MCP implementation (`src/mcp.ts`) bridges AI coding assistants (Claude Deskt
 ```
 
 1. **Stdio Transport**: The MCP server listens over `stdio` using `@modelcontextprotocol/sdk`.
-2. **Machine Isolation**: When `render_svg_to_video` is invoked, the MCP server calls `src/index.ts` with `--json` and `--force` flags (`--json` automatically enables quiet mode in `Logger`). This suppresses interactive progress logs and returns clean JSON results without corrupting the `stdio` RPC stream.
+2. **Machine Isolation**: When `render_svg_to_video` is invoked, the MCP server calls `src/index.ts` with `--json` and `--force` flags (`--json` automatically enables quiet mode in `Logger`). `--json` suppresses interactive progress logs so JSON results never corrupt the `stdio` RPC stream, while `--force` ensures repeated agent invocations or iterations targeting the same `outDir` overwrite existing output files cleanly instead of failing on the CLI's collision guard.
 3. **Containerized Entrypoint**: Docker environments execute the MCP server in a fully configured container with Chrome, FFmpeg, and multi-language fonts pre-installed.
 
 ## 📦 CLI Build Engine & Resilient Browser Launcher

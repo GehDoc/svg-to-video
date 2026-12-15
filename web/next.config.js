@@ -1,3 +1,9 @@
+import fs from 'node:fs';
+
+const pkg = JSON.parse(
+  fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')
+);
+const homepageBasePath = new URL(pkg.homepage).pathname.replace(/\/+$/, '');
 const isProd = process.env.NODE_ENV === 'production';
 
 /** @type {import('next').NextConfig} */
@@ -7,8 +13,8 @@ const nextConfig = {
   // Disable Next.js UI in development to avoid conflicts
   devIndicators: false,
   // Required for GitHub Pages project site deployment
-  basePath: isProd ? '/svg-to-video' : '',
-  assetPrefix: isProd ? '/svg-to-video/' : '',
+  basePath: isProd ? homepageBasePath : '',
+  assetPrefix: isProd && homepageBasePath ? `${homepageBasePath}/` : '',
   // Keep the Next build/dev cache separate from the static export in `out/`.
   output: 'export',
   distDir: '.next',

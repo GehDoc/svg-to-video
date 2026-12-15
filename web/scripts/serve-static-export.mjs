@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(SCRIPT_DIR, '..');
 const OUT_DIR = path.join(WEB_DIR, 'out');
+const PKG = JSON.parse(
+  fs.readFileSync(path.join(WEB_DIR, 'package.json'), 'utf8')
+);
+const BASE_PATH = new URL(PKG.homepage).pathname.replace(/\/+$/, '');
+const MOUNT_SEGMENT = BASE_PATH.replace(/^\/+/, '');
 const PORT = '3000';
 
 if (!fs.existsSync(OUT_DIR) || !fs.statSync(OUT_DIR).isDirectory()) {
@@ -25,13 +30,16 @@ const cleanup = () => {
 };
 
 try {
-  fs.symlinkSync(OUT_DIR, path.join(tmpDir, 'svg-to-video'), 'junction');
-  console.log(
-    `Serving static export at http://localhost:${PORT}/svg-to-video/`
-  );
+  const serveRoot = MOUNT_SEGMENT ? path.join(tmpDir, MOUNT_SEGMENT) : tmpDir;
+  if (MOUNT_SEGMENT) {
+    fs.mkdirSync(path.dirname(serveRoot), { recursive: true });
+    fs.symlinkSync(OUT_DIR, serveRoot, 'junction');
+  }
+  const targetDir = MOUNT_SEGMENT ? tmpDir : OUT_DIR;
+  console.log(`Serving static export at http://localhost:${PORT}${BASE_PATH}/`);
   console.log(`Temporary mount: ${tmpDir} (removed on exit)`);
 
-  const child = spawn('npx', ['-y', 'serve', tmpDir, '-l', PORT], {
+  const child = spawn('npx', ['-y', 'serve', targetDir, '-l', PORT], {
     stdio: 'inherit',
     shell: process.platform === 'win32',
   });

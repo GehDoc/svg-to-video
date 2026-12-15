@@ -1,5 +1,8 @@
+import pkg from '../../package.json';
+
 const LEGACY_COI_SW_SUFFIX = '/coi-serviceworker.js';
-const PAGES_BASE_PATH = '/svg-to-video';
+const PAGES_BASE_PATH =
+  new URL(pkg.homepage).pathname.replace(/\/+$/, '') || '/';
 
 function extractPathname(url: string): string {
   try {
@@ -10,7 +13,7 @@ function extractPathname(url: string): string {
 }
 
 function getExpectedScopePrefix(): string {
-  if (typeof window === 'undefined') return '/';
+  if (typeof window === 'undefined' || PAGES_BASE_PATH === '/') return '/';
   const pathname = window.location?.pathname ?? '/';
   return pathname === PAGES_BASE_PATH ||
     pathname.startsWith(`${PAGES_BASE_PATH}/`)

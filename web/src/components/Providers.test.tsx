@@ -1,7 +1,17 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
+import pkg from '../../package.json';
 import { Providers } from './Providers';
 import { unregisterLegacyCoiServiceWorkers } from '../utils/legacyServiceWorkerCleanup';
+
+const HOMEPAGE_URL = new URL(pkg.homepage);
+const PAGES_ORIGIN = HOMEPAGE_URL.origin;
+const PAGES_BASE_PATH = HOMEPAGE_URL.pathname.replace(/\/+$/, '') || '/';
+const PAGES_SCOPE =
+  PAGES_BASE_PATH === '/'
+    ? `${PAGES_ORIGIN}/`
+    : `${PAGES_ORIGIN}${PAGES_BASE_PATH}/`;
+const STORYBOOK_SCOPE = `${PAGES_SCOPE}storybook/`;
 
 function createMockRegistration(
   state: 'active' | 'waiting' | 'installing',
@@ -13,7 +23,7 @@ function createMockRegistration(
   } = {}
 ): ServiceWorkerRegistration {
   const {
-    scope = 'https://gehdoc.github.io/svg-to-video/',
+    scope = PAGES_SCOPE,
     unregisterResult = true,
     rejectUnregister = false,
   } = options;
@@ -55,17 +65,17 @@ describe('Providers / legacy coi-serviceworker cleanup', () => {
   it('unregisters active, waiting, or installing coi-serviceworker registrations and ignores others', async () => {
     const legacyActive = createMockRegistration(
       'active',
-      'https://gehdoc.github.io/svg-to-video/coi-serviceworker.js'
+      `${PAGES_SCOPE}coi-serviceworker.js`
     );
     const legacyWaiting = createMockRegistration(
       'waiting',
-      'https://gehdoc.github.io/svg-to-video/storybook/coi-serviceworker.js?v=1',
-      { scope: 'https://gehdoc.github.io/svg-to-video/storybook/' }
+      `${STORYBOOK_SCOPE}coi-serviceworker.js?v=1`,
+      { scope: STORYBOOK_SCOPE }
     );
     const unrelated = createMockRegistration(
       'active',
-      'https://gehdoc.github.io/other-app/sw.js',
-      { scope: 'https://gehdoc.github.io/other-app/' }
+      `${PAGES_ORIGIN}/other-app/sw.js`,
+      { scope: `${PAGES_ORIGIN}/other-app/` }
     );
 
     Object.defineProperty(navigator, 'serviceWorker', {
@@ -84,21 +94,21 @@ describe('Providers / legacy coi-serviceworker cleanup', () => {
     expect(unrelated.unregister).not.toHaveBeenCalled();
   });
 
-  it('preserves sibling repo coi-serviceworker registrations on the same origin under /svg-to-video/', async () => {
+  it('preserves sibling repo coi-serviceworker registrations on the same origin under app basePath', async () => {
     Object.defineProperty(window, 'location', {
       configurable: true,
-      value: new URL('https://gehdoc.github.io/svg-to-video/'),
+      value: new URL(PAGES_SCOPE),
     });
 
     const ownLegacy = createMockRegistration(
       'active',
-      'https://gehdoc.github.io/svg-to-video/coi-serviceworker.js',
-      { scope: 'https://gehdoc.github.io/svg-to-video/' }
+      `${PAGES_SCOPE}coi-serviceworker.js`,
+      { scope: PAGES_SCOPE }
     );
     const siblingLegacy = createMockRegistration(
       'active',
-      'https://gehdoc.github.io/other-repo/coi-serviceworker.js',
-      { scope: 'https://gehdoc.github.io/other-repo/' }
+      `${PAGES_ORIGIN}/other-repo/coi-serviceworker.js`,
+      { scope: `${PAGES_ORIGIN}/other-repo/` }
     );
 
     Object.defineProperty(navigator, 'serviceWorker', {
@@ -117,13 +127,13 @@ describe('Providers / legacy coi-serviceworker cleanup', () => {
   it('handles individual unregister rejections and missing serviceWorker gracefully', async () => {
     const failingReg = createMockRegistration(
       'active',
-      'https://gehdoc.github.io/svg-to-video/coi-serviceworker.js',
+      `${PAGES_SCOPE}coi-serviceworker.js`,
       { rejectUnregister: true }
     );
     const succeedingReg = createMockRegistration(
       'waiting',
-      'https://gehdoc.github.io/svg-to-video/storybook/coi-serviceworker.js',
-      { scope: 'https://gehdoc.github.io/svg-to-video/storybook/' }
+      `${STORYBOOK_SCOPE}coi-serviceworker.js`,
+      { scope: STORYBOOK_SCOPE }
     );
 
     Object.defineProperty(navigator, 'serviceWorker', {
@@ -158,7 +168,7 @@ describe('Providers / legacy coi-serviceworker cleanup', () => {
   it('triggers cleanup on Providers mount', async () => {
     const legacyReg = createMockRegistration(
       'installing',
-      'https://gehdoc.github.io/svg-to-video/coi-serviceworker.js'
+      `${PAGES_SCOPE}coi-serviceworker.js`
     );
     const getRegistrations = vi.fn().mockResolvedValue([legacyReg]);
     Object.defineProperty(navigator, 'serviceWorker', {
