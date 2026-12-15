@@ -1,7 +1,7 @@
 # Spec: Documentation Accuracy Audit & COI Service Worker Removal
 
 **GitHub Issue**: _None (standalone docs & cleanup branch)_
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -160,3 +160,4 @@ _Reviewed by: Web Studio Adversarial Security Auditor (`cea85456-ad20-4ef5-b1be-
 - _2026-12-15: Developer approved kickoff on PR #318 (`🟠 Pending` ➔ `🔵 In Progress`) and added explicit static-export (`web/out`) Playwright E2E verification with `crossOriginIsolated === false`._
 - _2026-12-15: Completed COI/header removal, `Providers` legacy SW cleanup, `docs/ARCHITECTURE.md` / `README.md` / `CONTRIBUTING.md` fixes, Subagent PR & Security reviews, and full verification (`🟡 To be reviewed`)._
 - _2026-12-15: Reverted prior E2E static-server harness (`96383d8`) and added minimal `web/scripts/serve-static-export.mjs` (`serve:static` & `preview:static`) using `fs.mkdtempSync(os.tmpdir())` symlink + exit cleanup, documented in `CONTRIBUTING.md`._
+- _2026-12-15: Applied PR #318 review feedback (`b87e4e8`), received approval, bumped version to `0.49.3`, and archived spec to `specs/completed/` (`🟢 Completed`)._
