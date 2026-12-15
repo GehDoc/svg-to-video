@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { unregisterLegacyCoiServiceWorkers } from '../utils/legacyServiceWorkerCleanup';
 
 export interface ProvidersProps {
   children: React.ReactNode;
@@ -27,10 +26,6 @@ export function Providers({
         },
       })
   );
-
-  useEffect(() => {
-    void unregisterLegacyCoiServiceWorkers();
-  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>

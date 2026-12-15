@@ -1,9 +1,3 @@
-import fs from 'node:fs';
-
-const pkg = JSON.parse(
-  fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')
-);
-const homepageBasePath = new URL(pkg.homepage).pathname.replace(/\/+$/, '');
 const isProd = process.env.NODE_ENV === 'production';
 
 /** @type {import('next').NextConfig} */
@@ -13,8 +7,8 @@ const nextConfig = {
   // Disable Next.js UI in development to avoid conflicts
   devIndicators: false,
   // Required for GitHub Pages project site deployment
-  basePath: isProd ? homepageBasePath : '',
-  assetPrefix: isProd && homepageBasePath ? `${homepageBasePath}/` : '',
+  basePath: isProd ? '/svg-to-video' : '',
+  assetPrefix: isProd ? '/svg-to-video/' : '',
   // Keep the Next build/dev cache separate from the static export in `out/`.
   output: 'export',
   distDir: '.next',
@@ -65,6 +59,26 @@ const nextConfig = {
     fileLoaderRule.exclude = /\.svg$/i;
 
     return config;
+  },
+  async headers() {
+    if (process.env.NODE_ENV === 'development') {
+      return [
+        {
+          source: '/(.*)',
+          headers: [
+            {
+              key: 'Cross-Origin-Opener-Policy',
+              value: 'same-origin',
+            },
+            {
+              key: 'Cross-Origin-Embedder-Policy',
+              value: 'require-corp',
+            },
+          ],
+        },
+      ];
+    }
+    return [];
   },
 };
 

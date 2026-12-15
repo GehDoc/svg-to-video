@@ -22,6 +22,12 @@ export default defineConfig({
       '@shared': path.resolve(dirname, '../shared'),
     },
   },
+  server: {
+    headers: {
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'require-corp',
+    },
+  },
   test: {
     testTimeout: 60000,
     include: ['src/**/*.spec.{ts,tsx}'],

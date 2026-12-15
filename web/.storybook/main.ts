@@ -36,6 +36,15 @@ const config: StorybookConfig = {
         '@shared': path.resolve(__dirname, '../../shared'),
       },
     };
+
+    config.server = {
+      ...config.server,
+      headers: {
+        ...config.server?.headers,
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'Cross-Origin-Embedder-Policy': 'require-corp',
+      },
+    };
     return config;
   },
 };

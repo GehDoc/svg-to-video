@@ -4,36 +4,39 @@ This document covers the project's technical design, rendering engine, and infra
 
 ## 🌐 Web Studio Architecture (Next.js App Router)
 
-The Web Studio is built using **Next.js (App Router)** configured for static export (`output: 'export'` in `web/next.config.js`), pairing build-time pre-rendered SEO markup with client-side browser rendering.
+The Web Studio is built using **Next.js (App Router)** to provide a hybrid rendering model that optimizes for both SEO and heavy client-side computation.
 
-### Static Pre-Rendering & Client Hydration Strategy
+### Hybrid Rendering Strategy
 
-- **Static Pre-Rendering (`output: 'export'`)**: Landing structure (`HeroStrip`, `SeoContent`, `SeoFallback`), meta tags, JSON-LD, and critical CSS are pre-rendered into static HTML at build time for GitHub Pages and search engine crawlers.
-- **Client-Side Rendering (CSR)**: The core conversion engine (`Studio`) mounts only after client hydration. This is necessary because the Studio relies on browser-only APIs such as `WebCodecs`, `Canvas` / `OffscreenCanvas`, and Dedicated Web Workers.
+- **Server-Side Rendering (SSR)**: The landing page structure, meta tags, and critical CSS are pre-rendered on the server. This ensures that search engines can crawl the application's version and feature set.
+- **Client-Side Rendering (CSR)**: The core conversion engine (Studio) is isolated as a client-side component. This is necessary because the Studio relies heavily on browser-only APIs such as `WebCodecs`, `Canvas`, and `SharedArrayBuffer`.
 
 ### Handling Browser-Only APIs
 
-To prevent hydration mismatches and build-time pre-render crashes, browser-only logic is handled in three ways:
+To prevent hydration mismatches and server-side crashes, browser-only logic is handled in three ways:
 
-1.  **Post-Hydration Mount Guard (`web/src/app/page.tsx`)**: The root `'use client'` page gates `<Studio />` behind a `mounted` `useEffect` (`useState(false)`), rendering the static `HeroStrip` / `SeoContent` and `SeoFallback` markup consistently during initial hydration before mounting the interactive Studio.
-2.  **Environment Guards**: Shared or DOM-facing utilities (such as `web/src/utils/stickyCoordinator.ts`) guard browser globals explicitly:
+1.  **Dynamic Imports**: The `Studio` component is imported using `next/dynamic` with `ssr: false`.
+2.  **SSR Guards**: Critical utilities (like transparency support checks) use a "guard" pattern:
     ```typescript
-    if (typeof window === 'undefined') return () => {};
+    if (typeof window === 'undefined') return false;
     ```
-3.  **Client Directives**: Components that use React hooks or browser APIs are marked with the `'use client'` directive at the top of the file.
+3.  **Client Directives**: Components that use hooks or browser events are marked with the `"use client"` directive at the top of the file.
 
-### Zero-Copy Worker IPC & Legacy Service Worker Cleanup
+### Security Headers (COOP/COEP)
 
-The encoding pipeline transfers `ImageBitmap` and `ArrayBuffer` payloads between the sandboxed renderer iframe, main thread, and `encoding.worker.ts` using standard **`Transferable` ownership transfer** (`postMessage(..., [bitmap])` / `[buffer]`). Because `SharedArrayBuffer` is not used anywhere in the encoding stack, the Web Studio requires neither `SharedArrayBuffer` nor `COOP`/`COEP` cross-origin isolation headers on GitHub Pages.
+The Studio requires `SharedArrayBuffer` for high-performance video encoding. For this to work in modern browsers, the site must be "Cross-Origin Isolated". This is achieved by serving the following headers:
 
-For returning visitors whose browsers previously cached the legacy `coi-serviceworker.js` script, `Providers.tsx` invokes `unregisterLegacyCoiServiceWorkers()` (`web/src/utils/legacyServiceWorkerCleanup.ts`) on mount to unregister any lingering `/coi-serviceworker.js` Service Worker registration.
+- `Cross-Origin-Opener-Policy: same-origin`
+- `Cross-Origin-Embedder-Policy: require-corp`
+
+In development, these are configured in `next.config.js`. In production (GitHub Pages), we utilize the `coi-serviceworker.js` to intercept requests and apply these headers on the client side.
 
 ### Accessible Landmarks & Sticky Navigation
 
 The Web Studio adopts an accessible, single-document-landmark structure combined with a deterministic sticky navigation system:
 
 1. **Semantic Landmark Layout (`<main id="main-content">`)**:
-   - Both the interactive workspace (`#studio`) and editorial documentation sections (`SeoContent`) are encapsulated inside `<main id="main-content">` across both pre-mount static fallback (`app/page.tsx`) and hydrated client (`components/Studio.tsx`).
+   - Both the interactive workspace (`#studio`) and editorial documentation sections (`SeoContent`) are encapsulated inside `<main id="main-content">` across both SSR fallback (`app/page.tsx`) and hydrated client (`components/Studio.tsx`).
    - A keyboard-focusable skip-to-content link (`.skip-link`) in `Header.tsx` bypasses the fixed site navigation directly to `#main-content`.
    - The application logo in `Header.tsx` uses a semantic branding container (`<div className="header-title">`), reserving the single document `<h1>` strictly for the primary Hero headline.
 2. **Self-Contained Sticky Header & Shared Coordinator (`StickyHeader` & `stickyCoordinator`)**:
@@ -151,9 +154,16 @@ When intentional changes are made to the rendering logic, update the stored snap
 npm run test:visual:update
 ```
 
-### Browser Test Runner & Snapshot Assertions
+### Configuring Pixel-Match Thresholds
 
-`web/vitest.visual.config.ts` runs `src/**/*.spec.{ts,tsx}` inside headless Chromium via `@vitest/browser-playwright` (`800x600` viewport). Tests such as `web/src/components/SvgRenderer/SvgRenderer.spec.tsx` capture frame bitmaps to Data URLs and compare deterministic renders using `expect(dataUrl).toMatchSnapshot(...)`.
+To adjust the sensitivity of the visual comparison (e.g., to ignore minor anti-aliasing differences), you can provide a threshold in the visual test configuration:
+
+```typescript
+// Example: web/vitest.visual.config.ts
+screenshotOptions: {
+  threshold: 0.1, // Allow 10% pixel difference
+}
+```
 
 ## 📥 Input Format Contract & Registry (`shared/inputFormats/`)
 
@@ -250,8 +260,8 @@ The project supports embedding custom Title and Comment/Description metadata acr
 
 - **Video Formats (MP4, WebM, MKV, MOV)**: Managed via per-format classes backed by `engines/MediaBunnyEngine.ts`, passing metadata tags directly to the Mediabunny container multiplexer.
 - **Animated WebP (`webp`)**: Implemented in `shared/webpMuxer.ts` (`muxAnimatedWebp` & `injectWebpMetadata`). Encodes each Web Studio frame natively via `OffscreenCanvas.convertToBlob({ type: 'image/webp' })` (with `HTMLCanvasElement.toBlob` fallback), deduplicates container-level `ICCP` profiles, stitches frames into `VP8X` + `ANIM` + `ANMF` chunks (`0x03` dispose/no-blend flags for clean alpha), and embeds standard Adobe `XMP ` (`dc:title` / `dc:description`) metadata across both CLI post-processing and Web Studio.
-- **Animated PNG (aPNG)**: Implemented in `shared/apngMetadataInjector.ts` (`injectApngMetadata`, re-exported via `ApngEncoder.ts`). Injects standard PNG `tEXt` chunks (`Title` and `Description`) into the binary buffer immediately after the `IHDR` chunk, calculating IEEE 802.3 CRC-32 checksums for each chunk.
-- **GIF**: Implemented in `shared/gifMetadataInjector.ts` (`injectGifMetadata`, re-exported via `GifEncoder.ts`). Combines Title and Comment into a single text payload and injects a GIF89a Comment Extension block (`0x21 0xFE` with 255-byte sub-block chunking) directly before the GIF trailer byte (`0x3B`).
+- **Animated PNG (aPNG)**: Implemented in `injectApngMetadata` (`ApngEncoder.ts`). Injects standard PNG `tEXt` chunks (`Title` and `Description`) into the binary buffer immediately after the `IHDR` chunk, calculating IEEE 802.3 CRC-32 checksums for each chunk.
+- **GIF**: Implemented in `injectGifMetadata` (`GifEncoder.ts`). Combines Title and Comment into a single text payload and injects a GIF89a Comment Extension block (`0x21 0xFE` with 255-byte sub-block chunking) directly before the GIF trailer byte (`0x3B`).
 
 ### Dedicated Encoding Worker & Memory Management
 
@@ -283,7 +293,7 @@ The `svg-to-video` CI/CD pipeline is designed for high-performance and reliable 
 
 ### Workflow Orchestration
 
-- **`.github/workflows/ci.yml`**: Runs the parallel test jobs (`lint-and-type-check`, `npm-package`, `docker-integration-tests`, `unit-tests`, `web-e2e-tests`, `storybook-tests`, `visual-tests`), `build-pages` (builds the static Web Studio + Storybook export, generates the automated demo, and runs `web/scripts/verify-pages-site.mjs`), and `deploy-pages` (deploys to GitHub Pages on `main` only after all required jobs pass).
+- **`.github/workflows/ci.yml`**: Runs the parallel test jobs (`check-fast`, `test-unit`, `test-cli`, `test-mcp`, `test-visual`, `test-web`, `test-storybook`), `build-pages` (builds the static Web Studio + Storybook export and generates the automated demo), and `deploy-pages` (deploys to GitHub Pages on `main` only after all required jobs pass).
 
 ## 🤖 Model Context Protocol (MCP) & Agent Skill Architecture
 
@@ -297,14 +307,14 @@ The MCP implementation (`src/mcp.ts`) bridges AI coding assistants (Claude Deskt
        ▼
 [ src/mcp.ts (MCP Server) ]
    ├── inspect_svg_animation ──> [ inputFormatRegistry (shared) ]
-   └── render_svg_to_video ────> [ src/index.ts CLI (--json --force) ]
+   └── render_svg_to_video ────> [ src/index.ts CLI (--json --quiet) ]
                                         │
                                         ▼
                                 [ Puppeteer + FFmpeg ] ──> Output (.mp4/.gif/.webm)
 ```
 
 1. **Stdio Transport**: The MCP server listens over `stdio` using `@modelcontextprotocol/sdk`.
-2. **Machine Isolation**: When `render_svg_to_video` is invoked, the MCP server calls `src/index.ts` with `--json` and `--force` flags (`--json` automatically enables quiet mode in `Logger`). `--json` suppresses interactive progress logs so JSON results never corrupt the `stdio` RPC stream, while `--force` ensures repeated agent invocations or iterations targeting the same `outDir` overwrite existing output files cleanly instead of failing on the CLI's collision guard.
+2. **Machine Isolation**: When `render_svg_to_video` is invoked, the MCP server calls `src/index.ts` with `--json` and `--quiet` flags. This isolates output logs and returns clean JSON results without corrupting the `stdio` RPC stream.
 3. **Containerized Entrypoint**: Docker environments execute the MCP server in a fully configured container with Chrome, FFmpeg, and multi-language fonts pre-installed.
 
 ## 📦 CLI Build Engine & Resilient Browser Launcher

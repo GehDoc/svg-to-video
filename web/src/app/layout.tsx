@@ -22,8 +22,8 @@ const basePath = isProd ? '/svg-to-video' : '';
 const cspContent = [
   "default-src 'self'",
   isProd
-    ? "script-src 'self' 'unsafe-inline' blob:"
-    : "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:",
+    ? "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:"
+    : "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
@@ -211,6 +211,7 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
+        <script src="./coi-serviceworker.js" async />
         {process.env.NODE_ENV === 'production' && (
           <Script
             src="./assets/3rd-party/analytics.js"
