@@ -72,6 +72,25 @@ assert.ok(
   'WebSite publisher logo must point to icon-192x192.png'
 );
 
+const cspMeta = doc.querySelector('meta[http-equiv="Content-Security-Policy"]');
+assert.ok(cspMeta, 'Missing Content-Security-Policy meta tag in index.html');
+const cspContent = cspMeta.getAttribute('content') ?? '';
+assert.doesNotMatch(
+  cspContent,
+  /wasm-unsafe-eval/i,
+  'CSP must not allow wasm-unsafe-eval when no WebAssembly is used'
+);
+assert.equal(
+  fs.existsSync(path.join(siteDir, 'coi-serviceworker.js')),
+  false,
+  'Legacy coi-serviceworker.js must not be shipped on pages-site'
+);
+assert.equal(
+  doc.querySelectorAll('script[src*="coi-serviceworker.js"]').length,
+  0,
+  'index.html must not reference coi-serviceworker.js'
+);
+
 const robots = fs.readFileSync(path.join(siteDir, 'robots.txt'), 'utf8');
 assert.match(robots, /^Allow:\s*\/$/m);
 assert.doesNotMatch(robots, /Disallow:\s*\/storybook/i);

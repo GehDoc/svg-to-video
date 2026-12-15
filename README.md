@@ -38,7 +38,7 @@ A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`
 ### 🤖 AI Agents & Architecture
 
 - **AI Agent Native**: Native **Model Context Protocol (MCP)** server and **Agent Skill (`SKILL.md`)** support indexed on the official [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.GehDoc%2Fsvg-to-video) (`mcp.json`) and hosted on interactive online playgrounds across [HuggingFace Spaces](https://huggingface.co/spaces/GehDoc/svg-to-video-mcp) and [Glama.ai](https://glama.ai/mcp/servers/GehDoc/svg-to-video).
-- **Privacy-First**: The Web Studio runs entirely in your browser using **WebCodecs**, Dedicated Web Workers, and WebAssembly—your animation files never leave your computer.
+- **Privacy-First**: The Web Studio runs entirely in your browser using **WebCodecs**, Dedicated Web Workers, and **OffscreenCanvas**—your animation files never leave your computer.
 - **Multi-Surface Flexibility**: Whether you need an accessible [Web Studio](#-web-studio) for quick conversions or a powerful [CLI tool](#-cli--docker-tool) for batch automation and CI/CD pipelines, this project has you covered.
 
 <!-- seo:why:end -->
