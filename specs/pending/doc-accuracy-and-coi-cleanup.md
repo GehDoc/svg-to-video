@@ -86,8 +86,9 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`b96f62d7-225f-4fa8-be40-7fa
 - [x] **Fix Documentation Inaccuracies**
   - [x] Update `docs/ARCHITECTURE.md` (Next.js static export + `mounted` guard + `stickyCoordinator.ts` SSR guards, `Transferable` Worker IPC instead of `SharedArrayBuffer`/COOP/COEP, Vitest visual snapshot docs, `.github/workflows/ci.yml` job IDs, MCP `--json --force` flags, shared metadata helper attribution)
   - [x] Update `README.md` (`Privacy-First` WebAssembly claim) and verify `npm run generate:seo -w web` regenerates `seoDocumentation.json` cleanly
-  - [x] Audit `docs/CLI.md`, `docs/MCP.md`, `docs/SECURITY.md`, `docs/FAQ.md`, `docs/ANALYTICS.md`, `CONTRIBUTING.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `package.json`, and `mcp.json` (and update `CONTRIBUTING.md` static export E2E note)
-- [ ] **Verification, Subagent Reviews & Handover (`🟡 To be reviewed`)**
+  - [x] Audit `docs/CLI.md`, `docs/MCP.md`, `docs/SECURITY.md`, `docs/FAQ.md`, `docs/ANALYTICS.md`, `CONTRIBUTING.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `package.json`, and `mcp.json` (and update `CONTRIBUTING.md` static export workflow)
+  - [x] Add local static export serve/preview commands (`web/scripts/serve-static-export.mjs`, `serve:static` & `preview:static` in `web/package.json`) using `os.tmpdir()` symlink + exit cleanup
+- [x] **Verification, Subagent Reviews & Handover (`🟡 To be reviewed`)**
   - [x] Run full verification (`npm run check:fast`, `npm run build`, `npm run build -w web`, `npm run build-storybook -w web`, `npm run test:unit`, `npm run test:visual -w web`, `npm run test:storybook:all -w web`, `npm run test:web -w web` against `npm run dev` AND against static `web/out` with zero `COOP`/`COEP` headers & `crossOriginIsolated === false`, `verify-pages-site.mjs`)
   - [x] Complete independent Subagent PR Review (`git diff main`) and mandatory Web Studio Subagent Security Review (CSP + header/SW removal)
   - [x] Mark spec `🟡 To be reviewed`, push, and update PR description for human review
@@ -158,3 +159,4 @@ _Reviewed by: Web Studio Adversarial Security Auditor (`cea85456-ad20-4ef5-b1be-
 - _2026-12-15: Initial spec created after technical review of the dev.to Part 1 article surfaced stale `SharedArrayBuffer`/SSR/`--json --quiet`/`WebAssembly` documentation claims and confirmed `coi-serviceworker` has been unused since initial MVP._
 - _2026-12-15: Developer approved kickoff on PR #318 (`🟠 Pending` ➔ `🔵 In Progress`) and added explicit static-export (`web/out`) Playwright E2E verification with `crossOriginIsolated === false`._
 - _2026-12-15: Completed COI/header removal, `Providers` legacy SW cleanup, `docs/ARCHITECTURE.md` / `README.md` / `CONTRIBUTING.md` fixes, Subagent PR & Security reviews, and full verification (`🟡 To be reviewed`)._
+- _2026-12-15: Reverted prior E2E static-server harness (`96383d8`) and added minimal `web/scripts/serve-static-export.mjs` (`serve:static` & `preview:static`) using `fs.mkdtempSync(os.tmpdir())` symlink + exit cleanup, documented in `CONTRIBUTING.md`._

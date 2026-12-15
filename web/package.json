@@ -25,6 +25,8 @@
     "prebuild": "npm run generate:seo",
     "build": "next build --webpack",
     "start": "next start",
+    "serve:static": "node scripts/serve-static-export.mjs",
+    "preview:static": "npm run build && npm run serve:static",
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix --max-warnings=0",
     "pretype-check": "npm run generate:seo",
