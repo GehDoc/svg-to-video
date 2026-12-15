@@ -176,23 +176,25 @@ npx --package ./gehdoc-svg-to-video-0.26.0.tgz svg-to-video --version
 
 Navigate to `web/` (`cd web`) to run studio commands:
 
-| Command                      | Description                                                                                    |
-| :--------------------------- | :--------------------------------------------------------------------------------------------- |
-| `npm run dev`                | Starts Web Studio Next.js development server on `http://localhost:3000`.                       |
-| `npm run build`              | Builds Web Studio static export into `web/out` (with base path `/svg-to-video` in production). |
-| `npm run start`              | Serves production web build locally.                                                           |
-| `npm run storybook`          | Starts interactive Storybook component workbench.                                              |
-| `npm run build-storybook`    | Builds static Storybook site for GitHub Pages deployment.                                      |
-| `npm run test:demo`          | Records automated demo video using Playwright & Driver.js.                                     |
-| `npm run test:web`           | Runs Web Studio E2E Playwright test suite against local static/dev server.                     |
-| `npm run test:storybook`     | Runs Storybook component interaction tests via Vitest.                                         |
-| `npm run test:visual`        | Runs visual regression tests (pixel snapshot matching).                                        |
-| `npm run test:visual:update` | Updates baseline visual regression screenshot snapshots.                                       |
+| Command                      | Description                                                                                                                                           |
+| :--------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                | Starts Web Studio Next.js development server on `http://localhost:3000`.                                                                              |
+| `npm run build`              | Builds Web Studio static export into `web/out` (with base path `/svg-to-video` in production).                                                        |
+| `npm run start`              | Serves Next.js server mode (unsupported with `output: 'export'`; use `preview:static` instead).                                                       |
+| `npm run preview:static`     | Mounts `web/out` under `/svg-to-video/` via a temp dir and serves it locally (`http://127.0.0.1:3000/svg-to-video/`, requires prior `npm run build`). |
+| `npm run storybook`          | Starts interactive Storybook component workbench.                                                                                                     |
+| `npm run build-storybook`    | Builds static Storybook site for GitHub Pages deployment.                                                                                             |
+| `npm run test:demo`          | Records automated demo video using Playwright & Driver.js.                                                                                            |
+| `npm run test:web`           | Runs Web Studio E2E Playwright test suite against local dev server.                                                                                   |
+| `npm run test:web:static`    | Runs Web Studio E2E Playwright test suite against the static `web/out` export (no COOP/COEP, requires prior `npm run build`).                         |
+| `npm run test:storybook`     | Runs Storybook component interaction tests via Vitest.                                                                                                |
+| `npm run test:visual`        | Runs visual regression tests (pixel snapshot matching).                                                                                               |
+| `npm run test:visual:update` | Updates baseline visual regression screenshot snapshots.                                                                                              |
 
 > [!NOTE]
 > **Base Path & Deployment Configuration**:
 >
-> - `npm run build -w web` creates a static production build in `web/out` with base path `/svg-to-video` (`next build` runs with `NODE_ENV=production`). For local Playwright E2E testing against `web/out`, run a local static server on `http://localhost:3000` mapping both `/` (for `/`, `/robots.txt`, `/sitemap.xml`) and `/svg-to-video/*` (for static asset URLs) to `web/out/*` before running `npm run test:web -w web` (whereas `npm run dev` serves `/` directly without a subpath).
+> - `npm run build -w web` creates a static production build in `web/out` with base path `/svg-to-video` (`next build` runs with `NODE_ENV=production`). To preview that exact GitHub Pages build locally without extra headers, run `npm run preview:static -w web` (which mounts `web/out` under `/svg-to-video/` in an ephemeral `os.tmpdir()` directory, cleans it up on exit, and serves `http://127.0.0.1:3000/svg-to-video/`). To run the full Playwright E2E suite against `web/out` instead of `next dev`, run `npm run test:web:static -w web`.
 > - The `basePath` and `assetPrefix` are controlled by `isProd = process.env.NODE_ENV === 'production'` in `web/next.config.js`. The CI deployment workflow runs `next build` in production mode, which automatically sets the correct GitHub Pages sub-path.
 
 ### 🧪 Multi-Tiered Testing Strategy

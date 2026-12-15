@@ -87,7 +87,8 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`b96f62d7-225f-4fa8-be40-7fa
   - [x] Update `docs/ARCHITECTURE.md` (Next.js static export + `mounted` guard + `stickyCoordinator.ts` SSR guards, `Transferable` Worker IPC instead of `SharedArrayBuffer`/COOP/COEP, Vitest visual snapshot docs, `.github/workflows/ci.yml` job IDs, MCP `--json --force` flags, shared metadata helper attribution)
   - [x] Update `README.md` (`Privacy-First` WebAssembly claim) and verify `npm run generate:seo -w web` regenerates `seoDocumentation.json` cleanly
   - [x] Audit `docs/CLI.md`, `docs/MCP.md`, `docs/SECURITY.md`, `docs/FAQ.md`, `docs/ANALYTICS.md`, `CONTRIBUTING.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `package.json`, and `mcp.json` (and update `CONTRIBUTING.md` static export E2E note)
-- [ ] **Verification, Subagent Reviews & Handover (`🟡 To be reviewed`)**
+  - [x] Automate local static export preview & E2E serving (`web/scripts/serve-static-export.mjs` using `fs.mkdtempSync(os.tmpdir())` with automatic cleanup, `preview:static` / `test:web:static` scripts in `web/package.json`, and documentation in `CONTRIBUTING.md`)
+- [x] **Verification, Subagent Reviews & Handover (`🟡 To be reviewed`)**
   - [x] Run full verification (`npm run check:fast`, `npm run build`, `npm run build -w web`, `npm run build-storybook -w web`, `npm run test:unit`, `npm run test:visual -w web`, `npm run test:storybook:all -w web`, `npm run test:web -w web` against `npm run dev` AND against static `web/out` with zero `COOP`/`COEP` headers & `crossOriginIsolated === false`, `verify-pages-site.mjs`)
   - [x] Complete independent Subagent PR Review (`git diff main`) and mandatory Web Studio Subagent Security Review (CSP + header/SW removal)
   - [x] Mark spec `🟡 To be reviewed`, push, and update PR description for human review
@@ -99,7 +100,7 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`b96f62d7-225f-4fa8-be40-7fa
 - [x] `node web/scripts/verify-pages-site.mjs <assembled-dir> --skip-demo`
 - [x] `npm run test:unit`
 - [x] `npm run test:visual -w web` and `npm run test:storybook:all -w web` (light & dark themes)
-- [x] `npm run test:web -w web` against `npm run dev` AND against a plain static HTTP server serving `web/out` (zero `COOP`/`COEP` headers, asserting `window.crossOriginIsolated === false`, `hasSharedArrayBuffer: false`, 0 page errors)
+- [x] `npm run test:web:static -w web` against `web/out` (automated `fs.mkdtempSync` static server, zero `COOP`/`COEP` headers) and manual `npm run preview:static -w web` signal-cleanup check
 - [x] `npm run test:pack` (tarball manifest intact)
 
 ## 🕵️ Subagent PR Review
@@ -130,6 +131,15 @@ _Reviewed by: Senior Frontend & DevEx Reviewer (`3e8f8ab6-1369-495f-b4a2-5457cd6
 
 - **🟢 Ready for Human Review**
 
+_Follow-Up Review (Static-Export Automation): Senior DevEx & Node.js Engineer (`3376b6d5-c75b-46ad-9251-8e1ad570d1cb`)_
+
+- **🔴 Action Required (Resolved)**:
+  1. Replaced `.cmd` spawn with `process.execPath` + `require.resolve('@playwright/test/cli')` for cross-platform safety (`web/scripts/serve-static-export.mjs`).
+  2. Passed `PLAYWRIGHT_STATIC_URL` from `serve-static-export.mjs --e2e` and honored it in `web/playwright.config.ts` so `CI=true`, `--port`, and `127.0.0.1` binding work cleanly.
+  3. Added pre-`stat` `isWithinRoot` containment checks, `fs.realpathSync.native`, `try/catch` guards, `Content-Length`, and stream `error`/`close` teardown.
+  4. Wrapped `symlinkSync` + server lifecycle in `try/finally` with `SIGINT`/`SIGTERM` child/server/temp-dir cleanup and `server.closeAllConnections?.()`.
+- **🟡 Recommendations (Resolved)**: Added `Allow: GET, HEAD` on `405`, query-safe `/` redirect, strict `/^\d+$/` `--port` validation, `win32` case-insensitive containment, `(requires prior npm run build)` in `CONTRIBUTING.md`, and Playwright arg pass-through (`--`).
+
 ## 🛡️ Subagent Security Review
 
 _Reviewed by: Web Studio Adversarial Security Auditor (`cea85456-ad20-4ef5-b1be-29f5bcb0d568`)_
@@ -158,3 +168,4 @@ _Reviewed by: Web Studio Adversarial Security Auditor (`cea85456-ad20-4ef5-b1be-
 - _2026-12-15: Initial spec created after technical review of the dev.to Part 1 article surfaced stale `SharedArrayBuffer`/SSR/`--json --quiet`/`WebAssembly` documentation claims and confirmed `coi-serviceworker` has been unused since initial MVP._
 - _2026-12-15: Developer approved kickoff on PR #318 (`🟠 Pending` ➔ `🔵 In Progress`) and added explicit static-export (`web/out`) Playwright E2E verification with `crossOriginIsolated === false`._
 - _2026-12-15: Completed COI/header removal, `Providers` legacy SW cleanup, `docs/ARCHITECTURE.md` / `README.md` / `CONTRIBUTING.md` fixes, Subagent PR & Security reviews, and full verification (`🟡 To be reviewed`)._
+- _2026-12-15: Added `web/scripts/serve-static-export.mjs` (`preview:static` / `test:web:static`) using `fs.mkdtempSync(os.tmpdir())` with signal/exit cleanup and documented the workflow in `CONTRIBUTING.md`._
