@@ -35,6 +35,7 @@ export interface SeekPayload {
 export interface CapturePayload {
   method: 'optimal' | 'high-fidelity';
   transparent: boolean;
+  forcePixels?: boolean;
 }
 
 export interface CapturePixelsPayload {
@@ -173,13 +174,16 @@ export function isRendererMessage(data: unknown): data is RendererMessage {
 
     case 'CAPTURE': {
       const payload = msg.payload as
-        { method?: unknown; transparent?: unknown } | undefined;
+        | { method?: unknown; transparent?: unknown; forcePixels?: unknown }
+        | undefined;
       return (
         hasValidRequestId &&
         !!payload &&
         typeof payload === 'object' &&
         (payload.method === 'optimal' || payload.method === 'high-fidelity') &&
-        typeof payload.transparent === 'boolean'
+        typeof payload.transparent === 'boolean' &&
+        (payload.forcePixels === undefined ||
+          typeof payload.forcePixels === 'boolean')
       );
     }
 

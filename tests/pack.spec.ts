@@ -18,6 +18,7 @@ const REQUIRED_FILES = [
   'dist/src/inputs/SvgCLIStrategy.js',
   'dist/src/inputs/types.js',
   'dist/shared/canvasCompositing.js',
+  'dist/shared/dimensionUtils.js',
   'dist/shared/formatCapabilities.js',
   'dist/shared/webpMuxer.js',
   'dist/shared/inputFormats/index.js',
@@ -120,8 +121,8 @@ describe('npm pack & compiled dist smoke verification', () => {
     // 3. Assert exact match against expected file count
     assert.strictEqual(
       shippedPaths.length,
-      46,
-      `Expected exactly 46 files in npm package, found ${shippedPaths.length}: ${JSON.stringify(shippedPaths)}`
+      47,
+      `Expected exactly 47 files in npm package, found ${shippedPaths.length}: ${JSON.stringify(shippedPaths)}`
     );
   });
 

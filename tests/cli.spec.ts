@@ -934,5 +934,38 @@ describe('CLI Functionality', () => {
       const px = getPixelRGBA(opaqueFrame, 10, 10);
       assert.ok(px.r > 240 && px.g < 15 && px.b < 15 && px.a === 255);
     });
+
+    test('should normalize odd SVG viewBox dimensions with zero attributes to even MP4 yuv420p dimensions', () => {
+      const oddSvgPath = `${outputDir}/odd-viewbox.svg`;
+      const oddOutDir = `${outputDir}/odd-viewbox-out`;
+      fs.writeFileSync(
+        oddSvgPath,
+        '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" viewBox="0 0 101 101"><rect width="101" height="101" fill="#00ff00"/></svg>',
+        'utf-8'
+      );
+
+      try {
+        const res = runCli([
+          oddSvgPath,
+          '10',
+          oddOutDir,
+          '-d',
+          '0.3',
+          '--format',
+          'mp4',
+          '--force',
+        ]);
+        assert.strictEqual(res.status, 0, res.stderr);
+        const mp4File = `${oddOutDir}/odd-viewbox.mp4`;
+        assert.ok(fs.existsSync(mp4File));
+        const meta = getProbeMetadata(mp4File);
+        assert.strictEqual(meta.width, '100');
+        assert.strictEqual(meta.height, '100');
+      } finally {
+        if (fs.existsSync(oddSvgPath)) {
+          fs.unlinkSync(oddSvgPath);
+        }
+      }
+    });
   });
 });

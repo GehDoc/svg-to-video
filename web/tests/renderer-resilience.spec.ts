@@ -186,4 +186,83 @@ test.describe('SVG Renderer Resilience', () => {
     expect(startCssPixel.r).toBeGreaterThan(200);
     expect(startCssPixel.g).toBeLessThan(50);
   });
+
+  test('recovers via forcePixels when iframe delivers a 0x0 ImageBitmap across CAPTURE_RESULT', async ({
+    page,
+  }, testInfo) => {
+    await page.addInitScript(() => {
+      if (window.self === window.top) {
+        const types: string[] = [];
+        (
+          window as unknown as { __capturedMessageTypes?: string[] }
+        ).__capturedMessageTypes = types;
+        window.addEventListener('message', (event) => {
+          const msgType = (event.data as { type?: unknown } | null)?.type;
+          if (typeof msgType === 'string') {
+            types.push(msgType);
+          }
+        });
+      } else if (window.location.protocol === 'blob:') {
+        // Simulate a browser delivering a 0x0 / closed ImageBitmap on first createImageBitmap(canvas)
+        const origCreateImageBitmap = window.createImageBitmap.bind(window);
+        Object.defineProperty(window, 'createImageBitmap', {
+          configurable: true,
+          value: async (source: ImageBitmapSource) => {
+            if (source instanceof HTMLCanvasElement) {
+              const bmp = await origCreateImageBitmap(source);
+              bmp.close(); // Closing makes width === 0, height === 0 while staying a real ImageBitmap
+              return bmp;
+            }
+            return origCreateImageBitmap(source);
+          },
+        });
+      }
+    });
+
+    await gotoIsolated(page);
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+    await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
+
+    await page.setInputFiles('input[type="file"]', {
+      name: 'zero-bitmap-recovery.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from(SMIL_CSS_TEST_SVG, 'utf-8'),
+    });
+
+    await page.selectOption('#format', 'gif');
+    await page.uncheck('#transparent');
+    await page.selectOption('#capture-method', 'high-fidelity');
+    await page.fill('#duration', '0.5');
+    await page.fill('#fps', '10');
+
+    const exportButton = page.getByRole('button', { name: /Export gif/i });
+    await expect(exportButton).toBeEnabled();
+    await exportButton.click();
+
+    const successCard = page.locator('.success-card');
+    await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+
+    const capturedTypes = await page.evaluate(
+      () =>
+        (window as unknown as { __capturedMessageTypes?: string[] })
+          .__capturedMessageTypes ?? []
+    );
+    expect(capturedTypes).toContain('CAPTURE_RESULT_PIXELS');
+
+    const downloadPromise = page.waitForEvent('download');
+    await successCard
+      .getByRole('button', { name: 'Download', exact: true })
+      .click();
+    const download = await downloadPromise;
+
+    const outputPath = getTestOutputPath(
+      testInfo,
+      download.suggestedFilename()
+    );
+    await download.saveAs(outputPath);
+
+    expect(getFrameCount(outputPath)).toBe(5);
+  });
 });

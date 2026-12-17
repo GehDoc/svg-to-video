@@ -266,6 +266,17 @@ describe('parsePixelDimension', () => {
     expect(parsePixelDimension('10vh')).toBeNaN();
   });
 
+  it('should return NaN for negative, non-finite, or malformed values without ReDoS backtracking', () => {
+    expect(parsePixelDimension('-100')).toBeNaN();
+    expect(parsePixelDimension('0')).toBeNaN();
+    expect(parsePixelDimension('1e309')).toBeNaN();
+    expect(parsePixelDimension('100-200')).toBeNaN();
+
+    const start = performance.now();
+    expect(parsePixelDimension('1'.repeat(50_000) + '!')).toBeNaN();
+    expect(performance.now() - start).toBeLessThan(50);
+  });
+
   it('should return NaN for empty, null, or invalid strings', () => {
     expect(parsePixelDimension('')).toBeNaN();
     expect(parsePixelDimension(null)).toBeNaN();
@@ -327,6 +338,42 @@ describe('parseSvgDimensions', () => {
       width: 800,
       height: 600,
       isDimensionsDetected: true,
+    });
+  });
+
+  it('should fallback to viewBox when width/height attributes are zero or negative', () => {
+    const svg = '<svg width="0" height="0" viewBox="0 0 640 360"><rect/></svg>';
+    expect(parseSvgDimensions(svg)).toEqual({
+      width: 640,
+      height: 360,
+      isDimensionsDetected: true,
+    });
+  });
+
+  it('should extract inline style px dimensions with !important and last-win without misreading stroke-width or min-width', () => {
+    const svg =
+      '<svg style="/* width: 99px */ stroke-width: 4px; min-width: 50px; width: 100px; width: 320px !important; height: 240px;"><rect/></svg>';
+    expect(parseSvgDimensions(svg)).toEqual({
+      width: 320,
+      height: 240,
+      isDimensionsDetected: true,
+    });
+  });
+
+  it('should fallback to 1920x1080 when viewBox or attributes are non-finite or zero', () => {
+    expect(
+      parseSvgDimensions('<svg viewBox="0 0 0 100"><rect/></svg>')
+    ).toEqual({
+      width: 1920,
+      height: 1080,
+      isDimensionsDetected: false,
+    });
+    expect(
+      parseSvgDimensions('<svg width="1e309" height="100"><rect/></svg>')
+    ).toEqual({
+      width: 1920,
+      height: 1080,
+      isDimensionsDetected: false,
     });
   });
 

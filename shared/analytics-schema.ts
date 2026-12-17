@@ -10,6 +10,18 @@ export const UMAMI_WEBSITE_ID = '4489aba4-cf29-439e-9491-e36f2a531a63';
 export type CaptureMethodType =
   'puppeteer' | 'webcodecs' | 'optimal' | 'canvas' | (string & {});
 
+export type ConversionFailureStage =
+  | 'validation'
+  | 'format-check'
+  | 'renderer-load'
+  | 'encoder-init'
+  | 'seek'
+  | 'capture'
+  | 'encode'
+  | 'finalize'
+  | 'ffmpeg'
+  | 'unknown';
+
 export interface FileLoadEventProperties {
   method?: 'file-picker' | 'drag-and-drop' | 'sample';
   inputFormat: string;
@@ -17,7 +29,10 @@ export interface FileLoadEventProperties {
   hasAnimation: boolean;
   detectedDuration?: number;
   isDimensionsDetected: boolean;
-  rejectionReason?: 'path-traversal-blocked';
+  width?: number;
+  height?: number;
+  probeError?: boolean;
+  rejectionReason?: 'path-traversal-blocked' | 'invalid-input' | (string & {});
   isHosted?: boolean;
 }
 
@@ -28,6 +43,11 @@ export interface ConversionStartEventProperties {
   captureMethod: CaptureMethodType;
   fps: number;
   videoDurationSec: number;
+  width?: number;
+  height?: number;
+  resolutionPreset?: string;
+  scale?: number;
+  isDimensionsDetected?: boolean;
 }
 
 export interface ConversionSuccessEventProperties {
@@ -39,6 +59,10 @@ export interface ConversionSuccessEventProperties {
   videoDurationSec: number;
   totalFrames: number;
   processDurationSec: number;
+  width?: number;
+  height?: number;
+  resolutionPreset?: string;
+  scale?: number;
 }
 
 export interface ConversionFailedEventProperties {
@@ -48,6 +72,15 @@ export interface ConversionFailedEventProperties {
   isTransparent: boolean;
   captureMethod: CaptureMethodType;
   processDurationSec: number;
+  errorStage?: ConversionFailureStage;
+  failedFrame?: number;
+  width?: number;
+  height?: number;
+  resolutionPreset?: string;
+  scale?: number;
+  fps?: number;
+  videoDurationSec?: number;
+  isDimensionsDetected?: boolean;
 }
 
 export interface ConversionCancelEventProperties {
@@ -56,6 +89,10 @@ export interface ConversionCancelEventProperties {
   isTransparent: boolean;
   captureMethod: CaptureMethodType;
   processDurationSec: number;
+  width?: number;
+  height?: number;
+  resolutionPreset?: string;
+  scale?: number;
 }
 
 export interface ClickSponsorEventProperties {

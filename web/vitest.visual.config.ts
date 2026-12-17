@@ -24,6 +24,8 @@ export default defineConfig({
   },
   test: {
     testTimeout: 60000,
+    fileParallelism: false,
+    maxWorkers: 1,
     include: ['src/**/*.spec.{ts,tsx}'],
     exclude: ['tests/**/*'],
     browser: {

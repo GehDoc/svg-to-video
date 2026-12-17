@@ -100,6 +100,12 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         action.detectedFps > 0
           ? Math.min(60, Math.max(1, Math.round(action.detectedFps)))
           : state.config.fps;
+      const resolvedPreset = !action.originalDim.isDimensionsDetected
+        ? '1080p'
+        : state.source.inputSource !== null &&
+            !state.source.originalDim.isDimensionsDetected
+          ? 'original'
+          : state.config.preset;
       return {
         ...state,
         source: {
@@ -115,6 +121,7 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
               ? action.detectedDuration
               : state.config.duration,
           fps: resolvedFps,
+          preset: resolvedPreset,
         },
         renderedUrl: null,
         fileSize: null,
@@ -146,7 +153,9 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
           fps: sample.fps,
           format: sample.format,
           isTransparent: sample.isTransparent,
-          preset: sample.preset ?? 'original',
+          preset: !originalDim.isDimensionsDetected
+            ? '1080p'
+            : (sample.preset ?? 'original'),
           scale: sample.scale ?? 1,
         },
         renderedUrl: null,

@@ -350,6 +350,42 @@ describe('useRenderer hook', () => {
     expect(mockRenderer.loadSource).not.toHaveBeenCalled();
   });
 
+  it('rejects empty 0x0 ImageBitmap returned by capture and records errorStage + failedFrame telemetry', async () => {
+    const trackMock = vi.fn();
+    vi.stubGlobal('umami', { track: trackMock });
+    try {
+      const zeroBitmap = {
+        width: 0,
+        height: 0,
+        close: vi.fn(),
+      } as unknown as ImageBitmap;
+      vi.mocked(mockRenderer.capture).mockResolvedValueOnce(zeroBitmap);
+
+      const rendererRef = { current: mockRenderer };
+      const { result } = renderHook(() =>
+        useRenderer(rendererRef as React.RefObject<AnimationRendererHandle>)
+      );
+
+      await expect(
+        result.current.render(sampleSource, defaultSettings)
+      ).rejects.toThrow('Renderer returned an empty 0x0 frame at frame 1.');
+      expect(zeroBitmap.close).toHaveBeenCalledTimes(1);
+      expect(trackMock).toHaveBeenCalledWith(
+        'conversion-failed',
+        expect.objectContaining({
+          errorStage: 'capture',
+          failedFrame: 1,
+          width: 1920,
+          height: 1080,
+          resolutionPreset: 'original',
+          scale: 1,
+        })
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('rejects render with a clear error when rendererRef is not mounted', async () => {
     const nullRef: React.RefObject<AnimationRendererHandle | null> = {
       current: null,

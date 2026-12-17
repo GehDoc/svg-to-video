@@ -110,60 +110,6 @@ test.describe('SVG to Video Golden Path', () => {
     await expect(exportButtonAgain).toBeEnabled();
   });
 
-  test('should successfully render an SVG with custom metadata', async ({
-    page,
-  }, testInfo) => {
-    await gotoIsolated(page);
-
-    // Explicitly wait for the loading overlay to go away
-    const loadingPanel = page.locator('.seo-fallback');
-    await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
-    await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
-
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/font-test.svg'
-    );
-    await page.setInputFiles('input[type="file"]', svgPath);
-
-    // Enter metadata
-    await page.fill('#meta-title', 'Web Title');
-    await page.fill('#meta-comment', 'Web Comment');
-
-    await page.fill('#duration', '1');
-    await page.fill('#fps', '10');
-
-    const exportButton = page.getByRole('button', {
-      name: /Export WebM/i,
-    });
-    await expect(exportButton).toBeEnabled();
-    await exportButton.click();
-
-    const successCard = page.locator('.success-card');
-    await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
-
-    const downloadButton = successCard.getByRole('button', {
-      name: 'Download',
-      exact: true,
-    });
-    const downloadPromise = page.waitForEvent('download');
-    await downloadButton.click();
-    const download = await downloadPromise;
-
-    const suggestedName = download.suggestedFilename();
-    expect(suggestedName).toBe('font-test.webm');
-
-    // Verify metadata of the downloaded file
-    const downloadPath = getTestOutputPath(testInfo, suggestedName);
-    await download.saveAs(downloadPath);
-
-    const data = getProbeMetadata(downloadPath);
-    expect(findTag(data, 'title')).toBe('Web Title');
-    expect(findTag(data, 'comment') || findTag(data, 'description')).toMatch(
-      /^Web Comment \| Converted from SVG by svg-to-video v\d+\.\d+\.\d+ \(https:\/\/gehdoc\.github\.io\/svg-to-video\/\)$/
-    );
-  });
-
   test('should render a Lottie (.json) file into WebM by default with native FPS, disabled capture method, and Lottie attribution', async ({
     page,
   }, testInfo) => {

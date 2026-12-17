@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import type { Page } from 'puppeteer';
+import { assertCanvasDimensions } from '#shared/dimensionUtils.js';
 import {
   resolveLottieJsonData,
   SAFE_FONT_DATA_URI_RE,
@@ -33,6 +34,13 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
     source: InputSource,
     options: CLISetupOptions
   ): Promise<void> {
+    assertCanvasDimensions(
+      options.width,
+      options.height,
+      'CLI Lottie viewport',
+      { requireInteger: true }
+    );
+
     const rawJson = resolveLottieJsonData(source);
     const animationData = JSON.parse(rawJson) as {
       fr: number;
@@ -100,6 +108,16 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
 
         canvas.width = params.width;
         canvas.height = params.height;
+        if (
+          canvas.width !== params.width ||
+          canvas.height !== params.height ||
+          canvas.width < 1 ||
+          canvas.height < 1
+        ) {
+          throw new Error(
+            `Browser refused Lottie canvas dimensions ${params.width}x${params.height} (allocated ${canvas.width}x${canvas.height}).`
+          );
+        }
         const ctx = canvas.getContext('2d', { alpha: true });
         if (!ctx) {
           throw new Error('Could not initialize 2D canvas context for Lottie.');

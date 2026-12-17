@@ -9,6 +9,7 @@ export type DimensionProbeInfo = Pick<
   'width' | 'height' | 'isDimensionsDetected'
 > & {
   aspectRatio?: InputProbeResult['aspectRatio'];
+  probeError?: boolean;
 };
 
 /**
@@ -33,5 +34,9 @@ export function trackFileLoad(
     hasAnimation,
     detectedDuration: detectedDuration ?? 0,
     isDimensionsDetected: dim.isDimensionsDetected,
+    ...(dim.width > 0 && dim.height > 0
+      ? { width: dim.width, height: dim.height }
+      : {}),
+    ...(dim.probeError ? { probeError: true } : {}),
   });
 }

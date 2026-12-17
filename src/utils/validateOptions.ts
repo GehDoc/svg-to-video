@@ -1,11 +1,34 @@
 import { formatRegistry } from '../formats/registry.js';
+import {
+  MAX_CANVAS_DIMENSION,
+  MAX_CANVAS_PIXELS,
+} from '#shared/dimensionUtils.js';
 
-export const MAX_DIMENSION_PIXELS = 7680; // Maximum supported resolution dimension (8K UHD)
-export const MAX_OUTPUT_PIXELS = 7680 * 4320;
+export const MAX_DIMENSION_PIXELS = MAX_CANVAS_DIMENSION; // Maximum supported resolution dimension (8K UHD)
+export const MAX_OUTPUT_PIXELS = MAX_CANVAS_PIXELS;
 export const MAX_SCALE_FACTOR = 4;
 export const MAX_FPS = 240;
 export const MAX_DURATION_SECONDS = 3600;
 export const MAX_TOTAL_FRAMES = 216_000;
+
+const SAFE_HEX_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const SAFE_NAMED_COLOR_RE = /^[a-z]{3,24}$/i;
+const SAFE_FUNC_COLOR_RE =
+  /^(?:rgb|rgba|hsl|hsla)\(\s*[\d.%+\-\s,/degturnrad]+\s*\)$/i;
+
+/**
+ * Validates CLI/MCP background color strings to prevent CSS rule injection.
+ */
+export function isValidCssColor(color: string): boolean {
+  const trimmed = color.trim();
+  if (!trimmed || trimmed.length > 64) return false;
+  if (/[;{}<>\\/@]|url\(|var\(/i.test(trimmed)) return false;
+  return (
+    SAFE_HEX_COLOR_RE.test(trimmed) ||
+    SAFE_NAMED_COLOR_RE.test(trimmed) ||
+    SAFE_FUNC_COLOR_RE.test(trimmed)
+  );
+}
 
 /**
  * Validates CLI options
@@ -111,6 +134,12 @@ export function validateOptions(options: ValidateOptionsParams): void {
     const supported = formatRegistry.getSupportedFormatNames().join(', ');
     throw new Error(
       `Invalid format "${options.format}". Supported formats are: ${supported}.`
+    );
+  }
+
+  if (options.bgColor !== undefined && !isValidCssColor(options.bgColor)) {
+    throw new Error(
+      `Invalid background color "${options.bgColor}". Expected a hex color, CSS color name, or rgb/hsl function.`
     );
   }
 

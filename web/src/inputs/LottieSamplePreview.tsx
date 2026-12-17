@@ -67,24 +67,23 @@ export const LottieSamplePreview = ({
           w?: number;
           h?: number;
         };
-        canvas.width =
+        const targetW =
           typeof animationData.w === 'number' &&
           Number.isFinite(animationData.w) &&
-          animationData.w > 0
-            ? Math.min(
-                MAX_PREVIEW_CANVAS_DIM,
-                Math.max(1, Math.round(animationData.w))
-              )
+          animationData.w >= 1
+            ? Math.min(MAX_PREVIEW_CANVAS_DIM, Math.round(animationData.w))
             : 200;
-        canvas.height =
+        const targetH =
           typeof animationData.h === 'number' &&
           Number.isFinite(animationData.h) &&
-          animationData.h > 0
-            ? Math.min(
-                MAX_PREVIEW_CANVAS_DIM,
-                Math.max(1, Math.round(animationData.h))
-              )
+          animationData.h >= 1
+            ? Math.min(MAX_PREVIEW_CANVAS_DIM, Math.round(animationData.h))
             : 200;
+        canvas.width = targetW;
+        canvas.height = targetH;
+        if (canvas.width < 1 || canvas.height < 1) {
+          return;
+        }
 
         const previewConfig: Parameters<
           typeof lottie.loadAnimation<'canvas'>

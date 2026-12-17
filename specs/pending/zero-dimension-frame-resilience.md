@@ -1,7 +1,7 @@
 # Spec: Zero-Dimension Frame Resilience, Dimension Normalization & Diagnostic Telemetry
 
 **GitHub Issue**: None (diagnostic fix from Umami production telemetry)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -96,55 +96,95 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs/Security Reviewer (`
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Commit initial spec, push branch, and open Pull Request (`gh pr create`)
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Shared Contracts & Dimension Normalization (`shared/`)**
-  - [ ] Create `shared/dimensionUtils.ts` with single-source-of-truth limits, fallback dimensions, validation, and CLI/Web resolution helpers + unit tests
-  - [ ] Harden `parsePixelDimension` and `parseSvgDimensions` in `shared/analyzeSvgAnimation.ts` + tests
-  - [ ] Harden `LottieInputProvider.ts` dimension validation (`w >= 1, h >= 1`) and `probeParsedLottie` + tests
-  - [ ] Extend `shared/types.ts` (`CapturePayload.forcePixels?: boolean`) + `shared/types.test.ts`
-  - [ ] Extend `shared/analytics-schema.ts` and `shared/rendererTracking.ts` (`errorStage`, `failedFrame`, dimensions, preset, scale) + tests
-- [ ] **Web Studio Renderers & State (`web/src/`)**
-  - [ ] Update `web/src/components/SvgRenderer/renderer.ts` & `SvgEngine.ts` (serialized limits, post-assignment canvas check, zero-bitmap detection, single `forcePixels` retry, `CAPTURE_RESULT_PIXELS` fallback, distinct diagnostic errors, `ImageBitmap.close()` cleanup) + unit & Playwright resilience tests
-  - [ ] Update `web/src/components/LottieRenderer/LottieEngine.ts` (canvas/ready checks, `ImageBitmap` dimension validation, `getImageData` fallback, distinct errors) + unit tests
-  - [ ] Update `web/src/hooks/useRenderer.ts`, `useStudioState.ts`, `Studio.tsx`, `ConfigPanel.tsx`, `LottieSamplePreview.tsx`, and `web/src/utils/tracking/fileTracking.ts` (DRY dimension resolution, non-zero fallback, preset sync, bitmap guard, stage/frame tracking) + tests
-- [ ] **CLI & MCP Pipeline (`src/`)**
-  - [ ] Update `src/utils/validateOptions.ts` and `src/index.ts` to use shared dimension constants/helpers (with even-dimension rounding for `yuv420p` formats) and `ConversionTracker` stage/dimension telemetry
-  - [ ] Harden `src/inputs/SvgCLIStrategy.ts` and `src/inputs/LottieCLIStrategy.ts` viewport/DOM/canvas dimension checks + tests
-  - [ ] Update `src/mcp.ts` `file-load` telemetry parity
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Audit `docs/ARCHITECTURE.md` (document zero-bitmap pixel fallback & shared dimension contracts)
-  - [ ] Audit `docs/SECURITY.md` (verify canvas/pixel bounds, Lottie `>= 1` bound, & `forcePixels` message guard)
-  - [ ] Audit `docs/ANALYTICS.md` (document new `file-load` and `ConversionTracker` diagnostic fields)
-  - [ ] Audit `README.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json`, `mcp.json` (verify no changes needed for internal bugfix/telemetry)
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] State atomicity verified
-  - [ ] CSS hygiene verified (zero `!important`, no inline styles)
-  - [ ] Full verification suite passing (`npm run check:fast`, `npm run test:unit`, `npm run build`, `npm run test:cli`, `npm run test:mcp`, `npm run test:web -w web`)
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review (`git diff main`)
-  - [ ] Complete independent adversarial security review(s) (CLI/Core & Web Studio)
+  - [x] Commit initial spec, push branch, and open Pull Request (`gh pr create`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Shared Contracts & Dimension Normalization (`shared/`)**
+  - [x] Create `shared/dimensionUtils.ts` with single-source-of-truth limits, fallback dimensions, validation, and CLI/Web resolution helpers + unit tests
+  - [x] Harden `parsePixelDimension` and `parseSvgDimensions` in `shared/analyzeSvgAnimation.ts` + tests
+  - [x] Harden `LottieInputProvider.ts` dimension validation (`w >= 1, h >= 1`) and `probeParsedLottie` + tests
+  - [x] Extend `shared/types.ts` (`CapturePayload.forcePixels?: boolean`) + `shared/types.test.ts`
+  - [x] Extend `shared/analytics-schema.ts` and `shared/rendererTracking.ts` (`errorStage`, `failedFrame`, dimensions, preset, scale, path redaction) + tests
+- [x] **Web Studio Renderers & State (`web/src/`)**
+  - [x] Update `web/src/components/SvgRenderer/renderer.ts` & `SvgEngine.ts` (serialized limits, post-assignment canvas check, zero-bitmap detection, single `forcePixels` retry, `CAPTURE_RESULT_PIXELS` fallback, distinct diagnostic errors, `ImageBitmap.close()` cleanup) + unit & Playwright resilience tests
+  - [x] Update `web/src/components/LottieRenderer/LottieEngine.ts` (canvas/ready checks, `ImageBitmap` dimension validation, `getImageData` fallback, distinct errors) + unit tests
+  - [x] Update `web/src/hooks/useRenderer.ts`, `useStudioState.ts`, `Studio.tsx`, `ConfigPanel.tsx`, `LottieSamplePreview.tsx`, and `web/src/utils/tracking/fileTracking.ts` (DRY dimension resolution, non-zero fallback, preset sync, bitmap guard, stage/frame tracking) + tests
+- [x] **CLI & MCP Pipeline (`src/`)**
+  - [x] Update `src/utils/validateOptions.ts` and `src/index.ts` to use shared dimension constants/helpers (with even-dimension rounding for `yuv420p` formats) and `ConversionTracker` stage/dimension telemetry
+  - [x] Harden `src/inputs/SvgCLIStrategy.ts` and `src/inputs/LottieCLIStrategy.ts` viewport/DOM/canvas dimension checks, `bgColor` validation, & request interception + tests
+  - [x] Update `src/mcp.ts` `file-load` telemetry parity and `render_svg_to_video` parameter guards
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Audit `docs/ARCHITECTURE.md` (document zero-bitmap pixel fallback & shared dimension contracts)
+  - [x] Audit `docs/SECURITY.md` (verify canvas/pixel bounds, Lottie `>= 1` bound, `SvgCLIStrategy` isolation, telemetry redaction, & `forcePixels` message guard)
+  - [x] Audit `docs/ANALYTICS.md` (document new `file-load` and `ConversionTracker` diagnostic fields)
+  - [x] Audit `README.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json`, `mcp.json` (verify no changes needed for internal bugfix/telemetry)
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] State atomicity verified
+  - [x] CSS hygiene verified (zero `!important`, no inline styles)
+  - [x] Full verification suite passing (`npm run check:fast`, `npm run test:unit`, `npm run build`, `npm run test:cli`, `npm run test:mcp`, `npm run test:web -w web`, `npm run test:visual -w web`, `npm run test:pack`)
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review (`git diff main`)
+  - [x] Complete independent adversarial security review(s) (CLI/Core & Web Studio)
   - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Metadata, Docker Hub Overview, and HuggingFace Space if needed
 
 ## 🧪 Verification Plan
 
-- [ ] Unit Tests: `npm run test:unit` (including new tests for `shared/dimensionUtils`, `analyzeSvgAnimation`, `LottieInputProvider`, `SvgEngine`, `LottieEngine`, `useRenderer`, `useStudioState`, `fileTracking`, `rendererTracking`, `shared/types`).
-- [ ] Browser / E2E Resilience Tests: `npm run test:web -w web` (including Playwright test simulating `0x0` / detached `ImageBitmap` from iframe verifying automatic `forcePixels` / `CAPTURE_RESULT_PIXELS` recovery).
-- [ ] CLI & MCP Integration Tests: `npm run test:cli` and `npm run test:mcp` (including small/odd/missing-dimension SVG and Lottie inputs).
-- [ ] Build & Lint: `npm run check:fast` and `npm run build` and `npm run build -w web`.
+- [x] Unit Tests: `npm run test:unit` (including new tests for `shared/dimensionUtils`, `analyzeSvgAnimation`, `LottieInputProvider`, `SvgEngine`, `LottieEngine`, `useRenderer`, `useStudioState`, `fileTracking`, `rendererTracking`, `shared/types`).
+- [x] Browser / E2E Resilience Tests: `npm run test:web -w web` (including Playwright test simulating `0x0` / detached `ImageBitmap` from iframe verifying automatic `forcePixels` / `CAPTURE_RESULT_PIXELS` recovery) and `npm run test:visual -w web`.
+- [x] CLI & MCP Integration Tests: `npm run test:cli`, `npm run test:mcp`, and `npm run test:pack` (including odd/zero-attribute SVG `viewBox` normalization to even MP4 `yuv420p` dimensions).
+- [x] Build & Lint: `npm run check:fast` and `npm run build` and `npm run build -w web`.
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation._
+_Reviewed by: Staff Full-Stack PR Reviewer (`0621e7ad-c7b7-4241-91fd-f6d20b9b685a`)_
+
+### 🎯 Scope & Diff Verification
+
+- Changes strictly match the approved spec across `shared/`, `web/`, `src/`, `tests/`, and `docs/`, with zero debug `console.log` statements, zero CSS `!important` rules, and zero React inline `style={{ ... }}` additions.
+- `shared/dimensionUtils.ts` provides a DRY single source of truth while preserving CLI fixed-16:9 vs Web height-fit preset contracts and FFmpeg `yuv420p` even-dimension rounding.
+- `useStudioState.ts`, `ConfigPanel.tsx`, and `Studio.tsx` maintain atomic state transitions and consistent fallback/preset behavior.
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- `isRendererMessage` (`shared/types.ts`) remains 100% self-contained for `.toString()` iframe injection; `getRendererScript` receives serialized limit arguments.
+- `ImageBitmap.close()`, blob URL revocation, `lottie` instance teardown, Puppeteer `browser.close()`, and FFmpeg termination are handled cleanly across error/abort/finally paths.
+
+### 📝 Documentation, Security & SEO Audit
+
+- `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, and `docs/ANALYTICS.md` are synchronized; public SEO/manifest surfaces appropriately require no changes.
+
+### 🔍 Findings
+
+- 🔴 **Action Required**: None.
+- 🟡 **Recommendations (Resolved)**: Ticked spec checklist items; re-asserted `assertCanvasDimensions` after `Math.round` in `SvgEngine.ts`, `LottieEngine.ts`, and `renderer.ts`; moved `SvgEngine.targetWidth/Height` assignment inside `runLoad` and reset on `dispose()`.
+- 💡 **Suggestions (Resolved)**: Removed stale `preserveOversizedPhraseForMin` JSDoc in `shared/dimensionUtils.ts`; stripped trailing `!important` in `parseInlineStyleDimensions`.
+
+### 🚦 Verdict
+
+- 🟢 Ready for Human Review
 
 ## 🛡️ Subagent Security Review
 
-_Pending implementation._
+_Reviewed by: CLI & Core Security Auditor (`90eacac7-fc8d-4936-8970-a920b5710302`) and Web Studio Security Auditor (`783af00a-534d-495d-87f0-d2f1e5b22921`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- **CLI / MCP / Core**: `parsePixelDimension` and `parseInlineStyleDimensions` use linear-time non-backtracking parsing with `MAX_DIMENSION_TOKEN_LENGTH = 128`; `validateOptions.ts` and `src/mcp.ts` enforce `isValidCssColor` and strict runtime parameter types; `SvgCLIStrategy` & `LottieCLIStrategy` enforce `setRequestInterception(true)` and `style.setProperty` without CSS interpolation; `ConversionTracker.failed()` redacts paths/URIs and caps lengths (`<= 256`).
+- **Web Studio (Import, Previews, Player)**: `SvgRenderer` executes in `<iframe sandbox="allow-scripts">` with strict `origin`/`source` checks, self-contained `isRendererMessage`, bounded single `forcePixels` fallback retry, target-dimension verification on `CAPTURE_RESULT_PIXELS`, `RENDER_ERROR` truncation, and `ImageBitmap.close()` cleanup; `LottieEngine` re-validates `lottie-json` with byte limits and guards `this.disposed` across async `createImageBitmap` calls.
+
+### 🔍 Security Findings
+
+- **CLI / MCP / Core (`90eacac7-fc8d-4936-8970-a920b5710302`)**: Initial audit found `🔴 Critical / High` quadratic ReDoS in `parsePixelDimension`, `🟠 Medium` `bgColor` CSS injection + missing request interception in `SvgCLIStrategy`, and `🟠 Medium` unredacted FS/FFmpeg paths in `ConversionTracker.failed()`. All `🔴`/`🟠` and targeted `🟡` findings were fixed, regression-tested, and **re-verified `🟢 Approved`**.
+- **Web Studio (`783af00a-534d-495d-87f0-d2f1e5b22921`)**: Found zero `🔴`/`🟠` issues; `🟡 Low / Hardening` (post-await `this.disposed` guard in `LottieEngine`, post-rounding dimension re-assertion, `isEmptyBitmap` parity, ReDoS alignment) and `💡 Defense-in-Depth` (`CAPTURE_RESULT_PIXELS` target-dimension check, `RENDER_ERROR` cap, `maxPayloadBytes` in `LottieEngine`/`useRenderer`, `effectivePreset` in `Studio.tsx`) were all resolved.
+
+### 🚦 Security Verdict
+
+- 🟢 Approved (CLI/Core re-verified `🟢 Approved`; Web Studio `🟡 Approved with Hardening`, all hardening items resolved and verified)
 
 ## 📝 Change Log
 
 - _2026-12-17: Initial spec created by Antigravity and updated with Subagent Spec Review (`d43d64d1-ac56-4c2b-aac7-0c0ed31c34fb`) findings._
+- _2026-12-17: Implementation, security hardening, documentation sync, verification suites, and Subagent PR + Security Reviews completed; ready for human review (`🟡 To be reviewed`)._
