@@ -7,6 +7,11 @@ import {
   MAX_WEB_PIXELS,
   type RenderSettings,
 } from '../hooks/useRenderer';
+import {
+  DEFAULT_FALLBACK_DIMENSIONS,
+  DEFAULT_FALLBACK_PRESET,
+  MIN_VIDEO_DIMENSION,
+} from '@shared/dimensionUtils';
 import { getMimeTypeById } from '../utils/discoverFormats';
 import { getMaxInputBytesForProvider } from '../utils/inputFiles';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
@@ -69,12 +74,15 @@ export const Studio = () => {
 
   const mimeType = useMemo(() => getMimeTypeById(format), [format]);
 
+  const effectivePreset = !originalDim.isDimensionsDetected
+    ? DEFAULT_FALLBACK_PRESET
+    : preset;
   const targetDim = useMemo(() => {
     return calculateFinalDimensions(originalDim.width, originalDim.height, {
-      preset,
+      preset: effectivePreset,
       scale,
     });
-  }, [originalDim, preset, scale]);
+  }, [originalDim, effectivePreset, scale]);
 
   const discoveredFormats = useDiscoveredFormats(targetDim);
 
@@ -84,6 +92,18 @@ export const Studio = () => {
     }
 
     const { width, height } = targetDim;
+    if (
+      !Number.isFinite(width) ||
+      !Number.isFinite(height) ||
+      width < MIN_VIDEO_DIMENSION ||
+      height < MIN_VIDEO_DIMENSION
+    ) {
+      setSupportError(
+        `Target resolution ${width}x${height} is invalid (minimum ${MIN_VIDEO_DIMENSION}x${MIN_VIDEO_DIMENSION}).`
+      );
+      return;
+    }
+
     if (
       width > MAX_WEB_DIMENSION ||
       height > MAX_WEB_DIMENSION ||
@@ -120,7 +140,7 @@ export const Studio = () => {
     const settings: RenderSettings = {
       duration,
       fps,
-      preset,
+      preset: effectivePreset,
       scale,
       backgroundColor,
       format,
@@ -145,7 +165,7 @@ export const Studio = () => {
     validationError,
     duration,
     fps,
-    preset,
+    effectivePreset,
     scale,
     backgroundColor,
     format,
@@ -215,10 +235,12 @@ export const Studio = () => {
         height: number;
         isDimensionsDetected: boolean;
         aspectRatio?: 'square' | 'landscape' | 'portrait' | 'unknown';
+        probeError?: boolean;
       } = {
-        width: 0,
-        height: 0,
+        width: DEFAULT_FALLBACK_DIMENSIONS.width,
+        height: DEFAULT_FALLBACK_DIMENSIONS.height,
         isDimensionsDetected: false,
+        aspectRatio: 'unknown',
       };
       let detectedDuration: number | undefined;
 
@@ -233,7 +255,7 @@ export const Studio = () => {
           };
           detectedDuration = probeResult.duration;
         } catch {
-          /* fallback to zero dims */
+          dim.probeError = true;
         }
       }
 
@@ -292,10 +314,12 @@ export const Studio = () => {
         height: number;
         isDimensionsDetected: boolean;
         aspectRatio?: 'square' | 'landscape' | 'portrait' | 'unknown';
+        probeError?: boolean;
       } = {
-        width: 0,
-        height: 0,
+        width: DEFAULT_FALLBACK_DIMENSIONS.width,
+        height: DEFAULT_FALLBACK_DIMENSIONS.height,
         isDimensionsDetected: false,
+        aspectRatio: 'unknown',
       };
       let detectedDuration: number | undefined;
       let detectedFps: number | undefined;
@@ -316,7 +340,7 @@ export const Studio = () => {
             ? probeResult.nativeFps
             : undefined;
       } catch {
-        /* fallback to zero dims */
+        dim.probeError = true;
       }
 
       loadSource(nextSource, name, dim, detectedDuration, detectedFps);

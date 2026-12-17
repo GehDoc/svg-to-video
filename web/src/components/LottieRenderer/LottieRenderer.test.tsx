@@ -289,4 +289,93 @@ describe('LottieRenderer', () => {
 
     unmount();
   });
+
+  test('falls back to ImageData when createImageBitmap(canvas) returns 0x0 and rejects empty fallback', async () => {
+    const ref = createRef<AnimationRendererHandle>();
+    const valid = JSON.stringify({
+      v: '5.7.4',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      layers: [],
+    });
+
+    class MockImageData {
+      constructor(
+        public data: Uint8ClampedArray,
+        public width: number,
+        public height: number
+      ) {}
+    }
+    vi.stubGlobal('ImageData', MockImageData);
+
+    const mockCtx = {
+      clearRect: vi.fn(),
+      getImageData: vi.fn(() => ({
+        data: new Uint8ClampedArray(4 * 100 * 100),
+        width: 100,
+        height: 100,
+      })),
+    } as unknown as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockCtx
+    );
+
+    const zeroBitmap = {
+      width: 0,
+      height: 0,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+    const validBitmap = {
+      width: 100,
+      height: 100,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi
+        .fn()
+        .mockResolvedValueOnce(zeroBitmap)
+        .mockResolvedValueOnce(validBitmap)
+    );
+
+    const { unmount } = render(<LottieRenderer ref={ref} />);
+    await act(async () => {
+      await ref.current!.loadSource(
+        { formatId: 'lottie-json', data: valid },
+        100,
+        100
+      );
+    });
+
+    const captured = await ref.current!.capture('optimal', true);
+    expect(captured).toBe(validBitmap);
+    expect(zeroBitmap.close).toHaveBeenCalledTimes(1);
+    expect(mockCtx.getImageData).toHaveBeenCalledWith(0, 0, 100, 100);
+
+    // If both return 0x0, throw diagnostic error
+    const z1 = {
+      width: 0,
+      height: 0,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+    const z2 = {
+      width: 0,
+      height: 0,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn().mockResolvedValueOnce(z1).mockResolvedValueOnce(z2)
+    );
+    await expect(ref.current!.capture('optimal', true)).rejects.toThrow(
+      'Captured Lottie frame returned empty dimensions (0x0) for target 100x100.'
+    );
+    expect(z1.close).toHaveBeenCalledTimes(1);
+    expect(z2.close).toHaveBeenCalledTimes(1);
+
+    unmount();
+  });
 });

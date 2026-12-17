@@ -7,6 +7,11 @@ import { Command } from 'commander';
 import path from 'path';
 import { compositeFrame } from '#shared/canvasCompositing.js';
 import {
+  DEFAULT_FALLBACK_DIMENSIONS,
+  formatRequiresEvenDimensions,
+  resolveCliOutputDimensions,
+} from '#shared/dimensionUtils.js';
+import {
   MAX_DIMENSION_PIXELS,
   MAX_DURATION_SECONDS,
   MAX_FPS,
@@ -324,6 +329,14 @@ async function run(
     hasAnimation: probeResult.hasAnimation,
     aspectRatio: probeResult.aspectRatio,
     isDimensionsDetected: probeResult.isDimensionsDetected,
+    width:
+      probeResult.width > 0
+        ? probeResult.width
+        : DEFAULT_FALLBACK_DIMENSIONS.width,
+    height:
+      probeResult.height > 0
+        ? probeResult.height
+        : DEFAULT_FALLBACK_DIMENSIONS.height,
   });
 
   const puppeteerArgs = (process.env.PUPPETEER_ARGS || '')
@@ -368,10 +381,11 @@ async function run(
       captureMethod: 'puppeteer',
       fps,
       videoDurationSec: duration,
+      resolutionPreset: options.resolution,
+      scale: options.scale,
     },
     trackEvent
   );
-  tracker.start();
 
   let activeBrowser: Browser | null = null;
   let activeFfmpeg: child_process.ChildProcess | null = null;
@@ -399,14 +413,48 @@ async function run(
   process.once('SIGTERM', sigtermListener);
 
   try {
+    tracker.setStage('validation');
+    const { width, height } = calculateDimensions(
+      options.resolution,
+      probeResult,
+      options.scale,
+      format,
+      options.transparent,
+      logger
+    );
+
+    if (
+      !Number.isFinite(width) ||
+      !Number.isFinite(height) ||
+      width < 1 ||
+      height < 1 ||
+      width > MAX_DIMENSION_PIXELS ||
+      height > MAX_DIMENSION_PIXELS ||
+      width * height > MAX_OUTPUT_PIXELS
+    ) {
+      throw new Error(
+        `Resolved viewport dimensions ${width}x${height} exceed safe limits (${MAX_DIMENSION_PIXELS}px max side, ${MAX_OUTPUT_PIXELS} max pixels).`
+      );
+    }
+
+    tracker.updateDimensions({
+      width,
+      height,
+      isDimensionsDetected: probeResult.isDimensionsDetected,
+    });
+    logger.info(`  Viewport:   ${width}x${height}`);
+
+    tracker.start();
+
     fs.mkdirSync(outDir, { recursive: true });
 
     const ffmpegPath = resolveFfmpegPath(options.ffmpegPath, logger);
 
     await renderAndEncodeFrames({
       source,
-      probeResult,
       strategy,
+      width,
+      height,
       fps,
       totalFrames,
       padWidth,
@@ -414,8 +462,6 @@ async function run(
       outputFileName,
       ffmpegPath,
       puppeteerArgs,
-      resolutionPreset: options.resolution,
-      scaleFactor: options.scale,
       transparent: options.transparent,
       bgColor: options.bgColor,
       needsColorKeying: generator.needsColorKeying,
@@ -430,6 +476,7 @@ async function run(
       generator,
       sourceLabel: provider.capability.label,
       logger,
+      tracker,
       onBrowserCreated: (b) => {
         activeBrowser = b;
       },
@@ -451,12 +498,13 @@ async function run(
     });
   } catch (error) {
     if (!isCancelled) {
-      tracker.failed(error instanceof Error ? error : String(error));
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      const telemetryError = errorMsg.startsWith('FFmpeg execution failed')
+        ? errorMsg.split(':')[0]
+        : errorMsg;
+      tracker.failed(telemetryError);
       await flushAnalytics();
-      await logger.fatal(
-        'Conversion failed',
-        error instanceof Error ? error.message : String(error)
-      );
+      await logger.fatal('Conversion failed', errorMsg);
     }
   } finally {
     process.removeListener('SIGINT', sigintListener);
@@ -465,7 +513,7 @@ async function run(
 }
 
 /**
- * Resolves output viewport dimensions based on preset, probed dimensions, and scale.
+ * Resolves output viewport dimensions based on preset, probed dimensions, scale, and codec even-dimension requirements.
  */
 function calculateDimensions(
   resolutionPreset: string,
@@ -474,30 +522,32 @@ function calculateDimensions(
     'width' | 'height' | 'isDimensionsDetected'
   >,
   scaleFactor: number,
+  format: string,
+  transparent: boolean,
   logger: Logger
 ): { width: number; height: number } {
-  if (/^\d+x\d+$/i.test(resolutionPreset)) {
-    const [wStr, hStr] = resolutionPreset.toLowerCase().split('x');
-    return { width: parseInt(wStr, 10), height: parseInt(hStr, 10) };
-  } else if (resolutionPreset === '1080p') {
-    return { width: 1920, height: 1080 };
-  } else if (resolutionPreset === '720p') {
-    return { width: 1280, height: 720 };
-  } else if (resolutionPreset === 'original') {
-    if (!probeResult.isDimensionsDetected) {
-      logger.warn(
-        '⚠️ Warning: Could not detect input dimensions. Defaulting to 1920x1080.'
-      );
-    }
-    return {
-      width: Math.round(probeResult.width * scaleFactor),
-      height: Math.round(probeResult.height * scaleFactor),
-    };
+  if (resolutionPreset === 'original' && !probeResult.isDimensionsDetected) {
+    logger.warn(
+      `⚠️ Warning: Could not detect input dimensions. Defaulting to ${DEFAULT_FALLBACK_DIMENSIONS.width}x${DEFAULT_FALLBACK_DIMENSIONS.height}.`
+    );
   }
 
-  throw new Error(
-    `Invalid resolution preset: ${resolutionPreset}. Expected '1080p', '720p', 'original', or custom dimensions (e.g. 1080x1080).`
-  );
+  const requireEven = formatRequiresEvenDimensions(format, transparent);
+  const { width, height, adjustedForCodec } = resolveCliOutputDimensions({
+    resolutionPreset,
+    origWidth: probeResult.width,
+    origHeight: probeResult.height,
+    scaleFactor,
+    requireEven,
+  });
+
+  if (adjustedForCodec) {
+    logger.info(
+      `ℹ️ Adjusted output dimensions to ${width}x${height} for ${format} yuv420p compatibility.`
+    );
+  }
+
+  return { width, height };
 }
 
 /**
@@ -536,8 +586,9 @@ async function launchBrowser(
  */
 async function renderAndEncodeFrames(params: {
   source: InputSource;
-  probeResult: InputProbeResult;
   strategy: CLIRendererStrategy;
+  width: number;
+  height: number;
   fps: number;
   totalFrames: number;
   padWidth: number;
@@ -545,8 +596,6 @@ async function renderAndEncodeFrames(params: {
   outputFileName: string;
   ffmpegPath: string;
   puppeteerArgs: string[];
-  resolutionPreset: string;
-  scaleFactor: number;
   transparent: boolean;
   bgColor?: string;
   needsColorKeying: boolean;
@@ -561,31 +610,11 @@ async function renderAndEncodeFrames(params: {
   generator: CLIFormatGenerator;
   sourceLabel: string;
   logger: Logger;
+  tracker: ConversionTracker;
   onBrowserCreated: (browser: Browser) => void;
   onFfmpegCreated: (ffmpeg: child_process.ChildProcess) => void;
 }): Promise<void> {
-  const { width, height } = calculateDimensions(
-    params.resolutionPreset,
-    params.probeResult,
-    params.scaleFactor,
-    params.logger
-  );
-
-  if (
-    !Number.isFinite(width) ||
-    !Number.isFinite(height) ||
-    width < 1 ||
-    height < 1 ||
-    width > MAX_DIMENSION_PIXELS ||
-    height > MAX_DIMENSION_PIXELS ||
-    width * height > MAX_OUTPUT_PIXELS
-  ) {
-    throw new Error(
-      `Resolved viewport dimensions ${width}x${height} exceed safe limits (${MAX_DIMENSION_PIXELS}px max side, ${MAX_OUTPUT_PIXELS} max pixels).`
-    );
-  }
-
-  params.logger.info(`  Viewport:   ${width}x${height}`);
+  const { width, height } = params;
 
   const formatOptions: CLIFormatOptions = {
     outputFileName: params.outputFileName,
@@ -605,6 +634,7 @@ async function renderAndEncodeFrames(params: {
     sourceLabel: params.sourceLabel,
   };
 
+  params.tracker.setStage('encoder-init');
   const args = params.generator.buildFfmpegArgs(formatOptions);
 
   params.logger.info('📦 Encoding output with FFmpeg...');
@@ -646,6 +676,7 @@ async function renderAndEncodeFrames(params: {
 
   let hasFailed = false;
   try {
+    params.tracker.setStage('renderer-load');
     const page: Page = await browser.newPage();
     await page.setViewport({ width, height });
 
@@ -684,8 +715,10 @@ async function renderAndEncodeFrames(params: {
         );
       }
       const timeMs = ((frame - 1) / params.fps) * 1000;
+      params.tracker.setStage('seek', frame);
       await params.strategy.seekFrame(page, timeMs);
 
+      params.tracker.setStage('capture', frame);
       let frameBuffer: Buffer;
       if (shouldKey) {
         const rawScreenshotBuffer = await page.screenshot(screenshotOptions);
@@ -737,6 +770,7 @@ async function renderAndEncodeFrames(params: {
       }
 
       try {
+        params.tracker.setStage('ffmpeg', frame);
         await writeFrameToStdin(ffmpegProcess.stdin, frameBuffer);
       } catch (writeError) {
         // If writing to stdin failed (e.g. EPIPE), await FFmpeg to capture its real exit code and stderr
@@ -752,6 +786,7 @@ async function renderAndEncodeFrames(params: {
     }
     params.logger.info('');
 
+    params.tracker.setStage('finalize');
     ffmpegProcess.stdin.end();
 
     const { code } = await ffmpegExitPromise;
@@ -788,6 +823,7 @@ async function renderAndEncodeFrames(params: {
       !ffmpegProcess.stdin.destroyed &&
       !ffmpegProcess.stdin.writableEnded
     ) {
+      params.tracker.setStage('finalize');
       ffmpegProcess.stdin.end();
     }
     await ffmpegExitPromise.catch(() => {});

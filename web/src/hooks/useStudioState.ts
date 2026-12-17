@@ -7,6 +7,7 @@ import {
 } from '../types/studio';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 import type { SamplePreset } from '../utils/samples';
+import { DEFAULT_FALLBACK_PRESET } from '@shared/dimensionUtils';
 
 export interface StudioState {
   source: StudioSourceState;
@@ -100,6 +101,12 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         action.detectedFps > 0
           ? Math.min(60, Math.max(1, Math.round(action.detectedFps)))
           : state.config.fps;
+      const resolvedPreset = !action.originalDim.isDimensionsDetected
+        ? DEFAULT_FALLBACK_PRESET
+        : state.source.inputSource !== null &&
+            !state.source.originalDim.isDimensionsDetected
+          ? 'original'
+          : state.config.preset;
       return {
         ...state,
         source: {
@@ -115,6 +122,7 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
               ? action.detectedDuration
               : state.config.duration,
           fps: resolvedFps,
+          preset: resolvedPreset,
         },
         renderedUrl: null,
         fileSize: null,
@@ -146,7 +154,9 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
           fps: sample.fps,
           format: sample.format,
           isTransparent: sample.isTransparent,
-          preset: sample.preset ?? 'original',
+          preset: !originalDim.isDimensionsDetected
+            ? DEFAULT_FALLBACK_PRESET
+            : (sample.preset ?? 'original'),
           scale: sample.scale ?? 1,
         },
         renderedUrl: null,

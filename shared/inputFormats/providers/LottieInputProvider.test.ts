@@ -117,6 +117,11 @@ describe('LottieInputProvider', () => {
     ).toBe(false);
     expect(
       provider.validate(
+        JSON.stringify({ fr: 30, ip: 0, op: 10, w: 0.5, h: 0.5, layers: [] })
+      ).valid
+    ).toBe(false);
+    expect(
+      provider.validate(
         JSON.stringify({
           fr: 30,
           ip: 0,

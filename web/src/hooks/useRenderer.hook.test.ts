@@ -114,8 +114,8 @@ describe('useRenderer hook', () => {
     expect(mockEncoder.finalize).toHaveBeenCalled();
     expect(mockRenderer.loadSource).toHaveBeenCalledWith(
       sampleSource,
-      1920,
-      1080
+      1280,
+      720
     );
     expect(mockRenderer.seek).toHaveBeenCalledTimes(10);
     expect(mockRenderer.capture).toHaveBeenCalledTimes(10);
@@ -348,6 +348,42 @@ describe('useRenderer hook', () => {
       'Format "mov" does not support alpha transparency in this encoder.'
     );
     expect(mockRenderer.loadSource).not.toHaveBeenCalled();
+  });
+
+  it('rejects empty 0x0 ImageBitmap returned by capture and records errorStage + failedFrame telemetry', async () => {
+    const trackMock = vi.fn();
+    vi.stubGlobal('umami', { track: trackMock });
+    try {
+      const zeroBitmap = {
+        width: 0,
+        height: 0,
+        close: vi.fn(),
+      } as unknown as ImageBitmap;
+      vi.mocked(mockRenderer.capture).mockResolvedValueOnce(zeroBitmap);
+
+      const rendererRef = { current: mockRenderer };
+      const { result } = renderHook(() =>
+        useRenderer(rendererRef as React.RefObject<AnimationRendererHandle>)
+      );
+
+      await expect(
+        result.current.render(sampleSource, defaultSettings)
+      ).rejects.toThrow('Renderer returned an empty 0x0 frame at frame 1.');
+      expect(zeroBitmap.close).toHaveBeenCalledTimes(1);
+      expect(trackMock).toHaveBeenCalledWith(
+        'conversion-failed',
+        expect.objectContaining({
+          errorStage: 'capture',
+          failedFrame: 1,
+          width: 1280,
+          height: 720,
+          resolutionPreset: 'original',
+          scale: 1,
+        })
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('rejects render with a clear error when rendererRef is not mounted', async () => {

@@ -18,6 +18,7 @@ import {
 import { Dropzone } from './Dropzone';
 import type { VideoMetadata } from '../../../shared/metadata';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
+import { DEFAULT_FALLBACK_PRESET } from '@shared/dimensionUtils';
 import {
   detectInputProviderForFile,
   getMaxInputBytesForProvider,
@@ -136,16 +137,22 @@ export const ConfigPanel = ({
   );
   const supportsCaptureMethod = inputCapability?.supportsCaptureMethod ?? true;
 
+  const effectivePreset = !originalDim.isDimensionsDetected
+    ? DEFAULT_FALLBACK_PRESET
+    : preset;
   const effectiveTargetDim = useMemo(
     () =>
       targetDim ||
-      (originalDim.width && originalDim.height
+      (originalDim.width &&
+      originalDim.height &&
+      originalDim.width > 0 &&
+      originalDim.height > 0
         ? calculateFinalDimensions(originalDim.width, originalDim.height, {
-            preset,
+            preset: effectivePreset,
             scale,
           })
         : null),
-    [targetDim, originalDim.width, originalDim.height, preset, scale]
+    [targetDim, originalDim.width, originalDim.height, effectivePreset, scale]
   );
 
   const localDiscoveredFormats = useDiscoveredFormats(
@@ -352,7 +359,7 @@ export const ConfigPanel = ({
             <label htmlFor="resolution">Resolution</label>
             <select
               id="resolution"
-              value={!originalDim.isDimensionsDetected ? '1080p' : preset}
+              value={effectivePreset}
               onChange={(e: ChangeEvent<HTMLSelectElement>) =>
                 onPresetChange(e.target.value as ResolutionPreset)
               }
@@ -380,12 +387,13 @@ export const ConfigPanel = ({
                   isOptionsDisabled || !originalDim.isDimensionsDetected
                 }
               >
-                Warning: Could not detect input dimensions. Defaulting to 1080p.
+                Warning: Could not detect input dimensions. Defaulting to{' '}
+                {DEFAULT_FALLBACK_PRESET}.
               </p>
             )}
           </div>
 
-          {preset === 'original' && (
+          {effectivePreset === 'original' && (
             <div className="input-group">
               <label htmlFor="scale">Scale ({scale}x)</label>
               <input

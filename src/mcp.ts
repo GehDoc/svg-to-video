@@ -19,6 +19,8 @@ import {
 import { detectCliInputProvider } from './inputs/index.js';
 import { formatRegistry } from './formats/registry.js';
 import { isLoggerJsonOutput } from './utils/logger.js';
+import { isValidCssColor } from '#shared/cssUtils.js';
+import { DEFAULT_FALLBACK_DIMENSIONS } from '#shared/dimensionUtils.js';
 import {
   MAX_DURATION_SECONDS,
   MAX_FPS,
@@ -482,6 +484,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           hasAnimation: probeResult.hasAnimation,
           aspectRatio: probeResult.aspectRatio,
           isDimensionsDetected: probeResult.isDimensionsDetected,
+          width:
+            probeResult.width > 0
+              ? probeResult.width
+              : DEFAULT_FALLBACK_DIMENSIONS.width,
+          height:
+            probeResult.height > 0
+              ? probeResult.height
+              : DEFAULT_FALLBACK_DIMENSIONS.height,
         },
         'mcp'
       );
@@ -548,14 +558,41 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (
       (rawFilePath !== undefined && typeof rawFilePath !== 'string') ||
       (rawContent !== undefined && typeof rawContent !== 'string') ||
-      (params.outDir !== undefined && typeof params.outDir !== 'string')
+      (params.outDir !== undefined && typeof params.outDir !== 'string') ||
+      (params.format !== undefined && typeof params.format !== 'string') ||
+      (params.resolution !== undefined &&
+        typeof params.resolution !== 'string') ||
+      (params.bgColor !== undefined && typeof params.bgColor !== 'string') ||
+      (params.bitrate !== undefined && typeof params.bitrate !== 'string') ||
+      (params.transparent !== undefined &&
+        typeof params.transparent !== 'boolean') ||
+      (params.fps !== undefined && typeof params.fps !== 'number') ||
+      (params.duration !== undefined && typeof params.duration !== 'number') ||
+      (params.hold !== undefined && typeof params.hold !== 'number') ||
+      (params.scale !== undefined && typeof params.scale !== 'number') ||
+      (params.crf !== undefined && typeof params.crf !== 'number') ||
+      (params.quality !== undefined && typeof params.quality !== 'number') ||
+      (params.loop !== undefined &&
+        typeof params.loop !== 'number' &&
+        typeof params.loop !== 'boolean')
     ) {
       return {
         isError: true,
         content: [
           {
             type: 'text',
-            text: 'inputFilePath/svgFilePath, inputContent/svgContent, and outDir must be strings.',
+            text: 'Invalid parameter type in render_svg_to_video arguments.',
+          },
+        ],
+      };
+    }
+    if (params.bgColor !== undefined && !isValidCssColor(params.bgColor)) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: `Invalid background color "${params.bgColor}".`,
           },
         ],
       };

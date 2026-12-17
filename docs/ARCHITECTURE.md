@@ -68,7 +68,8 @@ The renderer (implemented in `web/src/components/SvgRenderer/renderer.ts`) follo
     - Removing `<style>` is critical to ensure the browser's CSS engine doesn't attempt to re-apply animations to our static "baked" elements.
 3.  **Serialization**:
     - The resulting "inert" SVG clone is serialized to an XML string and drawn onto a canvas via an `Image` object for final frame extraction.
-    - Captured frames transfer zero-copy via `ImageBitmap`, falling back on `DataCloneError` to bounded `CAPTURE_RESULT_PIXELS` (`<= 7680px` per side, `<= 7680x4320` total pixels, `width * height * 4` bytes) or emitting a sanitized `RENDER_ERROR` notice when `getImageData` raises `SecurityError` on tainted SVGs.
+    - Captured frames transfer zero-copy via `ImageBitmap`, falling back to bounded `CAPTURE_RESULT_PIXELS` (`<= 7680px` per side, `<= 7680x4320` total pixels, `width * height * 4` bytes) on `DataCloneError` or when `createImageBitmap` yields an empty `0x0` bitmap (`SvgEngine` also auto-retries once with `forcePixels: true` and latches `preferPixelTransfer` for the session if cross-origin IPC delivers a `0x0` `ImageBitmap`), or emitting a sanitized `RENDER_ERROR` notice when `getImageData` raises `SecurityError` on tainted SVGs. `LottieEngine` mirrors this by validating `ready` / canvas dimensions and falling back to `ctx.getImageData` + `createImageBitmap(imageData)` if `createImageBitmap(canvas)` returns `0x0`.
+    - Shared dimension bounds (`MAX_CANVAS_DIMENSION = 7680`, `MAX_CANVAS_PIXELS = 7680 * 4320`, `DEFAULT_FALLBACK_DIMENSIONS = 1280x720`) and CLI/Web output resolution helpers live in `shared/dimensionUtils.ts` (`resolveWebOutputDimensions` floors positive outputs to even `>= 2` without collapsing small inputs to `0x0`, while `resolveCliOutputDimensions` enforces even dimensions for `yuv420p` codecs).
 
 ### Iframe Lifecycle & Timeout Resilience
 

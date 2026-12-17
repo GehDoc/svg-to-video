@@ -12,8 +12,10 @@ import {
   type InputValidationResult,
 } from '../types.js';
 
+import { MAX_CANVAS_PIXELS } from '../../dimensionUtils.js';
+
 export const LOTTIE_MAX_DIMENSION = 16384;
-export const LOTTIE_MAX_PIXELS = 7680 * 4320;
+export const LOTTIE_MAX_PIXELS = MAX_CANVAS_PIXELS;
 export const LOTTIE_MIN_FPS = 0.01;
 export const LOTTIE_MAX_FPS = 1000;
 export const LOTTIE_MAX_FRAMES = 1_000_000;
@@ -489,16 +491,16 @@ export function validateParsedLottie(
   if (
     typeof w !== 'number' ||
     !Number.isFinite(w) ||
-    Math.round(w) < 1 ||
+    w < 1 ||
     typeof h !== 'number' ||
     !Number.isFinite(h) ||
-    Math.round(h) < 1
+    h < 1
   ) {
     return {
       result: {
         valid: false,
         reason:
-          'Invalid Lottie JSON: finite positive numeric dimensions ("w" and "h" >= 0.5) are required.',
+          'Invalid Lottie JSON: finite positive numeric dimensions ("w" and "h" >= 1) are required.',
       },
     };
   }
@@ -512,7 +514,10 @@ export function validateParsedLottie(
     };
   }
 
-  if (w * h > LOTTIE_MAX_PIXELS) {
+  if (
+    w * h > LOTTIE_MAX_PIXELS ||
+    Math.round(w) * Math.round(h) > LOTTIE_MAX_PIXELS
+  ) {
     return {
       result: {
         valid: false,
@@ -671,8 +676,8 @@ export function probeParsedLottie(
   parsed: Record<string, unknown>,
   warnings?: string[]
 ): InputProbeResult {
-  const width = Math.round(parsed.w as number);
-  const height = Math.round(parsed.h as number);
+  const width = Math.max(1, Math.round(parsed.w as number));
+  const height = Math.max(1, Math.round(parsed.h as number));
   const fr = parsed.fr as number;
   const ip = parsed.ip as number;
   const op = parsed.op as number;

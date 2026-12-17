@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { calculateFinalDimensions } from './useRenderer';
 import { parseSvgDimensions } from '@shared/analyzeSvgAnimation.js';
+import { DEFAULT_FALLBACK_DIMENSIONS } from '@shared/dimensionUtils.js';
 
 describe('useRenderer helpers', () => {
   describe('parseSvgDimensions', () => {
@@ -38,7 +39,8 @@ describe('useRenderer helpers', () => {
     it('should fallback to default dimensions', () => {
       const svg = '<svg></svg>';
       const result = parseSvgDimensions(svg);
-      expect(result.width).toBe(1920);
+      expect(result.width).toBe(DEFAULT_FALLBACK_DIMENSIONS.width);
+      expect(result.height).toBe(DEFAULT_FALLBACK_DIMENSIONS.height);
       expect(result.isDimensionsDetected).toBe(false);
     });
   });

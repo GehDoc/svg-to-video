@@ -1,6 +1,6 @@
 {
   "name": "@svg-to-video/web",
-  "version": "0.49.3",
+  "version": "0.49.4",
   "description": "Convert CSS/SMIL SVGs & Lottie (.json, .lottie, .tgs) to WebM, MP4, MKV, MOV, WebP, aPNG & GIF with transparency in-browser, via CLI, or MCP.",
   "author": "GehDoc",
   "repository": {
@@ -31,8 +31,8 @@
     "lint:fix": "eslint . --fix --max-warnings=0",
     "pretype-check": "npm run generate:seo",
     "type-check": "tsc --noEmit",
-    "test:demo": "GENERATE_DEMO=true playwright test tests/demo.spec.ts",
-    "test:web": "playwright test --reporter=list",
+    "test:demo": "GENERATE_DEMO=true playwright test --project=demo",
+    "test:web": "playwright test --project=chromium --reporter=list",
     "pretest:unit": "npm run generate:seo",
     "test:unit": "vitest run",
     "pretest:storybook": "npm run generate:seo",
