@@ -5,9 +5,11 @@ export interface Dimensions {
   height: number;
 }
 
+export const DEFAULT_FALLBACK_PRESET: ResolutionPreset = '720p';
+
 export const DEFAULT_FALLBACK_DIMENSIONS: Readonly<Dimensions> = Object.freeze({
-  width: 1920,
-  height: 1080,
+  width: 1280,
+  height: 720,
 });
 
 export const MAX_CANVAS_DIMENSION = 7680;
@@ -101,7 +103,7 @@ export function evenDimensionFloor(
  * Resolves Web Studio output video dimensions (aspect-ratio-preserving height fit
  * for 720p/1080p, or scaled original), floored to even integers >= 2 for valid
  * positive inputs. Returns 0x0 when input dimensions are non-positive/non-finite
- * so uninitialized or broken probes never silently encode a blank 1920x1080 video.
+ * so uninitialized or broken probes never silently encode a blank video.
  */
 export function resolveWebOutputDimensions(
   origWidth: number,

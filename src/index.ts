@@ -7,6 +7,7 @@ import { Command } from 'commander';
 import path from 'path';
 import { compositeFrame } from '#shared/canvasCompositing.js';
 import {
+  DEFAULT_FALLBACK_DIMENSIONS,
   formatRequiresEvenDimensions,
   resolveCliOutputDimensions,
 } from '#shared/dimensionUtils.js';
@@ -328,9 +329,14 @@ async function run(
     hasAnimation: probeResult.hasAnimation,
     aspectRatio: probeResult.aspectRatio,
     isDimensionsDetected: probeResult.isDimensionsDetected,
-    ...(probeResult.width > 0 && probeResult.height > 0
-      ? { width: probeResult.width, height: probeResult.height }
-      : {}),
+    width:
+      probeResult.width > 0
+        ? probeResult.width
+        : DEFAULT_FALLBACK_DIMENSIONS.width,
+    height:
+      probeResult.height > 0
+        ? probeResult.height
+        : DEFAULT_FALLBACK_DIMENSIONS.height,
   });
 
   const puppeteerArgs = (process.env.PUPPETEER_ARGS || '')
@@ -377,7 +383,6 @@ async function run(
       videoDurationSec: duration,
       resolutionPreset: options.resolution,
       scale: options.scale,
-      isDimensionsDetected: probeResult.isDimensionsDetected,
     },
     trackEvent
   );
@@ -523,7 +528,7 @@ function calculateDimensions(
 ): { width: number; height: number } {
   if (resolutionPreset === 'original' && !probeResult.isDimensionsDetected) {
     logger.warn(
-      '⚠️ Warning: Could not detect input dimensions. Defaulting to 1920x1080.'
+      `⚠️ Warning: Could not detect input dimensions. Defaulting to ${DEFAULT_FALLBACK_DIMENSIONS.width}x${DEFAULT_FALLBACK_DIMENSIONS.height}.`
     );
   }
 

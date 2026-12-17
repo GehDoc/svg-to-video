@@ -114,8 +114,8 @@ describe('useRenderer hook', () => {
     expect(mockEncoder.finalize).toHaveBeenCalled();
     expect(mockRenderer.loadSource).toHaveBeenCalledWith(
       sampleSource,
-      1920,
-      1080
+      1280,
+      720
     );
     expect(mockRenderer.seek).toHaveBeenCalledTimes(10);
     expect(mockRenderer.capture).toHaveBeenCalledTimes(10);
@@ -375,8 +375,8 @@ describe('useRenderer hook', () => {
         expect.objectContaining({
           errorStage: 'capture',
           failedFrame: 1,
-          width: 1920,
-          height: 1080,
+          width: 1280,
+          height: 720,
           resolutionPreset: 'original',
           scale: 1,
         })

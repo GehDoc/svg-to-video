@@ -19,8 +19,9 @@ import {
 import { detectCliInputProvider } from './inputs/index.js';
 import { formatRegistry } from './formats/registry.js';
 import { isLoggerJsonOutput } from './utils/logger.js';
+import { isValidCssColor } from '#shared/cssUtils.js';
+import { DEFAULT_FALLBACK_DIMENSIONS } from '#shared/dimensionUtils.js';
 import {
-  isValidCssColor,
   MAX_DURATION_SECONDS,
   MAX_FPS,
   MAX_SCALE_FACTOR,
@@ -483,9 +484,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           hasAnimation: probeResult.hasAnimation,
           aspectRatio: probeResult.aspectRatio,
           isDimensionsDetected: probeResult.isDimensionsDetected,
-          ...(probeResult.width > 0 && probeResult.height > 0
-            ? { width: probeResult.width, height: probeResult.height }
-            : {}),
+          width:
+            probeResult.width > 0
+              ? probeResult.width
+              : DEFAULT_FALLBACK_DIMENSIONS.width,
+          height:
+            probeResult.height > 0
+              ? probeResult.height
+              : DEFAULT_FALLBACK_DIMENSIONS.height,
         },
         'mcp'
       );

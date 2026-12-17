@@ -11,8 +11,8 @@ export function getRendererScript(
   seekAnimations: (timeMs: number) => void,
   isRendererMessage: (data: unknown) => data is RendererMessage,
   parentOrigin: string,
-  maxDimension: number = 7680,
-  maxPixels: number = 33177600
+  maxDimension: number,
+  maxPixels: number
 ): void {
   const OPTIMAL_PROPS = [
     'fill',
@@ -455,7 +455,7 @@ export function getRendererScript(
             );
           };
 
-          if (forcePixels === true) {
+          if (forcePixels) {
             sendPixelResult();
           } else {
             const bitmap = await createImageBitmap(captureCanvas);

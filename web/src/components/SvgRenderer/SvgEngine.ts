@@ -343,7 +343,7 @@ export class SvgEngine implements AnimationRendererHandle {
     const capturePayload: CapturePayload = {
       method,
       transparent,
-      ...(forcePixels ? { forcePixels: true } : {}),
+      forcePixels,
     };
     return this.waitForIframeMessage<CaptureOutcome>(
       iframe,

@@ -106,6 +106,8 @@ describe('analytics', () => {
       hasAnimation: true,
       aspectRatio: 'landscape' as const,
       isDimensionsDetected: true,
+      width: 1280,
+      height: 720,
     };
 
     test('should skip HTTP POST when opted out via DO_NOT_TRACK', async () => {
@@ -179,6 +181,11 @@ describe('analytics', () => {
         isTransparent: false,
         captureMethod: 'puppeteer',
         processDurationSec: 2,
+        fps: 24,
+        videoDurationSec: 5,
+        resolutionPreset: 'original',
+        scale: 1,
+        errorStage: 'validation',
       });
       assert.strictEqual(result, false);
     });
@@ -206,6 +213,8 @@ describe('analytics', () => {
         hasAnimation: true,
         aspectRatio: 'landscape',
         isDimensionsDetected: true,
+        width: 1280,
+        height: 720,
       });
 
       let flushed = false;

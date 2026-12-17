@@ -2,6 +2,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { SvgEngine } from './SvgEngine';
 import { getRendererScript } from './renderer';
+import {
+  MAX_CANVAS_DIMENSION,
+  MAX_CANVAS_PIXELS,
+} from '@shared/dimensionUtils';
 import { isRendererMessage } from '@shared/types';
 
 function createMockIframe() {
@@ -379,7 +383,7 @@ describe('SvgEngine', () => {
     expect(frame1).toBe(validReconstructedBitmap);
     expect(zeroBitmap.close).toHaveBeenCalledTimes(1);
     expect(capturePayloads).toEqual([
-      { method: 'high-fidelity', transparent: false },
+      { method: 'high-fidelity', transparent: false, forcePixels: false },
       { method: 'high-fidelity', transparent: false, forcePixels: true },
     ]);
 
@@ -629,7 +633,13 @@ describe('getRendererScript resilience', () => {
       `return (${isRendererMessage.toString()})`
     )() as typeof isRendererMessage;
 
-    isolatedScript(vi.fn(), isolatedGuard, window.location.origin);
+    isolatedScript(
+      vi.fn(),
+      isolatedGuard,
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS
+    );
     expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
   });
 
@@ -646,7 +656,13 @@ describe('getRendererScript resilience', () => {
       configurable: true,
     });
 
-    getRendererScript(vi.fn(), isRendererMessage, window.location.origin);
+    getRendererScript(
+      vi.fn(),
+      isRendererMessage,
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS
+    );
 
     expect(posted).toContainEqual({
       type: 'RENDER_ERROR',
@@ -678,7 +694,9 @@ describe('getRendererScript resilience', () => {
     getRendererScript(
       seekAnimations,
       isRendererMessage,
-      window.location.origin
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS
     );
 
     expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
@@ -774,7 +792,13 @@ describe('getRendererScript resilience', () => {
       configurable: true,
     });
 
-    getRendererScript(vi.fn(), isRendererMessage, window.location.origin);
+    getRendererScript(
+      vi.fn(),
+      isRendererMessage,
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS
+    );
 
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -802,7 +826,11 @@ describe('getRendererScript resilience', () => {
         data: {
           type: 'CAPTURE',
           requestId: 2,
-          payload: { method: 'high-fidelity', transparent: true },
+          payload: {
+            method: 'high-fidelity',
+            transparent: true,
+            forcePixels: false,
+          },
         },
         origin: window.location.origin,
         source: mockParent as unknown as Window,
@@ -874,7 +902,13 @@ describe('getRendererScript resilience', () => {
       configurable: true,
     });
 
-    getRendererScript(vi.fn(), isRendererMessage, window.location.origin);
+    getRendererScript(
+      vi.fn(),
+      isRendererMessage,
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS
+    );
 
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -902,7 +936,11 @@ describe('getRendererScript resilience', () => {
         data: {
           type: 'CAPTURE',
           requestId: 2,
-          payload: { method: 'high-fidelity', transparent: false },
+          payload: {
+            method: 'high-fidelity',
+            transparent: false,
+            forcePixels: false,
+          },
         },
         origin: window.location.origin,
         source: mockParent as unknown as Window,
@@ -946,7 +984,13 @@ describe('getRendererScript resilience', () => {
       mockCtx
     );
 
-    getRendererScript(vi.fn(), isRendererMessage, window.location.origin);
+    getRendererScript(
+      vi.fn(),
+      isRendererMessage,
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS
+    );
 
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -974,7 +1018,11 @@ describe('getRendererScript resilience', () => {
         data: {
           type: 'CAPTURE',
           requestId: 2,
-          payload: { method: 'high-fidelity', transparent: false },
+          payload: {
+            method: 'high-fidelity',
+            transparent: false,
+            forcePixels: false,
+          },
         },
         origin: window.location.origin,
         source: mockParent as unknown as Window,
@@ -1039,7 +1087,13 @@ describe('getRendererScript resilience', () => {
       configurable: true,
     });
 
-    getRendererScript(vi.fn(), isRendererMessage, window.location.origin);
+    getRendererScript(
+      vi.fn(),
+      isRendererMessage,
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS
+    );
 
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -1067,7 +1121,11 @@ describe('getRendererScript resilience', () => {
         data: {
           type: 'CAPTURE',
           requestId: 2,
-          payload: { method: 'high-fidelity', transparent: true },
+          payload: {
+            method: 'high-fidelity',
+            transparent: true,
+            forcePixels: false,
+          },
         },
         origin: window.location.origin,
         source: mockParent as unknown as Window,

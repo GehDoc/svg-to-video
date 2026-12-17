@@ -35,7 +35,7 @@ export interface SeekPayload {
 export interface CapturePayload {
   method: 'optimal' | 'high-fidelity';
   transparent: boolean;
-  forcePixels?: boolean;
+  forcePixels: boolean;
 }
 
 export interface CapturePixelsPayload {
@@ -182,8 +182,7 @@ export function isRendererMessage(data: unknown): data is RendererMessage {
         typeof payload === 'object' &&
         (payload.method === 'optimal' || payload.method === 'high-fidelity') &&
         typeof payload.transparent === 'boolean' &&
-        (payload.forcePixels === undefined ||
-          typeof payload.forcePixels === 'boolean')
+        typeof payload.forcePixels === 'boolean'
       );
     }
 

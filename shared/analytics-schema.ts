@@ -10,90 +10,118 @@ export const UMAMI_WEBSITE_ID = '4489aba4-cf29-439e-9491-e36f2a531a63';
 export type CaptureMethodType =
   'puppeteer' | 'webcodecs' | 'optimal' | 'canvas' | (string & {});
 
-export type ConversionFailureStage =
+export type PreValidationFailureStage = 'validation' | 'unknown';
+export type PostValidationFailureStage =
   | 'validation'
   | 'format-check'
   | 'renderer-load'
   | 'encoder-init'
-  | 'seek'
-  | 'capture'
-  | 'encode'
   | 'finalize'
-  | 'ffmpeg'
   | 'unknown';
+export type FrameLoopFailureStage = 'seek' | 'capture' | 'encode' | 'ffmpeg';
 
-export interface FileLoadEventProperties {
+export type ConversionFailureStage =
+  PostValidationFailureStage | FrameLoopFailureStage;
+
+export interface FileLoadRejectedEventProperties {
+  inputFormat: string;
+  aspectRatio: 'unknown';
+  hasAnimation: false;
+  isDimensionsDetected: false;
+  rejectionReason: 'path-traversal-blocked' | 'invalid-input' | (string & {});
+  isHosted?: boolean;
+}
+
+export interface FileLoadProbeErrorEventProperties {
+  method: 'file-picker' | 'drag-and-drop' | 'sample';
+  inputFormat: string;
+  aspectRatio: 'unknown';
+  hasAnimation: boolean;
+  detectedDuration: number;
+  isDimensionsDetected: false;
+  probeError: true;
+}
+
+export interface FileLoadProbedEventProperties {
   method?: 'file-picker' | 'drag-and-drop' | 'sample';
   inputFormat: string;
   aspectRatio: 'square' | 'landscape' | 'portrait' | 'unknown';
   hasAnimation: boolean;
-  detectedDuration?: number;
+  detectedDuration: number;
   isDimensionsDetected: boolean;
-  width?: number;
-  height?: number;
-  probeError?: boolean;
-  rejectionReason?: 'path-traversal-blocked' | 'invalid-input' | (string & {});
+  width: number;
+  height: number;
   isHosted?: boolean;
 }
 
-export interface ConversionStartEventProperties {
+export type FileLoadEventProperties =
+  | FileLoadRejectedEventProperties
+  | FileLoadProbeErrorEventProperties
+  | FileLoadProbedEventProperties;
+
+export interface ConversionBaseEventProperties {
   format: string;
   inputFormat: string;
   isTransparent: boolean;
   captureMethod: CaptureMethodType;
   fps: number;
   videoDurationSec: number;
-  width?: number;
-  height?: number;
-  resolutionPreset?: string;
-  scale?: number;
-  isDimensionsDetected?: boolean;
+  resolutionPreset: string;
+  scale: number;
 }
 
-export interface ConversionSuccessEventProperties {
-  format: string;
-  inputFormat: string;
-  isTransparent: boolean;
-  captureMethod: CaptureMethodType;
-  fps: number;
-  videoDurationSec: number;
+export interface ConversionResolvedDimensions {
+  width: number;
+  height: number;
+  isDimensionsDetected: boolean;
+}
+
+export type ConversionStartEventProperties = ConversionBaseEventProperties &
+  ConversionResolvedDimensions;
+
+export interface ConversionSuccessEventProperties
+  extends ConversionBaseEventProperties, ConversionResolvedDimensions {
   totalFrames: number;
   processDurationSec: number;
-  width?: number;
-  height?: number;
-  resolutionPreset?: string;
-  scale?: number;
 }
 
-export interface ConversionFailedEventProperties {
+interface ConversionFailedBaseProperties extends ConversionBaseEventProperties {
   error: string;
-  format: string;
-  inputFormat: string;
-  isTransparent: boolean;
-  captureMethod: CaptureMethodType;
   processDurationSec: number;
-  errorStage?: ConversionFailureStage;
-  failedFrame?: number;
-  width?: number;
-  height?: number;
-  resolutionPreset?: string;
-  scale?: number;
-  fps?: number;
-  videoDurationSec?: number;
-  isDimensionsDetected?: boolean;
 }
 
-export interface ConversionCancelEventProperties {
-  format: string;
-  inputFormat: string;
-  isTransparent: boolean;
-  captureMethod: CaptureMethodType;
-  processDurationSec: number;
-  width?: number;
-  height?: number;
-  resolutionPreset?: string;
-  scale?: number;
+export interface ConversionPreDimensionFailedEventProperties extends ConversionFailedBaseProperties {
+  errorStage: PreValidationFailureStage;
 }
+
+export interface ConversionResolvedFailedEventProperties
+  extends ConversionFailedBaseProperties, ConversionResolvedDimensions {
+  errorStage: PostValidationFailureStage;
+}
+
+export interface ConversionFrameFailedEventProperties
+  extends ConversionFailedBaseProperties, ConversionResolvedDimensions {
+  errorStage: FrameLoopFailureStage;
+  failedFrame: number;
+}
+
+export type ConversionFailedEventProperties =
+  | ConversionPreDimensionFailedEventProperties
+  | ConversionResolvedFailedEventProperties
+  | ConversionFrameFailedEventProperties;
+
+export interface ConversionPreDimensionCancelEventProperties extends ConversionBaseEventProperties {
+  processDurationSec: number;
+}
+
+export interface ConversionResolvedCancelEventProperties
+  extends ConversionBaseEventProperties, ConversionResolvedDimensions {
+  processDurationSec: number;
+}
+
+export type ConversionCancelEventProperties =
+  | ConversionPreDimensionCancelEventProperties
+  | ConversionResolvedCancelEventProperties;
 
 export interface ClickSponsorEventProperties {
   location:

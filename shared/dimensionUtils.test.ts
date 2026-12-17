@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   assertCanvasDimensions,
   DEFAULT_FALLBACK_DIMENSIONS,
+  DEFAULT_FALLBACK_PRESET,
   evenDimensionFloor,
   formatRequiresEvenDimensions,
   isValidCanvasDimensions,
@@ -13,7 +14,8 @@ import {
 
 describe('dimensionUtils', () => {
   it('exposes consistent default fallback and canvas bounds', () => {
-    expect(DEFAULT_FALLBACK_DIMENSIONS).toEqual({ width: 1920, height: 1080 });
+    expect(DEFAULT_FALLBACK_PRESET).toBe('720p');
+    expect(DEFAULT_FALLBACK_DIMENSIONS).toEqual({ width: 1280, height: 720 });
     expect(MAX_CANVAS_DIMENSION).toBe(7680);
     expect(MAX_CANVAS_PIXELS).toBe(7680 * 4320);
   });

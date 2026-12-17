@@ -157,6 +157,17 @@ describe('isRendererMessage', () => {
         requestId: 2,
         payload: { method: 'high-fidelity', transparent: true },
       })
+    ).toBe(false);
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE',
+        requestId: 2,
+        payload: {
+          method: 'high-fidelity',
+          transparent: true,
+          forcePixels: false,
+        },
+      })
     ).toBe(true);
     expect(
       isRendererMessage({
@@ -184,7 +195,7 @@ describe('isRendererMessage', () => {
       isRendererMessage({
         type: 'CAPTURE',
         requestId: 2,
-        payload: { method: 'invalid', transparent: true },
+        payload: { method: 'invalid', transparent: true, forcePixels: false },
       })
     ).toBe(false);
 

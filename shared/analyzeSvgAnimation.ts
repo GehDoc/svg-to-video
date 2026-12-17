@@ -323,7 +323,7 @@ function parseInlineStyleDimensions(styleAttr: string | null): {
 
 /**
  * Parses SVG content to extract width and height from width/height attributes,
- * viewBox, or inline SVG CSS dimensions, falling back to 1920x1080.
+ * viewBox, or inline SVG CSS dimensions, falling back to the default dimensions.
  * Accepts an optional DOMParser override for non-browser environments.
  */
 export const parseSvgDimensions = (

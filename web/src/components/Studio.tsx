@@ -9,6 +9,7 @@ import {
 } from '../hooks/useRenderer';
 import {
   DEFAULT_FALLBACK_DIMENSIONS,
+  DEFAULT_FALLBACK_PRESET,
   MIN_VIDEO_DIMENSION,
 } from '@shared/dimensionUtils';
 import { getMimeTypeById } from '../utils/discoverFormats';
@@ -73,7 +74,9 @@ export const Studio = () => {
 
   const mimeType = useMemo(() => getMimeTypeById(format), [format]);
 
-  const effectivePreset = !originalDim.isDimensionsDetected ? '1080p' : preset;
+  const effectivePreset = !originalDim.isDimensionsDetected
+    ? DEFAULT_FALLBACK_PRESET
+    : preset;
   const targetDim = useMemo(() => {
     return calculateFinalDimensions(originalDim.width, originalDim.height, {
       preset: effectivePreset,

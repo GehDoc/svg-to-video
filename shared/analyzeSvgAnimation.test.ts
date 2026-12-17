@@ -325,8 +325,8 @@ describe('parseSvgDimensions', () => {
   it('should fallback to default dimensions when width/height are percentage values and viewBox is missing', () => {
     const svg = '<svg width="100%" height="100%"><rect/></svg>';
     expect(parseSvgDimensions(svg)).toEqual({
-      width: 1920,
-      height: 1080,
+      width: 1280,
+      height: 720,
       isDimensionsDetected: false,
     });
   });
@@ -360,28 +360,28 @@ describe('parseSvgDimensions', () => {
     });
   });
 
-  it('should fallback to 1920x1080 when viewBox or attributes are non-finite or zero', () => {
+  it('should fallback to default dimensions when viewBox or attributes are non-finite or zero', () => {
     expect(
       parseSvgDimensions('<svg viewBox="0 0 0 100"><rect/></svg>')
     ).toEqual({
-      width: 1920,
-      height: 1080,
+      width: 1280,
+      height: 720,
       isDimensionsDetected: false,
     });
     expect(
       parseSvgDimensions('<svg width="1e309" height="100"><rect/></svg>')
     ).toEqual({
-      width: 1920,
-      height: 1080,
+      width: 1280,
+      height: 720,
       isDimensionsDetected: false,
     });
   });
 
-  it('should fallback to 1920x1080 when dimensions are missing or invalid', () => {
+  it('should fallback to default dimensions when dimensions are missing or invalid', () => {
     const svg = '<svg><rect/></svg>';
     expect(parseSvgDimensions(svg)).toEqual({
-      width: 1920,
-      height: 1080,
+      width: 1280,
+      height: 720,
       isDimensionsDetected: false,
     });
   });
