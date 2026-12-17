@@ -140,6 +140,23 @@ export function getRendererScript(
   let isReady = false;
   let activeLoadToken = 0;
 
+  const fitPreview = () => {
+    const vw = document.documentElement?.clientWidth ?? 0;
+    const vh = document.documentElement?.clientHeight ?? 0;
+    const w = captureCanvas.width;
+    const h = captureCanvas.height;
+    const scale =
+      vw > 0 && vh > 0 && w > 0 && h > 0 ? Math.min(1, vw / w, vh / h) : 1;
+    svgContainer.style.transform = scale < 1 ? `scale(${scale})` : 'none';
+  };
+
+  window.addEventListener('resize', fitPreview);
+  const handlePageHide = () => {
+    window.removeEventListener('resize', fitPreview);
+    window.removeEventListener('pagehide', handlePageHide);
+  };
+  window.addEventListener('pagehide', handlePageHide);
+
   /**
    * Yield one browser render tick without hanging when the tab is hidden or
    * occluded (where requestAnimationFrame is suspended/throttled).
@@ -224,6 +241,7 @@ export function getRendererScript(
     svgContainer.style.backgroundColor = 'transparent';
     captureCanvas.width = normWidth;
     captureCanvas.height = normHeight;
+    fitPreview();
 
     if (
       captureCanvas.width !== normWidth ||
@@ -394,6 +412,19 @@ export function getRendererScript(
         // This ensures we capture the visual state but prevent "double-running" or script execution
         const cleanupTags = clone.querySelectorAll(STRIPPED_TAGS_SELECTOR);
         cleanupTags.forEach((tag) => tag.remove());
+
+        if (clone instanceof HTMLElement || clone instanceof SVGElement) {
+          clone.style.setProperty(
+            'width',
+            `${captureCanvas.width}px`,
+            'important'
+          );
+          clone.style.setProperty(
+            'height',
+            `${captureCanvas.height}px`,
+            'important'
+          );
+        }
 
         // 5. SERIALIZE AND DRAW TO CANVAS
         const svgData = new XMLSerializer().serializeToString(clone);
