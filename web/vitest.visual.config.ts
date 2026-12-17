@@ -31,6 +31,7 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
+      fileParallelism: false,
       viewport: { width: 800, height: 600 },
       provider: playwright({
         launchOptions: {

@@ -26,6 +26,7 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
+      fileParallelism: false,
       provider: playwright({
         contextOptions: {
           colorScheme:
