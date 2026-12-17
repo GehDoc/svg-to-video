@@ -1,7 +1,7 @@
 # Spec: Preserve SVG Capture & Monitor Aspect Ratio Across Mobile Viewports
 
 **GitHub Issue**: None (discovered during Firefox Mobile testing)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -159,3 +159,4 @@ _Reviewed by: External Adversarial Web Studio Security Auditor (`aac2fcf8-75dc-4
 - _2026-12-17: Initial spec created for preserving SVG capture and mobile monitor aspect ratio; updated to address subagent spec review blocker and recommendations._
 - _2026-12-17: Implemented decoupled SVG capture layout, mobile container-query monitor sizing, `ImageBitmap` parity validation, architecture docs, and unit/E2E regression tests; passed PR & adversarial security reviews (`🟡 To be reviewed`)._
 - _2026-12-17: Simplified `renderer.html` / `renderer.ts` per PR #321 feedback (Flexbox centering + `fitPreview()` `scale(...)` without `ResizeObserver`, and 2-line `width`/`height` `!important` clone pinning), re-verified all test suites, and passed PR & security re-reviews (`🟡 To be reviewed`)._
+- _2026-12-17: Approved by developer; bumped version to `0.49.5` and archived spec to `specs/completed/svg-capture-aspect-ratio.md` (`🟢 Completed`)._
