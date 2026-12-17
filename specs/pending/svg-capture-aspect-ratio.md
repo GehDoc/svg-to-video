@@ -1,7 +1,7 @@
 # Spec: Preserve SVG Capture & Monitor Aspect Ratio Across Mobile Viewports
 
 **GitHub Issue**: None (discovered during Firefox Mobile testing)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -64,34 +64,34 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`f5cb7a88-9ea2-4e2e-aa01-6f5
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Confirm updated spec passes independent subagent spec re-review (`🟢 Approved`)
-  - [ ] Commit spec, push branch, open initial PR via `gh pr create`
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Core Renderer Isolation (`SvgRenderer`)**
-  - [ ] Update `web/src/components/SvgRenderer/renderer.html` (`body { position: relative; }`, `#svg-container { position: absolute; top: 0; left: 0; transform-origin: 0 0; }` without `max-width: 100%; max-height: 100%`, `#svg-container > svg { display: block; width: 100%; height: 100%; }`)
-  - [ ] Update `web/src/components/SvgRenderer/renderer.ts` with `updatePreviewTransform()` (`Math.min(1, vw / targetW, vh / targetH)`, integer offsets, `vw === 0 || vh === 0` fallback to `transform: none`), single-registered `ResizeObserver` (JSDOM-guarded) + `resize` listener with `pagehide` cleanup
-  - [ ] Update `CAPTURE` in `web/src/components/SvgRenderer/renderer.ts` to pin cloned root `<svg>` dimensions (`width`, `height`, and `inline-size`/`block-size`) with `'important'` priority and clear `max-width`/`max-height`/`min-width`/`min-height` (and logical equivalents) after style baking
-  - [ ] Add `targetWidth × targetHeight` dimension parity check (closing mismatched `ImageBitmap`) on direct `CAPTURE_RESULT` in `web/src/components/SvgRenderer/SvgEngine.ts`
-- [ ] **Monitor Sizing & CSS Hardening**
-  - [ ] Sanitize `width`/`height` (`Number.isFinite(v) && v > 0 ? v : 0`) and expose `--monitor-h` in `web/src/components/RendererMonitor.tsx`
-  - [ ] Keep `RendererMonitor.scss` safe for `fit-content` stories and update `web/src/components/RenderingView.scss` with desktop (`100cqw`/`100cqh`) and mobile (`container-type: inline-size`, `100cqw`/`60vh`) paired `width` + `height` rules for `.monitor-surface`
-- [ ] **Regression Tests**
-  - [ ] Add `--monitor-h` and non-finite input assertions in `web/src/components/RendererMonitor.test.tsx`
-  - [ ] Add unit tests in `web/src/components/SvgRenderer/SvgEngine.test.ts` verifying: (a) `getRendererScript` pins serialized `<svg>` dimensions to `captureCanvas` (`400x400`) even when computed/author styles are asymmetric (`300x150` or `!important`/`max-width`), (b) `clientWidth === 0` fallback keeps `transform: none`, (c) `ResizeObserver`/listener cleanup in test `afterEach`, and (d) mismatched `CAPTURE_RESULT` `ImageBitmap` rejection + `.close()`
-  - [ ] Add Playwright E2E regression tests in `web/tests/renderer-resilience.spec.ts` verifying: (a) on `375×667` mobile viewport `.monitor-iframe` maintains `1:1` aspect ratio (`Math.abs(width - height) <= 2`), and (b) forcing `.monitor-iframe` to `300px × 150px` (`2:1`) still exports a `400×400` `rocket-launch` image with un-distorted `1:1` star coordinates
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Audit `docs/ARCHITECTURE.md` (document decoupled `#svg-container` `normWidth × normHeight` capture layout vs preview transform scaling)
-  - [ ] Audit `docs/SECURITY.md`, `README.md`, `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json`, `mcp.json` (confirm no stale claims or unneeded edits)
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] State atomicity verified (single source of truth, atomic reset, no loose duplicate setters)
-  - [ ] CSS hygiene verified (zero `!important` in React/SCSS styles, semantic variables from `index.scss`)
-  - [ ] UI stability & motion verified (no layout shifting, no unprompted hover transforms)
-  - [ ] Verification tests passing cleanly (`npm run check:fast`, `npm run test:unit`, `npm run test:visual -w web`, `npm run test:web -w web`, `npm run build -w web`)
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Complete independent adversarial security review below (Web Studio renderer/iframe boundary; resolve all `🔴`/`🟠` findings)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Commit spec, push branch, open initial PR via `gh pr create`
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Core Renderer Isolation (`SvgRenderer`)**
+  - [x] Update `web/src/components/SvgRenderer/renderer.html` (`body { position: relative; }`, `#svg-container { position: absolute; top: 0; left: 0; transform-origin: 0 0; }` without `max-width: 100%; max-height: 100%`, `#svg-container > svg { display: block; width: 100%; height: 100%; }`)
+  - [x] Update `web/src/components/SvgRenderer/renderer.ts` with `updatePreviewTransform()` (`Math.min(1, vw / targetW, vh / targetH)`, integer offsets, `vw === 0 || vh === 0` fallback to `transform: none`), single-registered `ResizeObserver` (JSDOM-guarded) + `resize` listener with `pagehide` cleanup
+  - [x] Update `CAPTURE` in `web/src/components/SvgRenderer/renderer.ts` to pin cloned root `<svg>` dimensions (`width`, `height`, and `inline-size`/`block-size`) with `'important'` priority and clear `max-width`/`max-height`/`min-width`/`min-height` (and logical equivalents) after style baking
+  - [x] Add `targetWidth × targetHeight` dimension parity check (closing mismatched `ImageBitmap`) on direct `CAPTURE_RESULT` in `web/src/components/SvgRenderer/SvgEngine.ts`
+- [x] **Monitor Sizing & CSS Hardening**
+  - [x] Sanitize `width`/`height` (`Number.isFinite(v) && v > 0 ? v : 0`) and expose `--monitor-h` in `web/src/components/RendererMonitor.tsx`
+  - [x] Keep `RendererMonitor.scss` safe for `fit-content` stories and update `web/src/components/RenderingView.scss` with desktop (`100cqw`/`100cqh`) and mobile (`container-type: inline-size`, `100cqw`/`60vh`) paired `width` + `height` rules for `.monitor-surface`
+- [x] **Regression Tests**
+  - [x] Add `--monitor-h` and non-finite input assertions in `web/src/components/RendererMonitor.test.tsx`
+  - [x] Add unit tests in `web/src/components/SvgRenderer/SvgEngine.test.ts` verifying: (a) `getRendererScript` pins serialized `<svg>` dimensions to `captureCanvas` (`400x400`) even when computed/author styles are asymmetric (`300x150` or `!important`/`max-width`), (b) `clientWidth === 0` fallback keeps `transform: none`, (c) `ResizeObserver`/listener cleanup in test `afterEach`, and (d) mismatched `CAPTURE_RESULT` `ImageBitmap` rejection + `.close()`
+  - [x] Add Playwright E2E regression tests in `web/tests/renderer-resilience.spec.ts` verifying: (a) on `375×667` mobile viewport `.monitor-iframe` maintains `1:1` aspect ratio (`Math.abs(width - height) <= 2`), and (b) forcing `.monitor-iframe` to `300px × 150px` (`2:1`) still exports a `400×400` `rocket-launch` image with un-distorted `1:1` star coordinates
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Audit `docs/ARCHITECTURE.md` (document decoupled `#svg-container` `normWidth × normHeight` capture layout vs preview transform scaling)
+  - [x] Audit `docs/SECURITY.md`, `README.md`, `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json`, `mcp.json` (confirm no stale claims or unneeded edits)
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] State atomicity verified (single source of truth, atomic reset, no loose duplicate setters)
+  - [x] CSS hygiene verified (zero `!important` in React/SCSS styles, semantic variables from `index.scss`)
+  - [x] UI stability & motion verified (no layout shifting, no unprompted hover transforms)
+  - [x] Verification tests passing cleanly (`npm run check:fast`, `npm run test:unit`, `npm run test:visual -w web`, `npm run test:web -w web`, `npm run build -w web`)
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent adversarial security review(s) below (Web Studio renderer/iframe boundary; resolve all `🔴`/`🟠` findings)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Description, About URL & Topics (propose 1-for-1 topic swaps if at 20-topic cap)
   - [ ] Draft updated Docker Hub Short Description (`<= 100` chars) & Overview Markdown
@@ -99,19 +99,64 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`f5cb7a88-9ea2-4e2e-aa01-6f5
 
 ## 🧪 Verification Plan
 
-- [ ] Unit tests: `npm run test:unit` (including new `SvgEngine.test.ts` and `RendererMonitor.test.tsx` cases)
-- [ ] Visual regression tests: `npm run test:visual -w web` (ensure `SvgRenderer` / `Studio` snapshots remain intact)
-- [ ] Web E2E tests: `npm run test:web -w web` (including mobile `rocket-launch` `300×150` simulated iframe + pixel-geometry verification)
-- [ ] Build & Lint: `npm run check:fast` and `npm run build -w web`
+- [x] Unit tests: `npm run test:unit` (including new `SvgEngine.test.ts` and `RendererMonitor.test.tsx` cases)
+- [x] Visual regression tests: `npm run test:visual -w web` (ensure `SvgRenderer` / `Studio` snapshots remain intact)
+- [x] Web E2E tests: `npm run test:web -w web` (including mobile `rocket-launch` `300×150` simulated iframe + pixel-geometry verification)
+- [x] Build & Lint: `npm run check:fast` and `npm run build -w web`
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation._
+_Reviewed by: Senior Frontend & WebCodecs Engineer (`fc7d4045-2dce-4a53-be95-fe33fcd58061`)_
+
+### 🎯 Scope & Diff Verification
+
+- Verified `git diff main` strictly matches the approved spec across the 10 expected files (`docs/ARCHITECTURE.md`, `specs/pending/svg-capture-aspect-ratio.md`, `RendererMonitor.tsx`, `RendererMonitor.test.tsx`, `RenderingView.scss`, `SvgRenderer/renderer.html`, `SvgRenderer/renderer.ts`, `SvgRenderer/SvgEngine.ts`, `SvgRenderer/SvgEngine.test.ts`, `web/tests/renderer-resilience.spec.ts`) with zero debug logs or stray edits.
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- `SvgEngine.capture()` enforces target `width × height` parity on `CAPTURE_RESULT` (`ImageBitmap`) after `MAX_CANVAS_DIMENSION` / `MAX_CANVAS_PIXELS` bounds validation and closes mismatched `ImageBitmap` instances cleanly.
+- `renderer.ts` registers `ResizeObserver` (JSDOM-guarded) and `resize` once at init with `pagehide` cleanup, remains fully self-contained under `getRendererScript.toString()`, and falls back to `transform: none` in `0x0` viewports.
+- Zero `!important` in React/SCSS styles; `RendererMonitor.scss` remains safe for `fit-content` stories while `RenderingView.scss` applies container-query sizing uniformly across desktop and mobile.
+- Hermetic unit and Playwright E2E regression tests verify CSS variable sanitization, `300×150` preview scaling, `Bake & Clean` clone pinning, and un-distorted `400×400` Rocket Launch pixel output.
+
+### 📝 Documentation, Security & SEO Audit
+
+- `docs/ARCHITECTURE.md` accurately documents decoupled `#svg-container` layout vs preview scaling, clone dimension pinning, and `ImageBitmap` parity validation; no user-facing format, CLI, MCP, telemetry, or SEO surface changes apply.
+
+### 🔍 Findings
+
+- `🔴 Action Required`: None.
+- `🟡 Recommendation`: None.
+- `💡 Suggestion`: Optional mention of `"mismatched"` alongside `"stale/empty/oversized"` `ImageBitmap.close()` in `docs/SECURITY.md`; keep pre-existing untracked `web/AGENTS.md` out of commits.
+
+### 🚦 Verdict
+
+- `🟢 Ready for Human Review`
 
 ## 🛡️ Subagent Security Review
 
-_Pending implementation._
+_Reviewed by: External Adversarial Web Studio Security Auditor (`aac2fcf8-75dc-4e96-89d4-cdad6d56a2d4`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- `<iframe sandbox="allow-scripts">` isolation, `parentOrigin` / `event.source` / `isRendererMessage` validation, and parent `.monitor-iframe` (`pointer-events: none`) + `.monitor-viewport` (`overflow: hidden`) boundaries hold with no overlay or clickjacking escape.
+- `Bake & Clean` strips dynamic tags (`animate`, `animateTransform`, `animateMotion`, `set`, `style`, `script`) and pins cloned root `<svg>` dimensions with `'important'` priority while clearing `min-*`/`max-*` clamping, preventing untrusted SVG CSS from skewing serialized `img` output or inflating canvas allocations past `7680×4320`.
+- `ResizeObserver` cannot loop because `updatePreviewTransform()` only writes `transform` on `position: absolute` `#svg-container` inside `overflow: hidden` `100% × 100%` bounds.
+- `ImageBitmap.close()` and `URL.revokeObjectURL` cleanup verified across all success, mismatch, oversized, stale, abort, and error paths; `docs/SECURITY.md` section 2 claims remain 100% accurate.
+
+### 🔍 Security Findings
+
+- **Web Studio (Import, Previews, Player)**:
+  - `🔴 Critical / High`: None.
+  - `🟠 Medium`: None.
+  - `🟡 Low / Hardening`: None.
+  - `💡 Defense-in-Depth`: Optionally guard `resolvedWidth / resolvedHeight` with `Number.isFinite` for extreme synthetic float inputs in `RendererMonitor.tsx`, and optionally apply `'important'` on `#svg-container` preview `width`/`height`/`transform` against untrusted `<style>` rules targeting `#svg-container` directly.
+
+### 🚦 Security Verdict
+
+- `🟢 Approved`
 
 ## 📝 Change Log
 
 - _2026-12-17: Initial spec created for preserving SVG capture and mobile monitor aspect ratio; updated to address subagent spec review blocker and recommendations._
+- _2026-12-17: Implemented decoupled SVG capture layout, mobile container-query monitor sizing, `ImageBitmap` parity validation, architecture docs, and unit/E2E regression tests; passed PR & adversarial security reviews (`🟡 To be reviewed`)._

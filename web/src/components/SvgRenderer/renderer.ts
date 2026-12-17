@@ -139,6 +139,49 @@ export function getRendererScript(
 
   let isReady = false;
   let activeLoadToken = 0;
+  let targetLayoutWidth = 0;
+  let targetLayoutHeight = 0;
+
+  const updatePreviewTransform = () => {
+    if (
+      !Number.isFinite(targetLayoutWidth) ||
+      !Number.isFinite(targetLayoutHeight) ||
+      targetLayoutWidth < 1 ||
+      targetLayoutHeight < 1
+    ) {
+      svgContainer.style.transform = 'none';
+      return;
+    }
+
+    const vw = document.documentElement?.clientWidth ?? 0;
+    const vh = document.documentElement?.clientHeight ?? 0;
+    if (!Number.isFinite(vw) || !Number.isFinite(vh) || vw < 1 || vh < 1) {
+      svgContainer.style.transform = 'none';
+      return;
+    }
+
+    const scale = Math.min(1, vw / targetLayoutWidth, vh / targetLayoutHeight);
+    const offsetX = Math.round((vw - targetLayoutWidth * scale) / 2);
+    const offsetY = Math.round((vh - targetLayoutHeight * scale) / 2);
+    svgContainer.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
+  };
+
+  const handleViewportResize = () => {
+    updatePreviewTransform();
+  };
+  window.addEventListener('resize', handleViewportResize);
+  let resizeObserver: ResizeObserver | null = null;
+  if (typeof ResizeObserver !== 'undefined' && document.documentElement) {
+    resizeObserver = new ResizeObserver(handleViewportResize);
+    resizeObserver.observe(document.documentElement);
+  }
+  const handlePageHide = () => {
+    window.removeEventListener('resize', handleViewportResize);
+    window.removeEventListener('pagehide', handlePageHide);
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+  };
+  window.addEventListener('pagehide', handlePageHide);
 
   /**
    * Yield one browser render tick without hanging when the tab is hidden or
@@ -218,10 +261,13 @@ export function getRendererScript(
     }
     const loadToken = ++activeLoadToken;
     isReady = false;
+    targetLayoutWidth = normWidth;
+    targetLayoutHeight = normHeight;
     svgContainer.innerHTML = svgContent;
     svgContainer.style.width = normWidth + 'px';
     svgContainer.style.height = normHeight + 'px';
     svgContainer.style.backgroundColor = 'transparent';
+    updatePreviewTransform();
     captureCanvas.width = normWidth;
     captureCanvas.height = normHeight;
 
@@ -394,6 +440,37 @@ export function getRendererScript(
         // This ensures we capture the visual state but prevent "double-running" or script execution
         const cleanupTags = clone.querySelectorAll(STRIPPED_TAGS_SELECTOR);
         cleanupTags.forEach((tag) => tag.remove());
+
+        // Pin cloned root <svg> dimensions to exact captureCanvas bounds so author
+        // !important or min/max sizing rules never skew rasterized aspect ratio.
+        if (clone instanceof HTMLElement || clone instanceof SVGElement) {
+          const targetW = `${captureCanvas.width}px`;
+          const targetH = `${captureCanvas.height}px`;
+          clone.style.setProperty('width', targetW, 'important');
+          clone.style.setProperty('height', targetH, 'important');
+          if (clone.style.getPropertyValue('inline-size')) {
+            clone.style.setProperty('inline-size', targetW, 'important');
+          }
+          if (clone.style.getPropertyValue('block-size')) {
+            clone.style.setProperty('block-size', targetH, 'important');
+          }
+          clone.style.setProperty('max-width', 'none', 'important');
+          clone.style.setProperty('max-height', 'none', 'important');
+          clone.style.setProperty('min-width', '0', 'important');
+          clone.style.setProperty('min-height', '0', 'important');
+          if (clone.style.getPropertyValue('max-inline-size')) {
+            clone.style.setProperty('max-inline-size', 'none', 'important');
+          }
+          if (clone.style.getPropertyValue('max-block-size')) {
+            clone.style.setProperty('max-block-size', 'none', 'important');
+          }
+          if (clone.style.getPropertyValue('min-inline-size')) {
+            clone.style.setProperty('min-inline-size', '0', 'important');
+          }
+          if (clone.style.getPropertyValue('min-block-size')) {
+            clone.style.setProperty('min-block-size', '0', 'important');
+          }
+        }
 
         // 5. SERIALIZE AND DRAW TO CANVAS
         const svgData = new XMLSerializer().serializeToString(clone);
