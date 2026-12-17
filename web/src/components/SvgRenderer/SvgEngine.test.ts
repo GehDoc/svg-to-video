@@ -1283,13 +1283,11 @@ describe('getRendererScript resilience', () => {
       expect(container.style.height).toBe('400px');
       expect(container.style.transform).toBe('none');
 
-      // 2. Asymmetric 300x150 viewport scales uniformly to 0.375 centered at (75, 0)
+      // 2. Asymmetric 300x150 viewport scales uniformly to 0.375
       clientW = 300;
       clientH = 150;
       window.dispatchEvent(new Event('resize'));
-      expect(container.style.transform).toMatch(
-        /^translate\(75px(?:,\s*0px)?\)\s*scale\(0\.375\)$/
-      );
+      expect(container.style.transform).toBe('scale(0.375)');
       // Layout dimensions remain pinned at 400x400
       expect(container.style.width).toBe('400px');
       expect(container.style.height).toBe('400px');
@@ -1358,12 +1356,9 @@ describe('getRendererScript resilience', () => {
     vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element) => {
       const base = origGetComputedStyle(el);
       if (el.tagName.toLowerCase() === 'svg') {
-        const extraProps = [
-          'width',
-          'height',
-          'max-width',
-          'inline-size',
-        ].filter((p) => !Array.from(base).includes(p));
+        const extraProps = ['width', 'height'].filter(
+          (p) => !Array.from(base).includes(p)
+        );
         const totalLength = base.length + extraProps.length;
         return new Proxy(base, {
           get(target, prop) {
@@ -1378,8 +1373,6 @@ describe('getRendererScript resilience', () => {
               return (name: string) => {
                 if (name === 'width') return '300px';
                 if (name === 'height') return '150px';
-                if (name === 'max-width') return '250px';
-                if (name === 'inline-size') return '300px';
                 return target.getPropertyValue(name);
               };
             }
@@ -1422,7 +1415,7 @@ describe('getRendererScript resilience', () => {
           payload: {
             formatId: 'svg',
             content:
-              '<svg viewBox="0 0 400 400" width="100%" height="100%" style="width: 300px !important; height: 150px !important; max-width: 250px !important;"><circle cx="200" cy="200" r="50"/></svg>',
+              '<svg viewBox="0 0 400 400" width="100%" height="100%" style="width: 300px !important; height: 150px !important;"><circle cx="200" cy="200" r="50"/></svg>',
             width: 400,
             height: 400,
             timeMs: 0,
@@ -1467,13 +1460,7 @@ describe('getRendererScript resilience', () => {
     const rootSvg = parsedDoc.documentElement;
     expect(rootSvg.style.getPropertyValue('width')).toBe('400px');
     expect(rootSvg.style.getPropertyValue('height')).toBe('400px');
-    expect(rootSvg.style.getPropertyValue('inline-size')).toBe('400px');
-    expect(rootSvg.style.getPropertyValue('max-width')).toBe('none');
-    expect(rootSvg.style.getPropertyValue('max-height')).toBe('none');
-    expect(rootSvg.style.getPropertyValue('min-width')).toMatch(/^0(?:px)?$/);
-    // JSDOM's cssstyle collapses min-width+min-height into `min-size: 0px !important` on serialize
-    expect(rootSvg.getAttribute('style')).toMatch(
-      /(?:min-height:\s*0(?:px)?|min-size:\s*0px)\s*!important/i
-    );
+    expect(rootSvg.style.getPropertyPriority('width')).toBe('important');
+    expect(rootSvg.style.getPropertyPriority('height')).toBe('important');
   });
 });

@@ -16,13 +16,12 @@
         background: transparent;
       }
       body {
-        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
       }
       #svg-container {
-        position: absolute;
-        top: 0;
-        left: 0;
-        transform-origin: 0 0;
+        flex-shrink: 0;
       }
       #svg-container > svg {
         display: block;
