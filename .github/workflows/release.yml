@@ -128,9 +128,6 @@ jobs:
         run: |
           curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
 
-      - name: Authenticate to MCP Registry
-        run: ./mcp-publisher login github-oidc
-
       - name: Publish server to MCP Registry
         run: |
           MAX_RETRIES=10
@@ -140,6 +137,9 @@ jobs:
           sleep $RETRY_DELAY
 
           for attempt in $(seq 1 $MAX_RETRIES); do
+            echo "Refreshing MCP Registry authentication..."
+            ./mcp-publisher login github-oidc
+
             echo "Attempt $attempt of $MAX_RETRIES: Publishing server to MCP Registry..."
             if ./mcp-publisher publish mcp.json; then
               echo "Successfully published server to MCP Registry!"
