@@ -64,6 +64,10 @@ jobs:
       - name: Verify Docker default entrypoint
         run: |
           docker compose run --rm svg-to-video --version
+      - name: Verify pruned Docker MCP entrypoint and licensing notices
+        run: |
+          docker run --rm -i svg-to-video:latest mcp:stdio < /dev/null
+          docker run --rm --entrypoint sh svg-to-video:latest -c "test -r /app/THIRD_PARTY_NOTICES.md && test -r /app/THIRD_PARTY_GPL-3.0.txt"
       - name: Run CLI E2E tests in Docker
         run: >
           docker compose run

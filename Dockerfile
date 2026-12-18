@@ -1,19 +1,22 @@
+FROM mwader/static-ffmpeg:7.1@sha256:a8090df5f5608daef387e1b2e93b98aaacb4d92153ad904e7d715c725724fca4 AS ffmpeg
+
 FROM node:24-trixie-slim
 
 # 1. Setup Environment & MCP Metadata
-LABEL io.modelcontextprotocol.server.name="io.github.GehDoc/svg-to-video"
+LABEL io.modelcontextprotocol.server.name="io.github.GehDoc/svg-to-video" \
+      org.opencontainers.image.source="https://github.com/GehDoc/svg-to-video" \
+      org.opencontainers.image.licenses="MIT AND GPL-3.0-or-later"
 
 EXPOSE 8080
 
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
-    FFMPEG_SKIP_DOWNLOAD=true \
     FFMPEG_PATH=/usr/local/bin/ffmpeg \
     NODE_ENV=production \
     HOME=/tmp/chrome-home
 
-# 2. Static FFmpeg & Media Tools
-COPY --from=mwader/static-ffmpeg:7.1 /ffmpeg /ffprobe /usr/local/bin/
+# 2. Static FFmpeg & Media Tools (pinned multi-stage FROM for Dependabot updates & GPLv3 traceability)
+COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
 
 # 3. Chromium & International Fonts Layer
 RUN apt-get update && apt-get install -y \
@@ -42,9 +45,10 @@ COPY src/ ./src/
 COPY shared/ ./shared/
 COPY skills/ ./skills/
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-COPY README.md LICENSE ./
+COPY README.md LICENSE THIRD_PARTY_NOTICES.md ./
 
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
+RUN cp /usr/share/common-licenses/GPL-3 /app/THIRD_PARTY_GPL-3.0.txt \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh \
     && npm install --include=dev --no-workspaces --ignore-scripts \
     && npm run build \
     && npm prune --omit=dev --no-workspaces \

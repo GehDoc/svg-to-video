@@ -227,4 +227,6 @@ Your support directly fuels development and helps keep this tool free, secure, a
 
 ## 📜 License
 
-This project is licensed under the **MIT License**.
+This project is licensed under the **MIT License** (see [LICENSE](./LICENSE)).
+
+> **Third-Party Binary Notices**: The Docker image (`gehdoc/svg-to-video`) bundles static `ffmpeg` and `ffprobe` binaries from `mwader/static-ffmpeg` (compiled with `libx264` and distributed under **GPLv3**), and the npm package declares `ffmpeg-static` (`GPL-3.0-or-later`) as an optional fallback dependency. See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) for license terms, source links, and the GPLv3 Corresponding Source offer.

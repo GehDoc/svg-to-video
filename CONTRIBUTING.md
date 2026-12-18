@@ -103,6 +103,13 @@ This project requires strict version alignment between **Storybook** and **Vites
   ```
 - **Upgrades**: When updating Storybook or Vitest, ensure all `@vitest/*` override entries match. Run `rm -rf node_modules package-lock.json && npm install` to reset lockfile resolution.
 
+### ⚖️ Third-Party Dependencies & License Compliance
+
+Whenever adding, updating, or removing **npm packages** (`package.json`, `web/package.json`) or **Docker base images / binaries / `apt` packages** (`Dockerfile`):
+
+- **Runtime vs. Dev Placement**: Ensure every package imported at runtime by `src/` or `shared/` is declared in `dependencies` or `optionalDependencies` (never `devDependencies`). Run `npm run test:pack` to verify clean `--omit=dev` tarball installs and AST import coverage.
+- **License Compatibility & Notices**: Audit third-party licenses against the repository's **MIT** license (`LICENSE`). If a runtime/optional dependency or Docker layer introduces copyleft binaries or notice requirements, update [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md), [README.md](./README.md#license) (`## 📜 License`), and `Dockerfile` (`org.opencontainers.image.licenses` and bundled license files in `/app/`).
+
 ---
 
 ## 🛠 Commands & Testing Strategy
@@ -287,6 +294,15 @@ docker run --rm --user $(id -u):$(id -g) --shm-size=2gb -v $(pwd):/data:Z gehdoc
 - **SELinux & User Permissions**: On SELinux-enabled Linux distributions (Fedora, RHEL, CentOS), mount volumes with `:Z` (e.g. `-v $(pwd):/data:Z`) and pass `--user $(id -u):$(id -g)` to grant the container process access to local host files.
 - **Renderer Sandboxing**: The Web Studio rendering engine isolates untrusted SVGs in an iframe using `sandbox="allow-scripts"` with a unique origin (`null`). Communication between parent and renderer uses strict `postMessage` origin checking.
 - **Minimal Image Footprint**: Development tools (`specs/`, `AGENTS.md`, `CONTRIBUTING.md`) are excluded via `.dockerignore`.
+
+### Third-Party Licensing & FFmpeg Updates
+
+- **Multi-Stage Digest Pinning**: `Dockerfile` pins `mwader/static-ffmpeg` using a multi-stage `FROM mwader/static-ffmpeg:<tag>@sha256:<digest> AS ffmpeg` stage so `.github/dependabot.yml` (`package-ecosystem: docker`) can open PRs for both digest and version updates while preserving exact binary-to-source traceability. [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) points directly to `Dockerfile` as the single source of truth for the pinned tag and digest, so Dependabot FFmpeg updates do not require manual edits to `THIRD_PARTY_NOTICES.md`.
+- **Fulfilling a GPLv3 §6(b) Corresponding Source Request for Release `vX.Y.Z`**:
+  1. Inspect the pinned FFmpeg image in `Dockerfile` at tag `vX.Y.Z` (`git show vX.Y.Z:Dockerfile | grep static-ffmpeg`) and optionally confirm compile flags via `docker run --rm --entrypoint ffmpeg gehdoc/svg-to-video:X.Y.Z -version`.
+  2. Clone `wader/static-ffmpeg` at the matching tag (`git clone --depth 1 --branch <tag> https://github.com/wader/static-ffmpeg.git ffmpeg-corresponding-source`) and create `ffmpeg-corresponding-source/sources/`.
+  3. Inside `ffmpeg-corresponding-source/sources/`, download and SHA-256-verify each `*_URL` tarball (including `FFMPEG_URL` from `ffmpeg.org`) and clone/check out each git-pinned dependency (`*_URL` + `*_COMMIT` / `*_VERSION`, e.g., `X264_URL` / `X264_VERSION` and `LIBUDFREAD_COMMIT`) listed in `ffmpeg-corresponding-source/Dockerfile`, excluding `FDK_AAC` unless `--enable-libfdk-aac` appears in `ffmpeg -version`.
+  4. Archive the build recipe and sources (`tar -czf ffmpeg-<tag>-corresponding-source.tar.gz ffmpeg-corresponding-source/`) for delivery (consider retaining a backup copy per FFmpeg version to guard against upstream link rot across the 3-year window).
 
 ---
 
@@ -520,7 +536,7 @@ Before triggering a production release tag `vX.Y.Z`, verify the npm package and 
   npm run test:pack
   ```
 
-  Validates that all required runtime files (`dist/`, `skills/`, `README.md`, `LICENSE`, `package.json`) are included and source/test directories are excluded.
+  Validates that all required runtime files (`dist/`, `skills/`, `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `package.json`) are included and source/test directories are excluded.
 
 - **Dry-Run Publishing Simulation**:
 
@@ -652,7 +668,7 @@ When adding new features or core capabilities, systematically update public-faci
      ```
 9. **Docker Hub Overview Metadata** _(manual, post-release `vX.Y.Z`)_:
    - **Mandatory Source Check**: First fetch and inspect the live Docker Hub metadata (`https://hub.docker.com/v2/repositories/gehdoc/svg-to-video/`, checking both `description` and `full_description`) before drafting changes so existing badges, UTMs, flags, and notes are never overwritten.
-   - Prepare surgical ready-to-paste diffs for **Short Description** (`<= 100` chars) and **Overview** Markdown whenever releasing new formats, CLI options, or MCP modes, and update [hub.docker.com/r/gehdoc/svg-to-video](https://hub.docker.com/r/gehdoc/svg-to-video) via the web UI.
+   - Prepare surgical ready-to-paste diffs for **Short Description** (`<= 100` chars) and **Overview** Markdown whenever releasing new formats, CLI options, license notices (including the GPLv3 notice linking to `THIRD_PARTY_NOTICES.md`), or MCP modes, and update [hub.docker.com/r/gehdoc/svg-to-video](https://hub.docker.com/r/gehdoc/svg-to-video) via the web UI.
 10. **HuggingFace Space README & App** _(manual, post-release `vX.Y.Z`)_:
     - **Mandatory Source Check**: First fetch and read the live HuggingFace Space files (`https://huggingface.co/api/spaces/GehDoc/svg-to-video-mcp/tree/main` and raw files under `https://huggingface.co/spaces/GehDoc/svg-to-video-mcp/raw/main/...`) before proposing edits.
     - Verify whether the MCP interface, default formats, pinned npm/package versions, input format guidance, setup instructions, or environment variables changed, and update the [`GehDoc/svg-to-video-mcp`](https://huggingface.co/GehDoc/svg-to-video-mcp) HuggingFace repository (`README.md` / Python wrapper). The Space is backed by a Python wrapper (not a Dockerfile) and requires **Python development** for any hosting-layer changes.
