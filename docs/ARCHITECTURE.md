@@ -366,7 +366,7 @@ Puppeteer (headless Chrome)
 > 1. Explicit CLI `--ffmpeg-path <path>` or `process.env.FFMPEG_PATH` override.
 > 2. System FFmpeg binary discovered on `$PATH` (`ffmpeg -version`).
 > 3. Bundled static binary fallback via `ffmpeg-static` optional dependency.
->    In Docker and CI, high-performance static binaries are provisioned directly from `mwader/static-ffmpeg:7.1`.
+>    In Docker and CI, high-performance static binaries are provisioned directly from `mwader/static-ffmpeg` (see `Dockerfile` and `.github/actions/setup/action.yml`).
 
 ### Encoding Quality & Rate Control Architecture
 

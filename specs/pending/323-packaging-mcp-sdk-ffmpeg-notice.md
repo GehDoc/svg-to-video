@@ -34,14 +34,17 @@ Ensure `@gehdoc/svg-to-video` declares `@modelcontextprotocol/sdk` as a direct r
      - **Why Keep GPLv3 FFmpeg vs. LGPL-only Build**: `src/formats/generators/Mp4FormatGenerator.ts`, `MkvFormatGenerator.ts`, and `MovFormatGenerator.ts` explicitly invoke `-c:v libx264` for H.264 output. Because `x264` (`libx264`) is GPL-licensed, LGPL-only FFmpeg builds exclude `libx264` and would break MP4/MKV/MOV exports. Therefore, we retain `mwader/static-ffmpeg:7.1` in `Dockerfile` and `ffmpeg-static` (`optionalDependencies`) in `package.json` while adding clear third-party licensing compliance notices.
      - Add `THIRD_PARTY_NOTICES.md` at the repository root (keeping `LICENSE` untouched as MIT so GitHub license detection remains MIT) documenting:
        - That `@gehdoc/svg-to-video` itself remains MIT-licensed ([LICENSE](./LICENSE)).
-       - `mwader/static-ffmpeg:7.1` (`/usr/local/bin/ffmpeg` and `/usr/local/bin/ffprobe` in Docker): licensed under **GPLv3** (`--enable-gpl --enable-version3`, including `libx264`). Includes upstream source/build links (`https://github.com/wader/static-ffmpeg` and `https://ffmpeg.org/download.html`), an explicit **GPLv3 Section 6(b) 3-year written offer** for Corresponding Source via the repository (`https://github.com/GehDoc/svg-to-video`), commands to inspect exact embedded versions/configuration (`ffmpeg -version`, `ffmpeg -buildconf`), and pointer to `/app/THIRD_PARTY_GPL-3.0.txt` / `/usr/share/common-licenses/GPL-3` (and `https://www.gnu.org/licenses/gpl-3.0.txt`).
-       - `ffmpeg-static` (`^5.3.0`, npm `optionalDependencies`): `GPL-3.0-or-later` (`https://github.com/eugeneware/ffmpeg-static`), downloading `b6.1.1` static FFmpeg binaries (`johnvansickle.com`, `gyan.dev`, `evermeet.cx`, `osxexperts.net`, `sudo-nautilus`) unless skipped via `FFMPEG_SKIP_DOWNLOAD=true`.
-       - Debian base image packages (`node:24-trixie-slim`, `chromium`, `fontconfig`, Noto/Liberation/FreeFont/IPA/WenQuanYi fonts) governed by their respective licenses in `/usr/share/doc/*/copyright`.
+       - `mwader/static-ffmpeg` (`/usr/local/bin/ffmpeg` and `/usr/local/bin/ffprobe` in Docker): licensed under **GPLv3** (`--enable-gpl --enable-version3`, including `libx264`). Links to `Dockerfile` at the matching release tag `vX.Y.Z` (or `main`) for the pinned tag and `@sha256` digest, upstream source/build links (`https://github.com/wader/static-ffmpeg` and `https://ffmpeg.org/download.html`), an explicit **GPLv3 Section 6(b) 3-year written offer** for Corresponding Source, commands to inspect exact embedded versions/configuration (`ffmpeg -version`, `ffmpeg -buildconf`), and pointer to `/app/THIRD_PARTY_GPL-3.0.txt` / `/usr/share/common-licenses/GPL-3` (and `https://www.gnu.org/licenses/gpl-3.0.txt`).
+       - `ffmpeg-static` (`^5.3.0`, npm `optionalDependencies`): `GPL-3.0-or-later` (`https://github.com/eugeneware/ffmpeg-static`), downloading `b6.1.1` static FFmpeg binaries from `github.com/eugeneware/ffmpeg-static/releases` (repackaging `johnvansickle.com`, `gyan.dev`, `evermeet.cx`, `osxexperts.net`, `sudo-nautilus`) unless omitted via `npm install --omit=optional` or `--ignore-scripts`.
+       - Debian base image packages (`node:24-trixie-slim`, `chromium`, `fontconfig`, Noto/Liberation/FreeFont/IPA/WenQuanYi fonts) governed by their respective licenses in `/usr/share/doc/*/copyright`, traceable via `dpkg-query -W` and `snapshot.debian.org`.
      - Update `Dockerfile`:
        - Add OCI license label: `LABEL org.opencontainers.image.licenses="MIT AND GPL-3.0-or-later"`.
        - Copy `THIRD_PARTY_NOTICES.md` alongside `README.md` and `LICENSE` into `/app/`, and copy `/usr/share/common-licenses/GPL-3` to `/app/THIRD_PARTY_GPL-3.0.txt` so the Docker image is self-contained with the full GPLv3 license text.
      - Add `"THIRD_PARTY_NOTICES.md"` to `package.json` `"files"` so npm package consumers also receive the notice.
      - Update `README.md` (`## 📜 License`), `docs/ARCHITECTURE.md` (`package.json` `"files"` list), and `CONTRIBUTING.md` (tarball contents list) to stay synchronized.
+  4. **Immutable FFmpeg Digest Pinning & Single Source of Truth (`Dockerfile`, `THIRD_PARTY_NOTICES.md`)**:
+     - Use a multi-stage `FROM mwader/static-ffmpeg:7.1@sha256:a8090df5f5608daef387e1b2e93b98aaacb4d92153ad904e7d715c725724fca4 AS ffmpeg` instruction in `Dockerfile` as the single source of truth for the FFmpeg tag and `@sha256` digest so every Docker build is bit-for-bit traceable AND `.github/dependabot.yml` (`package-ecosystem: docker`) can automatically bump both the tag and `@sha256` digest on schedule without `THIRD_PARTY_NOTICES.md` drifting.
+     - Have `THIRD_PARTY_NOTICES.md` reference `mwader/static-ffmpeg` and link directly to `Dockerfile` for the pinned tag and `@sha256` digest.
 - **Security & Trust Boundaries**:
   - `tests/pack.spec.ts` must use `execFileSync` / `spawnSync` with argument arrays (zero interpolated strings), create ephemeral temp directories via `fs.mkdtempSync`, and purge them unconditionally in `finally`.
   - Use `--ignore-scripts` during `npm pack` and isolated `npm install --omit=dev` so postinstall binary downloads (`puppeteer`, `ffmpeg-static`) do not execute during packaging tests.
@@ -83,8 +86,8 @@ _Reviewed by: Principal DevEx & Packaging Engineer (`64881523-90e5-43f4-b025-61b
   - [x] Move `@modelcontextprotocol/sdk` (`^1.31.1`) from `devDependencies` to `dependencies` in `package.json`
   - [x] Refresh `package-lock.json` via `npm install` (verify clean lockfile diff)
 - [x] **Third-Party GPLv3 Licensing Notices**
-  - [x] Create `THIRD_PARTY_NOTICES.md` covering `mwader/static-ffmpeg:7.1` (GPLv3, `libx264`, source URLs, `ffmpeg -version`/`-buildconf` inspection, GPLv3 Section 6(b) 3-year written offer), `ffmpeg-static` (`GPL-3.0-or-later`, `b6.1.1`, `FFMPEG_SKIP_DOWNLOAD=true`), and Debian image packages
-  - [x] Update `Dockerfile` to add `org.opencontainers.image.licenses="MIT AND GPL-3.0-or-later"`, copy `THIRD_PARTY_NOTICES.md` into `/app/`, and copy `/usr/share/common-licenses/GPL-3` to `/app/THIRD_PARTY_GPL-3.0.txt`
+  - [x] Create `THIRD_PARTY_NOTICES.md` covering `mwader/static-ffmpeg` (GPLv3, `libx264`, `Dockerfile` release-tag pointer, source URLs, `ffmpeg -version`/`-buildconf` inspection, GPLv3 Section 6(b) 3-year written offer), `ffmpeg-static` (`GPL-3.0-or-later`, `b6.1.1`, `--omit=optional`/`--ignore-scripts` opt-out), and Debian image packages (`dpkg-query -W`, `snapshot.debian.org`)
+  - [x] Update `Dockerfile` to add `org.opencontainers.image.source` and `org.opencontainers.image.licenses="MIT AND GPL-3.0-or-later"`, copy `THIRD_PARTY_NOTICES.md` into `/app/`, and copy `/usr/share/common-licenses/GPL-3` to `/app/THIRD_PARTY_GPL-3.0.txt`
   - [x] Include `"THIRD_PARTY_NOTICES.md"` in `package.json` `"files"`
   - [x] Update `README.md` (`## 📜 License`) to document MIT project license vs. third-party GPLv3 FFmpeg binaries and link `THIRD_PARTY_NOTICES.md`
 - [x] **Hermetic Verification (`tests/pack.spec.ts` & CI)**
@@ -96,6 +99,9 @@ _Reviewed by: Principal DevEx & Packaging Engineer (`64881523-90e5-43f4-b025-61b
   - [x] Update `docs/ARCHITECTURE.md` and `CONTRIBUTING.md` package file lists to include `THIRD_PARTY_NOTICES.md`
   - [x] Audit `docs/SECURITY.md`, `docs/CLI.md`, `docs/MCP.md` for consistency
   - [x] Verify `mcp.json` still passes `npm run test:mcp`
+- [x] **Immutable FFmpeg Pinning & GPLv3 Traceability**
+  - [x] Pin `mwader/static-ffmpeg:7.1` via multi-stage `FROM ...@sha256:... AS ffmpeg` in `Dockerfile` (for Dependabot `docker` updates & binary traceability)
+  - [x] Point `THIRD_PARTY_NOTICES.md` to `Dockerfile` as single source of truth for the pinned `mwader/static-ffmpeg` tag and `@sha256` digest (no version/hash duplication) and document the 4-step Corresponding Source retrieval runbook in `CONTRIBUTING.md`
 - [x] **Subagent PR & Security Reviews and Review Handover**
   - [x] Complete independent subagent PR review below (`git diff main`)
   - [x] Complete independent adversarial security review if needed / confirm no runtime surface regressions
@@ -114,26 +120,31 @@ _Reviewed by: Principal DevEx & Packaging Engineer (`62bf9294-7f18-429b-a4e0-b3f
 
 ### 🎯 Scope & Diff Verification
 
-- Verified `package.json`, `package-lock.json`, `THIRD_PARTY_NOTICES.md`, `Dockerfile`, `.github/workflows/ci.yml`, `tests/pack.spec.ts`, `docs/ARCHITECTURE.md`, `CONTRIBUTING.md`, and `README.md` match the approved spec with zero stray edits or lockfile churn (initial accidental `README.md` Sponsor badge removal was caught and restored, and re-verified clean).
+- Verified `package.json`, `package-lock.json`, `THIRD_PARTY_NOTICES.md`, `Dockerfile`, `.github/workflows/ci.yml`, `tests/pack.spec.ts`, `docs/ARCHITECTURE.md`, `CONTRIBUTING.md`, `README.md`, and `specs/pending/323-packaging-mcp-sdk-ffmpeg-notice.md` match the approved spec with zero stray edits or lockfile churn.
 
 ### 🛡️ Runtime Safety, Memory & Security
 
 - `tests/pack.spec.ts` invokes `execFileSync` / `spawnSync` with argument arrays (`runNpm` prefers `process.execPath` + `process.env.npm_execpath` to avoid `shell: true`), enforces `--ignore-scripts` on `npm pack` and `npm install --omit=dev`, sets `DO_NOT_TRACK: '1'` on the smoke-test MCP process, and unconditionally cleans up `fs.mkdtempSync` and `await client.close()` in `finally` blocks.
-- `Dockerfile` retains `USER node`, adds `org.opencontainers.image.licenses="MIT AND GPL-3.0-or-later"`, and writes world-readable `/app/THIRD_PARTY_NOTICES.md` and `/app/THIRD_PARTY_GPL-3.0.txt`.
+- `Dockerfile` uses multi-stage `FROM mwader/static-ffmpeg:7.1@sha256:a8090df5f5608daef387e1b2e93b98aaacb4d92153ad904e7d715c725724fca4 AS ffmpeg` for Dependabot Docker updates and immutable traceability, retains `USER node`, adds `org.opencontainers.image.licenses="MIT AND GPL-3.0-or-later"`, and writes world-readable `/app/THIRD_PARTY_NOTICES.md` and `/app/THIRD_PARTY_GPL-3.0.txt`.
 
 ### 📝 Documentation, Security & Licensing Audit
 
-- `THIRD_PARTY_NOTICES.md` preserves MIT for `@gehdoc/svg-to-video`, documents `mwader/static-ffmpeg:7.1` (`GPLv3`, `libx264`, upstream links, `ffmpeg -version`/`-buildconf` inspection, and GPLv3 Section 6(b) 3-year written offer), `ffmpeg-static` (`GPL-3.0-or-later`, `FFMPEG_SKIP_DOWNLOAD=true`), and Debian Trixie packages. `docs/ARCHITECTURE.md` and `CONTRIBUTING.md` tarball file lists match `package.json` (`49` files).
+- `THIRD_PARTY_NOTICES.md` preserves MIT for `@gehdoc/svg-to-video`, links directly to `Dockerfile` (at release tag `v<X.Y.Z>` or `main`) as the single source of truth for the pinned `mwader/static-ffmpeg` tag and `@sha256` digest, documents `ffmpeg -version`/`-buildconf` inspection and the GPLv3 Section 6(b) 3-year written offer, plus `ffmpeg-static` (`GPL-3.0-or-later`, `--omit=optional`/`--ignore-scripts` opt-out) and Debian Trixie packages (`dpkg-query -W` & `snapshot.debian.org`). `docs/ARCHITECTURE.md` and `CONTRIBUTING.md` tarball file lists match `package.json` (`49` files).
 
 ### 🔍 Findings
 
-- **🔴 Action Required**: None remaining (restored `README.md` Sponsor badge and re-verified).
+- **🔴 Action Required**: None.
 - **🟡 Recommendation**: None.
 - **💡 Suggestion**: Optional CI JSON-RPC `initialize` probe inside Docker (non-blocking).
 
 ### 🚦 Verdict
 
 - **🟢 Ready for Human Review**
+
+## 📚 Subagent Documentation & Licensing Reviews
+
+- **Documentation Review — Staff Technical Writer (`6bf6501b-1894-43af-9e14-e3b703e18b2f`)**: Verdict `🟡 Approved with Recommendations` ➔ All recommendations addressed (fixed `CONTRIBUTING.md` Steps 3–4 `ffmpeg-corresponding-source/sources/` path, added release-tag caveat to `Dockerfile` link in `THIRD_PARTY_NOTICES.md`, removed hardcoded `:7.1` in `docs/ARCHITECTURE.md`, added `FFMPEG_EXECUTABLE_PATH`, and synced this spec).
+- **Open-Source Licensing Compliance Review — Licensing Reviewer (`53f1d941-af36-4daf-ac42-2cb4252db6ab`)**: Verdict **`🟢 Compliant`** (after resolving two initial blockers: replaced non-functional `FFMPEG_SKIP_DOWNLOAD=true` claim with `--omit=optional`/`--ignore-scripts` + `github.com/eugeneware/ffmpeg-static/releases` source URL and removed `FFMPEG_SKIP_DOWNLOAD=true` `ENV` from `Dockerfile`; pointed `THIRD_PARTY_NOTICES.md` §1 to `/app/package.json` `version` ➔ `blob/v<X.Y.Z>/Dockerfile` and `<tag>` inspection commands; refined §6(b) wording, added `snapshot.debian.org` + `dpkg-query -W`, and added `org.opencontainers.image.source` label in `Dockerfile`).
 
 ## 🛡️ Subagent Security Review
 
@@ -143,3 +154,4 @@ _Reviewed by: N/A — packaging, licensing notices, documentation, and test/CI c
 
 - _2026-12-18: Initial spec created for GitHub Issue #323 and updated with Principal DevEx & Packaging Engineer subagent review (`64881523-90e5-43f4-b025-61b73ceba621`) recommendations._
 - _2026-12-18: Implemented Issue #323 fixes, verified `npm run check:fast`, `npm run test:pack`, `npm run test:unit`, `npm run test:mcp`, and local Docker build/MCP/notice smoke tests, completed Subagent PR Review (`62bf9294-7f18-429b-a4e0-b3f4bd58a824`), and transitioned status to `🟡 To be reviewed`._
+- _2026-12-18: Added multi-stage `mwader/static-ffmpeg:7.1@sha256:...` digest pin in `Dockerfile` (for Dependabot updates & traceability) and simplified `THIRD_PARTY_NOTICES.md` / `CONTRIBUTING.md` + `docs/ARCHITECTURE.md` per PR (`62bf9294-7f18-429b-a4e0-b3f4bd58a824`), Documentation (`6bf6501b-1894-43af-9e14-e3b703e18b2f`), and Licensing Compliance (`53f1d941-af36-4daf-ac42-2cb4252db6ab`) reviews._

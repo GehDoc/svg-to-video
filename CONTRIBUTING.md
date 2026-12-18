@@ -288,6 +288,15 @@ docker run --rm --user $(id -u):$(id -g) --shm-size=2gb -v $(pwd):/data:Z gehdoc
 - **Renderer Sandboxing**: The Web Studio rendering engine isolates untrusted SVGs in an iframe using `sandbox="allow-scripts"` with a unique origin (`null`). Communication between parent and renderer uses strict `postMessage` origin checking.
 - **Minimal Image Footprint**: Development tools (`specs/`, `AGENTS.md`, `CONTRIBUTING.md`) are excluded via `.dockerignore`.
 
+### Third-Party Licensing & FFmpeg Updates
+
+- **Multi-Stage Digest Pinning**: `Dockerfile` pins `mwader/static-ffmpeg` using a multi-stage `FROM mwader/static-ffmpeg:<tag>@sha256:<digest> AS ffmpeg` stage so `.github/dependabot.yml` (`package-ecosystem: docker`) can open PRs for both digest and version updates while preserving exact binary-to-source traceability. [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) points directly to `Dockerfile` as the single source of truth for the pinned tag and digest, so Dependabot FFmpeg updates do not require manual edits to `THIRD_PARTY_NOTICES.md`.
+- **Fulfilling a GPLv3 §6(b) Corresponding Source Request for Release `vX.Y.Z`**:
+  1. Inspect the pinned FFmpeg image in `Dockerfile` at tag `vX.Y.Z` (`git show vX.Y.Z:Dockerfile | grep static-ffmpeg`) and optionally confirm compile flags via `docker run --rm --entrypoint ffmpeg gehdoc/svg-to-video:X.Y.Z -version`.
+  2. Clone `wader/static-ffmpeg` at the matching tag (`git clone --depth 1 --branch <tag> https://github.com/wader/static-ffmpeg.git ffmpeg-corresponding-source`) and create `ffmpeg-corresponding-source/sources/`.
+  3. Inside `ffmpeg-corresponding-source/sources/`, download and SHA-256-verify each `*_URL` tarball (including `FFMPEG_URL` from `ffmpeg.org`) and clone/check out each git-pinned dependency (`*_URL` + `*_COMMIT` / `*_VERSION`, e.g., `X264_URL` / `X264_VERSION` and `LIBUDFREAD_COMMIT`) listed in `ffmpeg-corresponding-source/Dockerfile`, excluding `FDK_AAC` unless `--enable-libfdk-aac` appears in `ffmpeg -version`.
+  4. Archive the build recipe and sources (`tar -czf ffmpeg-<tag>-corresponding-source.tar.gz ffmpeg-corresponding-source/`) for delivery (consider retaining a backup copy per FFmpeg version to guard against upstream link rot across the 3-year window).
+
 ---
 
 ## 🌐 Web Studio Deployment & Telemetry
