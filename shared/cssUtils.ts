@@ -17,3 +17,61 @@ export function isValidCssColor(color: string): boolean {
     SAFE_FUNC_COLOR_RE.test(trimmed)
   );
 }
+
+/**
+ * Parses an SVG/CSS dimension token (e.g. "100", "100px") into a positive finite pixel number.
+ * Returns NaN if the value is missing, non-positive, non-finite, or uses non-pixel units (e.g. "%", "em").
+ * Kept self-contained so it can be serialized into the sandboxed renderer iframe via `.toString()`.
+ */
+export function parsePixelDimension(val: string | null | undefined): number {
+  const maxDimensionTokenLength = 128;
+  const strictPixelDimensionRe =
+    /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s*(px)?$/i;
+  if (!val) return NaN;
+  const trimmed = val.trim();
+  if (!trimmed || trimmed.length > maxDimensionTokenLength) return NaN;
+  const match = strictPixelDimensionRe.exec(trimmed);
+  if (!match) return NaN;
+  const num = Number(match[1]);
+  return Number.isFinite(num) && num > 0 ? num : NaN;
+}
+
+/**
+ * Resolves fallback viewBox dimensions when an SVG lacks a viewBox attribute,
+ * preferring paired positive pixel attributes, then paired inline CSS pixel styles,
+ * and otherwise falling back cleanly to the target canvas dimensions.
+ * Accepts `parsePx` explicitly so `.toString()` remains self-contained inside the iframe.
+ */
+export function resolveFallbackViewBoxDimensions(
+  attrWidth: string | null | undefined,
+  attrHeight: string | null | undefined,
+  styleWidth: string | null | undefined,
+  styleHeight: string | null | undefined,
+  fallbackWidth: number,
+  fallbackHeight: number,
+  parsePx: (val: string | null | undefined) => number
+): { width: number; height: number } {
+  const parsedAttrW = parsePx(attrWidth);
+  const parsedAttrH = parsePx(attrHeight);
+  if (
+    Number.isFinite(parsedAttrW) &&
+    parsedAttrW > 0 &&
+    Number.isFinite(parsedAttrH) &&
+    parsedAttrH > 0
+  ) {
+    return { width: parsedAttrW, height: parsedAttrH };
+  }
+
+  const parsedStyleW = parsePx(styleWidth);
+  const parsedStyleH = parsePx(styleHeight);
+  if (
+    Number.isFinite(parsedStyleW) &&
+    parsedStyleW > 0 &&
+    Number.isFinite(parsedStyleH) &&
+    parsedStyleH > 0
+  ) {
+    return { width: parsedStyleW, height: parsedStyleH };
+  }
+
+  return { width: fallbackWidth, height: fallbackHeight };
+}

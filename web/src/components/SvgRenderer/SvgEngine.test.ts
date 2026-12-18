@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { SvgEngine } from './SvgEngine';
 import { getRendererScript } from './renderer';
 import {
+  parsePixelDimension,
+  resolveFallbackViewBoxDimensions,
+} from '@shared/cssUtils';
+import {
   MAX_CANVAS_DIMENSION,
   MAX_CANVAS_PIXELS,
 } from '@shared/dimensionUtils';
@@ -693,13 +697,21 @@ describe('getRendererScript resilience', () => {
     const isolatedGuard = new Function(
       `return (${isRendererMessage.toString()})`
     )() as typeof isRendererMessage;
+    const isolatedParsePx = new Function(
+      `return (${parsePixelDimension.toString()})`
+    )() as typeof parsePixelDimension;
+    const isolatedResolveViewBox = new Function(
+      `return (${resolveFallbackViewBoxDimensions.toString()})`
+    )() as typeof resolveFallbackViewBoxDimensions;
 
     isolatedScript(
       vi.fn(),
       isolatedGuard,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      isolatedParsePx,
+      isolatedResolveViewBox
     );
     expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
   });
@@ -722,7 +734,9 @@ describe('getRendererScript resilience', () => {
       isRendererMessage,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
     );
 
     expect(posted).toContainEqual({
@@ -757,7 +771,9 @@ describe('getRendererScript resilience', () => {
       isRendererMessage,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
     );
 
     expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
@@ -858,7 +874,9 @@ describe('getRendererScript resilience', () => {
       isRendererMessage,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
     );
 
     window.dispatchEvent(
@@ -968,7 +986,9 @@ describe('getRendererScript resilience', () => {
       isRendererMessage,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
     );
 
     window.dispatchEvent(
@@ -1050,7 +1070,9 @@ describe('getRendererScript resilience', () => {
       isRendererMessage,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
     );
 
     window.dispatchEvent(
@@ -1153,7 +1175,9 @@ describe('getRendererScript resilience', () => {
       isRendererMessage,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
     );
 
     window.dispatchEvent(
@@ -1335,13 +1359,21 @@ describe('getRendererScript resilience', () => {
       const isolatedIsMessage = new Function(
         'return (' + isRendererMessage.toString() + ')'
       )() as typeof isRendererMessage;
+      const isolatedParsePx = new Function(
+        'return (' + parsePixelDimension.toString() + ')'
+      )() as typeof parsePixelDimension;
+      const isolatedResolveViewBox = new Function(
+        'return (' + resolveFallbackViewBoxDimensions.toString() + ')'
+      )() as typeof resolveFallbackViewBoxDimensions;
 
       isolatedRenderer(
         vi.fn(),
         isolatedIsMessage,
         window.location.origin,
         MAX_CANVAS_DIMENSION,
-        MAX_CANVAS_PIXELS
+        MAX_CANVAS_PIXELS,
+        isolatedParsePx,
+        isolatedResolveViewBox
       );
 
       // Case A: Percentage attributes with explicit viewBox (e.g. rocket.svg / radar.svg)

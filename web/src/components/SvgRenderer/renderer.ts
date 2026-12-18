@@ -12,7 +12,17 @@ export function getRendererScript(
   isRendererMessage: (data: unknown) => data is RendererMessage,
   parentOrigin: string,
   maxDimension: number,
-  maxPixels: number
+  maxPixels: number,
+  parsePixelDimension: (val: string | null | undefined) => number,
+  resolveFallbackViewBoxDimensions: (
+    attrWidth: string | null | undefined,
+    attrHeight: string | null | undefined,
+    styleWidth: string | null | undefined,
+    styleHeight: string | null | undefined,
+    fallbackWidth: number,
+    fallbackHeight: number,
+    parsePx: (val: string | null | undefined) => number
+  ) => { width: number; height: number }
 ): void {
   const OPTIMAL_PROPS = [
     'fill',
@@ -75,22 +85,6 @@ export function getRendererScript(
     STRIPPED_TAGS.map((tag) => tag.toLowerCase())
   );
   const STRIPPED_TAGS_SELECTOR = STRIPPED_TAGS.join(', ');
-
-  const MAX_DIMENSION_TOKEN_LENGTH = 128;
-  const STRICT_PIXEL_DIMENSION_RE =
-    /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s*(px)?$/i;
-
-  const parsePositivePixelDimension = (
-    value: string | null | undefined
-  ): number | null => {
-    if (!value) return null;
-    const trimmed = value.trim();
-    if (!trimmed || trimmed.length > MAX_DIMENSION_TOKEN_LENGTH) return null;
-    const match = STRICT_PIXEL_DIMENSION_RE.exec(trimmed);
-    if (!match) return null;
-    const num = Number(match[1]);
-    return Number.isFinite(num) && num > 0 ? num : null;
-  };
 
   const isNamedError = (
     err: unknown,
@@ -358,34 +352,18 @@ export function getRendererScript(
         // Preserve original coordinate space when viewBox is absent before
         // overriding width/height attributes or baking preview styles.
         if (!clone.getAttribute('viewBox')?.trim()) {
-          const attrWidth = parsePositivePixelDimension(
-            clone.getAttribute('width')
-          );
-          const attrHeight = parsePositivePixelDimension(
-            clone.getAttribute('height')
-          );
-          const hasPairedAttr = attrWidth !== null && attrHeight !== null;
-
           const hasInlineStyle =
             clone instanceof HTMLElement || clone instanceof SVGElement;
-          const styleWidth = hasInlineStyle
-            ? parsePositivePixelDimension(clone.style.width)
-            : null;
-          const styleHeight = hasInlineStyle
-            ? parsePositivePixelDimension(clone.style.height)
-            : null;
-          const hasPairedStyle = styleWidth !== null && styleHeight !== null;
-
-          const vbWidth = hasPairedAttr
-            ? attrWidth
-            : hasPairedStyle
-              ? styleWidth
-              : captureCanvas.width;
-          const vbHeight = hasPairedAttr
-            ? attrHeight
-            : hasPairedStyle
-              ? styleHeight
-              : captureCanvas.height;
+          const { width: vbWidth, height: vbHeight } =
+            resolveFallbackViewBoxDimensions(
+              clone.getAttribute('width'),
+              clone.getAttribute('height'),
+              hasInlineStyle ? clone.style.width : null,
+              hasInlineStyle ? clone.style.height : null,
+              captureCanvas.width,
+              captureCanvas.height,
+              parsePixelDimension
+            );
           clone.setAttribute('viewBox', `0 0 ${vbWidth} ${vbHeight}`);
         }
 

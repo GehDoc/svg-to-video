@@ -60,6 +60,6 @@
   object-fit: contain;
 
   @media (max-width: $mobile-breakpoint) {
-    max-height: 60vh;
+    max-height: $mobile-preview-max-height;
   }
 }

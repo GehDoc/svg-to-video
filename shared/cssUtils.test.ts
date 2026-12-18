@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { isValidCssColor } from './cssUtils.js';
+import {
+  isValidCssColor,
+  parsePixelDimension,
+  resolveFallbackViewBoxDimensions,
+} from './cssUtils.js';
 
 describe('cssUtils', () => {
   it('accepts safe hex, named, and functional CSS colors', () => {
@@ -23,5 +27,63 @@ describe('cssUtils', () => {
     expect(isValidCssColor('url(javascript:alert(1))')).toBe(false);
     expect(isValidCssColor('var(--secret)')).toBe(false);
     expect(isValidCssColor(`#${'f'.repeat(64)}`)).toBe(false);
+  });
+
+  it('parses finite positive px/unitless dimensions and stays self-contained for .toString() serialization', () => {
+    const isolatedParsePx = new Function(
+      `return (${parsePixelDimension.toString()})`
+    )() as typeof parsePixelDimension;
+
+    expect(isolatedParsePx('400')).toBe(400);
+    expect(isolatedParsePx(' 200.5px ')).toBe(200.5);
+    expect(isolatedParsePx('1e2px')).toBe(100);
+    expect(isolatedParsePx('100%')).toBeNaN();
+    expect(isolatedParsePx('0')).toBeNaN();
+    expect(isolatedParsePx('-10px')).toBeNaN();
+    expect(isolatedParsePx('1e309')).toBeNaN();
+    expect(isolatedParsePx(`${'1'.repeat(129)}px`)).toBeNaN();
+  });
+
+  it('resolves paired viewBox dimensions from attributes, inline styles, or canvas fallback', () => {
+    const isolatedResolve = new Function(
+      `return (${resolveFallbackViewBoxDimensions.toString()})`
+    )() as typeof resolveFallbackViewBoxDimensions;
+
+    expect(
+      isolatedResolve(
+        '200',
+        '150px',
+        '100px',
+        '100px',
+        400,
+        400,
+        parsePixelDimension
+      )
+    ).toEqual({ width: 200, height: 150 });
+    expect(
+      isolatedResolve(
+        undefined,
+        null,
+        '200px',
+        '300px',
+        400,
+        400,
+        parsePixelDimension
+      )
+    ).toEqual({ width: 200, height: 300 });
+    expect(
+      isolatedResolve('200', '100%', '', '', 400, 400, parsePixelDimension)
+    ).toEqual({ width: 400, height: 400 });
+    expect(
+      isolatedResolve(
+        '100%',
+        '100%',
+        '',
+        '200px',
+        640,
+        360,
+        parsePixelDimension
+      )
+    ).toEqual({ width: 640, height: 360 });
   });
 });
