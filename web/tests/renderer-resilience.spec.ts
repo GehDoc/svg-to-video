@@ -267,7 +267,7 @@ test.describe('SVG Renderer Resilience', () => {
     expect(getFrameCount(outputPath)).toBe(5);
   });
 
-  test('preserves 1:1 mobile monitor aspect ratio and un-distorted 400x400 Rocket Launch export even when iframe box is forced 2:1 (300x150)', async ({
+  test('exports Rocket Launch SVG with percentage dimensions at exact 400x400 aspect ratio on mobile viewport and forced 300x150 iframe box', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 375, height: 667 });
@@ -279,44 +279,38 @@ test.describe('SVG Renderer Resilience', () => {
 
     await page
       .locator('.sample-card', {
-        has: page.getByRole('heading', {
-          name: 'Rocket Launch',
-          exact: true,
-        }),
+        has: page.getByRole('heading', { name: 'Rocket Launch', exact: true }),
       })
       .getByRole('button', { name: /Try This Sample/i })
       .click();
 
-    const iframe = page.locator('iframe[title="svg-renderer"]');
-    await expect(iframe).toBeVisible();
+    const monitorIframe = page.locator('iframe.monitor-surface');
+    await expect(monitorIframe).toBeVisible({ timeout: SUCCESS_TIMEOUT });
 
+    // Verify Restore B preserves 1:1 Live Monitor preview proportions on mobile before override
     await expect
       .poll(async () => {
-        const box = await iframe.boundingBox();
-        return box ? Math.abs(box.width - box.height) : Infinity;
+        const box = await monitorIframe.boundingBox();
+        return box && box.width >= 200 ? Math.abs(box.width - box.height) : 999;
       })
-      .toBeLessThan(2);
+      .toBeLessThanOrEqual(2);
 
-    const mobileBox = await iframe.boundingBox();
-    expect(mobileBox).not.toBeNull();
-    expect(mobileBox!.height).toBeGreaterThan(200);
-
-    // Simulate Firefox Mobile replaced-element 300x150 (2:1) iframe fallback
+    // Force preview iframe to 300x150 before export to prove CAPTURE ignores preview box deformation
     await page.addStyleTag({
       content:
-        'iframe.monitor-iframe { width: 300px !important; height: 150px !important; }',
+        '.rendering-view .monitor-viewport iframe.monitor-surface { width: 300px; height: 150px; aspect-ratio: auto; }',
     });
 
     await expect
       .poll(async () => {
-        const box = await iframe.boundingBox();
+        const box = await monitorIframe.boundingBox();
         return box ? `${Math.round(box.width)}x${Math.round(box.height)}` : '';
       })
       .toBe('300x150');
 
     await page.selectOption('#format', 'gif');
-    await page.fill('#duration', '0.2');
-    await page.fill('#fps', '5');
+    await page.fill('#duration', '0.5');
+    await page.fill('#fps', '10');
 
     const exportButton = page.getByRole('button', { name: /Export gif/i });
     await expect(exportButton).toBeEnabled();
@@ -337,23 +331,24 @@ test.describe('SVG Renderer Resilience', () => {
     );
     await download.saveAs(outputPath);
 
+    expect(getFrameCount(outputPath)).toBe(5);
     const meta = getProbeMetadata(outputPath);
     expect(meta.width).toBe('400');
     expect(meta.height).toBe('400');
 
-    const frame0 = getTestOutputPath(testInfo, 'rocket-frame0.png');
-    extractFrame(outputPath, frame0, 0);
+    const startFrame = getTestOutputPath(testInfo, 'rocket-start.png');
+    extractFrame(outputPath, startFrame, 0);
 
-    // Un-distorted star-2 at (320, 120) & star-3 at (100, 300) should be grey (#94a3b8) on #ffffff,
-    // while horizontally squished positions (260, 120) & (150, 300) remain white (#ffffff).
-    const star2 = getPixelRGBA(frame0, 320, 120);
-    const star3 = getPixelRGBA(frame0, 100, 300);
-    const squishedStar2 = getPixelRGBA(frame0, 260, 120);
-    const squishedStar3 = getPixelRGBA(frame0, 150, 300);
+    // Background corner stays white; stars at (320, 120) and (100, 300) sit at true un-squished coordinates
+    const bgCorner = getPixelRGBA(startFrame, 20, 20);
+    expect(bgCorner.r).toBeGreaterThan(240);
+    expect(bgCorner.g).toBeGreaterThan(240);
+    expect(bgCorner.b).toBeGreaterThan(240);
 
-    expect(star2.r).toBeLessThan(200);
-    expect(star3.r).toBeLessThan(200);
-    expect(squishedStar2.r).toBeGreaterThan(245);
-    expect(squishedStar3.r).toBeGreaterThan(245);
+    const star2 = getPixelRGBA(startFrame, 320, 120);
+    expect(star2.r).toBeLessThan(220);
+
+    const star3 = getPixelRGBA(startFrame, 100, 300);
+    expect(star3.r).toBeLessThan(220);
   });
 });

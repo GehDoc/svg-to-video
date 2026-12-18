@@ -43,16 +43,16 @@ export const RendererMonitor = ({
       ? height
       : 0;
   const hasDimensions = resolvedWidth > 0 && resolvedHeight > 0;
+  const rawRatio = hasDimensions ? resolvedWidth / resolvedHeight : 1;
+  const safeRatio = Number.isFinite(rawRatio) && rawRatio > 0 ? rawRatio : 1;
   const viewportStyle = {
     '--monitor-bg': backgroundColor || 'var(--bg)',
-    '--monitor-w': `${resolvedWidth}px`,
-    '--monitor-h': `${resolvedHeight}px`,
+    '--monitor-w': `${hasDimensions ? resolvedWidth : 0}px`,
+    '--monitor-h': `${hasDimensions ? resolvedHeight : 0}px`,
     '--monitor-aspect': hasDimensions
       ? `${resolvedWidth} / ${resolvedHeight}`
       : '1',
-    '--monitor-ratio': hasDimensions
-      ? `${resolvedWidth / resolvedHeight}`
-      : '1',
+    '--monitor-ratio': `${safeRatio}`,
   } as CSSProperties;
 
   return (

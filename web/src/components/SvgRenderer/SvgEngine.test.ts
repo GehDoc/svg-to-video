@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { SvgEngine } from './SvgEngine';
 import { getRendererScript } from './renderer';
 import {
+  parsePixelDimension,
+  resolveFallbackViewBoxDimensions,
+} from '@shared/cssUtils';
+import {
   MAX_CANVAS_DIMENSION,
   MAX_CANVAS_PIXELS,
 } from '@shared/dimensionUtils';
@@ -283,7 +287,7 @@ describe('SvgEngine', () => {
     engine.dispose();
   });
 
-  test('closes and rejects CAPTURE_RESULT ImageBitmap whose dimensions do not match target', async () => {
+  test('closes and rejects direct CAPTURE_RESULT ImageBitmap when dimensions mismatch targetWidth x targetHeight', async () => {
     const engine = new SvgEngine(5000);
     const { iframe, contentWindow } = createMockIframe();
     const unmount = engine.mountIframe(iframe);
@@ -335,7 +339,7 @@ describe('SvgEngine', () => {
       400,
       400
     );
-    await expect(engine.capture('high-fidelity', false)).rejects.toThrow(
+    await expect(engine.capture('optimal', false)).rejects.toThrow(
       'Captured SVG frame dimensions 300x150 do not match target 400x400.'
     );
     expect(mismatchedBitmap.close).toHaveBeenCalledTimes(1);
@@ -625,10 +629,7 @@ describe('SvgEngine', () => {
 });
 
 describe('getRendererScript resilience', () => {
-  const registeredListeners: Array<{
-    type: string;
-    listener: EventListenerOrEventListenerObject;
-  }> = [];
+  const registeredMessageListeners: EventListenerOrEventListenerObject[] = [];
   const originalParentDescriptor = Object.getOwnPropertyDescriptor(
     window,
     'parent'
@@ -648,8 +649,8 @@ describe('getRendererScript resilience', () => {
         listener: EventListenerOrEventListenerObject,
         options?: boolean | AddEventListenerOptions
       ) => {
-        if (type === 'message' || type === 'resize' || type === 'pagehide') {
-          registeredListeners.push({ type, listener });
+        if (type === 'message') {
+          registeredMessageListeners.push(listener);
         }
         return origAddEventListener(type, listener, options);
       }
@@ -657,10 +658,9 @@ describe('getRendererScript resilience', () => {
   });
 
   afterEach(() => {
-    window.dispatchEvent(new Event('pagehide'));
-    while (registeredListeners.length > 0) {
-      const entry = registeredListeners.pop()!;
-      window.removeEventListener(entry.type, entry.listener);
+    while (registeredMessageListeners.length > 0) {
+      const listener = registeredMessageListeners.pop()!;
+      window.removeEventListener('message', listener);
     }
     if (originalParentDescriptor) {
       Object.defineProperty(window, 'parent', originalParentDescriptor);
@@ -697,13 +697,21 @@ describe('getRendererScript resilience', () => {
     const isolatedGuard = new Function(
       `return (${isRendererMessage.toString()})`
     )() as typeof isRendererMessage;
+    const isolatedParsePx = new Function(
+      `return (${parsePixelDimension.toString()})`
+    )() as typeof parsePixelDimension;
+    const isolatedResolveViewBox = new Function(
+      `return (${resolveFallbackViewBoxDimensions.toString()})`
+    )() as typeof resolveFallbackViewBoxDimensions;
 
     isolatedScript(
       vi.fn(),
       isolatedGuard,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      isolatedParsePx,
+      isolatedResolveViewBox
     );
     expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
   });
@@ -726,7 +734,9 @@ describe('getRendererScript resilience', () => {
       isRendererMessage,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
     );
 
     expect(posted).toContainEqual({
@@ -761,7 +771,9 @@ describe('getRendererScript resilience', () => {
       isRendererMessage,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
     );
 
     expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
@@ -862,7 +874,9 @@ describe('getRendererScript resilience', () => {
       isRendererMessage,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
     );
 
     window.dispatchEvent(
@@ -972,7 +986,9 @@ describe('getRendererScript resilience', () => {
       isRendererMessage,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
     );
 
     window.dispatchEvent(
@@ -1054,7 +1070,9 @@ describe('getRendererScript resilience', () => {
       isRendererMessage,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
     );
 
     window.dispatchEvent(
@@ -1157,7 +1175,9 @@ describe('getRendererScript resilience', () => {
       isRendererMessage,
       window.location.origin,
       MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
     );
 
     window.dispatchEvent(
@@ -1209,10 +1229,47 @@ describe('getRendererScript resilience', () => {
     expect(zeroBitmap.close).toHaveBeenCalledTimes(1);
   });
 
-  test('scales #svg-container proportionally for preview and falls back to transform none when viewport is 0x0', async () => {
+  test('pins explicit XML attributes, CSS dimensions, img dimensions, and fallback viewBox inside serialized CAPTURE output via new Function isolation', async () => {
     document.body.innerHTML =
       '<div id="svg-container"></div><canvas id="capture-canvas"></canvas>';
-    const container = document.getElementById('svg-container') as HTMLElement;
+
+    const mockBitmap = {
+      width: 400,
+      height: 400,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(mockBitmap));
+
+    let currentBlob: Blob | null = null;
+    URL.createObjectURL = vi.fn((obj: Blob | MediaSource) => {
+      if (obj instanceof Blob) {
+        currentBlob = obj;
+      }
+      return 'blob:mock-frame';
+    });
+    URL.revokeObjectURL = vi.fn();
+
+    let lastImgSize: { width: number; height: number } | null = null;
+    class MockImage {
+      width = 0;
+      height = 0;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      set src(_val: string) {
+        lastImgSize = { width: this.width, height: this.height };
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal('Image', MockImage);
+
+    const mockCtx = {
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockCtx
+    );
 
     const posted: unknown[] = [];
     const mockParent = {
@@ -1229,44 +1286,24 @@ describe('getRendererScript resilience', () => {
       configurable: true,
     });
 
-    let clientW = 0;
-    let clientH = 0;
-    const origClientW = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      'clientWidth'
-    );
-    const origClientH = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      'clientHeight'
-    );
-    Object.defineProperty(document.documentElement, 'clientWidth', {
-      configurable: true,
-      get: () => clientW,
-    });
-    Object.defineProperty(document.documentElement, 'clientHeight', {
-      configurable: true,
-      get: () => clientH,
-    });
+    const addListenerSpy = vi.spyOn(window, 'addEventListener');
 
-    try {
-      getRendererScript(
-        vi.fn(),
-        isRendererMessage,
-        window.location.origin,
-        MAX_CANVAS_DIMENSION,
-        MAX_CANVAS_PIXELS
-      );
-
-      // 1. JSDOM default 0x0 viewport falls back to transform: none
+    let nextRequestId = 1;
+    const captureSerializedSvg = async (
+      svgMarkup: string,
+      method: 'optimal' | 'high-fidelity' = 'optimal'
+    ) => {
+      currentBlob = null;
+      lastImgSize = null;
+      const loadId = nextRequestId++;
       window.dispatchEvent(
         new MessageEvent('message', {
           data: {
             type: 'LOAD_SOURCE',
-            requestId: 1,
+            requestId: loadId,
             payload: {
               formatId: 'svg',
-              content:
-                '<svg viewBox="0 0 400 400" width="100%" height="100%"/>',
+              content: svgMarkup,
               width: 400,
               height: 400,
               timeMs: 0,
@@ -1277,190 +1314,128 @@ describe('getRendererScript resilience', () => {
         })
       );
       await vi.waitFor(() => {
-        expect(posted).toContainEqual({ type: 'READY', requestId: 1 });
+        expect(posted).toContainEqual({ type: 'READY', requestId: loadId });
       });
-      expect(container.style.width).toBe('400px');
-      expect(container.style.height).toBe('400px');
-      expect(container.style.transform).toBe('none');
 
-      // 2. Asymmetric 300x150 viewport scales uniformly to 0.375
-      clientW = 300;
-      clientH = 150;
-      window.dispatchEvent(new Event('resize'));
-      expect(container.style.transform).toBe('scale(0.375)');
-      // Layout dimensions remain pinned at 400x400
-      expect(container.style.width).toBe('400px');
-      expect(container.style.height).toBe('400px');
-    } finally {
-      if (origClientW) {
-        Object.defineProperty(
-          HTMLElement.prototype,
-          'clientWidth',
-          origClientW
-        );
-      } else {
-        delete (
-          document.documentElement as unknown as { clientWidth?: unknown }
-        ).clientWidth;
-      }
-      if (origClientH) {
-        Object.defineProperty(
-          HTMLElement.prototype,
-          'clientHeight',
-          origClientH
-        );
-      } else {
-        delete (
-          document.documentElement as unknown as { clientHeight?: unknown }
-        ).clientHeight;
-      }
-    }
-  });
-
-  test('pins serialized <svg> dimensions to captureCanvas bounds even when computed/author styles are asymmetric', async () => {
-    document.body.innerHTML =
-      '<div id="svg-container"></div><canvas id="capture-canvas"></canvas>';
-
-    const serializedBlobs: Blob[] = [];
-    URL.createObjectURL = vi.fn((obj: Blob | MediaSource) => {
-      if (obj instanceof Blob) {
-        serializedBlobs.push(obj);
-      }
-      return 'blob:mock-frame';
-    });
-    URL.revokeObjectURL = vi.fn();
-
-    class MockImage {
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      onabort: (() => void) | null = null;
-      set src(_val: string) {
-        queueMicrotask(() => this.onload?.());
-      }
-    }
-    vi.stubGlobal('Image', MockImage);
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn().mockResolvedValue({ width: 400, height: 400, close: vi.fn() })
-    );
-
-    const mockCtx = {
-      clearRect: vi.fn(),
-      drawImage: vi.fn(),
-    } as unknown as CanvasRenderingContext2D;
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-      mockCtx
-    );
-
-    const origGetComputedStyle = window.getComputedStyle.bind(window);
-    vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element) => {
-      const base = origGetComputedStyle(el);
-      if (el.tagName.toLowerCase() === 'svg') {
-        const extraProps = ['width', 'height'].filter(
-          (p) => !Array.from(base).includes(p)
-        );
-        const totalLength = base.length + extraProps.length;
-        return new Proxy(base, {
-          get(target, prop) {
-            if (prop === 'length') return totalLength;
-            if (typeof prop === 'string' && /^\d+$/.test(prop)) {
-              const idx = Number(prop);
-              return idx < base.length
-                ? target[idx]
-                : extraProps[idx - base.length];
-            }
-            if (prop === 'getPropertyValue') {
-              return (name: string) => {
-                if (name === 'width') return '300px';
-                if (name === 'height') return '150px';
-                return target.getPropertyValue(name);
-              };
-            }
-            const val = Reflect.get(target, prop, target);
-            return typeof val === 'function' ? val.bind(target) : val;
+      const captureId = nextRequestId++;
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            type: 'CAPTURE',
+            requestId: captureId,
+            payload: {
+              method,
+              transparent: false,
+              forcePixels: false,
+            },
           },
-        });
-      }
-      return base;
-    });
-
-    const posted: unknown[] = [];
-    const mockParent = {
-      postMessage: vi.fn((msg: unknown) => {
-        posted.push(msg);
-      }),
-    };
-    Object.defineProperty(window, 'parent', {
-      value: mockParent,
-      configurable: true,
-    });
-    Object.defineProperty(document, 'hidden', {
-      value: true,
-      configurable: true,
-    });
-
-    getRendererScript(
-      vi.fn(),
-      isRendererMessage,
-      window.location.origin,
-      MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS
-    );
-
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: {
-          type: 'LOAD_SOURCE',
-          requestId: 1,
-          payload: {
-            formatId: 'svg',
-            content:
-              '<svg viewBox="0 0 400 400" width="100%" height="100%" style="width: 300px !important; height: 150px !important;"><circle cx="200" cy="200" r="50"/></svg>',
-            width: 400,
-            height: 400,
-            timeMs: 0,
-          },
-        },
-        origin: window.location.origin,
-        source: mockParent as unknown as Window,
-      })
-    );
-    await vi.waitFor(() => {
-      expect(posted).toContainEqual({ type: 'READY', requestId: 1 });
-    });
-
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: {
-          type: 'CAPTURE',
-          requestId: 2,
-          payload: {
-            method: 'high-fidelity',
-            transparent: false,
-            forcePixels: false,
-          },
-        },
-        origin: window.location.origin,
-        source: mockParent as unknown as Window,
-      })
-    );
-
-    await vi.waitFor(() => {
-      expect(posted).toContainEqual(
-        expect.objectContaining({ type: 'CAPTURE_RESULT', requestId: 2 })
+          origin: window.location.origin,
+          source: mockParent as unknown as Window,
+        })
       );
-    });
+      await vi.waitFor(() => {
+        expect(posted).toContainEqual(
+          expect.objectContaining({
+            type: 'CAPTURE_RESULT',
+            requestId: captureId,
+          })
+        );
+      });
 
-    expect(serializedBlobs).toHaveLength(1);
-    const serializedSvg = await serializedBlobs[0].text();
-    const parsedDoc = new DOMParser().parseFromString(
-      serializedSvg,
-      'image/svg+xml'
-    );
-    const rootSvg = parsedDoc.documentElement;
-    expect(rootSvg.style.getPropertyValue('width')).toBe('400px');
-    expect(rootSvg.style.getPropertyValue('height')).toBe('400px');
-    expect(rootSvg.style.getPropertyPriority('width')).toBe('important');
-    expect(rootSvg.style.getPropertyPriority('height')).toBe('important');
+      expect(currentBlob).not.toBeNull();
+      const xmlText = await (currentBlob as unknown as Blob).text();
+      const root = new DOMParser().parseFromString(
+        xmlText,
+        'image/svg+xml'
+      ).documentElement;
+      return { root, recordedImgSize: lastImgSize };
+    };
+
+    try {
+      // Execute serialized function body through new Function to verify zero external closure deps
+      const isolatedRenderer = new Function(
+        'return (' + getRendererScript.toString() + ')'
+      )() as typeof getRendererScript;
+      const isolatedIsMessage = new Function(
+        'return (' + isRendererMessage.toString() + ')'
+      )() as typeof isRendererMessage;
+      const isolatedParsePx = new Function(
+        'return (' + parsePixelDimension.toString() + ')'
+      )() as typeof parsePixelDimension;
+      const isolatedResolveViewBox = new Function(
+        'return (' + resolveFallbackViewBoxDimensions.toString() + ')'
+      )() as typeof resolveFallbackViewBoxDimensions;
+
+      isolatedRenderer(
+        vi.fn(),
+        isolatedIsMessage,
+        window.location.origin,
+        MAX_CANVAS_DIMENSION,
+        MAX_CANVAS_PIXELS,
+        isolatedParsePx,
+        isolatedResolveViewBox
+      );
+
+      // Case A: Percentage attributes with explicit viewBox (e.g. rocket.svg / radar.svg)
+      const pctRes = await captureSerializedSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="100%" height="100%"><circle cx="200" cy="200" r="50" /></svg>'
+      );
+      expect(pctRes.root.getAttribute('width')).toBe('400');
+      expect(pctRes.root.getAttribute('height')).toBe('400');
+      expect(pctRes.root.getAttribute('viewBox')).toBe('0 0 400 400');
+      expect(pctRes.root.getAttribute('style')).toContain(
+        'width: 400px !important'
+      );
+      expect(pctRes.root.getAttribute('style')).toContain(
+        'height: 400px !important'
+      );
+      expect(pctRes.recordedImgSize).toEqual({ width: 400, height: 400 });
+
+      // Case B: Missing viewBox with paired positive XML attributes
+      const attrNoVb = await captureSerializedSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" /></svg>'
+      );
+      expect(attrNoVb.root.getAttribute('viewBox')).toBe('0 0 200 200');
+      expect(attrNoVb.root.getAttribute('width')).toBe('400');
+      expect(attrNoVb.root.getAttribute('height')).toBe('400');
+
+      // Case C: Missing viewBox with inline CSS pixel dimensions
+      const styleNoVb = await captureSerializedSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" style="width: 200px; height: 200px"><rect width="200" height="200" /></svg>'
+      );
+      expect(styleNoVb.root.getAttribute('viewBox')).toBe('0 0 200 200');
+      expect(styleNoVb.root.getAttribute('width')).toBe('400');
+      expect(styleNoVb.root.getAttribute('height')).toBe('400');
+      expect(styleNoVb.root.getAttribute('style')).toContain(
+        'width: 400px !important'
+      );
+
+      // Case D: Partial pixel/percentage dimensions fallback cleanly without mixing
+      const partialNoVb = await captureSerializedSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100%"><rect width="200" height="200" /></svg>'
+      );
+      expect(partialNoVb.root.getAttribute('viewBox')).toBe('0 0 400 400');
+      expect(partialNoVb.root.getAttribute('width')).toBe('400');
+      expect(partialNoVb.root.getAttribute('height')).toBe('400');
+
+      // Case E: high-fidelity mode with deformed preview CSS style still pins 400x400 !important
+      const hfRes = await captureSerializedSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="100%" height="100%" style="width: 300px; height: 150px"><circle cx="200" cy="200" r="50" /></svg>',
+        'high-fidelity'
+      );
+      expect(hfRes.root.getAttribute('width')).toBe('400');
+      expect(hfRes.root.getAttribute('height')).toBe('400');
+      expect(hfRes.root.getAttribute('style')).toContain(
+        'width: 400px !important'
+      );
+      expect(hfRes.root.getAttribute('style')).toContain(
+        'height: 400px !important'
+      );
+    } finally {
+      for (const [type, listener] of addListenerSpy.mock.calls) {
+        window.removeEventListener(type, listener);
+      }
+      addListenerSpy.mockRestore();
+    }
   });
 });

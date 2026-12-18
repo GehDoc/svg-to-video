@@ -12,7 +12,17 @@ export function getRendererScript(
   isRendererMessage: (data: unknown) => data is RendererMessage,
   parentOrigin: string,
   maxDimension: number,
-  maxPixels: number
+  maxPixels: number,
+  parsePixelDimension: (val: string | null | undefined) => number,
+  resolveFallbackViewBoxDimensions: (
+    attrWidth: string | null | undefined,
+    attrHeight: string | null | undefined,
+    styleWidth: string | null | undefined,
+    styleHeight: string | null | undefined,
+    fallbackWidth: number,
+    fallbackHeight: number,
+    parsePx: (val: string | null | undefined) => number
+  ) => { width: number; height: number }
 ): void {
   const OPTIMAL_PROPS = [
     'fill',
@@ -140,23 +150,6 @@ export function getRendererScript(
   let isReady = false;
   let activeLoadToken = 0;
 
-  const fitPreview = () => {
-    const vw = document.documentElement?.clientWidth ?? 0;
-    const vh = document.documentElement?.clientHeight ?? 0;
-    const w = captureCanvas.width;
-    const h = captureCanvas.height;
-    const scale =
-      vw > 0 && vh > 0 && w > 0 && h > 0 ? Math.min(1, vw / w, vh / h) : 1;
-    svgContainer.style.transform = scale < 1 ? `scale(${scale})` : 'none';
-  };
-
-  window.addEventListener('resize', fitPreview);
-  const handlePageHide = () => {
-    window.removeEventListener('resize', fitPreview);
-    window.removeEventListener('pagehide', handlePageHide);
-  };
-  window.addEventListener('pagehide', handlePageHide);
-
   /**
    * Yield one browser render tick without hanging when the tab is hidden or
    * occluded (where requestAnimationFrame is suspended/throttled).
@@ -241,7 +234,6 @@ export function getRendererScript(
     svgContainer.style.backgroundColor = 'transparent';
     captureCanvas.width = normWidth;
     captureCanvas.height = normHeight;
-    fitPreview();
 
     if (
       captureCanvas.width !== normWidth ||
@@ -357,6 +349,24 @@ export function getRendererScript(
         }
         const clone = cloneNode as HTMLElement | SVGElement;
 
+        // Preserve original coordinate space when viewBox is absent before
+        // overriding width/height attributes or baking preview styles.
+        if (!clone.getAttribute('viewBox')?.trim()) {
+          const hasInlineStyle =
+            clone instanceof HTMLElement || clone instanceof SVGElement;
+          const { width: vbWidth, height: vbHeight } =
+            resolveFallbackViewBoxDimensions(
+              clone.getAttribute('width'),
+              clone.getAttribute('height'),
+              hasInlineStyle ? clone.style.width : null,
+              hasInlineStyle ? clone.style.height : null,
+              captureCanvas.width,
+              captureCanvas.height,
+              parsePixelDimension
+            );
+          clone.setAttribute('viewBox', `0 0 ${vbWidth} ${vbHeight}`);
+        }
+
         // 2. MAP ELEMENTS BETWEEN ORIGINAL AND CLONE
         // We use a flat list to avoid recursion and index mismatches
         const svgElements = [svg, ...Array.from(svg.querySelectorAll('*'))];
@@ -413,6 +423,12 @@ export function getRendererScript(
         const cleanupTags = clone.querySelectorAll(STRIPPED_TAGS_SELECTOR);
         cleanupTags.forEach((tag) => tag.remove());
 
+        // 5. SERIALIZE AND DRAW TO CANVAS
+        // Pin explicit pixel XML attributes and CSS dimensions so off-DOM
+        // Image rasterization matches captureCanvas instead of browser defaults
+        // (e.g. 300x150 on Firefox Mobile or 150x150 on Chromium for width="100%").
+        clone.setAttribute('width', String(captureCanvas.width));
+        clone.setAttribute('height', String(captureCanvas.height));
         if (clone instanceof HTMLElement || clone instanceof SVGElement) {
           clone.style.setProperty(
             'width',
@@ -426,13 +442,14 @@ export function getRendererScript(
           );
         }
 
-        // 5. SERIALIZE AND DRAW TO CANVAS
         const svgData = new XMLSerializer().serializeToString(clone);
         const svgBlob = new Blob([svgData], {
           type: 'image/svg+xml;charset=utf-8',
         });
         const url = URL.createObjectURL(svgBlob);
         const img = new Image();
+        img.width = captureCanvas.width;
+        img.height = captureCanvas.height;
 
         try {
           await new Promise<void>((resolve, reject) => {

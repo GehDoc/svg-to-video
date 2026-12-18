@@ -1,4 +1,7 @@
+import { parsePixelDimension } from './cssUtils.js';
 import { DEFAULT_FALLBACK_DIMENSIONS } from './dimensionUtils.js';
+
+export { parsePixelDimension };
 
 /**
  * Utility to analyze SVG content and detect its animation duration.
@@ -257,22 +260,6 @@ export interface ParsedSvgDimensions {
 
 const MAX_DIMENSION_TOKEN_LENGTH = 128;
 const STRICT_NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-const STRICT_PIXEL_DIMENSION_RE =
-  /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s*(px)?$/i;
-
-/**
- * Parses an SVG dimension attribute value (e.g. "100", "100px") into a positive finite pixel number.
- * Returns NaN if the value is missing, non-positive, non-finite, or uses relative/non-pixel units (e.g. "%", "em", "pt").
- */
-export function parsePixelDimension(val: string | null): number {
-  if (!val) return NaN;
-  const trimmed = val.trim();
-  if (!trimmed || trimmed.length > MAX_DIMENSION_TOKEN_LENGTH) return NaN;
-  const match = trimmed.match(STRICT_PIXEL_DIMENSION_RE);
-  if (!match) return NaN;
-  const num = parseFloat(match[1]);
-  return Number.isFinite(num) && num > 0 ? num : NaN;
-}
 
 function stripCssCommentsLinear(css: string): string {
   let result = '';

@@ -1,5 +1,9 @@
 import { seekAnimations } from '@shared/animation-engine';
 import {
+  parsePixelDimension,
+  resolveFallbackViewBoxDimensions,
+} from '@shared/cssUtils';
+import {
   assertCanvasDimensions,
   MAX_CANVAS_DIMENSION,
   MAX_CANVAS_PIXELS,
@@ -62,7 +66,7 @@ export class SvgEngine implements AnimationRendererHandle {
     this.preferPixelTransfer = false;
 
     const parentOrigin = window.location.origin;
-    const rendererScript = `(${getRendererScript.toString()})(window.seekAnimations, ${isRendererMessage.toString()}, ${JSON.stringify(parentOrigin)}, ${MAX_CANVAS_DIMENSION}, ${MAX_CANVAS_PIXELS});`;
+    const rendererScript = `(${getRendererScript.toString()})(window.seekAnimations, ${isRendererMessage.toString()}, ${JSON.stringify(parentOrigin)}, ${MAX_CANVAS_DIMENSION}, ${MAX_CANVAS_PIXELS}, ${parsePixelDimension.toString()}, ${resolveFallbackViewBoxDimensions.toString()});`;
     const html = rendererTemplate.replace(
       '// RENDERER_SCRIPT_PLACEHOLDER',
       () => `
@@ -475,6 +479,22 @@ export class SvgEngine implements AnimationRendererHandle {
               `Captured SVG frame dimensions ${bitmap.width}x${bitmap.height} do not match target ${this.targetWidth}x${this.targetHeight}.`
             );
           }
+        }
+        if (
+          this.disposed ||
+          this.lifecycleController.signal.aborted ||
+          mountSignal?.aborted
+        ) {
+          try {
+            bitmap.close();
+          } catch {
+            /* ignored */
+          }
+          throw new Error(
+            this.disposed
+              ? 'SvgEngine has been disposed.'
+              : 'SVG renderer operation aborted.'
+          );
         }
         return bitmap;
       }

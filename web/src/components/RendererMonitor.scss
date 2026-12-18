@@ -53,9 +53,9 @@
     width: min(
       var(--monitor-w, 0px),
       100%,
-      calc(60vh * var(--monitor-ratio, 1))
+      calc(#{$mobile-preview-max-height} * var(--monitor-ratio, 1))
     );
-    max-height: 60vh;
+    max-height: $mobile-preview-max-height;
   }
 }
 

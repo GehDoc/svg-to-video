@@ -10,6 +10,9 @@ const isProd = process.env.NODE_ENV === 'production';
 const nextConfig = {
   // Disables automatic AGENTS.md generation and updates
   agentRules: false,
+  experimental: {
+    agentUpgrade: false,
+  },
   // Disable Next.js UI in development to avoid conflicts
   devIndicators: false,
   // Required for GitHub Pages project site deployment
