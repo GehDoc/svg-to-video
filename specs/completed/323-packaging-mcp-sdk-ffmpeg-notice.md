@@ -1,7 +1,7 @@
 # Spec: 323 - Runtime MCP SDK Dependency & Docker FFmpeg GPLv3 Licensing Notice
 
 **GitHub Issue**: [#323](https://github.com/GehDoc/svg-to-video/issues/323)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -155,3 +155,4 @@ _Reviewed by: N/A — packaging, licensing notices, documentation, and test/CI c
 - _2026-12-18: Initial spec created for GitHub Issue #323 and updated with Principal DevEx & Packaging Engineer subagent review (`64881523-90e5-43f4-b025-61b73ceba621`) recommendations._
 - _2026-12-18: Implemented Issue #323 fixes, verified `npm run check:fast`, `npm run test:pack`, `npm run test:unit`, `npm run test:mcp`, and local Docker build/MCP/notice smoke tests, completed Subagent PR Review (`62bf9294-7f18-429b-a4e0-b3f4bd58a824`), and transitioned status to `🟡 To be reviewed`._
 - _2026-12-18: Added multi-stage `mwader/static-ffmpeg:7.1@sha256:...` digest pin in `Dockerfile` (for Dependabot updates & traceability) and simplified `THIRD_PARTY_NOTICES.md` / `CONTRIBUTING.md` + `docs/ARCHITECTURE.md` per PR (`62bf9294-7f18-429b-a4e0-b3f4bd58a824`), Documentation (`6bf6501b-1894-43af-9e14-e3b703e18b2f`), and Licensing Compliance (`53f1d941-af36-4daf-ac42-2cb4252db6ab`) reviews._
+- _2026-12-18: Bumped version to `0.49.7` and archived spec to `specs/completed/` upon developer approval._
