@@ -34,18 +34,25 @@ export const RendererMonitor = ({
     );
   }
 
-  const resolvedWidth = width || 0;
-  const resolvedHeight = height || 0;
+  const resolvedWidth =
+    typeof width === 'number' && Number.isFinite(width) && width > 0
+      ? width
+      : 0;
+  const resolvedHeight =
+    typeof height === 'number' && Number.isFinite(height) && height > 0
+      ? height
+      : 0;
   const hasDimensions = resolvedWidth > 0 && resolvedHeight > 0;
+  const rawRatio = hasDimensions ? resolvedWidth / resolvedHeight : 1;
+  const safeRatio = Number.isFinite(rawRatio) && rawRatio > 0 ? rawRatio : 1;
   const viewportStyle = {
     '--monitor-bg': backgroundColor || 'var(--bg)',
-    '--monitor-w': `${resolvedWidth}px`,
+    '--monitor-w': `${hasDimensions ? resolvedWidth : 0}px`,
+    '--monitor-h': `${hasDimensions ? resolvedHeight : 0}px`,
     '--monitor-aspect': hasDimensions
       ? `${resolvedWidth} / ${resolvedHeight}`
       : '1',
-    '--monitor-ratio': hasDimensions
-      ? `${resolvedWidth / resolvedHeight}`
-      : '1',
+    '--monitor-ratio': `${safeRatio}`,
   } as CSSProperties;
 
   return (

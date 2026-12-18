@@ -76,6 +76,22 @@ export function getRendererScript(
   );
   const STRIPPED_TAGS_SELECTOR = STRIPPED_TAGS.join(', ');
 
+  const MAX_DIMENSION_TOKEN_LENGTH = 128;
+  const STRICT_PIXEL_DIMENSION_RE =
+    /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s*(px)?$/i;
+
+  const parsePositivePixelDimension = (
+    value: string | null | undefined
+  ): number | null => {
+    if (!value) return null;
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.length > MAX_DIMENSION_TOKEN_LENGTH) return null;
+    const match = STRICT_PIXEL_DIMENSION_RE.exec(trimmed);
+    if (!match) return null;
+    const num = Number(match[1]);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  };
+
   const isNamedError = (
     err: unknown,
     expectedName: string
@@ -339,6 +355,40 @@ export function getRendererScript(
         }
         const clone = cloneNode as HTMLElement | SVGElement;
 
+        // Preserve original coordinate space when viewBox is absent before
+        // overriding width/height attributes or baking preview styles.
+        if (!clone.getAttribute('viewBox')?.trim()) {
+          const attrWidth = parsePositivePixelDimension(
+            clone.getAttribute('width')
+          );
+          const attrHeight = parsePositivePixelDimension(
+            clone.getAttribute('height')
+          );
+          const hasPairedAttr = attrWidth !== null && attrHeight !== null;
+
+          const hasInlineStyle =
+            clone instanceof HTMLElement || clone instanceof SVGElement;
+          const styleWidth = hasInlineStyle
+            ? parsePositivePixelDimension(clone.style.width)
+            : null;
+          const styleHeight = hasInlineStyle
+            ? parsePositivePixelDimension(clone.style.height)
+            : null;
+          const hasPairedStyle = styleWidth !== null && styleHeight !== null;
+
+          const vbWidth = hasPairedAttr
+            ? attrWidth
+            : hasPairedStyle
+              ? styleWidth
+              : captureCanvas.width;
+          const vbHeight = hasPairedAttr
+            ? attrHeight
+            : hasPairedStyle
+              ? styleHeight
+              : captureCanvas.height;
+          clone.setAttribute('viewBox', `0 0 ${vbWidth} ${vbHeight}`);
+        }
+
         // 2. MAP ELEMENTS BETWEEN ORIGINAL AND CLONE
         // We use a flat list to avoid recursion and index mismatches
         const svgElements = [svg, ...Array.from(svg.querySelectorAll('*'))];
@@ -396,12 +446,32 @@ export function getRendererScript(
         cleanupTags.forEach((tag) => tag.remove());
 
         // 5. SERIALIZE AND DRAW TO CANVAS
+        // Pin explicit pixel XML attributes and CSS dimensions so off-DOM
+        // Image rasterization matches captureCanvas instead of browser defaults
+        // (e.g. 300x150 on Firefox Mobile or 150x150 on Chromium for width="100%").
+        clone.setAttribute('width', String(captureCanvas.width));
+        clone.setAttribute('height', String(captureCanvas.height));
+        if (clone instanceof HTMLElement || clone instanceof SVGElement) {
+          clone.style.setProperty(
+            'width',
+            `${captureCanvas.width}px`,
+            'important'
+          );
+          clone.style.setProperty(
+            'height',
+            `${captureCanvas.height}px`,
+            'important'
+          );
+        }
+
         const svgData = new XMLSerializer().serializeToString(clone);
         const svgBlob = new Blob([svgData], {
           type: 'image/svg+xml;charset=utf-8',
         });
         const url = URL.createObjectURL(svgBlob);
         const img = new Image();
+        img.width = captureCanvas.width;
+        img.height = captureCanvas.height;
 
         try {
           await new Promise<void>((resolve, reject) => {

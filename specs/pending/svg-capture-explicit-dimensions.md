@@ -1,7 +1,7 @@
 # Spec: Set Explicit Pixel Attributes on Captured SVG Clones
 
 **GitHub Issue**: None (follow-up after Firefox Mobile device diagnostic on `v0.49.5`)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -61,31 +61,33 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`bc243385-7996-4acd-bd0e-09d
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Commit spec as second commit on branch, push, and open draft PR via `gh pr create`
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`) — including confirmation on Restore A (`SvgEngine.ts`) and Restore B (`RendererMonitor.tsx` + `RenderingView.scss`)
-- [ ] **Core Fix (`SvgRenderer/renderer.ts`)**
-  - [ ] Inside `getRendererScript`, add self-contained `parsePositivePixelDimension` helper and synthesize missing `viewBox` from paired XML attributes → inline `style` → `captureCanvas` fallback
-  - [ ] Set `clone.setAttribute('width', ...)` and `clone.setAttribute('height', ...)` plus `clone.style.setProperty('width'/'height', ..., 'important')` (guarded by `HTMLElement | SVGElement`)
-  - [ ] Set `img.width = captureCanvas.width` and `img.height = captureCanvas.height` before `img.src = url`
-- [ ] **Proposed Restorations from PR #321 (if approved at kickoff)**
-  - [ ] Restore A: Add `targetWidth × targetHeight` parity check (closing mismatched `ImageBitmap`) on direct `CAPTURE_RESULT` in `web/src/components/SvgRenderer/SvgEngine.ts`
-  - [ ] Restore B: Sanitize `width`/`height` (emitting `0px` for both `--monitor-w`/`--monitor-h` when `!hasDimensions`) in `web/src/components/RendererMonitor.tsx`, and add container-query paired `width` + `height` sizing in `web/src/components/RenderingView.scss`
-- [ ] **Regression Tests**
-  - [ ] Add unit tests in `web/src/components/SvgRenderer/SvgEngine.test.ts` verifying: (a) serialized `<svg>` with `width="100%" height="100%"` gets `width="400"` / `height="400"` XML attributes, `!important` CSS dimensions, and `img.width`/`img.height = 400` (executed via `new Function(...)` isolation), (b) SVGs without `viewBox` (`<svg width="200" height="200">` and `<svg style="width: 200px; height: 200px">`) exported at `400×400` synthesize `viewBox="0 0 200 200"` + `width="400" height="400"`, while partial `<svg width="200" height="100%">` falls back to `viewBox="0 0 400 400"`, and (c) mismatched `CAPTURE_RESULT` `ImageBitmap` rejection + `.close()` (if Restore A approved)
-  - [ ] Add `--monitor-h` / non-finite / partial-invalid sanitization tests in `web/src/components/RendererMonitor.test.tsx` (if Restore B approved)
-  - [ ] Add Playwright E2E regression test in `web/tests/renderer-resilience.spec.ts` verifying `rocket-launch` (exported as fast `gif`, `0.5s` @ `10fps`) produces `400×400` with un-distorted `star-1` `(80, 100)` / `star-2` `(320, 120)` pixel coordinates on mobile viewport (`375×667`) and under a forced `300×150` `<iframe>` override
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Audit `docs/ARCHITECTURE.md` (document explicit XML `width`/`height` + fallback `viewBox` pinning in `Bake & Clean` serialization)
-  - [ ] Audit `docs/SECURITY.md`, `README.md`, `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json`, `mcp.json`
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] State atomicity, CSS hygiene (zero `!important` in React/SCSS), UI stability verified
-  - [ ] Verification tests passing cleanly (`npm run check:fast`, `npm run test:unit`, `npm run test:visual -w web`, `npm run test:web -w web`, `npm run build -w web`)
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Complete independent adversarial security review below (Web Studio renderer/iframe boundary)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Commit spec as second commit on branch, push, and open draft PR via `gh pr create`
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`) — including confirmation on Restore A (`SvgEngine.ts`) and Restore B (`RendererMonitor.tsx` + `RenderingView.scss`)
+- [x] **Core Fix (`SvgRenderer/renderer.ts`)**
+  - [x] Inside `getRendererScript`, add self-contained `parsePositivePixelDimension` helper and synthesize missing `viewBox` from paired XML attributes → inline `style` → `captureCanvas` fallback
+  - [x] Set `clone.setAttribute('width', ...)` and `clone.setAttribute('height', ...)` plus `clone.style.setProperty('width'/'height', ..., 'important')` (guarded by `HTMLElement | SVGElement`)
+  - [x] Set `img.width = captureCanvas.width` and `img.height = captureCanvas.height` before `img.src = url`
+- [x] **Proposed Restorations from PR #321 (if approved at kickoff)**
+  - [x] Restore A: Add `targetWidth × targetHeight` parity check (closing mismatched `ImageBitmap`) on direct `CAPTURE_RESULT` in `web/src/components/SvgRenderer/SvgEngine.ts`
+  - [x] Restore B: Sanitize `width`/`height` (emitting `0px` for both `--monitor-w`/`--monitor-h` when `!hasDimensions`, plus `safeRatio` guard) in `web/src/components/RendererMonitor.tsx`, and add container-query paired `width` + `height` sizing in `web/src/components/RenderingView.scss`
+- [x] **Additional Maintainer Request (`web/next.config.js`)**
+  - [x] Disable Next.js `experimental.agentUpgrade` (`false`) alongside `agentRules: false` so `next dev` does not regenerate `web/AGENTS.md`
+- [x] **Regression Tests**
+  - [x] Add unit tests in `web/src/components/SvgRenderer/SvgEngine.test.ts` verifying: (a) serialized `<svg>` with `width="100%" height="100%"` gets `width="400"` / `height="400"` XML attributes, `!important` CSS dimensions, and `img.width`/`img.height = 400` (executed via `new Function(...)` isolation, covering both `optimal` and `high-fidelity` modes), (b) SVGs without `viewBox` (`<svg width="200" height="200">` and `<svg style="width: 200px; height: 200px">`) exported at `400×400` synthesize `viewBox="0 0 200 200"` + `width="400" height="400"`, while partial `<svg width="200" height="100%">` falls back to `viewBox="0 0 400 400"`, and (c) mismatched `CAPTURE_RESULT` `ImageBitmap` rejection + `.close()`
+  - [x] Add `--monitor-h` / non-finite / partial-invalid sanitization tests in `web/src/components/RendererMonitor.test.tsx`
+  - [x] Add Playwright E2E regression test in `web/tests/renderer-resilience.spec.ts` verifying `rocket-launch` (exported as fast `gif`, `0.5s` @ `10fps`) produces `400×400` with un-distorted `star-2` `(320, 120)` / `star-3` `(100, 300)` pixel coordinates on mobile viewport (`375×667`), preserves `1:1` live preview proportions before override, and ignores a verified `300×150` forced `<iframe>` box override
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Audit `docs/ARCHITECTURE.md` (document explicit XML `width`/`height` + fallback `viewBox` pinning in `Bake & Clean` serialization)
+  - [x] Audit `docs/SECURITY.md` (update `ImageBitmap.close()` claim to include mismatched bitmaps), `README.md`, `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json`, `mcp.json`
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] State atomicity, CSS hygiene (zero `!important` in React/SCSS), UI stability verified
+  - [x] Verification tests passing cleanly (`npm run check:fast`, `npm run test:unit`, `npm run test:visual -w web`, `npm run test:web -w web`, `npm run build -w web`)
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent adversarial security review below (Web Studio renderer/iframe boundary)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Description, About URL & Topics
   - [ ] Audit Docker Hub Short Description & Overview Markdown
@@ -93,19 +95,38 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`bc243385-7996-4acd-bd0e-09d
 
 ## 🧪 Verification Plan
 
-- [ ] Unit tests: `npm run test:unit`
-- [ ] Visual regression tests: `npm run test:visual -w web`
-- [ ] Web E2E tests: `npm run test:web -w web`
-- [ ] Build & Lint: `npm run check:fast` and `npm run build -w web`
+- [x] Unit tests: `npm run test:unit`
+- [x] Visual regression tests: `npm run test:visual -w web`
+- [x] Web E2E tests: `npm run test:web -w web`
+- [x] Build & Lint: `npm run check:fast` and `npm run build -w web`
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation._
+_Reviewed by: Senior Frontend & WebCodecs Engineer (`39912294-a6ac-4313-96b8-02f1ac165221`)_
+
+- **Initial Review (`🔴 Action Required`)**:
+  - Caught that `page.addStyleTag` in `web/tests/renderer-resilience.spec.ts` used `iframe.monitor-surface` (`(0, 1, 1)`), which lost CSS specificity to `.rendering-view .monitor-surface` (`(0, 2, 0)`), and lacked a pre-export `300x150` bounding-box assertion.
+  - Flagged unchecked task list checkboxes in `specs/pending/svg-capture-explicit-dimensions.md` and recommended testing `method: 'high-fidelity'` with deformed preview CSS plus `!clone.getAttribute('viewBox')?.trim()`.
+- **Re-Review Findings (`git diff main`)**:
+  - Confirmed PR #321's `renderer.html` flexbox rules and `fitPreview()` scaling remain cleanly reverted (`ab55d40` parity).
+  - Confirmed `renderer.ts` (`!clone.getAttribute('viewBox')?.trim()`, self-contained `parsePositivePixelDimension` inside `getRendererScript`, explicit `width`/`height` + `!important` CSS pinning + `img.width`/`img.height`) and restored `SvgEngine.ts` / `RendererMonitor.tsx` / `RenderingView.scss` changes match the spec cleanly.
+  - Confirmed `web/tests/renderer-resilience.spec.ts` uses `.rendering-view .monitor-viewport iframe.monitor-surface` + `expect.poll(...)` verifying `300x150` before export, `SvgEngine.test.ts` adds `high-fidelity` Case E, `web/next.config.js` disables `experimental.agentUpgrade`, `docs/ARCHITECTURE.md` & `docs/SECURITY.md` are synchronized, and CSS hygiene shows zero `!important` in React/SCSS stylesheets.
+- **Verdict**: `🟢 Ready for Human Review` (0 `🔴 Action Required`, 0 `🟡 Recommendations`)
 
 ## 🛡️ Subagent Security Review
 
-_Pending implementation._
+_Reviewed by: External Web Studio Security Auditor (`df4b27c1-2048-4e8e-b648-ffa8c009959d`)_
+
+- **Initial Audit (`🟢 Approved`)**:
+  - `🔴 Critical / High`: None.
+  - `🟠 Medium`: None.
+  - `🟡 Low / Hardening` _(resolved below)_: Suggested adding the post-`await` `disposed`/abort `bitmap.close()` guard on the direct `CAPTURE_RESULT` `ImageBitmap` return path in `SvgEngine.ts` (matching `CAPTURE_RESULT_PIXELS`) and updating `docs/SECURITY.md` line 26 to mention `mismatched` `ImageBitmap.close()` cleanup.
+  - `💡 Defense-in-Depth`: Suggested a `Number.isFinite(rawRatio) && rawRatio > 0` `safeRatio` guard in `RendererMonitor.tsx` and noted `parsePositivePixelDimension` length/regex/finite bounds safely prevent XML breakout or unbounded canvas allocations (`<= 7680` px / `7680x4320`).
+- **Security Re-Check (`git diff main`)**:
+  - Confirmed `SvgEngine.ts` post-`await` dispose/abort `bitmap.close()` guard on direct `CAPTURE_RESULT`, `docs/SECURITY.md` updated claim, `RendererMonitor.tsx` `safeRatio` guard, and `web/next.config.js` (`experimental: { agentUpgrade: false }`).
+- **Verdict**: `🟢 Approved` (0 `🔴 Critical / High`, 0 `🟠 Medium`, 0 remaining `🟡 Low / Hardening`)
 
 ## 📝 Change Log
 
 - _2026-12-18: Initial spec created after reverting PR #321 (`e37ab3a`) and diagnosing `new Image()` SVG attribute sizing on Firefox Mobile._
+- _2026-12-18: Implemented explicit capture dimensions fix (`renderer.ts`), restored `SvgEngine.ts` target-dimension parity check and `RendererMonitor.tsx`/`RenderingView.scss` sizing, added unit/E2E tests, disabled `experimental.agentUpgrade` in `web/next.config.js`, and addressed PR/Security subagent review findings._

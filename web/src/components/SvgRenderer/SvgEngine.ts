@@ -460,6 +460,37 @@ export class SvgEngine implements AnimationRendererHandle {
               `Captured SVG frame dimensions ${bitmap.width}x${bitmap.height} exceed safe browser canvas limits.`
             );
           }
+          if (
+            this.targetWidth > 0 &&
+            this.targetHeight > 0 &&
+            (bitmap.width !== this.targetWidth ||
+              bitmap.height !== this.targetHeight)
+          ) {
+            try {
+              bitmap.close();
+            } catch {
+              /* ignored */
+            }
+            throw new Error(
+              `Captured SVG frame dimensions ${bitmap.width}x${bitmap.height} do not match target ${this.targetWidth}x${this.targetHeight}.`
+            );
+          }
+        }
+        if (
+          this.disposed ||
+          this.lifecycleController.signal.aborted ||
+          mountSignal?.aborted
+        ) {
+          try {
+            bitmap.close();
+          } catch {
+            /* ignored */
+          }
+          throw new Error(
+            this.disposed
+              ? 'SvgEngine has been disposed.'
+              : 'SVG renderer operation aborted.'
+          );
         }
         return bitmap;
       }
