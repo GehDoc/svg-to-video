@@ -41,8 +41,8 @@ When distributed as a Docker image (`gehdoc/svg-to-video`) or installed with opt
 
 ## 3. Docker Base OS, Chromium & Fonts (`node:24-trixie-slim`)
 
-The Docker image installs Debian Trixie packages (`chromium`, `fontconfig`, `fonts-freefont-ttf`, `fonts-liberation`, `fonts-noto-color-emoji`, `fonts-noto-cjk`, `fonts-noto-cjk-extra`, `fonts-ipafont-gothic`, `fonts-wqy-zenhei`) on top of `node:24-trixie-slim`.
+The Docker image runs on `node:24-trixie-slim` (Node.js is MIT-licensed) and installs Debian Trixie packages (`chromium`—primarily BSD-3-Clause—plus `fontconfig` and font packages under SIL OFL-1.1, GPL with Font Exception, IPA, and Arphic licenses, along with unmodified Debian system and library dependencies).
 
 - Package copyrights and license files inside the container: `/usr/share/doc/*/copyright`
 - Inspect exact installed package versions inside a container: `docker run --rm --entrypoint dpkg-query gehdoc/svg-to-video:<tag> -W`
-- Historical and current Debian source packages are available through <https://snapshot.debian.org/> and <https://packages.debian.org/trixie/>; unmodified GPL/LGPL packages shipped in the container's Debian layers are likewise covered by the maintainer's GPLv3 Section 6(b) written offer above.
+- Corresponding Debian source packages (historical and current) are available from the official Debian archives at <https://snapshot.debian.org/> and <https://packages.debian.org/trixie/>.
