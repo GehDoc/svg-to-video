@@ -317,7 +317,7 @@ The CLI and MCP server are compiled into standalone, runnable ES Modules in `dis
 ### Build Engine & Package Isolation
 
 1. **Compilation**: `npm run build` compiles `src/` and `shared/` TypeScript sources into `dist/`.
-2. **Package Whitelist**: `package.json` specifies `"files": ["dist/", "skills/", "README.md", "LICENSE"]`, ensuring development files (`web/`, `specs/`, `tests/`, `.github/`, source `.ts` files) are excluded from `npm publish`.
+2. **Package Whitelist**: `package.json` specifies `"files": ["dist/", "skills/", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"]`, ensuring development files (`web/`, `specs/`, `tests/`, `.github/`, source `.ts` files) are excluded from `npm publish`.
 3. **Automated Snapshot Testing**: `tests/pack.spec.ts` verifies `npm pack --dry-run` output in CI, ensuring exact file list match and preventing missing or extra files.
 
 ### Browser Execution Resolution

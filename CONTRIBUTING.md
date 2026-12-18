@@ -520,7 +520,7 @@ Before triggering a production release tag `vX.Y.Z`, verify the npm package and 
   npm run test:pack
   ```
 
-  Validates that all required runtime files (`dist/`, `skills/`, `README.md`, `LICENSE`, `package.json`) are included and source/test directories are excluded.
+  Validates that all required runtime files (`dist/`, `skills/`, `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `package.json`) are included and source/test directories are excluded.
 
 - **Dry-Run Publishing Simulation**:
 

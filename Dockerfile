@@ -1,7 +1,8 @@
 FROM node:24-trixie-slim
 
 # 1. Setup Environment & MCP Metadata
-LABEL io.modelcontextprotocol.server.name="io.github.GehDoc/svg-to-video"
+LABEL io.modelcontextprotocol.server.name="io.github.GehDoc/svg-to-video" \
+      org.opencontainers.image.licenses="MIT AND GPL-3.0-or-later"
 
 EXPOSE 8080
 
@@ -42,9 +43,10 @@ COPY src/ ./src/
 COPY shared/ ./shared/
 COPY skills/ ./skills/
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-COPY README.md LICENSE ./
+COPY README.md LICENSE THIRD_PARTY_NOTICES.md ./
 
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
+RUN cp /usr/share/common-licenses/GPL-3 /app/THIRD_PARTY_GPL-3.0.txt \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh \
     && npm install --include=dev --no-workspaces --ignore-scripts \
     && npm run build \
     && npm prune --omit=dev --no-workspaces \

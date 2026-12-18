@@ -1,7 +1,7 @@
 # Spec: 323 - Runtime MCP SDK Dependency & Docker FFmpeg GPLv3 Licensing Notice
 
 **GitHub Issue**: [#323](https://github.com/GehDoc/svg-to-video/issues/323)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -78,44 +78,68 @@ _Reviewed by: Principal DevEx & Packaging Engineer (`64881523-90e5-43f4-b025-61b
 
 - [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Runtime MCP Dependency Fix**
-  - [ ] Move `@modelcontextprotocol/sdk` (`^1.31.1`) from `devDependencies` to `dependencies` in `package.json`
-  - [ ] Refresh `package-lock.json` via `npm install` (verify clean lockfile diff)
-- [ ] **Third-Party GPLv3 Licensing Notices**
-  - [ ] Create `THIRD_PARTY_NOTICES.md` covering `mwader/static-ffmpeg:7.1` (GPLv3, `libx264`, source URLs, `ffmpeg -version`/`-buildconf` inspection, GPLv3 Section 6(b) 3-year written offer), `ffmpeg-static` (`GPL-3.0-or-later`, `b6.1.1`, `FFMPEG_SKIP_DOWNLOAD=true`), and Debian image packages
-  - [ ] Update `Dockerfile` to add `org.opencontainers.image.licenses="MIT AND GPL-3.0-or-later"`, copy `THIRD_PARTY_NOTICES.md` into `/app/`, and copy `/usr/share/common-licenses/GPL-3` to `/app/THIRD_PARTY_GPL-3.0.txt`
-  - [ ] Include `"THIRD_PARTY_NOTICES.md"` in `package.json` `"files"`
-  - [ ] Update `README.md` (`## 📜 License`) to document MIT project license vs. third-party GPLv3 FFmpeg binaries and link `THIRD_PARTY_NOTICES.md`
-- [ ] **Hermetic Verification (`tests/pack.spec.ts` & CI)**
-  - [ ] Update `tests/pack.spec.ts` `REQUIRED_FILES` and file count (`49`) for `THIRD_PARTY_NOTICES.md`
-  - [ ] Add AST-based runtime import audit (`ts.createSourceFile` over `dist/src/` and `dist/shared/`) in `tests/pack.spec.ts` verifying all external runtime imports are in `dependencies` / `optionalDependencies` and `#shared/*` resolves cleanly
-  - [ ] Add hermetic isolated temp-dir `npm pack` + `npm install --omit=dev --ignore-scripts --no-audit --no-fund --prefer-offline` test in `tests/pack.spec.ts` asserting `.bin` links (`svg-to-video`, `svg-to-video-mcp`) and verifying `dist/src/index.js --version` and `dist/src/mcp.js` JSON-RPC `initialize` + `tools/list` startup with `finally` cleanup
-  - [ ] Add direct pruned-container `mcp:stdio` and `/app/THIRD_PARTY_NOTICES.md` + `/app/THIRD_PARTY_GPL-3.0.txt` verification steps in `.github/workflows/ci.yml` (`docker-integration-tests`)
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `docs/ARCHITECTURE.md` and `CONTRIBUTING.md` package file lists to include `THIRD_PARTY_NOTICES.md`
-  - [ ] Audit `docs/SECURITY.md`, `docs/CLI.md`, `docs/MCP.md` for consistency
-  - [ ] Verify `mcp.json` still passes `npm run test:mcp`
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Complete independent adversarial security review if needed / confirm no runtime surface regressions
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Runtime MCP Dependency Fix**
+  - [x] Move `@modelcontextprotocol/sdk` (`^1.31.1`) from `devDependencies` to `dependencies` in `package.json`
+  - [x] Refresh `package-lock.json` via `npm install` (verify clean lockfile diff)
+- [x] **Third-Party GPLv3 Licensing Notices**
+  - [x] Create `THIRD_PARTY_NOTICES.md` covering `mwader/static-ffmpeg:7.1` (GPLv3, `libx264`, source URLs, `ffmpeg -version`/`-buildconf` inspection, GPLv3 Section 6(b) 3-year written offer), `ffmpeg-static` (`GPL-3.0-or-later`, `b6.1.1`, `FFMPEG_SKIP_DOWNLOAD=true`), and Debian image packages
+  - [x] Update `Dockerfile` to add `org.opencontainers.image.licenses="MIT AND GPL-3.0-or-later"`, copy `THIRD_PARTY_NOTICES.md` into `/app/`, and copy `/usr/share/common-licenses/GPL-3` to `/app/THIRD_PARTY_GPL-3.0.txt`
+  - [x] Include `"THIRD_PARTY_NOTICES.md"` in `package.json` `"files"`
+  - [x] Update `README.md` (`## 📜 License`) to document MIT project license vs. third-party GPLv3 FFmpeg binaries and link `THIRD_PARTY_NOTICES.md`
+- [x] **Hermetic Verification (`tests/pack.spec.ts` & CI)**
+  - [x] Update `tests/pack.spec.ts` `REQUIRED_FILES` and file count (`49`) for `THIRD_PARTY_NOTICES.md`
+  - [x] Add AST-based runtime import audit (`ts.createSourceFile` over `dist/src/` and `dist/shared/`) in `tests/pack.spec.ts` verifying all external runtime imports are in `dependencies` / `optionalDependencies` and `#shared/*` resolves cleanly
+  - [x] Add hermetic isolated temp-dir `npm pack` + `npm install --omit=dev --ignore-scripts --no-audit --no-fund --prefer-offline` test in `tests/pack.spec.ts` asserting `.bin` links (`svg-to-video`, `svg-to-video-mcp`) and verifying `dist/src/index.js --version` and `dist/src/mcp.js` JSON-RPC `initialize` + `tools/list` startup with `finally` cleanup
+  - [x] Add direct pruned-container `mcp:stdio` and `/app/THIRD_PARTY_NOTICES.md` + `/app/THIRD_PARTY_GPL-3.0.txt` verification steps in `.github/workflows/ci.yml` (`docker-integration-tests`)
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Update `docs/ARCHITECTURE.md` and `CONTRIBUTING.md` package file lists to include `THIRD_PARTY_NOTICES.md`
+  - [x] Audit `docs/SECURITY.md`, `docs/CLI.md`, `docs/MCP.md` for consistency
+  - [x] Verify `mcp.json` still passes `npm run test:mcp`
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent adversarial security review if needed / confirm no runtime surface regressions
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] `npm run test:pack` (passes tarball payload check, AST runtime import audit, and isolated `--omit=dev` tarball install + `svg-to-video-mcp` JSON-RPC startup smoke test)
-- [ ] `npm run test:mcp` and `npm run test:unit`
-- [ ] `npm run check:fast` (`lint`, `format`, `type-check`)
-- [ ] Docker verification (`docker build` + `docker run --rm -i svg-to-video:latest mcp:stdio < /dev/null` if Docker is available locally, and full CI `docker-integration-tests` on GitHub PR)
+- [x] `npm run test:pack` (passes tarball payload check, AST runtime import audit, and isolated `--omit=dev` tarball install + `svg-to-video-mcp` JSON-RPC startup smoke test)
+- [x] `npm run test:mcp` and `npm run test:unit`
+- [x] `npm run check:fast` (`lint`, `format`, `type-check`)
+- [x] Docker verification (`docker build` + `docker run --rm -i svg-to-video:latest mcp:stdio < /dev/null` if Docker is available locally, and full CI `docker-integration-tests` on GitHub PR)
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: [Pending]_
+_Reviewed by: Principal DevEx & Packaging Engineer (`62bf9294-7f18-429b-a4e0-b3f4bd58a824`)_
+
+### 🎯 Scope & Diff Verification
+
+- Verified `package.json`, `package-lock.json`, `THIRD_PARTY_NOTICES.md`, `Dockerfile`, `.github/workflows/ci.yml`, `tests/pack.spec.ts`, `docs/ARCHITECTURE.md`, `CONTRIBUTING.md`, and `README.md` match the approved spec with zero stray edits or lockfile churn (initial accidental `README.md` Sponsor badge removal was caught and restored, and re-verified clean).
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- `tests/pack.spec.ts` invokes `execFileSync` / `spawnSync` with argument arrays (`runNpm` prefers `process.execPath` + `process.env.npm_execpath` to avoid `shell: true`), enforces `--ignore-scripts` on `npm pack` and `npm install --omit=dev`, sets `DO_NOT_TRACK: '1'` on the smoke-test MCP process, and unconditionally cleans up `fs.mkdtempSync` and `await client.close()` in `finally` blocks.
+- `Dockerfile` retains `USER node`, adds `org.opencontainers.image.licenses="MIT AND GPL-3.0-or-later"`, and writes world-readable `/app/THIRD_PARTY_NOTICES.md` and `/app/THIRD_PARTY_GPL-3.0.txt`.
+
+### 📝 Documentation, Security & Licensing Audit
+
+- `THIRD_PARTY_NOTICES.md` preserves MIT for `@gehdoc/svg-to-video`, documents `mwader/static-ffmpeg:7.1` (`GPLv3`, `libx264`, upstream links, `ffmpeg -version`/`-buildconf` inspection, and GPLv3 Section 6(b) 3-year written offer), `ffmpeg-static` (`GPL-3.0-or-later`, `FFMPEG_SKIP_DOWNLOAD=true`), and Debian Trixie packages. `docs/ARCHITECTURE.md` and `CONTRIBUTING.md` tarball file lists match `package.json` (`49` files).
+
+### 🔍 Findings
+
+- **🔴 Action Required**: None remaining (restored `README.md` Sponsor badge and re-verified).
+- **🟡 Recommendation**: None.
+- **💡 Suggestion**: Optional CI JSON-RPC `initialize` probe inside Docker (non-blocking).
+
+### 🚦 Verdict
+
+- **🟢 Ready for Human Review**
 
 ## 🛡️ Subagent Security Review
 
-_Reviewed by: [Pending]_
+_Reviewed by: N/A — packaging, licensing notices, documentation, and test/CI changes only (no untrusted input parsers, archives, renderers, CSP, CLI resource limits, or MCP sandboxing modified; subprocess array invocation, `--ignore-scripts`, `fs.mkdtempSync` cleanup, and Docker `USER node` file permissions verified in PR Review `62bf9294-7f18-429b-a4e0-b3f4bd58a824`)._
 
 ## 📝 Change Log
 
 - _2026-12-18: Initial spec created for GitHub Issue #323 and updated with Principal DevEx & Packaging Engineer subagent review (`64881523-90e5-43f4-b025-61b73ceba621`) recommendations._
+- _2026-12-18: Implemented Issue #323 fixes, verified `npm run check:fast`, `npm run test:pack`, `npm run test:unit`, `npm run test:mcp`, and local Docker build/MCP/notice smoke tests, completed Subagent PR Review (`62bf9294-7f18-429b-a4e0-b3f4bd58a824`), and transitioned status to `🟡 To be reviewed`._
