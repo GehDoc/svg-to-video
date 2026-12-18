@@ -296,6 +296,7 @@ docker run --rm --user $(id -u):$(id -g) --shm-size=2gb -v $(pwd):/data:Z gehdoc
   2. Clone `wader/static-ffmpeg` at the matching tag (`git clone --depth 1 --branch <tag> https://github.com/wader/static-ffmpeg.git ffmpeg-corresponding-source`) and create `ffmpeg-corresponding-source/sources/`.
   3. Inside `ffmpeg-corresponding-source/sources/`, download and SHA-256-verify each `*_URL` tarball (including `FFMPEG_URL` from `ffmpeg.org`) and clone/check out each git-pinned dependency (`*_URL` + `*_COMMIT` / `*_VERSION`, e.g., `X264_URL` / `X264_VERSION` and `LIBUDFREAD_COMMIT`) listed in `ffmpeg-corresponding-source/Dockerfile`, excluding `FDK_AAC` unless `--enable-libfdk-aac` appears in `ffmpeg -version`.
   4. Archive the build recipe and sources (`tar -czf ffmpeg-<tag>-corresponding-source.tar.gz ffmpeg-corresponding-source/`) for delivery (consider retaining a backup copy per FFmpeg version to guard against upstream link rot across the 3-year window).
+- **Debian OS / Chromium Packages (if requested)**: If a request also covers unmodified GPL/LGPL Debian packages (`chromium`, fonts, etc.) from release `vX.Y.Z`, inspect package versions via `docker run --rm --entrypoint dpkg-query gehdoc/svg-to-video:X.Y.Z -W` (or check the release tag date via `git show -s --format=%ci vX.Y.Z`) and retrieve the matching Debian source packages from <https://snapshot.debian.org/>.
 
 ---
 
