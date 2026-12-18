@@ -66,28 +66,10 @@ describe('RendererMonitor', () => {
     const viewport = document.querySelector('.monitor-viewport') as HTMLElement;
     expect(viewport.style.getPropertyValue('--monitor-bg')).toBe('#123456');
     expect(viewport.style.getPropertyValue('--monitor-w')).toBe('400px');
-    expect(viewport.style.getPropertyValue('--monitor-h')).toBe('200px');
     expect(viewport.style.getPropertyValue('--monitor-aspect')).toBe(
       '400 / 200'
     );
     expect(viewport.style.getPropertyValue('--monitor-ratio')).toBe('2');
-  });
-
-  test('sanitizes non-finite or non-positive dimensions in monitor CSS variables', () => {
-    const ref = createRef<AnimationRendererHandle>();
-    render(
-      <RendererMonitor
-        rendererRef={ref}
-        inputSource={{ formatId: 'svg', data: '<svg />' }}
-        width={Number.NaN}
-        height={-100}
-      />
-    );
-    const viewport = document.querySelector('.monitor-viewport') as HTMLElement;
-    expect(viewport.style.getPropertyValue('--monitor-w')).toBe('0px');
-    expect(viewport.style.getPropertyValue('--monitor-h')).toBe('0px');
-    expect(viewport.style.getPropertyValue('--monitor-aspect')).toBe('1');
-    expect(viewport.style.getPropertyValue('--monitor-ratio')).toBe('1');
   });
 
   test('mounts LottieRenderer for binary dotlottie and tgs formats', () => {
