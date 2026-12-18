@@ -1,16 +1,26 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { AnimationRendererHandle } from '../types/renderer';
 import { formatRegistry } from '../utils/encoders/Registry';
+import { formatAlphaUnsupportedError } from '../utils/encoders/types';
+import { registerFormats } from '../utils/discoverFormats';
 import type { VideoMetadata } from '@shared/metadata';
 import { ConversionTracker } from '@shared/rendererTracking';
 import { trackEvent } from '../utils/analytics';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
+import { getMaxInputBytesForProvider } from '../utils/inputFiles';
+import {
+  MAX_CANVAS_DIMENSION,
+  MAX_CANVAS_PIXELS,
+  MIN_VIDEO_DIMENSION,
+  resolveWebOutputDimensions,
+  type ResolutionPreset,
+} from '@shared/dimensionUtils';
 import {
   createEncodingSession,
   type EncodingSession,
 } from '../utils/encodingWorkerClient';
 
-export type ResolutionPreset = 'original' | '720p' | '1080p';
+export type { ResolutionPreset };
 export type CaptureMethod = 'optimal' | 'high-fidelity';
 
 export interface RenderSettings {
@@ -39,35 +49,10 @@ export interface RenderState {
   };
 }
 
-export const MAX_WEB_DIMENSION = 7680;
-export const MAX_WEB_PIXELS = 7680 * 4320;
+export const MAX_WEB_DIMENSION = MAX_CANVAS_DIMENSION;
+export const MAX_WEB_PIXELS = MAX_CANVAS_PIXELS;
 
-export const calculateFinalDimensions = (
-  origWidth: number,
-  origHeight: number,
-  settings: { preset: ResolutionPreset; scale: number }
-) => {
-  let width = origWidth;
-  let height = origHeight;
-
-  if (settings.preset === '720p') {
-    const ratio = 720 / origHeight;
-    width = origWidth * ratio;
-    height = origHeight * ratio;
-  } else if (settings.preset === '1080p') {
-    const ratio = 1080 / origHeight;
-    width = origWidth * ratio;
-    height = origHeight * ratio;
-  } else if (settings.preset === 'original') {
-    width *= settings.scale;
-    height *= settings.scale;
-  }
-
-  width = Math.floor(width / 2) * 2;
-  height = Math.floor(height / 2) * 2;
-
-  return { width, height };
-};
+export const calculateFinalDimensions = resolveWebOutputDimensions;
 
 export const useRenderer = (
   rendererRef: React.RefObject<AnimationRendererHandle | null>
@@ -101,8 +86,12 @@ export const useRenderer = (
         throw new Error(`Unsupported input format: ${source.formatId}`);
       }
 
+      registerFormats();
       const format = formatRegistry.getFormat(settings.format);
       if (!format) throw new Error(`Unknown format: ${settings.format}`);
+      if (settings.isTransparent && !format.supportsAlpha) {
+        throw new Error(formatAlphaUnsupportedError(settings.format));
+      }
 
       cancelRef.current = false;
       const videoDurationSec = settings.duration + settings.hold;
@@ -121,11 +110,12 @@ export const useRenderer = (
               'canvas'),
           fps: settings.fps,
           videoDurationSec,
+          resolutionPreset: settings.preset,
+          scale: settings.scale,
         },
         trackEvent
       );
       activeTrackerRef.current = tracker;
-      tracker.start();
 
       setState({ isRendering: true, progress: 0, status: 'Initializing...' });
 
@@ -140,18 +130,33 @@ export const useRenderer = (
       };
 
       try {
-        const { width: origWidth, height: origHeight } = inputProvider.probe(
-          source.data
-        );
+        tracker.setStage('validation');
+        const {
+          width: origWidth,
+          height: origHeight,
+          isDimensionsDetected,
+        } = inputProvider.probe(source.data, {
+          maxPayloadBytes: getMaxInputBytesForProvider(inputProvider),
+        });
         const { width, height } = calculateFinalDimensions(
           origWidth,
           origHeight,
           settings
         );
+        tracker.updateDimensions({ width, height, isDimensionsDetected });
 
         if (
-          width < 2 ||
-          height < 2 ||
+          !Number.isFinite(width) ||
+          !Number.isFinite(height) ||
+          width < MIN_VIDEO_DIMENSION ||
+          height < MIN_VIDEO_DIMENSION
+        ) {
+          throw new Error(
+            `Resolved video resolution ${width}x${height} is invalid (minimum ${MIN_VIDEO_DIMENSION}x${MIN_VIDEO_DIMENSION}).`
+          );
+        }
+
+        if (
           width > MAX_WEB_DIMENSION ||
           height > MAX_WEB_DIMENSION ||
           width * height > MAX_WEB_PIXELS
@@ -161,8 +166,7 @@ export const useRenderer = (
           );
         }
 
-        await rendererRef.current.loadSource(source, width, height);
-
+        tracker.setStage('format-check');
         const isSupported = await format.isSupported({ width, height });
         if (!isSupported) {
           throw new Error(
@@ -170,11 +174,24 @@ export const useRenderer = (
           );
         }
 
+        if (
+          settings.isTransparent &&
+          !(await format.isAlphaSupported({ width, height }))
+        ) {
+          throw new Error(formatAlphaUnsupportedError(settings.format));
+        }
+
+        tracker.start();
+
+        tracker.setStage('renderer-load');
+        await rendererRef.current.loadSource(source, width, height);
+
         if (cancelRef.current) {
           handleCancellation();
           return;
         }
 
+        tracker.setStage('encoder-init');
         session = createEncodingSession();
         activeSessionRef.current = session;
 
@@ -205,6 +222,21 @@ export const useRenderer = (
         const frameDuration = 1000 / settings.fps;
         const startTime = performance.now();
 
+        const assertNonEmptyBitmap = (bmp: ImageBitmap, frameIndex: number) => {
+          if (
+            typeof bmp.width === 'number' &&
+            typeof bmp.height === 'number' &&
+            (!Number.isFinite(bmp.width) ||
+              !Number.isFinite(bmp.height) ||
+              bmp.width < 1 ||
+              bmp.height < 1)
+          ) {
+            throw new Error(
+              `Renderer returned an empty ${bmp.width}x${bmp.height} frame at frame ${frameIndex}.`
+            );
+          }
+        };
+
         // 1. Animation Loop
         for (let frame = 1; frame <= totalAnimationFrames; frame++) {
           if (cancelRef.current) {
@@ -213,7 +245,9 @@ export const useRenderer = (
           }
 
           const timeMs = (frame - 1) * frameDuration;
+          tracker.setStage('seek', frame);
           await rendererRef.current.seek(timeMs);
+          tracker.setStage('capture', frame);
           const bitmap = await rendererRef.current.capture(
             settings.captureMethod,
             settings.isTransparent
@@ -224,6 +258,8 @@ export const useRenderer = (
               return;
             }
 
+            assertNonEmptyBitmap(bitmap, frame);
+            tracker.setStage('encode', frame);
             await session.addFrame(bitmap, timeMs, frameDuration);
           } finally {
             bitmap.close();
@@ -248,7 +284,10 @@ export const useRenderer = (
 
         // 2. Hold Frames Loop
         if (totalHoldFrames > 0) {
+          const holdFrameMarker = totalAnimationFrames + 1;
+          tracker.setStage('seek', holdFrameMarker);
           await rendererRef.current.seek(settings.duration * 1000);
+          tracker.setStage('capture', holdFrameMarker);
           const finalBitmap = await rendererRef.current.capture(
             settings.captureMethod,
             settings.isTransparent
@@ -260,6 +299,8 @@ export const useRenderer = (
               return;
             }
 
+            assertNonEmptyBitmap(finalBitmap, holdFrameMarker);
+            tracker.setStage('encode', holdFrameMarker);
             await session.prepareHold(finalBitmap);
           } finally {
             finalBitmap.close();
@@ -273,6 +314,7 @@ export const useRenderer = (
             const currentFrame = totalAnimationFrames + frame;
             const timeMs = (currentFrame - 1) * frameDuration;
 
+            tracker.setStage('encode', currentFrame);
             await session.addHoldFrame(timeMs, frameDuration);
 
             const elapsedTime = (performance.now() - startTime) / 1000;
@@ -295,6 +337,7 @@ export const useRenderer = (
           }
         }
 
+        tracker.setStage('finalize');
         setState({
           isRendering: true,
           progress: 100,

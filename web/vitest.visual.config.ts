@@ -22,19 +22,16 @@ export default defineConfig({
       '@shared': path.resolve(dirname, '../shared'),
     },
   },
-  server: {
-    headers: {
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Embedder-Policy': 'require-corp',
-    },
-  },
   test: {
     testTimeout: 60000,
+    fileParallelism: false,
+    maxWorkers: 1,
     include: ['src/**/*.spec.{ts,tsx}'],
     exclude: ['tests/**/*'],
     browser: {
       enabled: true,
       headless: true,
+      fileParallelism: false,
       viewport: { width: 800, height: 600 },
       provider: playwright({
         launchOptions: {

@@ -68,40 +68,6 @@
   margin: 0;
 }
 
-.success-preview {
-  background: var(--panel);
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex: 1;
-  min-height: 0;
-
-  &--transparent {
-    @include checkerboard-bg;
-  }
-
-  @media (max-width: $mobile-breakpoint) {
-    flex: none;
-    min-height: 220px;
-  }
-}
-
-.success-preview video,
-.success-preview img {
-  max-width: 100%;
-  max-height: 100%;
-  display: block;
-  object-fit: contain;
-
-  @media (max-width: $mobile-breakpoint) {
-    max-height: 60vh;
-  }
-}
-
 .success-actions {
   display: flex;
   gap: 1rem;

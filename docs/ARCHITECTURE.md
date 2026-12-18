@@ -4,39 +4,36 @@ This document covers the project's technical design, rendering engine, and infra
 
 ## 🌐 Web Studio Architecture (Next.js App Router)
 
-The Web Studio is built using **Next.js (App Router)** to provide a hybrid rendering model that optimizes for both SEO and heavy client-side computation.
+The Web Studio is built using **Next.js (App Router)** configured for static export (`output: 'export'` in `web/next.config.js`), pairing build-time pre-rendered SEO markup with client-side browser rendering.
 
-### Hybrid Rendering Strategy
+### Static Pre-Rendering & Client Hydration Strategy
 
-- **Server-Side Rendering (SSR)**: The landing page structure, meta tags, and critical CSS are pre-rendered on the server. This ensures that search engines can crawl the application's version and feature set.
-- **Client-Side Rendering (CSR)**: The core conversion engine (Studio) is isolated as a client-side component. This is necessary because the Studio relies heavily on browser-only APIs such as `WebCodecs`, `Canvas`, and `SharedArrayBuffer`.
+- **Static Pre-Rendering (`output: 'export'`)**: Landing structure (`HeroStrip`, `SeoContent`, `SeoFallback`), meta tags, JSON-LD, and critical CSS are pre-rendered into static HTML at build time for GitHub Pages and search engine crawlers.
+- **Client-Side Rendering (CSR)**: The core conversion engine (`Studio`) mounts only after client hydration. This is necessary because the Studio relies on browser-only APIs such as `WebCodecs`, `Canvas` / `OffscreenCanvas`, and Dedicated Web Workers.
 
 ### Handling Browser-Only APIs
 
-To prevent hydration mismatches and server-side crashes, browser-only logic is handled in three ways:
+To prevent hydration mismatches and build-time pre-render crashes, browser-only logic is handled in three ways:
 
-1.  **Dynamic Imports**: The `Studio` component is imported using `next/dynamic` with `ssr: false`.
-2.  **SSR Guards**: Critical utilities (like transparency support checks) use a "guard" pattern:
+1.  **Post-Hydration Mount Guard (`web/src/app/page.tsx`)**: The root `'use client'` page gates `<Studio />` behind a `mounted` `useEffect` (`useState(false)`), rendering the static `HeroStrip` / `SeoContent` and `SeoFallback` markup consistently during initial hydration before mounting the interactive Studio.
+2.  **Environment Guards**: Shared or DOM-facing utilities (such as `web/src/utils/stickyCoordinator.ts`) guard browser globals explicitly:
     ```typescript
-    if (typeof window === 'undefined') return false;
+    if (typeof window === 'undefined') return () => {};
     ```
-3.  **Client Directives**: Components that use hooks or browser events are marked with the `"use client"` directive at the top of the file.
+3.  **Client Directives**: Components that use React hooks or browser APIs are marked with the `'use client'` directive at the top of the file.
 
-### Security Headers (COOP/COEP)
+### Zero-Copy Worker IPC & Legacy Service Worker Cleanup
 
-The Studio requires `SharedArrayBuffer` for high-performance video encoding. For this to work in modern browsers, the site must be "Cross-Origin Isolated". This is achieved by serving the following headers:
+The encoding pipeline transfers `ImageBitmap` and `ArrayBuffer` payloads between the sandboxed renderer iframe, main thread, and `encoding.worker.ts` using standard **`Transferable` ownership transfer** (`postMessage(..., [bitmap])` / `[buffer]`). Because `SharedArrayBuffer` is not used anywhere in the encoding stack, the Web Studio requires neither `SharedArrayBuffer` nor `COOP`/`COEP` cross-origin isolation headers on GitHub Pages.
 
-- `Cross-Origin-Opener-Policy: same-origin`
-- `Cross-Origin-Embedder-Policy: require-corp`
-
-In development, these are configured in `next.config.js`. In production (GitHub Pages), we utilize the `coi-serviceworker.js` to intercept requests and apply these headers on the client side.
+For returning visitors whose browsers previously cached the legacy `coi-serviceworker.js` script, `Providers.tsx` invokes `unregisterLegacyCoiServiceWorkers()` (`web/src/utils/legacyServiceWorkerCleanup.ts`) on mount to unregister any lingering `/coi-serviceworker.js` Service Worker registration.
 
 ### Accessible Landmarks & Sticky Navigation
 
 The Web Studio adopts an accessible, single-document-landmark structure combined with a deterministic sticky navigation system:
 
 1. **Semantic Landmark Layout (`<main id="main-content">`)**:
-   - Both the interactive workspace (`#studio`) and editorial documentation sections (`SeoContent`) are encapsulated inside `<main id="main-content">` across both SSR fallback (`app/page.tsx`) and hydrated client (`components/Studio.tsx`).
+   - Both the interactive workspace (`#studio`) and editorial documentation sections (`SeoContent`) are encapsulated inside `<main id="main-content">` across both pre-mount static fallback (`app/page.tsx`) and hydrated client (`components/Studio.tsx`).
    - A keyboard-focusable skip-to-content link (`.skip-link`) in `Header.tsx` bypasses the fixed site navigation directly to `#main-content`.
    - The application logo in `Header.tsx` uses a semantic branding container (`<div className="header-title">`), reserving the single document `<h1>` strictly for the primary Hero headline.
 2. **Self-Contained Sticky Header & Shared Coordinator (`StickyHeader` & `stickyCoordinator`)**:
@@ -70,8 +67,11 @@ The renderer (implemented in `web/src/components/SvgRenderer/renderer.ts`) follo
     - Once the visual state is baked, remove all dynamic and conflicting tags from the clone: `<style>`, `<script>`, `<animate>`, `<animateTransform>`, `<animateMotion>`, and `<set>`.
     - Removing `<style>` is critical to ensure the browser's CSS engine doesn't attempt to re-apply animations to our static "baked" elements.
 3.  **Serialization**:
+    - Before baking computed preview styles or serializing, if the cloned `<svg>` lacks a `viewBox`, synthesize a paired positive `viewBox` from finite XML pixel attributes (`width`/`height`) or inline CSS pixel styles (`style.width`/`style.height`), falling back to `0 0 ${captureCanvas.width} ${captureCanvas.height}` when dimensions are partial or percentage-based.
+    - Explicitly pin `width` and `height` XML attributes on the cloned `<svg>`, apply `!important` pixel CSS dimensions on the clone (overriding any baked preview `getComputedStyle` dimensions), and set `img.width` / `img.height` before assigning `img.src` so off-DOM `Image` rasterization uses exact canvas pixel dimensions rather than browser replaced-element defaults (`300x150` on Firefox Mobile, `150x150` on Chromium) when source SVGs declare `width="100%" height="100%"`.
     - The resulting "inert" SVG clone is serialized to an XML string and drawn onto a canvas via an `Image` object for final frame extraction.
-    - Captured frames transfer zero-copy via `ImageBitmap`, falling back on `DataCloneError` to bounded `CAPTURE_RESULT_PIXELS` (`<= 7680px` per side, `<= 7680x4320` total pixels, `width * height * 4` bytes) or emitting a sanitized `RENDER_ERROR` notice when `getImageData` raises `SecurityError` on tainted SVGs.
+    - Captured frames transfer zero-copy via `ImageBitmap`, rejecting and closing bitmaps whose dimensions fail bounds checks or do not match `targetWidth x targetHeight`, falling back to bounded `CAPTURE_RESULT_PIXELS` (`<= 7680px` per side, `<= 7680x4320` total pixels, `width * height * 4` bytes) on `DataCloneError` or when `createImageBitmap` yields an empty `0x0` bitmap (`SvgEngine` also auto-retries once with `forcePixels: true` and latches `preferPixelTransfer` for the session if cross-origin IPC delivers a `0x0` `ImageBitmap`), or emitting a sanitized `RENDER_ERROR` notice when `getImageData` raises `SecurityError` on tainted SVGs. `LottieEngine` mirrors this by validating `ready` / canvas dimensions and falling back to `ctx.getImageData` + `createImageBitmap(imageData)` if `createImageBitmap(canvas)` returns `0x0`.
+    - Shared dimension bounds (`MAX_CANVAS_DIMENSION = 7680`, `MAX_CANVAS_PIXELS = 7680 * 4320`, `DEFAULT_FALLBACK_DIMENSIONS = 1280x720`) and CLI/Web output resolution helpers live in `shared/dimensionUtils.ts` (`resolveWebOutputDimensions` floors positive outputs to even `>= 2` without collapsing small inputs to `0x0`, while `resolveCliOutputDimensions` enforces even dimensions for `yuv420p` codecs).
 
 ### Iframe Lifecycle & Timeout Resilience
 
@@ -154,16 +154,9 @@ When intentional changes are made to the rendering logic, update the stored snap
 npm run test:visual:update
 ```
 
-### Configuring Pixel-Match Thresholds
+### Browser Test Runner & Snapshot Assertions
 
-To adjust the sensitivity of the visual comparison (e.g., to ignore minor anti-aliasing differences), you can provide a threshold in the visual test configuration:
-
-```typescript
-// Example: web/vitest.visual.config.ts
-screenshotOptions: {
-  threshold: 0.1, // Allow 10% pixel difference
-}
-```
+`web/vitest.visual.config.ts` runs `src/**/*.spec.{ts,tsx}` inside headless Chromium via `@vitest/browser-playwright` (`800x600` viewport). Tests such as `web/src/components/SvgRenderer/SvgRenderer.spec.tsx` capture frame bitmaps to Data URLs and compare deterministic renders using `expect(dataUrl).toMatchSnapshot(...)`.
 
 ## 📥 Input Format Contract & Registry (`shared/inputFormats/`)
 
@@ -194,9 +187,9 @@ To add a new output format across CLI and Web Studio:
 
 #### 1. Web Studio Format Registry (`web/src/utils/encoders/`)
 
-- **Encoder Implementation**: Create a new encoder class (if needed) in `web/src/utils/encoders/` implementing `VideoEncoder`.
-- **Format Factory**: Implement a `VideoFormat` class (extending `BaseFormat`).
-- **Registration**: Register format instances in `web/src/utils/discoverFormats.ts`.
+- **Single-Format Encoders & Formats (`encoders/{Apng,Gif,Webp}Encoder.ts`)**: Dedicated standalone image encoders and their matching `BaseFormat` implementations live together 1-to-1.
+- **Multi-Container Engines & Formats (`encoders/engines/` + `encoders/formats/`)**: Shared adapters (e.g., `engines/MediaBunnyEngine.ts` encapsulating `mediabunny`) sit behind an anti-corruption boundary, while each container format (`formats/{Mp4,Webm,Mkv,Mov}Format.ts`) implements `BaseFormat` and remains independently swappable.
+- **Discovery & Registration (`web/src/utils/discoverFormats.ts` & `useDiscoveredFormats.ts`)**: Registers all formats in `formatRegistry`, separates `StaticFormatMetadata` (`getFormatById`) from runtime-probed `DiscoveredVideoFormat` (`discoverFormats` probing `isSupported` + `isAlphaSupported`), and shares one probe result across `Studio` and `ConfigPanel`.
 
 ```typescript
 // Example: web/src/utils/discoverFormats.ts
@@ -236,7 +229,7 @@ Animated image formats (`webp`, `gif`, `apng`) declare `supportsLoop: true` in `
 ### Handling Transparency (Alpha Channel)
 
 - **Canvas Initialization**: Always use `canvas.getContext('2d', { alpha: true })` for transparency support. For non-transparent exports, explicitly fill the background with the chosen color.
-- **Encoder Configuration**: When using transparency, ensure `alpha: 'keep'` is passed to the `CanvasSource` configuration.
+- **Encoder Configuration**: When using transparency, ensure `alpha: 'keep'` is passed to the `CanvasSource` configuration. In Web Studio, `web/src/utils/encoders/engines/MediaBunnyEngine.ts` isolates all `mediabunny` imports behind a clean anti-corruption adapter (`MediaBunnyEngine` and `canEncodeWithMediaBunny`), while dedicated format classes under `web/src/utils/encoders/formats/` (`Mp4Format`, `WebmFormat`, `MkvFormat`, `MovFormat`) declare each container's Web Studio capabilities (`Mp4Format` disables alpha via `BaseFormat`; `WebmFormat` probes WebM codecs; `MkvFormat` constrains transparent exports to Matroska-interoperable `vp9`/`av1`/`vp8`; `MovFormat` constrains alpha probing to `prores` because `IsobmffMuxer` drops `packet.sideData.alpha`). Each format remains independently swappable (e.g., plugging a dedicated ProRes WASM encoder into `MovFormat`), keeping `shared/formatCapabilities.ts` pure for CLI/MCP `MovFormatGenerator` (`-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le`).
 - **GIF Transparency & Dithering**: The Web Studio's `GifEncoder` streams frames with an optimal palette reservation and dithering strategy:
   - **Streaming Palette Quantization ($O(1)$ Frame RAM)**: Rather than buffering all decoded RGBA frames in memory, `GifEncoder` quantizes and encodes each frame incrementally during `addFrame()`. When transparency is enabled, opaque pixels ($\alpha \ge 128$) for the current frame are quantized using `rgb565` into up to 255 color slots, reserving index 0 for fully transparent `rgba(0,0,0,0)`. Transparent pixels ($\alpha < 128$) map directly to index 0, eliminating intermediate semi-transparent alpha pollution and edge flickering. Frame 0 writes the Global Color Table while subsequent frames attach per-frame Local Color Tables using a fresh per-frame `colorCache`—trading a small per-frame palette header for bounded $O(1)$ frame memory on long or high-resolution exports.
   - **Deterministic Bayer Ordered Dithering**: `GifEncoder` implements `applyBayerPalette` using an 8x8 Bayer dithering matrix and RGB memoization cache. Unlike Floyd-Steinberg error diffusion (which causes temporal flickering and crawling pixels in animations), ordered Bayer dithering applies deterministic spatial dispersion to smooth subtle gradients without frame-to-frame noise.
@@ -258,10 +251,10 @@ To verify if an export correctly contains an alpha channel:
 
 The project supports embedding custom Title and Comment/Description metadata across output formats:
 
-- **Video Formats (MP4, WebM, MKV, MOV)**: Managed via `MediaBunnyEncoder.ts`, passing metadata tags directly to the Mediabunny container multiplexer.
+- **Video Formats (MP4, WebM, MKV, MOV)**: Managed via per-format classes backed by `engines/MediaBunnyEngine.ts`, passing metadata tags directly to the Mediabunny container multiplexer.
 - **Animated WebP (`webp`)**: Implemented in `shared/webpMuxer.ts` (`muxAnimatedWebp` & `injectWebpMetadata`). Encodes each Web Studio frame natively via `OffscreenCanvas.convertToBlob({ type: 'image/webp' })` (with `HTMLCanvasElement.toBlob` fallback), deduplicates container-level `ICCP` profiles, stitches frames into `VP8X` + `ANIM` + `ANMF` chunks (`0x03` dispose/no-blend flags for clean alpha), and embeds standard Adobe `XMP ` (`dc:title` / `dc:description`) metadata across both CLI post-processing and Web Studio.
-- **Animated PNG (aPNG)**: Implemented in `injectApngMetadata` (`ApngEncoder.ts`). Injects standard PNG `tEXt` chunks (`Title` and `Description`) into the binary buffer immediately after the `IHDR` chunk, calculating IEEE 802.3 CRC-32 checksums for each chunk.
-- **GIF**: Implemented in `injectGifMetadata` (`GifEncoder.ts`). Combines Title and Comment into a single text payload and injects a GIF89a Comment Extension block (`0x21 0xFE` with 255-byte sub-block chunking) directly before the GIF trailer byte (`0x3B`).
+- **Animated PNG (aPNG)**: Implemented in `shared/apngMetadataInjector.ts` (`injectApngMetadata`, re-exported via `ApngEncoder.ts`). Injects standard PNG `tEXt` chunks (`Title` and `Description`) into the binary buffer immediately after the `IHDR` chunk, calculating IEEE 802.3 CRC-32 checksums for each chunk.
+- **GIF**: Implemented in `shared/gifMetadataInjector.ts` (`injectGifMetadata`, re-exported via `GifEncoder.ts`). Combines Title and Comment into a single text payload and injects a GIF89a Comment Extension block (`0x21 0xFE` with 255-byte sub-block chunking) directly before the GIF trailer byte (`0x3B`).
 
 ### Dedicated Encoding Worker & Memory Management
 
@@ -269,7 +262,7 @@ Web Studio keeps the React UI thread responsive during long exports by offloadin
 
 - **Dedicated Worker Pipeline (`web/src/workers/encoding.worker.ts`)**: When `Worker` and `OffscreenCanvas` are available, `WorkerEncodingSession` spawns a module Worker (`type: 'module'`), registers formats via the DOM-free `registerFormats()` helper (`web/src/utils/discoverFormats.ts`), and transfers each captured `ImageBitmap` zero-copy into the Worker (`ADD_FRAME`). The Worker composites frames onto an `OffscreenCanvas` using the shared pure `compositeFrame` helper and closes every `ImageBitmap` in a `finally` block.
 - **Hold Frame Reuse**: For trailing hold frames, `useRenderer` sends `PREPARE_HOLD` once with the final `ImageBitmap` (composited onto `OffscreenCanvas` and immediately closed) followed by lightweight `ADD_HOLD_FRAME` requests with zero extra IPC bitmap transfers.
-- **Finalize & Deterministic Teardown**: `FINALIZE` transfers the finished output `ArrayBuffer` zero-copy back to the main thread (`FINALIZE_OK`), shrinks `OffscreenCanvas` to `0x0`, and terminates the Worker. Cancellation (`cancel()`), errors, or React hook unmount (`dispose()`) reject pending IPC requests cleanly and invoke `worker.terminate()` plus `MediaBunnyEncoder` `Output.cancel()` / `ApngEncoder` buffer clearing so GPU bitmaps and codecs never leak. When Workers or `OffscreenCanvas` are unavailable (such as JSDOM unit tests), `createEncodingSession()` falls back transparently to `MainThreadEncodingSession`.
+- **Finalize & Deterministic Teardown**: `FINALIZE` transfers the finished output `ArrayBuffer` zero-copy back to the main thread (`FINALIZE_OK`), shrinks `OffscreenCanvas` to `0x0`, and terminates the Worker. Cancellation (`cancel()`), errors, or React hook unmount (`dispose()`) reject pending IPC requests cleanly and invoke `worker.terminate()` plus `MediaBunnyEngine` `Output.cancel()` / `ApngEncoder` buffer clearing so GPU bitmaps and codecs never leak. When Workers or `OffscreenCanvas` are unavailable (such as JSDOM unit tests), `createEncodingSession()` falls back transparently to `MainThreadEncodingSession`.
 
 ### UI Dependency Logic
 
@@ -293,7 +286,7 @@ The `svg-to-video` CI/CD pipeline is designed for high-performance and reliable 
 
 ### Workflow Orchestration
 
-- **`.github/workflows/ci.yml`**: Runs the parallel test jobs (`check-fast`, `test-unit`, `test-cli`, `test-mcp`, `test-visual`, `test-web`, `test-storybook`), `build-pages` (builds the static Web Studio + Storybook export and generates the automated demo), and `deploy-pages` (deploys to GitHub Pages on `main` only after all required jobs pass).
+- **`.github/workflows/ci.yml`**: Runs the parallel test jobs (`lint-and-type-check`, `npm-package`, `docker-integration-tests`, `unit-tests`, `web-e2e-tests`, `storybook-tests`, `visual-tests`), `build-pages` (builds the static Web Studio + Storybook export, generates the automated demo, and runs `web/scripts/verify-pages-site.mjs`), and `deploy-pages` (deploys to GitHub Pages on `main` only after all required jobs pass).
 
 ## 🤖 Model Context Protocol (MCP) & Agent Skill Architecture
 
@@ -307,14 +300,14 @@ The MCP implementation (`src/mcp.ts`) bridges AI coding assistants (Claude Deskt
        ▼
 [ src/mcp.ts (MCP Server) ]
    ├── inspect_svg_animation ──> [ inputFormatRegistry (shared) ]
-   └── render_svg_to_video ────> [ src/index.ts CLI (--json --quiet) ]
+   └── render_svg_to_video ────> [ src/index.ts CLI (--json --force) ]
                                         │
                                         ▼
                                 [ Puppeteer + FFmpeg ] ──> Output (.mp4/.gif/.webm)
 ```
 
 1. **Stdio Transport**: The MCP server listens over `stdio` using `@modelcontextprotocol/sdk`.
-2. **Machine Isolation**: When `render_svg_to_video` is invoked, the MCP server calls `src/index.ts` with `--json` and `--quiet` flags. This isolates output logs and returns clean JSON results without corrupting the `stdio` RPC stream.
+2. **Machine Isolation**: When `render_svg_to_video` is invoked, the MCP server calls `src/index.ts` with `--json` and `--force` flags (`--json` automatically enables quiet mode in `Logger`). `--json` suppresses interactive progress logs so JSON results never corrupt the `stdio` RPC stream, while `--force` ensures repeated agent invocations or iterations targeting the same `outDir` overwrite existing output files cleanly instead of failing on the CLI's collision guard.
 3. **Containerized Entrypoint**: Docker environments execute the MCP server in a fully configured container with Chrome, FFmpeg, and multi-language fonts pre-installed.
 
 ## 📦 CLI Build Engine & Resilient Browser Launcher
@@ -379,9 +372,10 @@ Puppeteer (headless Chrome)
 
 The CLI format generators implement rate-control strategies suited to each output format:
 
-1. **H.264 Video (`MP4`, `MKV`, `MOV`)**:
-   - **Constant Rate Factor (CRF)**: Used by default (`-crf 20`) or when `--crf <val>` is set. Focuses on perceptual visual quality.
+1. **H.264 / ProRes 4444 Video (`MP4`, `MKV`, `MOV`)**:
+   - **Constant Rate Factor (CRF)**: Used by default (`-crf 20`) or when `--crf <val>` is set for opaque `libx264` (`yuv420p`) exports. Focuses on perceptual visual quality.
    - **Target Bitrate**: When `--bitrate <rate>` is supplied without `--crf`, `-crf` is omitted and `-b:v <rate>` is emitted, allowing `libx264` to encode cleanly in target average bitrate mode without rate-control conflicts.
+   - **Transparent MOV (`--transparent`)**: `MovFormatGenerator` switches to `-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le` (`ap4h`) for Apple ProRes 4444 alpha channel preservation.
 2. **VP9 Video (`WebM`, `MKV`)**:
    - **Constant Quality Mode**: When `--crf <val>` is supplied without bitrate, FFmpeg requires `-crf <val> -b:v 0` to uncap bitrate and enable true constant quality.
    - **Target Bitrate / Constrained Quality**: When `--bitrate` is specified, `-b:v <rate>` is set. If both are passed, VP9 runs in standard Constrained Quality (CQ) mode.

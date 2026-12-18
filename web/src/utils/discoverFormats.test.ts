@@ -27,16 +27,24 @@ vi.mock('mediabunny', () => {
       }
     },
     MkvOutputFormat: class extends MockOutputFormat {
+      override getSupportedVideoCodecs() {
+        return ['avc', 'hevc', 'vp9', 'av1', 'vp8', 'prores'];
+      }
       get mimeType() {
         return 'video/x-matroska';
       }
     },
     MovOutputFormat: class extends MockOutputFormat {
+      override getSupportedVideoCodecs() {
+        return ['avc', 'hevc', 'vp9', 'av1', 'vp8', 'prores'];
+      }
       get mimeType() {
         return 'video/quicktime';
       }
     },
-    getFirstEncodableVideoCodec: vi.fn().mockResolvedValue('mock-codec'),
+    getFirstEncodableVideoCodec: vi.fn(
+      async (codecs: string[]) => codecs.find((c) => c !== 'prores') ?? null
+    ),
     canEncodeVideo: vi.fn().mockResolvedValue(true),
   };
 });
@@ -81,13 +89,21 @@ describe('discoverFormats', () => {
     expect(webp?.supportsAlpha).toBe(true);
     expect(webp?.supportsLoop).toBe(true);
     expect(webp?.mimeType).toBe('image/webp');
+
+    const mov = formats.find((f) => f.id === 'mov');
+    expect(mov?.supportsAlpha).toBe(false);
+    expect(mov?.mimeType).toBe('video/quicktime');
+
+    const mkv = formats.find((f) => f.id === 'mkv');
+    expect(mkv?.supportsAlpha).toBe(true);
   });
 
-  it('should get format by id', () => {
+  it('should return static metadata without ambiguous runtime alpha flag in getFormatById', () => {
     const mp4 = getFormatById('mp4');
     expect(mp4).toBeDefined();
     expect(mp4?.id).toBe('mp4');
     expect(mp4?.mimeType).toBe('video/mp4');
+    expect('supportsAlpha' in mp4!).toBe(false);
   });
 
   it('should return undefined for unknown format', () => {

@@ -157,12 +157,45 @@ describe('isRendererMessage', () => {
         requestId: 2,
         payload: { method: 'high-fidelity', transparent: true },
       })
+    ).toBe(false);
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE',
+        requestId: 2,
+        payload: {
+          method: 'high-fidelity',
+          transparent: true,
+          forcePixels: false,
+        },
+      })
     ).toBe(true);
     expect(
       isRendererMessage({
         type: 'CAPTURE',
         requestId: 2,
-        payload: { method: 'invalid', transparent: true },
+        payload: {
+          method: 'high-fidelity',
+          transparent: true,
+          forcePixels: true,
+        },
+      })
+    ).toBe(true);
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE',
+        requestId: 2,
+        payload: {
+          method: 'high-fidelity',
+          transparent: true,
+          forcePixels: 'yes',
+        },
+      })
+    ).toBe(false);
+    expect(
+      isRendererMessage({
+        type: 'CAPTURE',
+        requestId: 2,
+        payload: { method: 'invalid', transparent: true, forcePixels: false },
       })
     ).toBe(false);
 

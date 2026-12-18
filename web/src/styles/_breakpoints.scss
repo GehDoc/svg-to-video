@@ -1,2 +1,4 @@
 $mobile-breakpoint: 1024px;
 $header-mobile-breakpoint: $mobile-breakpoint;
+// Cap mobile preview/player height so tall portrait canvases leave room for controls.
+$mobile-preview-max-height: 60vh;

@@ -56,7 +56,7 @@ describe('CLIInputStrategyRegistry', () => {
     );
   });
 
-  it('SvgCLIStrategy rejects binary InputSource payloads in setupPage', async () => {
+  it('SvgCLIStrategy rejects binary InputSource payloads and invalid dimensions in setupPage', async () => {
     const strategy = new SvgCLIStrategy();
     await assert.rejects(
       () =>
@@ -66,6 +66,83 @@ describe('CLIInputStrategyRegistry', () => {
           { width: 100, height: 100, transparent: false }
         ),
       /requires UTF-8 string SVG content/i
+    );
+    await assert.rejects(
+      () =>
+        strategy.setupPage(
+          {} as never,
+          { formatId: 'svg', data: '<svg width="10" height="10"/>' },
+          { width: 0, height: 100, transparent: false }
+        ),
+      /below minimum/i
+    );
+  });
+
+  it('SvgCLIStrategy intercepts external requests and applies bgColor via style.setProperty without CSS interpolation', async () => {
+    const strategy = new SvgCLIStrategy();
+    const handlers: Record<string, (req: unknown) => void> = {};
+    const styleCalls: unknown[] = [];
+    const evalCalls: Array<{ fn: string; args: unknown[] }> = [];
+    const mockPage = {
+      setRequestInterception: async () => {},
+      on: (event: string, cb: (req: unknown) => void) => {
+        handlers[event] = cb;
+      },
+      setContent: async () => {},
+      evaluate: async (
+        fn: (...a: unknown[]) => unknown,
+        ...args: unknown[]
+      ) => {
+        evalCalls.push({ fn: fn.toString(), args });
+        if (args.length === 0) return true;
+        return undefined;
+      },
+      addStyleTag: async (opts: unknown) => {
+        styleCalls.push(opts);
+      },
+    };
+
+    await strategy.setupPage(
+      mockPage as never,
+      { formatId: 'svg', data: '<svg width="10" height="10"/>' },
+      { width: 100, height: 100, transparent: false, bgColor: 'blue' }
+    );
+
+    assert.ok(typeof handlers.request === 'function');
+    const reqActions: string[] = [];
+    handlers.request({
+      isInterceptResolutionHandled: () => false,
+      url: () => 'https://169.254.169.254/latest/meta-data/',
+      continue: async () => reqActions.push('continue'),
+      abort: async (reason: string) => reqActions.push(`abort:${reason}`),
+    });
+    handlers.request({
+      isInterceptResolutionHandled: () => false,
+      url: () => 'data:image/png;base64,AAAA',
+      continue: async () => reqActions.push('continue'),
+      abort: async (reason: string) => reqActions.push(`abort:${reason}`),
+    });
+    assert.deepStrictEqual(reqActions, ['abort:blockedbyclient', 'continue']);
+    assert.strictEqual(
+      styleCalls.some((s) => JSON.stringify(s).includes('blue')),
+      false
+    );
+    assert.ok(evalCalls.some((c) => c.args[0] === 'blue'));
+  });
+
+  it('LottieCLIStrategy rejects invalid viewport dimensions in setupPage', async () => {
+    const strategy = new LottieCLIStrategy('lottie-json');
+    await assert.rejects(
+      () =>
+        strategy.setupPage(
+          {} as never,
+          {
+            formatId: 'lottie-json',
+            data: '{"fr":30,"ip":0,"op":30,"w":100,"h":100,"layers":[]}',
+          },
+          { width: 0, height: 100, transparent: false }
+        ),
+      /below minimum/i
     );
   });
 

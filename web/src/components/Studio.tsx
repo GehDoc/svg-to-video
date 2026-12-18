@@ -7,11 +7,16 @@ import {
   MAX_WEB_PIXELS,
   type RenderSettings,
 } from '../hooks/useRenderer';
+import {
+  DEFAULT_FALLBACK_DIMENSIONS,
+  DEFAULT_FALLBACK_PRESET,
+  MIN_VIDEO_DIMENSION,
+} from '@shared/dimensionUtils';
 import { getMimeTypeById } from '../utils/discoverFormats';
 import { getMaxInputBytesForProvider } from '../utils/inputFiles';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 import type { SamplePreset } from '../utils/samples';
-import { formatRegistry } from '../utils/encoders/Registry';
+import { useDiscoveredFormats } from '../hooks/useDiscoveredFormats';
 import { Header } from './Header';
 import { HeroStrip } from './HeroStrip';
 import { ConfigPanel } from './ConfigPanel';
@@ -69,54 +74,56 @@ export const Studio = () => {
 
   const mimeType = useMemo(() => getMimeTypeById(format), [format]);
 
+  const effectivePreset = !originalDim.isDimensionsDetected
+    ? DEFAULT_FALLBACK_PRESET
+    : preset;
   const targetDim = useMemo(() => {
     return calculateFinalDimensions(originalDim.width, originalDim.height, {
-      preset,
+      preset: effectivePreset,
       scale,
     });
-  }, [originalDim, preset, scale]);
+  }, [originalDim, effectivePreset, scale]);
+
+  const discoveredFormats = useDiscoveredFormats(targetDim);
 
   useEffect(() => {
-    let ignore = false;
-
     if (!inputSource) {
       return;
     }
 
-    const checkSupport = async () => {
-      const { width, height } = targetDim;
-      if (
-        width > MAX_WEB_DIMENSION ||
-        height > MAX_WEB_DIMENSION ||
-        width * height > MAX_WEB_PIXELS
-      ) {
-        if (!ignore) {
-          setSupportError(
-            `Target resolution ${width}x${height} exceeds safe browser canvas memory limits (${MAX_WEB_DIMENSION}px max side). Reduce Scale or select 1080p/720p.`
-          );
-        }
-        return;
-      }
+    const { width, height } = targetDim;
+    if (
+      !Number.isFinite(width) ||
+      !Number.isFinite(height) ||
+      width < MIN_VIDEO_DIMENSION ||
+      height < MIN_VIDEO_DIMENSION
+    ) {
+      setSupportError(
+        `Target resolution ${width}x${height} is invalid (minimum ${MIN_VIDEO_DIMENSION}x${MIN_VIDEO_DIMENSION}).`
+      );
+      return;
+    }
 
-      const formatObj = formatRegistry.getFormat(format);
+    if (
+      width > MAX_WEB_DIMENSION ||
+      height > MAX_WEB_DIMENSION ||
+      width * height > MAX_WEB_PIXELS
+    ) {
+      setSupportError(
+        `Target resolution ${width}x${height} exceeds safe browser canvas memory limits (${MAX_WEB_DIMENSION}px max side). Reduce Scale or select 1080p/720p.`
+      );
+      return;
+    }
 
-      if (formatObj) {
-        const isSupported = await formatObj.isSupported({ width, height });
-        if (!ignore) {
-          setSupportError(
-            isSupported
-              ? null
-              : `The selected format is not supported at ${width}x${height} in this browser.`
-          );
-        }
-      }
-    };
-
-    checkSupport();
-    return () => {
-      ignore = true;
-    };
-  }, [format, targetDim, inputSource, setSupportError]);
+    const currentFormatObj = discoveredFormats.find((f) => f.id === format);
+    if (currentFormatObj) {
+      setSupportError(
+        currentFormatObj.isSupported
+          ? null
+          : `The selected format is not supported at ${width}x${height} in this browser.`
+      );
+    }
+  }, [discoveredFormats, format, targetDim, inputSource, setSupportError]);
 
   const validationError = useMemo(() => {
     if (!inputSource) return supportError;
@@ -133,7 +140,7 @@ export const Studio = () => {
     const settings: RenderSettings = {
       duration,
       fps,
-      preset,
+      preset: effectivePreset,
       scale,
       backgroundColor,
       format,
@@ -158,7 +165,7 @@ export const Studio = () => {
     validationError,
     duration,
     fps,
-    preset,
+    effectivePreset,
     scale,
     backgroundColor,
     format,
@@ -228,10 +235,12 @@ export const Studio = () => {
         height: number;
         isDimensionsDetected: boolean;
         aspectRatio?: 'square' | 'landscape' | 'portrait' | 'unknown';
+        probeError?: boolean;
       } = {
-        width: 0,
-        height: 0,
+        width: DEFAULT_FALLBACK_DIMENSIONS.width,
+        height: DEFAULT_FALLBACK_DIMENSIONS.height,
         isDimensionsDetected: false,
+        aspectRatio: 'unknown',
       };
       let detectedDuration: number | undefined;
 
@@ -246,7 +255,7 @@ export const Studio = () => {
           };
           detectedDuration = probeResult.duration;
         } catch {
-          /* fallback to zero dims */
+          dim.probeError = true;
         }
       }
 
@@ -305,10 +314,12 @@ export const Studio = () => {
         height: number;
         isDimensionsDetected: boolean;
         aspectRatio?: 'square' | 'landscape' | 'portrait' | 'unknown';
+        probeError?: boolean;
       } = {
-        width: 0,
-        height: 0,
+        width: DEFAULT_FALLBACK_DIMENSIONS.width,
+        height: DEFAULT_FALLBACK_DIMENSIONS.height,
         isDimensionsDetected: false,
+        aspectRatio: 'unknown',
       };
       let detectedDuration: number | undefined;
       let detectedFps: number | undefined;
@@ -329,7 +340,7 @@ export const Studio = () => {
             ? probeResult.nativeFps
             : undefined;
       } catch {
-        /* fallback to zero dims */
+        dim.probeError = true;
       }
 
       loadSource(nextSource, name, dim, detectedDuration, detectedFps);
@@ -393,6 +404,7 @@ export const Studio = () => {
               onOpenSamples={() => handleOpenSamples('config-source')}
               onClearSvg={() => handleHome('config-source')}
               onUploadError={setUploadError}
+              discoveredFormats={discoveredFormats}
             />
             <MonitorPanel
               inputSource={inputSource}

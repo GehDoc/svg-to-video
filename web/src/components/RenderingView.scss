@@ -32,6 +32,11 @@
         100cqw,
         calc(100cqh * var(--monitor-ratio, 1))
       );
+      height: min(
+        var(--monitor-h, 0px),
+        100cqh,
+        calc(100cqw / var(--monitor-ratio, 1))
+      );
     }
   }
 
@@ -42,6 +47,23 @@
 
     .monitor-wrapper {
       flex: none;
+    }
+
+    .monitor-viewport {
+      container-type: inline-size;
+    }
+
+    .monitor-surface {
+      width: min(
+        var(--monitor-w, 0px),
+        100cqw,
+        calc(#{$mobile-preview-max-height} * var(--monitor-ratio, 1))
+      );
+      height: min(
+        var(--monitor-h, 0px),
+        $mobile-preview-max-height,
+        calc(100cqw / var(--monitor-ratio, 1))
+      );
     }
   }
 }

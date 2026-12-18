@@ -1,7 +1,16 @@
 import { describe, it, expect, vi } from 'vitest';
-import { ConversionTracker } from './rendererTracking.js';
+import {
+  ConversionTracker,
+  sanitizeErrorForTelemetry,
+} from './rendererTracking.js';
 
 describe('ConversionTracker', () => {
+  const dummyDimensions = {
+    width: 1280,
+    height: 720,
+    isDimensionsDetected: true,
+  };
+
   const dummyOptions = {
     format: 'webm',
     inputFormat: 'svg',
@@ -9,9 +18,12 @@ describe('ConversionTracker', () => {
     captureMethod: 'puppeteer' as const,
     fps: 60,
     videoDurationSec: 5,
+    resolutionPreset: '720p',
+    scale: 1,
+    dimensions: dummyDimensions,
   };
 
-  it('should track conversion-start on start()', () => {
+  it('should track conversion-start with required resolved dimensions on start()', () => {
     const trackFn = vi.fn();
     const tracker = new ConversionTracker(dummyOptions, trackFn);
 
@@ -24,10 +36,39 @@ describe('ConversionTracker', () => {
       captureMethod: 'puppeteer',
       fps: 60,
       videoDurationSec: 5,
+      resolutionPreset: '720p',
+      scale: 1,
+      width: 1280,
+      height: 720,
+      isDimensionsDetected: true,
     });
   });
 
-  it('should track conversion-success with calculated processDurationSec', () => {
+  it('requires updateDimensions before start() or success()', () => {
+    const trackFn = vi.fn();
+    const tracker = new ConversionTracker(
+      {
+        format: 'webm',
+        inputFormat: 'svg',
+        isTransparent: true,
+        captureMethod: 'puppeteer',
+        fps: 60,
+        videoDurationSec: 5,
+        resolutionPreset: 'original',
+        scale: 1,
+      },
+      trackFn
+    );
+
+    expect(() => tracker.start()).toThrow(
+      'ConversionTracker requires resolved dimensions'
+    );
+    expect(() => tracker.success(10)).toThrow(
+      'ConversionTracker requires resolved dimensions'
+    );
+  });
+
+  it('should track conversion-success with calculated processDurationSec and dimensions', () => {
     const trackFn = vi.fn();
     const tracker = new ConversionTracker(dummyOptions, trackFn);
 
@@ -42,80 +83,153 @@ describe('ConversionTracker', () => {
         captureMethod: 'puppeteer',
         fps: 60,
         videoDurationSec: 5,
+        resolutionPreset: '720p',
+        scale: 1,
+        width: 1280,
+        height: 720,
+        isDimensionsDetected: true,
         totalFrames: 300,
         processDurationSec: expect.any(Number),
       })
     );
   });
 
-  it('should track conversion-failed with calculated processDurationSec', () => {
-    const trackFn = vi.fn();
-    const tracker = new ConversionTracker(dummyOptions, trackFn);
-
-    tracker.failed(new Error('Render timeout'));
-
-    expect(trackFn).toHaveBeenCalledWith(
-      'conversion-failed',
-      expect.objectContaining({
-        error: 'Render timeout',
-        format: 'webm',
-        inputFormat: 'svg',
-        isTransparent: true,
-        captureMethod: 'puppeteer',
-        processDurationSec: expect.any(Number),
-      })
-    );
-  });
-
-  it('should track conversion-cancel with calculated processDurationSec', () => {
-    const trackFn = vi.fn();
-    const tracker = new ConversionTracker(dummyOptions, trackFn);
-
-    tracker.cancel();
-
-    expect(trackFn).toHaveBeenCalledWith(
-      'conversion-cancel',
-      expect.objectContaining({
-        format: 'webm',
-        inputFormat: 'svg',
-        isTransparent: true,
-        captureMethod: 'puppeteer',
-        processDurationSec: expect.any(Number),
-      })
-    );
-  });
-
-  it('should include inputFormat on all conversion events when provided', () => {
+  it('should emit pre-dimension conversion-failed when validation fails before dimensions resolve', () => {
     const trackFn = vi.fn();
     const tracker = new ConversionTracker(
-      { ...dummyOptions, inputFormat: 'svg' },
+      {
+        format: 'webm',
+        inputFormat: 'svg',
+        isTransparent: false,
+        captureMethod: 'webcodecs',
+        fps: 24,
+        videoDurationSec: 4,
+        resolutionPreset: 'original',
+        scale: 1,
+      },
       trackFn
     );
 
-    tracker.start();
-    tracker.success(120);
-    tracker.failed('boom');
-    tracker.cancel();
+    tracker.setStage('validation');
+    tracker.failed(new Error('Invalid probe'));
 
-    expect(trackFn).toHaveBeenNthCalledWith(
-      1,
-      'conversion-start',
-      expect.objectContaining({ inputFormat: 'svg' })
-    );
+    expect(trackFn).toHaveBeenCalledWith('conversion-failed', {
+      error: 'Invalid probe',
+      format: 'webm',
+      inputFormat: 'svg',
+      isTransparent: false,
+      captureMethod: 'webcodecs',
+      fps: 24,
+      videoDurationSec: 4,
+      resolutionPreset: 'original',
+      scale: 1,
+      errorStage: 'validation',
+      processDurationSec: expect.any(Number),
+    });
+  });
+
+  it('should include dimensions, errorStage, and failedFrame for frame-loop failures', () => {
+    const trackFn = vi.fn();
+    const { dimensions: _omit, ...baseOptions } = dummyOptions;
+    const tracker = new ConversionTracker(baseOptions, trackFn);
+
+    tracker.updateDimensions(dummyDimensions);
+    tracker.start();
+    tracker.setStage('capture', 1);
+    tracker.failed(new Error('Empty bitmap'));
+
+    expect(trackFn).toHaveBeenNthCalledWith(1, 'conversion-start', {
+      format: 'webm',
+      inputFormat: 'svg',
+      isTransparent: true,
+      captureMethod: 'puppeteer',
+      fps: 60,
+      videoDurationSec: 5,
+      width: 1280,
+      height: 720,
+      resolutionPreset: '720p',
+      scale: 1,
+      isDimensionsDetected: true,
+    });
     expect(trackFn).toHaveBeenNthCalledWith(
       2,
-      'conversion-success',
-      expect.objectContaining({ inputFormat: 'svg' })
-    );
-    expect(trackFn).toHaveBeenNthCalledWith(
-      3,
       'conversion-failed',
-      expect.objectContaining({ inputFormat: 'svg' })
+      expect.objectContaining({
+        error: 'Empty bitmap',
+        errorStage: 'capture',
+        failedFrame: 1,
+        width: 1280,
+        height: 720,
+        resolutionPreset: '720p',
+        scale: 1,
+        fps: 60,
+        videoDurationSec: 5,
+        isDimensionsDetected: true,
+      })
     );
+  });
+
+  it('clears stale failedFrame when transitioning from frame loop to finalize', () => {
+    const trackFn = vi.fn();
+    const tracker = new ConversionTracker(dummyOptions, trackFn);
+
+    tracker.setStage('encode', 5);
+    tracker.setStage('finalize');
+    tracker.failed(new Error('Muxer error'));
+
+    const payload = trackFn.mock.calls[0][1] as Record<string, unknown>;
+    expect(payload.errorStage).toBe('finalize');
+    expect(payload.failedFrame).toBeUndefined();
+  });
+
+  it('should track conversion-cancel before and after dimensions resolve', () => {
+    const trackFn = vi.fn();
+    const { dimensions: _omit, ...baseOptions } = dummyOptions;
+    const tracker = new ConversionTracker(baseOptions, trackFn);
+
+    tracker.cancel();
     expect(trackFn).toHaveBeenNthCalledWith(
-      4,
+      1,
       'conversion-cancel',
-      expect.objectContaining({ inputFormat: 'svg' })
+      expect.objectContaining({
+        format: 'webm',
+        resolutionPreset: '720p',
+        scale: 1,
+        processDurationSec: expect.any(Number),
+      })
+    );
+
+    tracker.updateDimensions(dummyDimensions);
+    tracker.cancel();
+    expect(trackFn).toHaveBeenNthCalledWith(
+      2,
+      'conversion-cancel',
+      expect.objectContaining({
+        width: 1280,
+        height: 720,
+        isDimensionsDetected: true,
+      })
+    );
+  });
+
+  it('redacts local filesystem paths, file URIs, and truncates long errors in conversion-failed', () => {
+    const trackFn = vi.fn();
+    const tracker = new ConversionTracker(dummyOptions, trackFn);
+
+    tracker.failed(
+      'EACCES: open /home/alice/secrets/private.svg and file:///tmp/out.mp4 failed ' +
+        'x'.repeat(300)
+    );
+
+    const payload = trackFn.mock.calls[0][1] as { error: string };
+    expect(payload.error).not.toContain('/home/alice');
+    expect(payload.error).not.toContain('private.svg');
+    expect(payload.error).not.toContain('file:///tmp');
+    expect(payload.error).toContain('<path>');
+    expect(payload.error.length).toBeLessThanOrEqual(256);
+
+    expect(sanitizeErrorForTelemetry('Failed C:\\Users\\bob\\anim.svg')).toBe(
+      'Failed <path>'
     );
   });
 });

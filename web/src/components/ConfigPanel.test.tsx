@@ -6,12 +6,17 @@ import {
   fireEvent,
   act,
 } from '@testing-library/react';
-import { test, expect, afterEach, vi } from 'vitest';
+import { test, expect, afterEach, beforeEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { ConfigPanel } from './ConfigPanel';
 import * as discoverFormats from '../utils/discoverFormats';
-import * as isTransparencySupported from '../utils/isTransparencySupported';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
+
+beforeEach(() => {
+  vi.mocked(discoverFormats.getFormatById).mockReset();
+  vi.mocked(discoverFormats.discoverFormats).mockReset();
+  vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([]);
+});
 
 afterEach(cleanup);
 
@@ -24,10 +29,6 @@ const SVG_SOURCE: InputSource = {
 vi.mock('../utils/discoverFormats', () => ({
   getFormatById: vi.fn(),
   discoverFormats: vi.fn().mockResolvedValue([]),
-}));
-
-vi.mock('../utils/isTransparencySupported', () => ({
-  isTransparencySupported: vi.fn(),
 }));
 
 const defaultProps = {
@@ -65,19 +66,19 @@ const defaultProps = {
 };
 
 test('ConfigPanel: GIF with transparent background enables background color selector', async () => {
-  vi.mocked(discoverFormats.getFormatById).mockReturnValue({
-    id: 'gif',
-    label: 'GIF',
-    extension: '.gif',
-    mimeType: 'image/gif',
-    supportsAlpha: true,
-    supportsMetadata: false,
-    supportsLoop: true,
-    needsColorKeying: true,
-  });
-  vi.mocked(isTransparencySupported.isTransparencySupported).mockReturnValue(
-    true
-  );
+  vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
+    {
+      id: 'gif',
+      label: 'GIF',
+      extension: '.gif',
+      mimeType: 'image/gif',
+      supportsAlpha: true,
+      supportsMetadata: false,
+      supportsLoop: true,
+      needsColorKeying: true,
+      isSupported: true,
+    },
+  ]);
 
   await act(async () => {
     render(
@@ -95,9 +96,19 @@ test('ConfigPanel: GIF with transparent background enables background color sele
 });
 
 test('ConfigPanel dependency: MP4 disables transparency toggle', async () => {
-  vi.mocked(isTransparencySupported.isTransparencySupported).mockReturnValue(
-    false
-  );
+  vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
+    {
+      id: 'mp4',
+      label: 'MP4',
+      extension: '.mp4',
+      mimeType: 'video/mp4',
+      supportsAlpha: false,
+      supportsMetadata: true,
+      supportsLoop: false,
+      needsColorKeying: false,
+      isSupported: true,
+    },
+  ]);
   await act(async () => {
     render(
       <ConfigPanel
@@ -114,9 +125,19 @@ test('ConfigPanel dependency: MP4 disables transparency toggle', async () => {
 });
 
 test('ConfigPanel dependency: WebM enables transparency toggle', async () => {
-  vi.mocked(isTransparencySupported.isTransparencySupported).mockReturnValue(
-    true
-  );
+  vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
+    {
+      id: 'webm',
+      label: 'WebM',
+      extension: '.webm',
+      mimeType: 'video/webm',
+      supportsAlpha: true,
+      supportsMetadata: true,
+      supportsLoop: false,
+      needsColorKeying: false,
+      isSupported: true,
+    },
+  ]);
   await act(async () => {
     render(
       <ConfigPanel
@@ -264,7 +285,6 @@ test('ConfigPanel renders Loop Animation toggle for formats supporting loop', as
     label: 'GIF',
     extension: '.gif',
     mimeType: 'image/gif',
-    supportsAlpha: true,
     supportsMetadata: true,
     supportsLoop: true,
     needsColorKeying: true,
@@ -296,7 +316,6 @@ test('ConfigPanel renders disabled Loop Animation toggle for formats without loo
     label: 'MP4',
     extension: '.mp4',
     mimeType: 'video/mp4',
-    supportsAlpha: false,
     supportsMetadata: true,
     supportsLoop: false,
     needsColorKeying: false,
@@ -440,7 +459,6 @@ test('ConfigPanel derives output fileName via provider.getBaseName on file uploa
     label: 'WebM',
     extension: '.webm',
     mimeType: 'video/webm',
-    supportsAlpha: true,
     supportsMetadata: true,
     supportsLoop: false,
     needsColorKeying: false,
@@ -477,4 +495,140 @@ test('ConfigPanel derives output fileName via provider.getBaseName on file uploa
   } finally {
     vi.stubGlobal('FileReader', originalFileReader);
   }
+});
+
+test('ConfigPanel disables transparency, resets isTransparent, and shows uniform hint when discovered format lacks alpha support', async () => {
+  const onIsTransparentChange = vi.fn();
+  vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
+    {
+      id: 'mov',
+      label: 'MOV',
+      extension: '.mov',
+      mimeType: 'video/quicktime',
+      supportsAlpha: false,
+      supportsMetadata: true,
+      supportsLoop: false,
+      needsColorKeying: false,
+      isSupported: true,
+    },
+  ]);
+
+  await act(async () => {
+    render(
+      <ConfigPanel
+        {...defaultProps}
+        inputSource={SVG_SOURCE}
+        format="mov"
+        isTransparent={true}
+        onIsTransparentChange={onIsTransparentChange}
+      />
+    );
+  });
+
+  expect(screen.getByLabelText(/Transparent Background/i)).toBeDisabled();
+  expect(onIsTransparentChange).toHaveBeenCalledWith(false);
+  expect(
+    screen.getByText(
+      /Transparency only supported for formats with alpha channel support\./i
+    )
+  ).toBeInTheDocument();
+});
+
+test('ConfigPanel resets transparency when user switches to discovered opaque format without re-probing', async () => {
+  const onFormatChange = vi.fn();
+  const onFileNameChange = vi.fn();
+  const onIsTransparentChange = vi.fn();
+  vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
+    {
+      id: 'webm',
+      label: 'WebM',
+      extension: '.webm',
+      mimeType: 'video/webm',
+      supportsAlpha: true,
+      supportsMetadata: true,
+      supportsLoop: false,
+      needsColorKeying: false,
+      isSupported: true,
+    },
+    {
+      id: 'mov',
+      label: 'MOV',
+      extension: '.mov',
+      mimeType: 'video/quicktime',
+      supportsAlpha: false,
+      supportsMetadata: true,
+      supportsLoop: false,
+      needsColorKeying: false,
+      isSupported: true,
+    },
+  ]);
+
+  let rerender!: ReturnType<typeof render>['rerender'];
+  await act(async () => {
+    ({ rerender } = render(
+      <ConfigPanel
+        {...defaultProps}
+        inputSource={SVG_SOURCE}
+        format="webm"
+        isTransparent={true}
+        onFormatChange={onFormatChange}
+        onFileNameChange={onFileNameChange}
+        onIsTransparentChange={onIsTransparentChange}
+      />
+    ));
+  });
+
+  fireEvent.change(screen.getByLabelText('Output Format'), {
+    target: { value: 'mov' },
+  });
+
+  expect(onFormatChange).toHaveBeenCalledWith('mov');
+  expect(onFileNameChange).toHaveBeenCalledWith('animation.mov');
+  expect(onIsTransparentChange).toHaveBeenCalledWith(false);
+
+  // Simulate Studio passing fresh inline callbacks at unchanged resolution
+  await act(async () => {
+    rerender(
+      <ConfigPanel
+        {...defaultProps}
+        inputSource={SVG_SOURCE}
+        format="mov"
+        isTransparent={false}
+        onFormatChange={(f) => onFormatChange(f)}
+        onFileNameChange={(name) => onFileNameChange(name)}
+        onIsTransparentChange={(t) => onIsTransparentChange(t)}
+      />
+    );
+  });
+
+  expect(discoverFormats.discoverFormats).toHaveBeenCalledTimes(1);
+});
+
+test('ConfigPanel uses supplied discoveredFormats without invoking duplicate discovery', async () => {
+  await act(async () => {
+    render(
+      <ConfigPanel
+        {...defaultProps}
+        inputSource={SVG_SOURCE}
+        format="mov"
+        isTransparent={false}
+        discoveredFormats={[
+          {
+            id: 'mov',
+            label: 'MOV',
+            extension: '.mov',
+            mimeType: 'video/quicktime',
+            supportsAlpha: false,
+            supportsMetadata: true,
+            supportsLoop: false,
+            needsColorKeying: false,
+            isSupported: true,
+          },
+        ]}
+      />
+    );
+  });
+
+  expect(discoverFormats.discoverFormats).not.toHaveBeenCalled();
+  expect(screen.getByLabelText(/Transparent Background/i)).toBeDisabled();
 });

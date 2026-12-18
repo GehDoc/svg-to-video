@@ -10,7 +10,19 @@ import type { RendererMessage } from '../../../../shared/types';
 export function getRendererScript(
   seekAnimations: (timeMs: number) => void,
   isRendererMessage: (data: unknown) => data is RendererMessage,
-  parentOrigin: string
+  parentOrigin: string,
+  maxDimension: number,
+  maxPixels: number,
+  parsePixelDimension: (val: string | null | undefined) => number,
+  resolveFallbackViewBoxDimensions: (
+    attrWidth: string | null | undefined,
+    attrHeight: string | null | undefined,
+    styleWidth: string | null | undefined,
+    styleHeight: string | null | undefined,
+    fallbackWidth: number,
+    fallbackHeight: number,
+    parsePx: (val: string | null | undefined) => number
+  ) => { width: number; height: number }
 ): void {
   const OPTIMAL_PROPS = [
     'fill',
@@ -192,23 +204,47 @@ export function getRendererScript(
       !Number.isFinite(height) ||
       width < 1 ||
       height < 1 ||
-      width > 7680 ||
-      height > 7680 ||
-      width * height > 7680 * 4320
+      width > maxDimension ||
+      height > maxDimension ||
+      width * height > maxPixels
     ) {
       throw new Error(
         `SVG dimensions ${width}x${height} exceed safe browser canvas limits.`
       );
     }
 
+    const normWidth = Math.round(width);
+    const normHeight = Math.round(height);
+    if (
+      normWidth < 1 ||
+      normHeight < 1 ||
+      normWidth > maxDimension ||
+      normHeight > maxDimension ||
+      normWidth * normHeight > maxPixels
+    ) {
+      throw new Error(
+        `SVG dimensions ${normWidth}x${normHeight} exceed safe browser canvas limits.`
+      );
+    }
     const loadToken = ++activeLoadToken;
     isReady = false;
     svgContainer.innerHTML = svgContent;
-    svgContainer.style.width = width + 'px';
-    svgContainer.style.height = height + 'px';
+    svgContainer.style.width = normWidth + 'px';
+    svgContainer.style.height = normHeight + 'px';
     svgContainer.style.backgroundColor = 'transparent';
-    captureCanvas.width = width;
-    captureCanvas.height = height;
+    captureCanvas.width = normWidth;
+    captureCanvas.height = normHeight;
+
+    if (
+      captureCanvas.width !== normWidth ||
+      captureCanvas.height !== normHeight ||
+      captureCanvas.width < 1 ||
+      captureCanvas.height < 1
+    ) {
+      throw new Error(
+        `Browser refused SVG capture canvas dimensions ${normWidth}x${normHeight} (allocated ${captureCanvas.width}x${captureCanvas.height}).`
+      );
+    }
 
     // Position all animations at the correct frame before the first render
     seekAnimations(timeMs);
@@ -287,7 +323,7 @@ export function getRendererScript(
           postError('SVG renderer is not ready to capture.', data.requestId);
           return;
         }
-        const { method } = data.payload;
+        const { method, forcePixels } = data.payload;
         const svg = svgContainer.querySelector('svg');
         const ctx = captureCanvas.getContext('2d');
         if (!svg || !ctx) {
@@ -312,6 +348,24 @@ export function getRendererScript(
           return;
         }
         const clone = cloneNode as HTMLElement | SVGElement;
+
+        // Preserve original coordinate space when viewBox is absent before
+        // overriding width/height attributes or baking preview styles.
+        if (!clone.getAttribute('viewBox')?.trim()) {
+          const hasInlineStyle =
+            clone instanceof HTMLElement || clone instanceof SVGElement;
+          const { width: vbWidth, height: vbHeight } =
+            resolveFallbackViewBoxDimensions(
+              clone.getAttribute('width'),
+              clone.getAttribute('height'),
+              hasInlineStyle ? clone.style.width : null,
+              hasInlineStyle ? clone.style.height : null,
+              captureCanvas.width,
+              captureCanvas.height,
+              parsePixelDimension
+            );
+          clone.setAttribute('viewBox', `0 0 ${vbWidth} ${vbHeight}`);
+        }
 
         // 2. MAP ELEMENTS BETWEEN ORIGINAL AND CLONE
         // We use a flat list to avoid recursion and index mismatches
@@ -370,12 +424,32 @@ export function getRendererScript(
         cleanupTags.forEach((tag) => tag.remove());
 
         // 5. SERIALIZE AND DRAW TO CANVAS
+        // Pin explicit pixel XML attributes and CSS dimensions so off-DOM
+        // Image rasterization matches captureCanvas instead of browser defaults
+        // (e.g. 300x150 on Firefox Mobile or 150x150 on Chromium for width="100%").
+        clone.setAttribute('width', String(captureCanvas.width));
+        clone.setAttribute('height', String(captureCanvas.height));
+        if (clone instanceof HTMLElement || clone instanceof SVGElement) {
+          clone.style.setProperty(
+            'width',
+            `${captureCanvas.width}px`,
+            'important'
+          );
+          clone.style.setProperty(
+            'height',
+            `${captureCanvas.height}px`,
+            'important'
+          );
+        }
+
         const svgData = new XMLSerializer().serializeToString(clone);
         const svgBlob = new Blob([svgData], {
           type: 'image/svg+xml;charset=utf-8',
         });
         const url = URL.createObjectURL(svgBlob);
         const img = new Image();
+        img.width = captureCanvas.width;
+        img.height = captureCanvas.height;
 
         try {
           await new Promise<void>((resolve, reject) => {
@@ -390,24 +464,7 @@ export function getRendererScript(
           ctx.clearRect(0, 0, captureCanvas.width, captureCanvas.height);
           ctx.drawImage(img, 0, 0, captureCanvas.width, captureCanvas.height);
 
-          const bitmap = await createImageBitmap(captureCanvas);
-          try {
-            postReply(
-              { type: 'CAPTURE_RESULT', payload: bitmap },
-              data.requestId,
-              [bitmap]
-            );
-          } catch (postErr) {
-            try {
-              bitmap.close();
-            } catch {
-              /* ignored */
-            }
-
-            if (!isNamedError(postErr, 'DataCloneError')) {
-              throw postErr;
-            }
-
+          const sendPixelResult = () => {
             let imageData: ImageData;
             try {
               imageData = ctx.getImageData(
@@ -444,6 +501,49 @@ export function getRendererScript(
               data.requestId,
               [rawBuffer]
             );
+          };
+
+          if (forcePixels) {
+            sendPixelResult();
+          } else {
+            const bitmap = await createImageBitmap(captureCanvas);
+            const hasEmptyBitmap =
+              !bitmap ||
+              (typeof bitmap.width === 'number' &&
+                typeof bitmap.height === 'number' &&
+                (!Number.isFinite(bitmap.width) ||
+                  !Number.isFinite(bitmap.height) ||
+                  bitmap.width < 1 ||
+                  bitmap.height < 1));
+
+            if (hasEmptyBitmap) {
+              try {
+                bitmap?.close();
+              } catch {
+                /* ignored */
+              }
+              sendPixelResult();
+            } else {
+              try {
+                postReply(
+                  { type: 'CAPTURE_RESULT', payload: bitmap },
+                  data.requestId,
+                  [bitmap]
+                );
+              } catch (postErr) {
+                try {
+                  bitmap.close();
+                } catch {
+                  /* ignored */
+                }
+
+                if (!isNamedError(postErr, 'DataCloneError')) {
+                  throw postErr;
+                }
+
+                sendPixelResult();
+              }
+            }
           }
         } finally {
           img.onload = null;

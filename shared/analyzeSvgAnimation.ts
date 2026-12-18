@@ -1,3 +1,8 @@
+import { parsePixelDimension } from './cssUtils.js';
+import { DEFAULT_FALLBACK_DIMENSIONS } from './dimensionUtils.js';
+
+export { parsePixelDimension };
+
 /**
  * Utility to analyze SVG content and detect its animation duration.
  */
@@ -253,20 +258,59 @@ export interface ParsedSvgDimensions {
   isDimensionsDetected: boolean;
 }
 
-/**
- * Parses an SVG dimension attribute value (e.g. "100", "100px") into a pixel number.
- * Returns NaN if the value is missing or uses relative/non-pixel units (e.g. "%", "em", "pt").
- */
-export function parsePixelDimension(val: string | null): number {
-  if (!val) return NaN;
-  const match = val.trim().match(/^([\d.eE+-]+)\s*(px)?$/i);
-  if (!match) return NaN;
-  const num = parseFloat(match[1]);
-  return isNaN(num) ? NaN : num;
+const MAX_DIMENSION_TOKEN_LENGTH = 128;
+const STRICT_NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+
+function stripCssCommentsLinear(css: string): string {
+  let result = '';
+  let i = 0;
+  while (i < css.length) {
+    const start = css.indexOf('/*', i);
+    if (start === -1) {
+      result += css.slice(i);
+      break;
+    }
+    result += css.slice(i, start);
+    const end = css.indexOf('*/', start + 2);
+    if (end === -1) {
+      break;
+    }
+    i = end + 2;
+  }
+  return result;
+}
+
+function parseInlineStyleDimensions(styleAttr: string | null): {
+  width: number;
+  height: number;
+} {
+  if (!styleAttr) return { width: NaN, height: NaN };
+  const cleaned = stripCssCommentsLinear(styleAttr);
+  let width = NaN;
+  let height = NaN;
+
+  for (const decl of cleaned.split(';')) {
+    const colonIdx = decl.indexOf(':');
+    if (colonIdx === -1) continue;
+    const prop = decl.slice(0, colonIdx).trim().toLowerCase();
+    if (prop !== 'width' && prop !== 'height') continue;
+    const rawVal = decl
+      .slice(colonIdx + 1)
+      .replace(/\s*!important\s*$/i, '')
+      .trim();
+    const parsed = parsePixelDimension(rawVal);
+    if (!isNaN(parsed)) {
+      if (prop === 'width') width = parsed;
+      else height = parsed;
+    }
+  }
+
+  return { width, height };
 }
 
 /**
- * Parses SVG content to extract width and height from width/height attributes or viewBox.
+ * Parses SVG content to extract width and height from width/height attributes,
+ * viewBox, or inline SVG CSS dimensions, falling back to the default dimensions.
  * Accepts an optional DOMParser override for non-browser environments.
  */
 export const parseSvgDimensions = (
@@ -294,23 +338,60 @@ export const parseSvgDimensions = (
   let height = parsePixelDimension(heightAttr);
   const viewBox = svg.getAttribute('viewBox');
 
-  let isDimensionsDetected = !(isNaN(width) || isNaN(height));
+  let isDimensionsDetected =
+    Number.isFinite(width) &&
+    Number.isFinite(height) &&
+    width > 0 &&
+    height > 0;
 
   if (!isDimensionsDetected && viewBox) {
-    const parts = viewBox
-      .trim()
-      .split(/[\s,]+/)
-      .map(parseFloat);
-    if (parts.length === 4 && !isNaN(parts[2]) && !isNaN(parts[3])) {
-      width = parts[2];
-      height = parts[3];
+    const rawParts = viewBox.trim().split(/[\s,]+/);
+    if (
+      rawParts.length === 4 &&
+      rawParts.every(
+        (p) =>
+          p.length <= MAX_DIMENSION_TOKEN_LENGTH && STRICT_NUMBER_RE.test(p)
+      )
+    ) {
+      const vbWidth = parseFloat(rawParts[2]);
+      const vbHeight = parseFloat(rawParts[3]);
+      if (
+        Number.isFinite(vbWidth) &&
+        Number.isFinite(vbHeight) &&
+        vbWidth > 0 &&
+        vbHeight > 0
+      ) {
+        width = vbWidth;
+        height = vbHeight;
+        isDimensionsDetected = true;
+      }
+    }
+  }
+
+  if (!isDimensionsDetected) {
+    const inlineStyleDims = parseInlineStyleDimensions(
+      svg.getAttribute('style')
+    );
+    if (
+      Number.isFinite(inlineStyleDims.width) &&
+      Number.isFinite(inlineStyleDims.height) &&
+      inlineStyleDims.width > 0 &&
+      inlineStyleDims.height > 0
+    ) {
+      width = inlineStyleDims.width;
+      height = inlineStyleDims.height;
       isDimensionsDetected = true;
     }
   }
 
-  if (isNaN(width) || isNaN(height) || width <= 0 || height <= 0) {
-    width = 1920;
-    height = 1080;
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    width = DEFAULT_FALLBACK_DIMENSIONS.width;
+    height = DEFAULT_FALLBACK_DIMENSIONS.height;
     isDimensionsDetected = false;
   }
 

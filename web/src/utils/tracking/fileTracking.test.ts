@@ -34,6 +34,8 @@ describe('trackFileLoad', () => {
       hasAnimation: true,
       detectedDuration: 2.5,
       isDimensionsDetected: true,
+      width: 800,
+      height: 400,
       version: pkg.version,
     });
   });
@@ -46,6 +48,7 @@ describe('trackFileLoad', () => {
         height: 0,
         isDimensionsDetected: false,
         aspectRatio: 'unknown',
+        probeError: true,
       },
       undefined,
       'lottie-json'
@@ -58,6 +61,7 @@ describe('trackFileLoad', () => {
       hasAnimation: false,
       detectedDuration: 0,
       isDimensionsDetected: false,
+      probeError: true,
       version: pkg.version,
     });
   });

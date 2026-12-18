@@ -38,7 +38,7 @@ You are an AI collaborator working on the `svg-to-video` project. To ensure cons
    - `README.md` (audit both top-level value propositions / capabilities under "🌟 Why SVG to Video?" AND CLI/Web quick-start usage blocks)
    - `docs/ARCHITECTURE.md` (if design or format strategies changed)
    - `docs/SECURITY.md` (audit subprocess calls, temp file cleanup, and type guards per [CONTRIBUTING.md](./CONTRIBUTING.md#-security--sandboxing-standards))
-   - `web/src/app/layout.tsx` (`title`, `description` from `pkg`, `keywords` & `jsonLd.featureList`)
+   - `web/src/app/layout.tsx` (`title`, `description` from `pkg`, `keywords` & `jsonLd.featureList`) and `web/public/assets/social-preview.svg` / `social-preview.png` (update tagline and re-rasterize the `1280x640` PNG whenever the project description, supported formats, or primary surfaces change)
    - `web/src/components/LandingView.tsx` & `docs/data/formats.json` (whenever output formats are added or changed, keep **both** the LandingView format badges/alpha highlight copy and `docs/data/formats.json` synchronized with `shared/formatCapabilities.ts`, plus format badge color tokens in `web/src/index.scss`, `LandingView.scss`, and `SeoContent.scss`)
    - `web/src/components/SeoFallback.tsx` (static fallback description and ecosystem links via `ECOSYSTEM_LINKS`)
    - `web/public/llms.txt` & `robots.txt` (AI model context file & crawler permissions)
@@ -70,8 +70,8 @@ You are an AI collaborator working on the `svg-to-video` project. To ensure cons
    - **Merge & Publish**: The PR can now be merged to `main`, and release tag `vX.Y.Z` published per [CONTRIBUTING.md](./CONTRIBUTING.md#-automated-release-pipeline).
    - **External Surfaces Release Sync (MANDATORY after tag `vX.Y.Z`)**: Never consider a release finished until all three external surfaces from [CONTRIBUTING.md](./CONTRIBUTING.md#-seo--metadata-audit-checklist) are addressed:
      - _GitHub Repository Metadata_: Update Description and About URL (`gh repo edit`), and apply new topic tags. If adding tags hits GitHub's **20-topic limit** (`HTTP 422`), inspect existing topics and propose exact 1-for-1 swaps (`--remove-topic` + `--add-topic`) instead of dropping the new tags.
-     - _Docker Hub Overview_: Draft ready-to-paste **Short Description** (`<= 100` chars) and **Overview** Markdown whenever formats, CLI flags, or MCP usage changed.
-     - _HuggingFace Space (`GehDoc/svg-to-video-mcp`)_: Verify whether hosted MCP schemas, format notes, or `README.md` need updates for `vX.Y.Z` (updating cleanly if workspace access is granted, or providing exact copy/diffs if outside the workspace).
+     - _Docker Hub Overview_: **MANDATORY** — fetch and read the live Docker Hub repository metadata (`https://hub.docker.com/v2/repositories/gehdoc/svg-to-video/`, specifically `description` and `full_description`) _before_ drafting any update, then provide a surgical minimal diff / ready-to-paste **Short Description** (`<= 100` chars) and **Overview** Markdown preserving existing structure, badges, UTMs, flags, and links whenever formats, CLI flags, or MCP usage changed.
+     - _HuggingFace Space (`GehDoc/svg-to-video-mcp`)_: **MANDATORY** — fetch and read the live Space repository files (`https://huggingface.co/api/spaces/GehDoc/svg-to-video-mcp/tree/main` and raw files such as `README.md`, `app.py`, `ui_builder.py`, `node_setup.py`, `tests/`) _before_ proposing updates, then verify whether hosted MCP schemas, format defaults, pinned package versions, or `README.md` / Python wrapper code need updates for `vX.Y.Z` (providing exact diffs/instructions preserving existing code and copy).
 
 ## 🛠 How to Create a New Spec
 

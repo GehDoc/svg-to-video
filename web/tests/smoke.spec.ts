@@ -52,23 +52,60 @@ test.describe('SVG to Video Web Smoke Test', () => {
     expect(body).toContain('<changefreq>weekly</changefreq>');
   });
 
-  test('should keep home page indexable and omit canonical link', async ({
+  test('should keep home page indexable with canonical URL, icons, CLI/MCP description, and JSON-LD', async ({
     page,
   }) => {
     await page.goto('/');
     const canonicalLink = page.locator('link[rel="canonical"]');
-    await expect(canonicalLink).toHaveCount(0);
+    await expect(canonicalLink).toHaveCount(1);
+    await expect(canonicalLink).toHaveAttribute(
+      'href',
+      'https://gehdoc.github.io/svg-to-video/'
+    );
 
     const robotsMeta = page.locator('meta[name="robots"]');
     await expect(robotsMeta).toHaveCount(0);
+
+    const descriptionMeta = page.locator('meta[name="description"]');
+    await expect(descriptionMeta).toHaveAttribute('content', /\bCLI\b/i);
+    await expect(descriptionMeta).toHaveAttribute('content', /\bMCP\b/i);
+
+    const iconHrefs = await page
+      .locator('link[rel="icon"], link[rel="apple-touch-icon"]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('href') ?? ''));
+    expect(iconHrefs.some((h) => h.endsWith('/favicon-48x48.png'))).toBe(true);
+    expect(iconHrefs.some((h) => h.endsWith('/favicon-96x96.png'))).toBe(true);
+    expect(iconHrefs.some((h) => h.endsWith('/icon-192x192.png'))).toBe(true);
+    expect(iconHrefs.some((h) => h.endsWith('/apple-touch-icon.png'))).toBe(
+      true
+    );
+    expect(iconHrefs.some((h) => h.endsWith('/favicon.svg'))).toBe(true);
+
+    const jsonLdRaw = await page
+      .locator('script[type="application/ld+json"]')
+      .textContent();
+    expect(jsonLdRaw).toBeTruthy();
+    const jsonLd = JSON.parse(jsonLdRaw!);
+    expect(Array.isArray(jsonLd['@graph'])).toBe(true);
+    const webSite = jsonLd['@graph'].find(
+      (n: Record<string, unknown>) => n['@type'] === 'WebSite'
+    );
+    const webApp = jsonLd['@graph'].find(
+      (n: Record<string, unknown>) => n['@type'] === 'WebApplication'
+    );
+    expect(webSite?.publisher?.['@type']).toBe('Organization');
+    expect(webSite?.publisher?.logo?.url).toContain('icon-192x192.png');
+    expect(webApp?.name).toBe('SVG to Video');
   });
 
-  test('should disallow Storybook in robots.txt', async ({ page }) => {
+  test('should allow crawling Storybook in robots.txt so crawlers see noindex', async ({
+    page,
+  }) => {
     const response = await page.goto('/robots.txt');
     expect(response?.status()).toBe(200);
     const body = await response?.text();
-    expect(body).toContain('Disallow: /storybook/');
-    expect(body).toContain('Disallow: /storybook');
+    expect(body).toContain('Allow: /');
+    expect(body).not.toContain('Disallow: /storybook');
     expect(body).toContain(
       'Sitemap: https://gehdoc.github.io/svg-to-video/sitemap.xml'
     );

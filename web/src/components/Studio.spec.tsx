@@ -67,7 +67,7 @@ test('Studio triggers preview on SvgRenderer when svgContent is set via upload',
     () => {
       const renderer = screen.getByTestId('mock-svg-renderer');
       expect(renderer).toHaveTextContent('<svg><rect /></svg>');
-      expect(renderer).toHaveTextContent('1920x1080'); // Default for unknown dimensions
+      expect(renderer).toHaveTextContent('1280x720'); // Default for unknown dimensions
       const viewport = document.querySelector(
         '.monitor-viewport'
       ) as HTMLElement;

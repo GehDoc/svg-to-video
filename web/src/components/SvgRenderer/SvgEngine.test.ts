@@ -2,6 +2,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { SvgEngine } from './SvgEngine';
 import { getRendererScript } from './renderer';
+import {
+  parsePixelDimension,
+  resolveFallbackViewBoxDimensions,
+} from '@shared/cssUtils';
+import {
+  MAX_CANVAS_DIMENSION,
+  MAX_CANVAS_PIXELS,
+} from '@shared/dimensionUtils';
 import { isRendererMessage } from '@shared/types';
 
 function createMockIframe() {
@@ -279,6 +287,256 @@ describe('SvgEngine', () => {
     engine.dispose();
   });
 
+  test('closes and rejects direct CAPTURE_RESULT ImageBitmap when dimensions mismatch targetWidth x targetHeight', async () => {
+    const engine = new SvgEngine(5000);
+    const { iframe, contentWindow } = createMockIframe();
+    const unmount = engine.mountIframe(iframe);
+    const mismatchedBitmap = {
+      width: 300,
+      height: 150,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'SCRIPT_LOADED' },
+        origin: 'null',
+        source: contentWindow,
+      })
+    );
+
+    vi.mocked(contentWindow.postMessage).mockImplementation((msg: unknown) => {
+      const m = msg as { type: string; requestId?: number };
+      if (m.type === 'LOAD_SOURCE') {
+        queueMicrotask(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: { type: 'READY', requestId: m.requestId },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      } else if (m.type === 'CAPTURE') {
+        queueMicrotask(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: {
+                type: 'CAPTURE_RESULT',
+                payload: mismatchedBitmap,
+                requestId: m.requestId,
+              },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      }
+    });
+
+    await engine.loadSource(
+      { formatId: 'svg', data: '<svg width="400" height="400"/>' },
+      400,
+      400
+    );
+    await expect(engine.capture('optimal', false)).rejects.toThrow(
+      'Captured SVG frame dimensions 300x150 do not match target 400x400.'
+    );
+    expect(mismatchedBitmap.close).toHaveBeenCalledTimes(1);
+
+    unmount();
+    engine.dispose();
+  });
+
+  test('retries once with forcePixels when CAPTURE_RESULT delivers a 0x0 ImageBitmap and remembers preferPixelTransfer', async () => {
+    class MockImageData {
+      constructor(
+        public data: Uint8ClampedArray,
+        public width: number,
+        public height: number
+      ) {}
+    }
+    vi.stubGlobal('ImageData', MockImageData);
+
+    const validReconstructedBitmap = {
+      width: 2,
+      height: 2,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn().mockResolvedValue(validReconstructedBitmap)
+    );
+
+    const engine = new SvgEngine(5000);
+    const { iframe, contentWindow } = createMockIframe();
+    const unmount = engine.mountIframe(iframe);
+    const zeroBitmap = {
+      width: 0,
+      height: 0,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'SCRIPT_LOADED' },
+        origin: 'null',
+        source: contentWindow,
+      })
+    );
+
+    const capturePayloads: Array<{ forcePixels?: boolean }> = [];
+    vi.mocked(contentWindow.postMessage).mockImplementation((msg: unknown) => {
+      const m = msg as {
+        type: string;
+        requestId?: number;
+        payload?: { forcePixels?: boolean };
+      };
+      if (m.type === 'LOAD_SOURCE') {
+        queueMicrotask(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: { type: 'READY', requestId: m.requestId },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      } else if (m.type === 'CAPTURE') {
+        capturePayloads.push(m.payload ?? {});
+        queueMicrotask(() => {
+          if (m.payload?.forcePixels) {
+            window.dispatchEvent(
+              new MessageEvent('message', {
+                data: {
+                  type: 'CAPTURE_RESULT_PIXELS',
+                  requestId: m.requestId,
+                  payload: {
+                    width: 2,
+                    height: 2,
+                    buffer: new ArrayBuffer(16),
+                  },
+                },
+                origin: 'null',
+                source: contentWindow,
+              })
+            );
+          } else {
+            window.dispatchEvent(
+              new MessageEvent('message', {
+                data: {
+                  type: 'CAPTURE_RESULT',
+                  requestId: m.requestId,
+                  payload: zeroBitmap,
+                },
+                origin: 'null',
+                source: contentWindow,
+              })
+            );
+          }
+        });
+      }
+    });
+
+    await engine.loadSource(
+      { formatId: 'svg', data: '<svg width="2" height="2"/>' },
+      2,
+      2
+    );
+
+    const frame1 = await engine.capture('high-fidelity', false);
+    expect(frame1).toBe(validReconstructedBitmap);
+    expect(zeroBitmap.close).toHaveBeenCalledTimes(1);
+    expect(capturePayloads).toEqual([
+      { method: 'high-fidelity', transparent: false, forcePixels: false },
+      { method: 'high-fidelity', transparent: false, forcePixels: true },
+    ]);
+
+    // Subsequent frames use forcePixels immediately without extra round-trip
+    await engine.capture('high-fidelity', false);
+    expect(capturePayloads).toHaveLength(3);
+    expect(capturePayloads[2]).toEqual({
+      method: 'high-fidelity',
+      transparent: false,
+      forcePixels: true,
+    });
+
+    unmount();
+    engine.dispose();
+  });
+
+  test('throws descriptive empty-bitmap error if forcePixels retry still produces 0x0 ImageBitmap', async () => {
+    const engine = new SvgEngine(5000);
+    const { iframe, contentWindow } = createMockIframe();
+    const unmount = engine.mountIframe(iframe);
+    const zeroBitmap1 = {
+      width: 0,
+      height: 0,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+    const zeroBitmap2 = {
+      width: 0,
+      height: 0,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+    let captureCount = 0;
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'SCRIPT_LOADED' },
+        origin: 'null',
+        source: contentWindow,
+      })
+    );
+
+    vi.mocked(contentWindow.postMessage).mockImplementation((msg: unknown) => {
+      const m = msg as { type: string; requestId?: number };
+      if (m.type === 'LOAD_SOURCE') {
+        queueMicrotask(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: { type: 'READY', requestId: m.requestId },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      } else if (m.type === 'CAPTURE') {
+        captureCount += 1;
+        const payload = captureCount === 1 ? zeroBitmap1 : zeroBitmap2;
+        queueMicrotask(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: {
+                type: 'CAPTURE_RESULT',
+                requestId: m.requestId,
+                payload,
+              },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      }
+    });
+
+    await engine.loadSource(
+      { formatId: 'svg', data: '<svg width="10" height="10"/>' },
+      10,
+      10
+    );
+
+    await expect(engine.capture('high-fidelity', false)).rejects.toThrow(
+      'Captured SVG frame returned empty dimensions (0x0) for target 10x10.'
+    );
+    expect(captureCount).toBe(2);
+    expect(zeroBitmap1.close).toHaveBeenCalledTimes(1);
+    expect(zeroBitmap2.close).toHaveBeenCalledTimes(1);
+
+    unmount();
+    engine.dispose();
+  });
+
   test('reconstructs ImageBitmap from CAPTURE_RESULT_PIXELS and closes it if disposed mid-decode', async () => {
     class MockImageData {
       constructor(
@@ -439,8 +697,22 @@ describe('getRendererScript resilience', () => {
     const isolatedGuard = new Function(
       `return (${isRendererMessage.toString()})`
     )() as typeof isRendererMessage;
+    const isolatedParsePx = new Function(
+      `return (${parsePixelDimension.toString()})`
+    )() as typeof parsePixelDimension;
+    const isolatedResolveViewBox = new Function(
+      `return (${resolveFallbackViewBoxDimensions.toString()})`
+    )() as typeof resolveFallbackViewBoxDimensions;
 
-    isolatedScript(vi.fn(), isolatedGuard, window.location.origin);
+    isolatedScript(
+      vi.fn(),
+      isolatedGuard,
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS,
+      isolatedParsePx,
+      isolatedResolveViewBox
+    );
     expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
   });
 
@@ -457,7 +729,15 @@ describe('getRendererScript resilience', () => {
       configurable: true,
     });
 
-    getRendererScript(vi.fn(), isRendererMessage, window.location.origin);
+    getRendererScript(
+      vi.fn(),
+      isRendererMessage,
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
+    );
 
     expect(posted).toContainEqual({
       type: 'RENDER_ERROR',
@@ -489,7 +769,11 @@ describe('getRendererScript resilience', () => {
     getRendererScript(
       seekAnimations,
       isRendererMessage,
-      window.location.origin
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
     );
 
     expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
@@ -585,7 +869,15 @@ describe('getRendererScript resilience', () => {
       configurable: true,
     });
 
-    getRendererScript(vi.fn(), isRendererMessage, window.location.origin);
+    getRendererScript(
+      vi.fn(),
+      isRendererMessage,
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
+    );
 
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -613,7 +905,11 @@ describe('getRendererScript resilience', () => {
         data: {
           type: 'CAPTURE',
           requestId: 2,
-          payload: { method: 'high-fidelity', transparent: true },
+          payload: {
+            method: 'high-fidelity',
+            transparent: true,
+            forcePixels: false,
+          },
         },
         origin: window.location.origin,
         source: mockParent as unknown as Window,
@@ -685,7 +981,15 @@ describe('getRendererScript resilience', () => {
       configurable: true,
     });
 
-    getRendererScript(vi.fn(), isRendererMessage, window.location.origin);
+    getRendererScript(
+      vi.fn(),
+      isRendererMessage,
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
+    );
 
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -713,7 +1017,11 @@ describe('getRendererScript resilience', () => {
         data: {
           type: 'CAPTURE',
           requestId: 2,
-          payload: { method: 'high-fidelity', transparent: false },
+          payload: {
+            method: 'high-fidelity',
+            transparent: false,
+            forcePixels: false,
+          },
         },
         origin: window.location.origin,
         source: mockParent as unknown as Window,
@@ -757,7 +1065,15 @@ describe('getRendererScript resilience', () => {
       mockCtx
     );
 
-    getRendererScript(vi.fn(), isRendererMessage, window.location.origin);
+    getRendererScript(
+      vi.fn(),
+      isRendererMessage,
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
+    );
 
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -785,7 +1101,11 @@ describe('getRendererScript resilience', () => {
         data: {
           type: 'CAPTURE',
           requestId: 2,
-          payload: { method: 'high-fidelity', transparent: false },
+          payload: {
+            method: 'high-fidelity',
+            transparent: false,
+            forcePixels: false,
+          },
         },
         origin: window.location.origin,
         source: mockParent as unknown as Window,
@@ -799,5 +1119,323 @@ describe('getRendererScript resilience', () => {
         payload: 'SVG element or 2D canvas context missing.',
       });
     });
+  });
+
+  test('falls back to CAPTURE_RESULT_PIXELS inside renderer when createImageBitmap returns 0x0', async () => {
+    document.body.innerHTML =
+      '<div id="svg-container"></div><canvas id="capture-canvas"></canvas>';
+
+    const zeroBitmap = {
+      width: 0,
+      height: 0,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(zeroBitmap));
+    URL.createObjectURL = vi.fn(() => 'blob:mock-frame');
+    URL.revokeObjectURL = vi.fn();
+
+    class MockImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      set src(_val: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal('Image', MockImage);
+
+    const mockCtx = {
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => ({
+        data: new Uint8ClampedArray([10, 20, 30, 255]),
+      })),
+    } as unknown as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockCtx
+    );
+
+    const posted: unknown[] = [];
+    const mockParent = {
+      postMessage: vi.fn((msg: unknown) => {
+        posted.push(msg);
+      }),
+    };
+    Object.defineProperty(window, 'parent', {
+      value: mockParent,
+      configurable: true,
+    });
+    Object.defineProperty(document, 'hidden', {
+      value: true,
+      configurable: true,
+    });
+
+    getRendererScript(
+      vi.fn(),
+      isRendererMessage,
+      window.location.origin,
+      MAX_CANVAS_DIMENSION,
+      MAX_CANVAS_PIXELS,
+      parsePixelDimension,
+      resolveFallbackViewBoxDimensions
+    );
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'LOAD_SOURCE',
+          requestId: 1,
+          payload: {
+            formatId: 'svg',
+            content: '<svg width="1" height="1"></svg>',
+            width: 1,
+            height: 1,
+            timeMs: 0,
+          },
+        },
+        origin: window.location.origin,
+        source: mockParent as unknown as Window,
+      })
+    );
+    await vi.waitFor(() => {
+      expect(posted).toContainEqual({ type: 'READY', requestId: 1 });
+    });
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'CAPTURE',
+          requestId: 2,
+          payload: {
+            method: 'high-fidelity',
+            transparent: true,
+            forcePixels: false,
+          },
+        },
+        origin: window.location.origin,
+        source: mockParent as unknown as Window,
+      })
+    );
+
+    await vi.waitFor(() => {
+      expect(posted).toContainEqual(
+        expect.objectContaining({
+          type: 'CAPTURE_RESULT_PIXELS',
+          requestId: 2,
+          payload: expect.objectContaining({ width: 1, height: 1 }),
+        })
+      );
+    });
+    expect(zeroBitmap.close).toHaveBeenCalledTimes(1);
+  });
+
+  test('pins explicit XML attributes, CSS dimensions, img dimensions, and fallback viewBox inside serialized CAPTURE output via new Function isolation', async () => {
+    document.body.innerHTML =
+      '<div id="svg-container"></div><canvas id="capture-canvas"></canvas>';
+
+    const mockBitmap = {
+      width: 400,
+      height: 400,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(mockBitmap));
+
+    let currentBlob: Blob | null = null;
+    URL.createObjectURL = vi.fn((obj: Blob | MediaSource) => {
+      if (obj instanceof Blob) {
+        currentBlob = obj;
+      }
+      return 'blob:mock-frame';
+    });
+    URL.revokeObjectURL = vi.fn();
+
+    let lastImgSize: { width: number; height: number } | null = null;
+    class MockImage {
+      width = 0;
+      height = 0;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      set src(_val: string) {
+        lastImgSize = { width: this.width, height: this.height };
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal('Image', MockImage);
+
+    const mockCtx = {
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockCtx
+    );
+
+    const posted: unknown[] = [];
+    const mockParent = {
+      postMessage: vi.fn((msg: unknown) => {
+        posted.push(msg);
+      }),
+    };
+    Object.defineProperty(window, 'parent', {
+      value: mockParent,
+      configurable: true,
+    });
+    Object.defineProperty(document, 'hidden', {
+      value: true,
+      configurable: true,
+    });
+
+    const addListenerSpy = vi.spyOn(window, 'addEventListener');
+
+    let nextRequestId = 1;
+    const captureSerializedSvg = async (
+      svgMarkup: string,
+      method: 'optimal' | 'high-fidelity' = 'optimal'
+    ) => {
+      currentBlob = null;
+      lastImgSize = null;
+      const loadId = nextRequestId++;
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            type: 'LOAD_SOURCE',
+            requestId: loadId,
+            payload: {
+              formatId: 'svg',
+              content: svgMarkup,
+              width: 400,
+              height: 400,
+              timeMs: 0,
+            },
+          },
+          origin: window.location.origin,
+          source: mockParent as unknown as Window,
+        })
+      );
+      await vi.waitFor(() => {
+        expect(posted).toContainEqual({ type: 'READY', requestId: loadId });
+      });
+
+      const captureId = nextRequestId++;
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            type: 'CAPTURE',
+            requestId: captureId,
+            payload: {
+              method,
+              transparent: false,
+              forcePixels: false,
+            },
+          },
+          origin: window.location.origin,
+          source: mockParent as unknown as Window,
+        })
+      );
+      await vi.waitFor(() => {
+        expect(posted).toContainEqual(
+          expect.objectContaining({
+            type: 'CAPTURE_RESULT',
+            requestId: captureId,
+          })
+        );
+      });
+
+      expect(currentBlob).not.toBeNull();
+      const xmlText = await (currentBlob as unknown as Blob).text();
+      const root = new DOMParser().parseFromString(
+        xmlText,
+        'image/svg+xml'
+      ).documentElement;
+      return { root, recordedImgSize: lastImgSize };
+    };
+
+    try {
+      // Execute serialized function body through new Function to verify zero external closure deps
+      const isolatedRenderer = new Function(
+        'return (' + getRendererScript.toString() + ')'
+      )() as typeof getRendererScript;
+      const isolatedIsMessage = new Function(
+        'return (' + isRendererMessage.toString() + ')'
+      )() as typeof isRendererMessage;
+      const isolatedParsePx = new Function(
+        'return (' + parsePixelDimension.toString() + ')'
+      )() as typeof parsePixelDimension;
+      const isolatedResolveViewBox = new Function(
+        'return (' + resolveFallbackViewBoxDimensions.toString() + ')'
+      )() as typeof resolveFallbackViewBoxDimensions;
+
+      isolatedRenderer(
+        vi.fn(),
+        isolatedIsMessage,
+        window.location.origin,
+        MAX_CANVAS_DIMENSION,
+        MAX_CANVAS_PIXELS,
+        isolatedParsePx,
+        isolatedResolveViewBox
+      );
+
+      // Case A: Percentage attributes with explicit viewBox (e.g. rocket.svg / radar.svg)
+      const pctRes = await captureSerializedSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="100%" height="100%"><circle cx="200" cy="200" r="50" /></svg>'
+      );
+      expect(pctRes.root.getAttribute('width')).toBe('400');
+      expect(pctRes.root.getAttribute('height')).toBe('400');
+      expect(pctRes.root.getAttribute('viewBox')).toBe('0 0 400 400');
+      expect(pctRes.root.getAttribute('style')).toContain(
+        'width: 400px !important'
+      );
+      expect(pctRes.root.getAttribute('style')).toContain(
+        'height: 400px !important'
+      );
+      expect(pctRes.recordedImgSize).toEqual({ width: 400, height: 400 });
+
+      // Case B: Missing viewBox with paired positive XML attributes
+      const attrNoVb = await captureSerializedSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" /></svg>'
+      );
+      expect(attrNoVb.root.getAttribute('viewBox')).toBe('0 0 200 200');
+      expect(attrNoVb.root.getAttribute('width')).toBe('400');
+      expect(attrNoVb.root.getAttribute('height')).toBe('400');
+
+      // Case C: Missing viewBox with inline CSS pixel dimensions
+      const styleNoVb = await captureSerializedSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" style="width: 200px; height: 200px"><rect width="200" height="200" /></svg>'
+      );
+      expect(styleNoVb.root.getAttribute('viewBox')).toBe('0 0 200 200');
+      expect(styleNoVb.root.getAttribute('width')).toBe('400');
+      expect(styleNoVb.root.getAttribute('height')).toBe('400');
+      expect(styleNoVb.root.getAttribute('style')).toContain(
+        'width: 400px !important'
+      );
+
+      // Case D: Partial pixel/percentage dimensions fallback cleanly without mixing
+      const partialNoVb = await captureSerializedSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100%"><rect width="200" height="200" /></svg>'
+      );
+      expect(partialNoVb.root.getAttribute('viewBox')).toBe('0 0 400 400');
+      expect(partialNoVb.root.getAttribute('width')).toBe('400');
+      expect(partialNoVb.root.getAttribute('height')).toBe('400');
+
+      // Case E: high-fidelity mode with deformed preview CSS style still pins 400x400 !important
+      const hfRes = await captureSerializedSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="100%" height="100%" style="width: 300px; height: 150px"><circle cx="200" cy="200" r="50" /></svg>',
+        'high-fidelity'
+      );
+      expect(hfRes.root.getAttribute('width')).toBe('400');
+      expect(hfRes.root.getAttribute('height')).toBe('400');
+      expect(hfRes.root.getAttribute('style')).toContain(
+        'width: 400px !important'
+      );
+      expect(hfRes.root.getAttribute('style')).toContain(
+        'height: 400px !important'
+      );
+    } finally {
+      for (const [type, listener] of addListenerSpy.mock.calls) {
+        window.removeEventListener(type, listener);
+      }
+      addListenerSpy.mockRestore();
+    }
   });
 });

@@ -1,6 +1,6 @@
 import {
   useEffect,
-  useState,
+  useRef,
   useMemo,
   type ChangeEvent,
   useCallback,
@@ -10,15 +10,15 @@ import {
   type ResolutionPreset,
   type RenderState,
 } from '../hooks/useRenderer';
-import { isTransparencySupported } from '../utils/isTransparencySupported';
+import { useDiscoveredFormats } from '../hooks/useDiscoveredFormats';
 import {
-  discoverFormats,
-  type VideoFormat,
+  type DiscoveredVideoFormat,
   getFormatById,
 } from '../utils/discoverFormats';
 import { Dropzone } from './Dropzone';
 import type { VideoMetadata } from '../../../shared/metadata';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
+import { DEFAULT_FALLBACK_PRESET } from '@shared/dimensionUtils';
 import {
   detectInputProviderForFile,
   getMaxInputBytesForProvider,
@@ -78,6 +78,7 @@ interface ConfigPanelProps {
   onOpenSamples?: () => void;
   onClearSvg?: () => void;
   onUploadError?: (error: string | null) => void;
+  discoveredFormats?: DiscoveredVideoFormat[];
 }
 
 export const ConfigPanel = ({
@@ -119,17 +120,14 @@ export const ConfigPanel = ({
   onOpenSamples,
   onClearSvg,
   onUploadError,
+  discoveredFormats,
 }: ConfigPanelProps) => {
-  const [formats, setFormats] = useState<VideoFormat[]>([]);
+  const formatsRef = useRef<DiscoveredVideoFormat[]>([]);
 
   const isRenderingOrSuccess = state.isRendering || !!renderedUrl;
   const hasSource = Boolean(inputSource);
   const isOptionsDisabled = isRenderingOrSuccess || !hasSource;
 
-  const currentFormatInfo = useMemo(() => getFormatById(format), [format]);
-  const loopDisabledTitle = !currentFormatInfo?.supportsLoop
-    ? 'Looping is only supported for animated image formats (WebP, aPNG, GIF).'
-    : undefined;
   const inputCapability = useMemo(
     () =>
       inputSource
@@ -139,17 +137,44 @@ export const ConfigPanel = ({
   );
   const supportsCaptureMethod = inputCapability?.supportsCaptureMethod ?? true;
 
+  const effectivePreset = !originalDim.isDimensionsDetected
+    ? DEFAULT_FALLBACK_PRESET
+    : preset;
   const effectiveTargetDim = useMemo(
     () =>
       targetDim ||
-      (originalDim.width && originalDim.height
+      (originalDim.width &&
+      originalDim.height &&
+      originalDim.width > 0 &&
+      originalDim.height > 0
         ? calculateFinalDimensions(originalDim.width, originalDim.height, {
-            preset,
+            preset: effectivePreset,
             scale,
           })
         : null),
-    [targetDim, originalDim.width, originalDim.height, preset, scale]
+    [targetDim, originalDim.width, originalDim.height, effectivePreset, scale]
   );
+
+  const localDiscoveredFormats = useDiscoveredFormats(
+    effectiveTargetDim,
+    !discoveredFormats
+  );
+  const formats = discoveredFormats ?? localDiscoveredFormats;
+
+  const discoveredFormat = useMemo(
+    () => formats.find((f) => f.id === format),
+    [formats, format]
+  );
+  const currentFormatInfo = useMemo(
+    () => discoveredFormat ?? getFormatById(format),
+    [discoveredFormat, format]
+  );
+  // Keep alpha disabled until runtime discovery confirms WebCodecs/format support.
+  const supportsAlphaForCurrentFormat =
+    discoveredFormat?.supportsAlpha ?? false;
+  const loopDisabledTitle = !currentFormatInfo?.supportsLoop
+    ? 'Looping is only supported for animated image formats (WebP, aPNG, GIF).'
+    : undefined;
 
   const processFile = (file: File, method: 'file-picker' | 'drag-and-drop') => {
     const provider = detectInputProviderForFile(file);
@@ -213,36 +238,41 @@ export const ConfigPanel = ({
 
   const handleFormatChange = useCallback(
     (newFormatId: string) => {
-      const formatInfo = getFormatById(newFormatId);
+      const discovered = formatsRef.current.find((f) => f.id === newFormatId);
+      const formatInfo = discovered ?? getFormatById(newFormatId);
       onFormatChange(newFormatId);
       if (formatInfo) {
         const newName = fileName.replace(/\.[^/.]+$/, formatInfo.extension);
         onFileNameChange(newName);
-        if (!formatInfo.supportsAlpha) {
-          onIsTransparentChange(false);
-        }
+      }
+      if (discovered && !discovered.supportsAlpha) {
+        onIsTransparentChange(false);
       }
     },
     [fileName, onFileNameChange, onFormatChange, onIsTransparentChange]
   );
 
   useEffect(() => {
-    let ignore = false;
-    discoverFormats(effectiveTargetDim || undefined).then((discovered) => {
-      if (ignore) return;
-      setFormats(discovered);
-      const currentFormatObj = discovered.find((f) => f.id === format);
-      if (currentFormatObj && currentFormatObj.isSupported === false) {
-        const firstSupported = discovered.find((f) => f.isSupported !== false);
-        if (firstSupported) {
-          handleFormatChange(firstSupported.id);
-        }
+    formatsRef.current = formats;
+    const currentFormatObj = formats.find((f) => f.id === format);
+    if (!currentFormatObj) return;
+    if (!currentFormatObj.isSupported) {
+      const firstSupported = formats.find((f) => f.isSupported);
+      if (firstSupported) {
+        handleFormatChange(firstSupported.id);
+        return;
       }
-    });
-    return () => {
-      ignore = true;
-    };
-  }, [effectiveTargetDim, format, handleFormatChange]);
+    }
+    if (!currentFormatObj.supportsAlpha && isTransparent) {
+      onIsTransparentChange(false);
+    }
+  }, [
+    formats,
+    format,
+    handleFormatChange,
+    isTransparent,
+    onIsTransparentChange,
+  ]);
 
   return (
     <aside className="config-panel">
@@ -329,7 +359,7 @@ export const ConfigPanel = ({
             <label htmlFor="resolution">Resolution</label>
             <select
               id="resolution"
-              value={!originalDim.isDimensionsDetected ? '1080p' : preset}
+              value={effectivePreset}
               onChange={(e: ChangeEvent<HTMLSelectElement>) =>
                 onPresetChange(e.target.value as ResolutionPreset)
               }
@@ -357,12 +387,13 @@ export const ConfigPanel = ({
                   isOptionsDisabled || !originalDim.isDimensionsDetected
                 }
               >
-                Warning: Could not detect input dimensions. Defaulting to 1080p.
+                Warning: Could not detect input dimensions. Defaulting to{' '}
+                {DEFAULT_FALLBACK_PRESET}.
               </p>
             )}
           </div>
 
-          {preset === 'original' && (
+          {effectivePreset === 'original' && (
             <div className="input-group">
               <label htmlFor="scale">Scale ({scale}x)</label>
               <input
@@ -466,11 +497,11 @@ export const ConfigPanel = ({
                 id="transparent"
                 checked={isTransparent}
                 onChange={(e) => onIsTransparentChange(e.target.checked)}
-                disabled={isOptionsDisabled || !isTransparencySupported(format)}
+                disabled={isOptionsDisabled || !supportsAlphaForCurrentFormat}
               />
               <label htmlFor="transparent">Transparent Background</label>
             </div>
-            {!isTransparencySupported(format) && (
+            {!supportsAlphaForCurrentFormat && (
               <p
                 className="hint-text hint-text--info"
                 aria-disabled={isOptionsDisabled}

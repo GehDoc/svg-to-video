@@ -57,7 +57,14 @@ export class MovFormatGenerator extends BaseCLIFormatGenerator {
     args.push('-metadata', `comment=${finalComment}`);
 
     if (transparent) {
-      args.push('-c:v', 'png', '-pix_fmt', 'rgba');
+      args.push(
+        '-c:v',
+        'prores_ks',
+        '-profile:v',
+        '4444',
+        '-pix_fmt',
+        'yuva444p10le'
+      );
     } else {
       args.push('-c:v', 'libx264');
       if (options.crf !== undefined) {

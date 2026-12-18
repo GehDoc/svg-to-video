@@ -10,6 +10,7 @@ import {
   hasAlphaStream,
   extractFrame,
   getPixelRGBA,
+  isPixelTransparent,
 } from './helpers/e2e.js';
 
 const LOG_STARTING_CONVERSION = '🚀 Starting conversion:';
@@ -876,6 +877,95 @@ describe('CLI Functionality', () => {
       ]);
       assert.strictEqual(gifRes.status, 0, gifRes.stderr);
       assert.ok(fs.existsSync(`${gifOutDir}/lottie-dot.gif`));
+    });
+
+    test('should render transparent MOV with ProRes 4444 alpha and opaque MOV with libx264 yuv420p', () => {
+      const { inputFile } = getTestPaths('transparent-loop-test');
+      const transDir = `${outputDir}/mov-transparent`;
+      const opaqueDir = `${outputDir}/mov-opaque`;
+
+      const transRes = runCli([
+        inputFile,
+        '10',
+        transDir,
+        '-d',
+        '0.5',
+        '--format',
+        'mov',
+        '--transparent',
+        '--force',
+      ]);
+      assert.strictEqual(transRes.status, 0, transRes.stderr);
+      const transFile = `${transDir}/transparent-loop-test.mov`;
+      assert.ok(fs.existsSync(transFile));
+
+      const transMeta = getProbeMetadata(transFile);
+      assert.strictEqual(transMeta.codec_name, 'prores');
+      assert.match(transMeta.pix_fmt, /^yuva444p(10|12)le$/);
+      assert.strictEqual(hasAlphaStream(transFile), true);
+
+      const transFrame = `${transDir}/frame.png`;
+      extractFrame(transFile, transFrame);
+      assert.strictEqual(isPixelTransparent(transFrame, 10, 10), true);
+
+      const opaqueRes = runCli([
+        inputFile,
+        '10',
+        opaqueDir,
+        '-d',
+        '0.5',
+        '--format',
+        'mov',
+        '--bg-color',
+        '#ff0000',
+        '--force',
+      ]);
+      assert.strictEqual(opaqueRes.status, 0, opaqueRes.stderr);
+      const opaqueFile = `${opaqueDir}/transparent-loop-test.mov`;
+      assert.ok(fs.existsSync(opaqueFile));
+
+      const opaqueMeta = getProbeMetadata(opaqueFile);
+      assert.strictEqual(opaqueMeta.codec_name, 'h264');
+      assert.strictEqual(opaqueMeta.pix_fmt, 'yuv420p');
+      assert.strictEqual(hasAlphaStream(opaqueFile), false);
+
+      const opaqueFrame = `${opaqueDir}/frame.png`;
+      extractFrame(opaqueFile, opaqueFrame);
+      const px = getPixelRGBA(opaqueFrame, 10, 10);
+      assert.ok(px.r > 240 && px.g < 15 && px.b < 15 && px.a === 255);
+    });
+
+    test('should normalize odd SVG viewBox dimensions with zero attributes to even MP4 yuv420p dimensions', () => {
+      const oddSvgPath = `${outputDir}/odd-viewbox.svg`;
+      const oddOutDir = `${outputDir}/odd-viewbox-out`;
+      fs.writeFileSync(
+        oddSvgPath,
+        '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" viewBox="0 0 101 101"><rect width="101" height="101" fill="#00ff00"/></svg>',
+        'utf-8'
+      );
+
+      try {
+        const res = runCli([
+          oddSvgPath,
+          '10',
+          oddOutDir,
+          '-d',
+          '0.3',
+          '--format',
+          'mp4',
+          '--force',
+        ]);
+        assert.strictEqual(res.status, 0, res.stderr);
+        const mp4File = `${oddOutDir}/odd-viewbox.mp4`;
+        assert.ok(fs.existsSync(mp4File));
+        const meta = getProbeMetadata(mp4File);
+        assert.strictEqual(meta.width, '100');
+        assert.strictEqual(meta.height, '100');
+      } finally {
+        if (fs.existsSync(oddSvgPath)) {
+          fs.unlinkSync(oddSvgPath);
+        }
+      }
     });
   });
 });

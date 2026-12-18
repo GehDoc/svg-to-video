@@ -1,7 +1,12 @@
 import { formatRegistry } from '../formats/registry.js';
+import { isValidCssColor } from '#shared/cssUtils.js';
+import {
+  MAX_CANVAS_DIMENSION,
+  MAX_CANVAS_PIXELS,
+} from '#shared/dimensionUtils.js';
 
-export const MAX_DIMENSION_PIXELS = 7680; // Maximum supported resolution dimension (8K UHD)
-export const MAX_OUTPUT_PIXELS = 7680 * 4320;
+export const MAX_DIMENSION_PIXELS = MAX_CANVAS_DIMENSION; // Maximum supported resolution dimension (8K UHD)
+export const MAX_OUTPUT_PIXELS = MAX_CANVAS_PIXELS;
 export const MAX_SCALE_FACTOR = 4;
 export const MAX_FPS = 240;
 export const MAX_DURATION_SECONDS = 3600;
@@ -111,6 +116,12 @@ export function validateOptions(options: ValidateOptionsParams): void {
     const supported = formatRegistry.getSupportedFormatNames().join(', ');
     throw new Error(
       `Invalid format "${options.format}". Supported formats are: ${supported}.`
+    );
+  }
+
+  if (options.bgColor !== undefined && !isValidCssColor(options.bgColor)) {
+    throw new Error(
+      `Invalid background color "${options.bgColor}". Expected a hex color, CSS color name, or rgb/hsl function.`
     );
   }
 
