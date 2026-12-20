@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SUCCESS_TIMEOUT } from '../../tests/helpers/e2e.js';
+import { getFixturePath, SUCCESS_TIMEOUT } from '../../tests/helpers/e2e.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -262,13 +262,10 @@ test.describe('SVG to Video Web Smoke Test', () => {
     }
 
     // Verify tall portrait SVG preserves aspect ratio when height-constrained by 60vh
-    await page.setInputFiles('input[type="file"]', {
-      name: 'portrait.svg',
-      mimeType: 'image/svg+xml',
-      buffer: Buffer.from(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="1000" viewBox="0 0 500 1000"><circle cx="250" cy="500" r="100" fill="red"/></svg>'
-      ),
-    });
+    await page.setInputFiles(
+      'input[type="file"]',
+      getFixturePath('portrait-circle.svg')
+    );
     const portraitIframe = page.locator('iframe[title="svg-renderer"]');
     await expect(portraitIframe).toBeVisible();
     await expect

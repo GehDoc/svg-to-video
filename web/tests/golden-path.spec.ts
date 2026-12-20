@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   extractFrame,
+  getFixturePath,
   getPixelRGBA,
   getProbeMetadata,
   SUCCESS_TIMEOUT,
@@ -386,24 +387,10 @@ test.describe('SVG to Video Golden Path', () => {
     await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
     await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
 
-    const portraitLottie = JSON.stringify({
-      v: '5.7.4',
-      nm: 'Portrait Dot',
-      fr: 24,
-      ip: 0,
-      op: 24,
-      w: 500,
-      h: 1000,
-      ddd: 0,
-      assets: [],
-      layers: [],
-    });
-
-    await page.setInputFiles('input[type="file"]', {
-      name: 'portrait.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(portraitLottie),
-    });
+    await page.setInputFiles(
+      'input[type="file"]',
+      getFixturePath('lottie-portrait.json')
+    );
 
     const canvas = page.locator('[data-testid="lottie-renderer"] canvas');
     await expect(canvas).toBeVisible();

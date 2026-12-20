@@ -20,7 +20,8 @@
     ],
     "types": ["umami"],
     "paths": {
-      "@shared/*": ["./../shared/*"]
+      "@shared/*": ["./../shared/*"],
+      "@fixtures/*": ["./../tests/fixtures/*"]
     }
   },
   "include": [

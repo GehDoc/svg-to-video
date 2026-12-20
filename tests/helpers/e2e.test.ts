@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   ensureOutputDir,
+  getFixturePath,
   getTestPaths,
   getProbeMetadata,
   hasAlphaStream,
@@ -32,6 +33,13 @@ describe('e2e helper functions', () => {
       gifPaths.outputFile,
       path.join('./out-dir-test', 'sample.gif')
     );
+  });
+
+  test('getFixturePath resolves an existing CWD-independent absolute fixture path and rejects traversal', () => {
+    const fixturePath = getFixturePath('lottie-dot.json');
+    assert.strictEqual(path.isAbsolute(fixturePath), true);
+    assert.strictEqual(fs.existsSync(fixturePath), true);
+    assert.throws(() => getFixturePath('../cli.spec.ts'), /escapes/i);
   });
 
   test('getProbeMetadata parses PNG metadata correctly', () => {

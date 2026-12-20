@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { RenderingView } from './RenderingView';
 import { createRef } from 'react';
+import renderingViewSampleSvg from '@fixtures/rendering-view-sample.svg?raw';
 
 const meta: Meta<typeof RenderingView> = {
   title: 'Components/RenderingView',
@@ -15,13 +16,7 @@ const meta: Meta<typeof RenderingView> = {
     inputSource: {
       formatId: 'svg',
       fileName: 'sample.svg',
-      data: `
-      <svg viewBox="0 0 500 500" xmlns="http://www.w3.org/2000/svg">
-        <rect width="500" height="500" fill="#f8fafc" />
-        <circle cx="250" cy="250" r="120" fill="#6366f1" opacity="0.8" />
-        <text x="250" y="260" font-family="sans-serif" font-size="40" font-weight="bold" text-anchor="middle" fill="white">SVG</text>
-      </svg>
-    `,
+      data: renderingViewSampleSvg,
     },
     originalDim: { width: 500, height: 500 },
     targetDim: { width: 1000, height: 1000 },

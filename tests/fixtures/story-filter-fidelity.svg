@@ -1,0 +1,16 @@
+<svg width="500" height="300" viewBox="0 0 500 300" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="blur">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="5" />
+    </filter>
+    <filter id="colorMatrix">
+      <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" />
+    </filter>
+  </defs>
+  <rect width="100%" height="100%" fill="#eee" />
+  <circle cx="100" cy="150" r="50" fill="red" filter="url(#blur)" />
+  <circle cx="250" cy="150" r="50" fill="green" filter="url(#colorMatrix)" />
+  <rect x="350" y="100" width="100" height="100" fill="blue">
+    <animate attributeName="opacity" values="1;0.2;1" dur="2s" repeatCount="indefinite" />
+  </rect>
+</svg>

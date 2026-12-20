@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   clearLottieValidationCache,
@@ -8,16 +9,17 @@ import {
   LottieInputProvider,
 } from './LottieInputProvider.js';
 
-const minimalValidLottie = JSON.stringify({
-  v: '5.7.4',
-  nm: 'Sample Dot',
-  fr: 30,
-  ip: 0,
-  op: 60,
-  w: 400,
-  h: 200,
-  layers: [{ ty: 4, nm: 'Shape', ip: 0, op: 60 }],
-});
+const FIXTURES_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../tests/fixtures'
+);
+
+function readJsonFixture(name: string): string {
+  return fs.readFileSync(path.join(FIXTURES_DIR, name), 'utf8');
+}
+
+const minimalValidLottie = readJsonFixture('lottie-sample-dot.json');
+const baseLottie = JSON.parse(minimalValidLottie) as Record<string, unknown>;
 
 describe('LottieInputProvider', () => {
   const provider = new LottieInputProvider();
@@ -84,12 +86,12 @@ describe('LottieInputProvider', () => {
     });
 
     const fractionalOffset = JSON.stringify({
+      ...baseLottie,
       fr: 29.97,
       ip: -10,
       op: 20,
       w: 100,
       h: 200,
-      layers: [{ ty: 4 }],
     });
     const probeOffset = provider.probe(fractionalOffset);
     expect(probeOffset.nativeFps).toBeCloseTo(29.97, 2);
@@ -97,12 +99,12 @@ describe('LottieInputProvider', () => {
     expect(probeOffset.aspectRatio).toBe('portrait');
 
     const staticLottie = JSON.stringify({
+      ...baseLottie,
       fr: 24,
       ip: 10,
       op: 10,
       w: 100,
       h: 100,
-      layers: [{ ty: 4 }],
     });
     const probeStatic = provider.probe(staticLottie);
     expect(probeStatic.duration).toBe(0);
@@ -147,19 +149,19 @@ describe('LottieInputProvider', () => {
 
   it('blocks external asset URLs, non-raster data:image/svg+xml URIs, relative paths, and external fonts', () => {
     const withHttpAsset = JSON.stringify({
-      ...JSON.parse(minimalValidLottie),
+      ...baseLottie,
       assets: [{ id: 'img_0', u: 'https://evil.example/', p: 'a.png', e: 0 }],
     });
     expect(provider.validate(withHttpAsset).valid).toBe(false);
 
     const withRelativePath = JSON.stringify({
-      ...JSON.parse(minimalValidLottie),
+      ...baseLottie,
       assets: [{ id: 'img_0', u: '', p: '../../etc/passwd' }],
     });
     expect(provider.validate(withRelativePath).valid).toBe(false);
 
     const withSvgDataUri = JSON.stringify({
-      ...JSON.parse(minimalValidLottie),
+      ...baseLottie,
       assets: [
         {
           id: 'img_0',
@@ -172,7 +174,7 @@ describe('LottieInputProvider', () => {
     expect(provider.validate(withSvgDataUri).valid).toBe(false);
 
     const withExternalFont = JSON.stringify({
-      ...JSON.parse(minimalValidLottie),
+      ...baseLottie,
       fonts: {
         list: [{ fName: 'Evil', fPath: 'https://evil.example/a.woff2' }],
       },
@@ -181,7 +183,7 @@ describe('LottieInputProvider', () => {
 
     // Safe inline PNG base64 asset (both e === 1 and omitted e with empty u) passes
     const withSafeRaster = JSON.stringify({
-      ...JSON.parse(minimalValidLottie),
+      ...baseLottie,
       assets: [
         {
           id: 'img_0',
@@ -201,42 +203,20 @@ describe('LottieInputProvider', () => {
 
   it('emits non-fatal warnings for expressions, 3D layers, and audio layers without false-positiving on Bezier tangents', () => {
     const withTangentsOnly = JSON.stringify({
-      fr: 30,
-      ip: 0,
-      op: 30,
-      w: 100,
-      h: 100,
+      ...baseLottie,
       layers: [
-        {
-          ty: 4,
-          ks: { p: { k: [{ t: 0, i: { x: [0.5], y: [0.5] } }] } },
-        },
+        { ty: 4, ks: { p: { k: [{ t: 0, i: { x: [0.5], y: [0.5] } }] } } },
       ],
     });
     expect(provider.validate(withTangentsOnly)).toEqual({ valid: true });
 
-    const withUnsupported = JSON.stringify({
-      fr: 30,
-      ip: 0,
-      op: 30,
-      w: 100,
-      h: 100,
-      layers: [
-        {
-          ty: 6,
-          ddd: 1,
-          nm: 'Audio + 3D',
-          ks: { o: { x: 'var $bm_rt = 100;' } },
-        },
-      ],
-    });
-    const res = provider.validate(withUnsupported);
+    const res = provider.validate(readJsonFixture('lottie-warnings.json'));
     expect(res.valid).toBe(true);
     expect(res.warnings).toHaveLength(3);
   });
 
   it('blocks CSS injection in fonts.list[].fFamily, external font origins, segments, cyclic precomps, DoS repeaters, and zero-width text boxes', () => {
-    const base = JSON.parse(minimalValidLottie);
+    const base = baseLottie;
 
     // Font family CSS injection
     const cssInjection = JSON.stringify({
@@ -388,10 +368,7 @@ describe('LottieInputProvider', () => {
   });
 
   it('deduplicates JSON.parse across validate and probe while still enforcing maxPayloadBytes and emitting all warnings', () => {
-    const warningsFixture = fs.readFileSync(
-      path.resolve(process.cwd(), 'tests/fixtures/lottie-warnings.json'),
-      'utf8'
-    );
+    const warningsFixture = readJsonFixture('lottie-warnings.json');
     clearLottieValidationCache();
     const parseSpy = vi.spyOn(JSON, 'parse');
 

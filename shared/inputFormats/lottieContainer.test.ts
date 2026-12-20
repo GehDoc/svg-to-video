@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { gzipSync, strToU8, zipSync } from 'fflate';
 import {
@@ -18,16 +19,14 @@ const TINY_PNG = new Uint8Array([
   0x48, 0x44, 0x52,
 ]);
 
-const BASE_LOTTIE = {
-  v: '5.7.4',
-  nm: 'Container Sample',
-  fr: 30,
-  ip: 0,
-  op: 60,
-  w: 300,
-  h: 300,
-  layers: [{ ty: 4, nm: 'Circle', ip: 0, op: 60 }],
-};
+const FIXTURES_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../tests/fixtures'
+);
+
+const BASE_LOTTIE = JSON.parse(
+  fs.readFileSync(path.join(FIXTURES_DIR, 'lottie-container-base.json'), 'utf8')
+) as Record<string, unknown>;
 
 describe('lottieContainer hardening & unpacking', () => {
   afterEach(() => {
@@ -205,7 +204,7 @@ describe('lottieContainer hardening & unpacking', () => {
 
   it('deduplicates JSON.parse across TGS validate, probe, and resolveLottieJsonData via tgsCache', () => {
     const warningsJson = fs.readFileSync(
-      path.resolve(process.cwd(), 'tests/fixtures/lottie-warnings.json'),
+      path.join(FIXTURES_DIR, 'lottie-warnings.json'),
       'utf8'
     );
     const tgsBytes = gzipSync(strToU8(warningsJson));

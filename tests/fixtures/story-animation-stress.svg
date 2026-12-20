@@ -1,0 +1,45 @@
+<svg width="600" height="600" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg">
+  <rect width="100%" height="100%" fill="#1a1a1a" />
+  <g transform="translate(300, 300)">
+    <circle r="20" fill="none" stroke="hsl(0, 70%, 60%)" stroke-width="2">
+      <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="1s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="2s" repeatCount="indefinite" />
+    </circle>
+    <circle r="32" fill="none" stroke="hsl(18, 70%, 60%)" stroke-width="2">
+      <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="1.2s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="2.5s" repeatCount="indefinite" />
+    </circle>
+    <circle r="44" fill="none" stroke="hsl(36, 70%, 60%)" stroke-width="2">
+      <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="1.4s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="3s" repeatCount="indefinite" />
+    </circle>
+    <circle r="56" fill="none" stroke="hsl(54, 70%, 60%)" stroke-width="2">
+      <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="1.6s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="3.5s" repeatCount="indefinite" />
+    </circle>
+    <circle r="68" fill="none" stroke="hsl(72, 70%, 60%)" stroke-width="2">
+      <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="1.8s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="4s" repeatCount="indefinite" />
+    </circle>
+    <circle r="80" fill="none" stroke="hsl(90, 70%, 60%)" stroke-width="2">
+      <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="2s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="4.5s" repeatCount="indefinite" />
+    </circle>
+    <circle r="92" fill="none" stroke="hsl(108, 70%, 60%)" stroke-width="2">
+      <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="2.2s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="5s" repeatCount="indefinite" />
+    </circle>
+    <circle r="104" fill="none" stroke="hsl(126, 70%, 60%)" stroke-width="2">
+      <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="2.4s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="5.5s" repeatCount="indefinite" />
+    </circle>
+    <circle r="116" fill="none" stroke="hsl(144, 70%, 60%)" stroke-width="2">
+      <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="2.6s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="6s" repeatCount="indefinite" />
+    </circle>
+    <circle r="128" fill="none" stroke="hsl(162, 70%, 60%)" stroke-width="2">
+      <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="2.8s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="6.5s" repeatCount="indefinite" />
+    </circle>
+  </g>
+</svg>

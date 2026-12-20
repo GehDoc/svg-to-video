@@ -1,7 +1,7 @@
 # Spec: 333 - Migrate Inline Test & Story Payloads to Shared Fixtures and Establish Golden Rule
 
 **GitHub Issue**: [#333](https://github.com/GehDoc/svg-to-video/issues/333)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -106,44 +106,92 @@ _Reviewed by: Principal DevEx & Full-Stack Testing Architect (`075b08bf-91a8-4e7
 
 - [ ] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Create initial PR on GitHub and obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Fixture Infrastructure, Vite/TS Aliases & ESLint Guardrail**
-  - [ ] Add `@fixtures` alias across `web/tsconfig.json`, `web/vitest.config.ts`, `web/vitest.visual.config.ts`, `web/vitest.storybook.ts`, and `web/.storybook/main.ts` (preserving `server.fs.allow` workspace root if configured, leaving `web/next.config.js` untouched)
-  - [ ] Add `no-restricted-imports` guardrail in `web/eslint.config.js` forbidding `@fixtures/*` and `**/tests/fixtures/**` outside `*.test.*`, `*.spec.*`, and `*.stories.*`
-  - [ ] Add CWD-independent `getFixturePath(fileName)` in `tests/helpers/e2e.ts` (preserving `getTestPaths` backwards compatibility + unit tests in `tests/helpers/e2e.test.ts`)
-- [ ] **Migrate Shared & CLI/MCP Unit/E2E Inline Payloads**
-  - [ ] Migrate 13 static multi-line SVGs in `shared/analyzeSvgAnimation.test.ts` and 1 in `shared/inputFormats/providers/SvgInputProvider.test.ts` to `tests/fixtures/`
-  - [ ] Migrate base Lottie JSON fixtures in `shared/inputFormats/providers/LottieInputProvider.test.ts` (including reusing `lottie-warnings.json` and spreading `fractionalOffset`/`staticLottie`/`withTangentsOnly`), `DotLottieInputProvider.test.ts`, `TgsInputProvider.test.ts`, and `lottieContainer.test.ts` to `tests/fixtures/`
-  - [ ] Migrate inline CLI/MCP fixtures in `tests/cli.spec.ts` (`odd-viewbox.svg`, `lottie-ssrf-external.json`) and `tests/mcp.spec.ts` (`lottie-ssrf-imds.json`) to `tests/fixtures/`
-- [ ] **Migrate Web Studio Stories, Unit/Visual Tests, and Playwright E2E**
-  - [ ] Migrate all 8 story SVGs in `web/src/components/SvgRenderer/SvgRenderer.stories.tsx` verbatim and 1 SVG in `web/src/components/RenderingView.stories.tsx` to `tests/fixtures/` via `@fixtures/*?raw`
-  - [ ] Migrate inline SVG/Lottie payloads and normalize fixture imports in `web/src/components/Studio.spec.tsx`, `web/src/components/LottieRenderer/LottieRenderer.test.tsx`, and `web/src/components/SampleCard.test.tsx` via `@fixtures/*?raw`
-  - [ ] Migrate inline SVG/Lottie payloads in `web/tests/renderer-resilience.spec.ts`, `web/tests/smoke.spec.ts`, and `web/tests/golden-path.spec.ts` to `tests/fixtures/`
-- [ ] **Contributor Golden Rule & Documentation**
-  - [ ] Document the Test Fixtures & Inline Payload Standard in `CONTRIBUTING.md` (covering SVGs, Lottie files, non-file inline DSLs like CSS/Markdown, 1-liners, dynamic fuzz payloads, spread mutations, and `fs.readFileSync`/`getFixturePath` vs `?raw`)
-  - [ ] Add Test Fixtures Golden Rule enforcement to `AGENTS.md` (Core Directives & Subagent PR Review audit)
-  - [ ] Audit remaining Documentation, Security & SEO files (`README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, etc.) to confirm no unintended surface drift
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] Verify all unit, visual snapshot (`SvgRenderer.spec.tsx` without `-u`), Storybook, CLI, MCP, Playwright Web E2E, and pack tests pass cleanly
-  - [ ] Complete independent subagent PR review (`git diff main`)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Create initial PR on GitHub and obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Fixture Infrastructure, Vite/TS Aliases & ESLint Guardrail**
+  - [x] Add `@fixtures` alias across `web/tsconfig.json`, `web/vitest.config.ts`, `web/vitest.visual.config.ts`, `web/vitest.storybook.ts`, and `web/.storybook/main.ts` (preserving `server.fs.allow` workspace root if configured, leaving `web/next.config.js` untouched)
+  - [x] Add `no-restricted-imports` guardrail in `web/eslint.config.js` forbidding `@fixtures/*` and `**/tests/fixtures/**` outside `*.test.*`, `*.spec.*`, and `*.stories.*`
+  - [x] Add CWD-independent `getFixturePath(fileName)` in `tests/helpers/e2e.ts` (preserving `getTestPaths` backwards compatibility + unit tests in `tests/helpers/e2e.test.ts`)
+- [x] **Migrate Shared & CLI/MCP Unit/E2E Inline Payloads**
+  - [x] Migrate 13 static multi-line SVGs in `shared/analyzeSvgAnimation.test.ts` and 1 in `shared/inputFormats/providers/SvgInputProvider.test.ts` to `tests/fixtures/`
+  - [x] Migrate base Lottie JSON fixtures in `shared/inputFormats/providers/LottieInputProvider.test.ts` (including reusing `lottie-warnings.json` and spreading `fractionalOffset`/`staticLottie`/`withTangentsOnly`), `DotLottieInputProvider.test.ts`, `TgsInputProvider.test.ts`, and `lottieContainer.test.ts` to `tests/fixtures/`
+  - [x] Migrate inline CLI/MCP fixtures in `tests/cli.spec.ts` (`odd-viewbox.svg`, `lottie-ssrf-external.json`) and `tests/mcp.spec.ts` (`lottie-ssrf-imds.json`) to `tests/fixtures/`
+- [x] **Migrate Web Studio Stories, Unit/Visual Tests, and Playwright E2E**
+  - [x] Migrate all 8 story SVGs in `web/src/components/SvgRenderer/SvgRenderer.stories.tsx` verbatim and 1 SVG in `web/src/components/RenderingView.stories.tsx` to `tests/fixtures/` via `@fixtures/*?raw`
+  - [x] Migrate inline SVG/Lottie payloads and normalize fixture imports in `web/src/components/Studio.spec.tsx`, `web/src/components/LottieRenderer/LottieRenderer.test.tsx`, and `web/src/components/SampleCard.test.tsx` via `@fixtures/*?raw`
+  - [x] Migrate inline SVG/Lottie payloads in `web/tests/renderer-resilience.spec.ts`, `web/tests/smoke.spec.ts`, and `web/tests/golden-path.spec.ts` to `tests/fixtures/`
+- [x] **Contributor Golden Rule & Documentation**
+  - [x] Document the Test Fixtures & Inline Payload Standard in `CONTRIBUTING.md` (covering SVGs, Lottie files, non-file inline DSLs like CSS/Markdown, 1-liners, dynamic fuzz payloads, spread mutations, and `fs.readFileSync`/`getFixturePath` vs `?raw`)
+  - [x] Add Test Fixtures Golden Rule enforcement to `AGENTS.md` (Core Directives & Subagent PR Review audit)
+  - [x] Audit remaining Documentation, Security & SEO files (`README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, etc.) to confirm no unintended surface drift
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] Verify all unit, visual snapshot (`SvgRenderer.spec.tsx` without `-u`), Storybook, CLI, MCP, Playwright Web E2E, and pack tests pass cleanly
+  - [x] Complete independent subagent PR review (`git diff main`)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Fast checks: `npm run check:fast` (lint, format including new `.json` fixtures, type-check across root and `web/`)
-- [ ] Unit tests: `npm run test:unit` (root + web unit suites)
-- [ ] Visual regression & Storybook tests: `npm run test:visual -w web` and `npm run test:storybook:all -w web` (confirming `SvgRenderer.spec.tsx` snapshots match without updates)
-- [ ] Web build & Storybook build: `npm run build -w web` and `npm run build-storybook -w web`
-- [ ] CLI, MCP, Pack & Web E2E: `npm run test:cli`, `npm run test:mcp`, `npm run test:pack`, and `npm run test:web -w web`
+- [x] Fast checks: `npm run check:fast` (lint, format, type-check across root and `web/`)
+- [x] Unit tests: `npm run test:unit` (root + web unit suites)
+- [x] Visual regression & Storybook tests: `npm run test:visual -w web` and `npm run test:storybook:all -w web` (confirming `SvgRenderer.spec.tsx` snapshots match without updates)
+- [x] Web build & Storybook build: `npm run build -w web` and `npm run build-storybook -w web`
+- [x] CLI, MCP, Pack & Web E2E: `npm run test:cli`, `npm run test:mcp`, `npm run test:pack`, and `npm run test:web -w web`
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation._
+_Reviewed by: Principal DevEx & Full-Stack Testing Architect (`8160a91f-4c82-4057-ae87-e674d6220192`)_
+
+### 🎯 Scope & Diff Verification
+
+- 27 modified files and 33 new fixtures under `tests/fixtures/`; zero debug logs, `TODO`/`FIXME` comments, or unintended diffs (`*__snapshots__*` and `*__screenshots__*` untouched).
+- All 12 migration items implemented across `shared/`, `tests/`, and `web/`, with every remaining inline payload matching the documented exceptions (`<= 120`-char stubs, `<= 200`-char dimension/parser micro-probes, dynamic stress/fuzz generators, spread mutations from fixture bases, or non-file CSS/Markdown/binary DSLs).
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- CWD-independent fixture resolution (`getFixturePath` anchored to `fileURLToPath(import.meta.url)` + traversal guard, and `fileURLToPath` across `shared/**/*.test.ts`), consistent `@fixtures/*?raw` imports in `web/src/**`, and verbatim story SVGs preserving `SvgRenderer.spec.tsx` snapshots without `-u`.
+
+### 📝 Documentation, Security & SEO Audit
+
+- `CONTRIBUTING.md` adds `### 🧪 Test Fixtures & Inline Payload Standard` (`#test-fixtures--inline-payload-standard`) and `AGENTS.md` enforces it in Directives 4 and 7. No surface/SEO changes needed (`README.md`, `layout.tsx`, `mcp.json` unaffected).
+
+### 🔍 Findings
+
+- **🔴 Action Required**: _None._
+- **🟡 Recommendation**:
+  1. Broaden ESLint `@fixtures/*` pattern to also match `@fixtures/**` for nested subdirectories → **Resolved** in `web/eslint.config.js` and root `eslint.config.js`.
+  2. Record the independent Subagent Security Review before handover → **Resolved** below.
+- **💡 Suggestion**:
+  1. Reuse `baseLottie` across `LottieInputProvider.test.ts` instead of repeated `JSON.parse(minimalValidLottie)` calls → **Applied**.
+  2. Align `shared/analyzeSvgAnimation.test.ts` `readSvgFixture` with `fileURLToPath(import.meta.url)` → **Applied**.
+
+### 🚦 Verdict
+
+- **🟢 Ready for Human Review**
 
 ## 🛡️ Subagent Security Review
 
-_Note: Security review scope will cover static test fixture hygiene, `@fixtures` Vite fs-allow & ESLint production isolation boundaries, and `tests/pack.spec.ts` exclusion verification._
+_Reviewed by: External Adversarial Security Auditor (`7f5aca6c-75bb-4752-8420-536083d85ce8`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- **npm tarball (`dist/`) & `tests/pack.spec.ts`**: `package.json`, `tsconfig.build.json`, and `tests/pack.spec.ts` exclude `tests/` and `tests/fixtures/` completely (0 matches in `dist/`).
+- **Next.js (`web/out`) & ESLint boundaries**: `web/out` contains 0 fixture references; `web/eslint.config.js` blocks `@fixtures/*` and `**/tests/fixtures/**` outside tests/stories.
+- **Vite / Storybook & Static Security Fixtures**: `@fixtures` alias is scoped to test/Storybook configs without widening `server.fs.allow` beyond the workspace root; `story-malicious-xss.svg`, `lottie-ssrf-external.json` (`.example`), and `lottie-ssrf-imds.json` (`169.254.169.254`) are inert negative test payloads exercised exclusively in sandbox/SSRF rejection tests.
+
+### 🔍 Security Findings
+
+- **🔴 Critical / High**: _None._
+- **🟠 Medium**: _None._
+- **🟡 Low / Hardening** (both **Applied**):
+  1. Block `@fixtures` explicitly in `web/next.config.js` (`config.resolve.alias['@fixtures'] = false`) so Next.js `JsConfigPathsPlugin` cannot resolve `tsconfig.json` `@fixtures/*` paths into production bundles. → **Applied**.
+  2. Broaden ESLint restriction to `.js/.mjs/.cjs/.mts/.cts` files, dynamic `ImportExpression` / `require()` calls, `@fixtures/**`, and root `eslint.config.js` (`src/**/*.ts`, `shared/**/*.ts` excluding `**/*.test.ts`). → **Applied**.
+- **💡 Defense-in-Depth**:
+  1. Added strict `FIXTURES_DIR_ABSOLUTE` containment check + traversal unit test in `tests/helpers/e2e.ts` and `tests/helpers/e2e.test.ts`.
+
+### 🚦 Security Verdict
+
+- **🟡 Approved with Hardening** (0 `🔴`/`🟠` findings; both `🟡 Low / Hardening` items and traversal containment check applied).
 
 ## 📝 Change Log
 
 - _2026-12-20: Initial spec drafted for Issue #333 and updated with Subagent Spec Review recommendations (`075b08bf-91a8-4e7a-bedc-dc1376df3cc7`)._
+- _2026-12-20: Migrated multi-line SVG and Lottie test/story payloads to `tests/fixtures/`, configured `@fixtures/*?raw` and `getFixturePath`, documented contributor Golden Rule in `CONTRIBUTING.md` & `AGENTS.md`, applied Subagent PR & Security hardening, and transitioned to `🟡 To be reviewed`._

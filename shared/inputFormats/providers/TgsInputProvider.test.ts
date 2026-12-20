@@ -1,18 +1,19 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { gzipSync, strToU8 } from 'fflate';
 import { TGS_INPUT_CAPABILITY, TgsInputProvider } from './TgsInputProvider.js';
 
-const stickerLottie = {
-  v: '5.5.2',
-  tgs: 1,
-  nm: 'Sticker',
-  fr: 60,
-  ip: 0,
-  op: 180,
-  w: 512,
-  h: 512,
-  layers: [{ ty: 4, nm: 'Body', ip: 0, op: 180 }],
-};
+const stickerLottie = JSON.parse(
+  fs.readFileSync(
+    path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../../../tests/fixtures/lottie-sticker.json'
+    ),
+    'utf8'
+  )
+) as Record<string, unknown>;
 
 describe('TgsInputProvider', () => {
   const provider = new TgsInputProvider();

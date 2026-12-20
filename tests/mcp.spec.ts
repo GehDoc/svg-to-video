@@ -6,6 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import {
   OUTPUT_DIR_RELATIVE,
+  getFixturePath,
   getProbeMetadata,
   hasAlphaStream,
 } from './helpers/e2e.js';
@@ -539,17 +540,10 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
     const ssrfRes = await hostedClient.callTool({
       name: 'render_svg_to_video',
       arguments: {
-        inputContent: JSON.stringify({
-          fr: 20,
-          ip: 0,
-          op: 20,
-          w: 100,
-          h: 100,
-          assets: [
-            { id: 'x', u: 'http://169.254.169.254/latest', p: 'a.png', e: 0 },
-          ],
-          layers: [],
-        }),
+        inputContent: fs.readFileSync(
+          getFixturePath('lottie-ssrf-imds.json'),
+          'utf8'
+        ),
       },
     });
     assert.strictEqual(ssrfRes.isError, true);

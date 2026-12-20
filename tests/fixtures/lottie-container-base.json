@@ -1,0 +1,10 @@
+{
+  "v": "5.7.4",
+  "nm": "Container Sample",
+  "fr": 30,
+  "ip": 0,
+  "op": 60,
+  "w": 300,
+  "h": 300,
+  "layers": [{ "ty": 4, "nm": "Circle", "ip": 0, "op": 60 }]
+}

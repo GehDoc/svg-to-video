@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import {
   ensureOutputDir,
   extractFrame,
+  getFixturePath,
   getFrameCount,
   getPixelRGBA,
   getProbeMetadata,
@@ -11,24 +12,7 @@ import { SUCCESS_TIMEOUT } from '../../tests/helpers/e2e.js';
 
 ensureOutputDir();
 
-const SMIL_CSS_TEST_SVG = `
-<svg width="200" height="100" viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg">
-  <style>
-    @keyframes slide-x {
-      from { transform: translateX(0px); }
-      to { transform: translateX(140px); }
-    }
-    #css-box {
-      animation: slide-x 1s linear forwards;
-    }
-  </style>
-  <rect width="200" height="100" fill="#000000" />
-  <rect id="css-box" x="10" y="10" width="40" height="40" fill="#ff0000" />
-  <circle id="smil-dot" cx="30" cy="75" r="15" fill="#00ff00">
-    <animate attributeName="cx" from="30" to="170" dur="1s" fill="freeze" />
-  </circle>
-</svg>
-`.trim();
+const SMIL_CSS_FIXTURE = getFixturePath('smil-css-resilience.svg');
 
 test.describe('SVG Renderer Resilience', () => {
   test('renders high-fidelity CSS and SMIL frames when tab is hidden and iframe rAF never fires', async ({
@@ -50,11 +34,7 @@ test.describe('SVG Renderer Resilience', () => {
     await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
     await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
 
-    await page.setInputFiles('input[type="file"]', {
-      name: 'bg-smil-css.svg',
-      mimeType: 'image/svg+xml',
-      buffer: Buffer.from(SMIL_CSS_TEST_SVG, 'utf-8'),
-    });
+    await page.setInputFiles('input[type="file"]', SMIL_CSS_FIXTURE);
 
     await page.selectOption('#format', 'gif');
     await page.uncheck('#transparent');
@@ -149,11 +129,7 @@ test.describe('SVG Renderer Resilience', () => {
     await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
     await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
 
-    await page.setInputFiles('input[type="file"]', {
-      name: 'dataclone-fallback.svg',
-      mimeType: 'image/svg+xml',
-      buffer: Buffer.from(SMIL_CSS_TEST_SVG, 'utf-8'),
-    });
+    await page.setInputFiles('input[type="file"]', SMIL_CSS_FIXTURE);
 
     await page.selectOption('#format', 'gif');
     await page.uncheck('#transparent');
@@ -239,11 +215,7 @@ test.describe('SVG Renderer Resilience', () => {
     await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
     await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
 
-    await page.setInputFiles('input[type="file"]', {
-      name: 'zero-bitmap-recovery.svg',
-      mimeType: 'image/svg+xml',
-      buffer: Buffer.from(SMIL_CSS_TEST_SVG, 'utf-8'),
-    });
+    await page.setInputFiles('input[type="file"]', SMIL_CSS_FIXTURE);
 
     await page.selectOption('#format', 'gif');
     await page.uncheck('#transparent');

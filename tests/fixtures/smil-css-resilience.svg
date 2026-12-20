@@ -1,0 +1,16 @@
+<svg width="200" height="100" viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    @keyframes slide-x {
+      from { transform: translateX(0px); }
+      to { transform: translateX(140px); }
+    }
+    #css-box {
+      animation: slide-x 1s linear forwards;
+    }
+  </style>
+  <rect width="200" height="100" fill="#000000" />
+  <rect id="css-box" x="10" y="10" width="40" height="40" fill="#ff0000" />
+  <circle id="smil-dot" cx="30" cy="75" r="15" fill="#00ff00">
+    <animate attributeName="cx" from="30" to="170" dur="1s" fill="freeze" />
+  </circle>
+</svg>

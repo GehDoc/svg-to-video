@@ -17,6 +17,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@shared': path.resolve(dirname, '../shared'),
+      '@fixtures': path.resolve(dirname, '../tests/fixtures'),
     },
   },
   test: {

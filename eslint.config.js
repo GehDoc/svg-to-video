@@ -29,4 +29,37 @@ export default defineConfig([
       '@typescript-eslint/no-explicit-any': 'error',
     },
   },
+  {
+    files: ['src/**/*.ts', 'shared/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@fixtures/*', '@fixtures/**', '**/tests/fixtures/**'],
+              message:
+                'Test fixtures under tests/fixtures/ are restricted to test files.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'ImportExpression[source.value=/^@fixtures\\/|tests\\/fixtures\\//]',
+          message:
+            'Test fixtures under tests/fixtures/ are restricted to test files.',
+        },
+        {
+          selector:
+            'CallExpression[callee.name="require"][arguments.0.value=/^@fixtures\\/|tests\\/fixtures\\//]',
+          message:
+            'Test fixtures under tests/fixtures/ are restricted to test files.',
+        },
+      ],
+    },
+  },
 ]);

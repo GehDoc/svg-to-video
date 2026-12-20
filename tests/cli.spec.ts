@@ -4,6 +4,7 @@ import { spawnSync } from 'child_process';
 import fs from 'node:fs';
 import {
   OUTPUT_DIR_RELATIVE as outputDir,
+  getFixturePath,
   getTestPaths,
   getProbeMetadata,
   getFrameCount,
@@ -803,21 +804,7 @@ describe('CLI Functionality', () => {
     });
 
     test('should reject Lottie (.json) files with external asset URLs (SSRF guardrail)', () => {
-      const maliciousPath = `${outputDir}/malicious-lottie.json`;
-      fs.writeFileSync(
-        maliciousPath,
-        JSON.stringify({
-          fr: 20,
-          ip: 0,
-          op: 20,
-          w: 100,
-          h: 100,
-          assets: [
-            { id: 'img_0', u: 'https://evil.example/', p: 'a.png', e: 0 },
-          ],
-          layers: [],
-        })
-      );
+      const maliciousPath = getFixturePath('lottie-ssrf-external.json');
 
       const result = runCli([maliciousPath, '10', outputDir, '--force']);
       assert.strictEqual(result.status, 1);
@@ -936,36 +923,25 @@ describe('CLI Functionality', () => {
     });
 
     test('should normalize odd SVG viewBox dimensions with zero attributes to even MP4 yuv420p dimensions', () => {
-      const oddSvgPath = `${outputDir}/odd-viewbox.svg`;
+      const { inputFile: oddSvgPath } = getTestPaths('odd-viewbox', '.mp4');
       const oddOutDir = `${outputDir}/odd-viewbox-out`;
-      fs.writeFileSync(
-        oddSvgPath,
-        '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" viewBox="0 0 101 101"><rect width="101" height="101" fill="#00ff00"/></svg>',
-        'utf-8'
-      );
 
-      try {
-        const res = runCli([
-          oddSvgPath,
-          '10',
-          oddOutDir,
-          '-d',
-          '0.3',
-          '--format',
-          'mp4',
-          '--force',
-        ]);
-        assert.strictEqual(res.status, 0, res.stderr);
-        const mp4File = `${oddOutDir}/odd-viewbox.mp4`;
-        assert.ok(fs.existsSync(mp4File));
-        const meta = getProbeMetadata(mp4File);
-        assert.strictEqual(meta.width, '100');
-        assert.strictEqual(meta.height, '100');
-      } finally {
-        if (fs.existsSync(oddSvgPath)) {
-          fs.unlinkSync(oddSvgPath);
-        }
-      }
+      const res = runCli([
+        oddSvgPath,
+        '10',
+        oddOutDir,
+        '-d',
+        '0.3',
+        '--format',
+        'mp4',
+        '--force',
+      ]);
+      assert.strictEqual(res.status, 0, res.stderr);
+      const mp4File = `${oddOutDir}/odd-viewbox.mp4`;
+      assert.ok(fs.existsSync(mp4File));
+      const meta = getProbeMetadata(mp4File);
+      assert.strictEqual(meta.width, '100');
+      assert.strictEqual(meta.height, '100');
     });
 
     test('should preserve nested <svg> size inside <foreignObject> and avoid stretching root rules', () => {
