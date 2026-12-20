@@ -632,3 +632,39 @@ test('ConfigPanel uses supplied discoveredFormats without invoking duplicate dis
   expect(discoverFormats.discoverFormats).not.toHaveBeenCalled();
   expect(screen.getByLabelText(/Transparent Background/i)).toBeDisabled();
 });
+
+test('ConfigPanel displays non-blocking sourceWarnings in Source section without disabling Export', async () => {
+  await act(async () => {
+    render(
+      <ConfigPanel
+        {...defaultProps}
+        inputSource={SVG_SOURCE}
+        format="webm"
+        sourceWarnings={[
+          'SVG uses deprecated <animateColor>, which may not animate consistently.',
+          'SMIL <animate attributeName="tableValues"> is not snapshotted.',
+        ]}
+        discoveredFormats={[
+          {
+            id: 'webm',
+            label: 'WebM',
+            extension: '.webm',
+            mimeType: 'video/webm',
+            supportsAlpha: true,
+            supportsMetadata: true,
+            supportsLoop: false,
+            needsColorKeying: false,
+            isSupported: true,
+          },
+        ]}
+      />
+    );
+  });
+
+  const notice = screen.getByRole('status');
+  expect(notice).toHaveTextContent('Capture notices');
+  expect(notice).toHaveTextContent('animateColor');
+  expect(notice).toHaveTextContent('tableValues');
+  expect(notice.closest('#studio-source')).not.toBeNull();
+  expect(screen.getByRole('button', { name: /Export WEBM/i })).toBeEnabled();
+});

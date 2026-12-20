@@ -15,6 +15,7 @@ import {
 import { getMimeTypeById } from '../utils/discoverFormats';
 import { getMaxInputBytesForProvider } from '../utils/inputFiles';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
+import { detectUnsupportedWebSmilAttributes } from '@shared/analyzeSvgAnimation';
 import type { SamplePreset } from '../utils/samples';
 import { useDiscoveredFormats } from '../hooks/useDiscoveredFormats';
 import { Header } from './Header';
@@ -227,6 +228,33 @@ export const Studio = () => {
     setSampleModalOpen(false);
   }, [setSampleModalOpen]);
 
+  const collectSourceWarnings = useCallback(
+    (
+      formatId: string,
+      data: InputSource['data'],
+      baseWarnings?: readonly string[]
+    ): string[] => {
+      const seen = new Set<string>();
+      const merged: string[] = [];
+      const add = (warning: string) => {
+        if (warning && !seen.has(warning)) {
+          seen.add(warning);
+          merged.push(warning);
+        }
+      };
+      for (const w of baseWarnings ?? []) add(w);
+      if (formatId === 'svg' && typeof data === 'string') {
+        try {
+          for (const w of detectUnsupportedWebSmilAttributes(data)) add(w);
+        } catch {
+          /* ignore parse errors during warning inspection */
+        }
+      }
+      return merged;
+    },
+    []
+  );
+
   const handleSelectSample = useCallback(
     (sample: SamplePreset) => {
       const provider = inputFormatRegistry.get(sample.formatId);
@@ -243,6 +271,7 @@ export const Studio = () => {
         aspectRatio: 'unknown',
       };
       let detectedDuration: number | undefined;
+      let probeWarnings: readonly string[] | undefined;
 
       if (provider) {
         try {
@@ -254,12 +283,18 @@ export const Studio = () => {
             aspectRatio: probeResult.aspectRatio,
           };
           detectedDuration = probeResult.duration;
+          probeWarnings = probeResult.warnings;
         } catch {
           dim.probeError = true;
         }
       }
 
-      loadSample(sample, dim);
+      const sourceWarnings = collectSourceWarnings(
+        sample.formatId,
+        sample.data,
+        probeWarnings
+      );
+      loadSample(sample, dim, sourceWarnings);
       trackFileLoad(
         'sample',
         dim,
@@ -267,7 +302,7 @@ export const Studio = () => {
         sample.formatId
       );
     },
-    [loadSample]
+    [collectSourceWarnings, loadSample]
   );
 
   const prevRenderedUrlRef = useRef<string | null>(null);
@@ -323,6 +358,7 @@ export const Studio = () => {
       };
       let detectedDuration: number | undefined;
       let detectedFps: number | undefined;
+      let probeWarnings: readonly string[] | undefined = validation.warnings;
 
       try {
         const probeResult = provider.probe(nextSource.data, {
@@ -339,14 +375,30 @@ export const Studio = () => {
           provider.capability.hasNativeFps && probeResult.nativeFps
             ? probeResult.nativeFps
             : undefined;
+        probeWarnings = [
+          ...(validation.warnings ?? []),
+          ...(probeResult.warnings ?? []),
+        ];
       } catch {
         dim.probeError = true;
       }
 
-      loadSource(nextSource, name, dim, detectedDuration, detectedFps);
+      const sourceWarnings = collectSourceWarnings(
+        nextSource.formatId,
+        nextSource.data,
+        probeWarnings
+      );
+      loadSource(
+        nextSource,
+        name,
+        dim,
+        detectedDuration,
+        detectedFps,
+        sourceWarnings
+      );
       trackFileLoad(method, dim, detectedDuration, nextSource.formatId);
     },
-    [loadSource, setUploadError]
+    [collectSourceWarnings, loadSource, setUploadError]
   );
 
   return (
@@ -404,6 +456,7 @@ export const Studio = () => {
               onOpenSamples={() => handleOpenSamples('config-source')}
               onClearSvg={() => handleHome('config-source')}
               onUploadError={setUploadError}
+              sourceWarnings={source.sourceWarnings}
               discoveredFormats={discoveredFormats}
             />
             <MonitorPanel

@@ -1,5 +1,6 @@
 import { seekAnimations } from '@shared/animation-engine';
 import {
+  extractSafeFontFaceRules,
   parsePixelDimension,
   resolveFallbackViewBoxDimensions,
 } from '@shared/cssUtils';
@@ -66,7 +67,7 @@ export class SvgEngine implements AnimationRendererHandle {
     this.preferPixelTransfer = false;
 
     const parentOrigin = window.location.origin;
-    const rendererScript = `(${getRendererScript.toString()})(window.seekAnimations, ${isRendererMessage.toString()}, ${JSON.stringify(parentOrigin)}, ${MAX_CANVAS_DIMENSION}, ${MAX_CANVAS_PIXELS}, ${parsePixelDimension.toString()}, ${resolveFallbackViewBoxDimensions.toString()});`;
+    const rendererScript = `(${getRendererScript.toString()})(window.seekAnimations, ${isRendererMessage.toString()}, ${JSON.stringify(parentOrigin)}, ${MAX_CANVAS_DIMENSION}, ${MAX_CANVAS_PIXELS}, ${parsePixelDimension.toString()}, ${resolveFallbackViewBoxDimensions.toString()}, ${extractSafeFontFaceRules.toString()});`;
     const html = rendererTemplate.replace(
       '// RENDERER_SCRIPT_PLACEHOLDER',
       () => `

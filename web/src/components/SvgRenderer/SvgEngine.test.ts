@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { SvgEngine } from './SvgEngine';
 import { getRendererScript } from './renderer';
 import {
+  extractSafeFontFaceRules,
   parsePixelDimension,
   resolveFallbackViewBoxDimensions,
 } from '@shared/cssUtils';
@@ -703,6 +704,9 @@ describe('getRendererScript resilience', () => {
     const isolatedResolveViewBox = new Function(
       `return (${resolveFallbackViewBoxDimensions.toString()})`
     )() as typeof resolveFallbackViewBoxDimensions;
+    const isolatedExtractFontFace = new Function(
+      `return (${extractSafeFontFaceRules.toString()})`
+    )() as typeof extractSafeFontFaceRules;
 
     isolatedScript(
       vi.fn(),
@@ -711,7 +715,8 @@ describe('getRendererScript resilience', () => {
       MAX_CANVAS_DIMENSION,
       MAX_CANVAS_PIXELS,
       isolatedParsePx,
-      isolatedResolveViewBox
+      isolatedResolveViewBox,
+      isolatedExtractFontFace
     );
     expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
   });
@@ -736,7 +741,8 @@ describe('getRendererScript resilience', () => {
       MAX_CANVAS_DIMENSION,
       MAX_CANVAS_PIXELS,
       parsePixelDimension,
-      resolveFallbackViewBoxDimensions
+      resolveFallbackViewBoxDimensions,
+      extractSafeFontFaceRules
     );
 
     expect(posted).toContainEqual({
@@ -773,7 +779,8 @@ describe('getRendererScript resilience', () => {
       MAX_CANVAS_DIMENSION,
       MAX_CANVAS_PIXELS,
       parsePixelDimension,
-      resolveFallbackViewBoxDimensions
+      resolveFallbackViewBoxDimensions,
+      extractSafeFontFaceRules
     );
 
     expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
@@ -876,7 +883,8 @@ describe('getRendererScript resilience', () => {
       MAX_CANVAS_DIMENSION,
       MAX_CANVAS_PIXELS,
       parsePixelDimension,
-      resolveFallbackViewBoxDimensions
+      resolveFallbackViewBoxDimensions,
+      extractSafeFontFaceRules
     );
 
     window.dispatchEvent(
@@ -988,7 +996,8 @@ describe('getRendererScript resilience', () => {
       MAX_CANVAS_DIMENSION,
       MAX_CANVAS_PIXELS,
       parsePixelDimension,
-      resolveFallbackViewBoxDimensions
+      resolveFallbackViewBoxDimensions,
+      extractSafeFontFaceRules
     );
 
     window.dispatchEvent(
@@ -1072,7 +1081,8 @@ describe('getRendererScript resilience', () => {
       MAX_CANVAS_DIMENSION,
       MAX_CANVAS_PIXELS,
       parsePixelDimension,
-      resolveFallbackViewBoxDimensions
+      resolveFallbackViewBoxDimensions,
+      extractSafeFontFaceRules
     );
 
     window.dispatchEvent(
@@ -1177,7 +1187,8 @@ describe('getRendererScript resilience', () => {
       MAX_CANVAS_DIMENSION,
       MAX_CANVAS_PIXELS,
       parsePixelDimension,
-      resolveFallbackViewBoxDimensions
+      resolveFallbackViewBoxDimensions,
+      extractSafeFontFaceRules
     );
 
     window.dispatchEvent(
@@ -1365,6 +1376,9 @@ describe('getRendererScript resilience', () => {
       const isolatedResolveViewBox = new Function(
         'return (' + resolveFallbackViewBoxDimensions.toString() + ')'
       )() as typeof resolveFallbackViewBoxDimensions;
+      const isolatedExtractFontFace = new Function(
+        'return (' + extractSafeFontFaceRules.toString() + ')'
+      )() as typeof extractSafeFontFaceRules;
 
       isolatedRenderer(
         vi.fn(),
@@ -1373,7 +1387,8 @@ describe('getRendererScript resilience', () => {
         MAX_CANVAS_DIMENSION,
         MAX_CANVAS_PIXELS,
         isolatedParsePx,
-        isolatedResolveViewBox
+        isolatedResolveViewBox,
+        isolatedExtractFontFace
       );
 
       // Case A: Percentage attributes with explicit viewBox (e.g. rocket.svg / radar.svg)
@@ -1431,6 +1446,40 @@ describe('getRendererScript resilience', () => {
       expect(hfRes.root.getAttribute('style')).toContain(
         'height: 400px !important'
       );
+
+      // Case F: Strips animateColor, preserves sanitized @font-face only, drops external URLs and regular CSS rules
+      const fontAndStripRes = await captureSerializedSvg(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+          <defs>
+            <style>
+              @font-face {
+                font-family: "SafeFont";
+                src: url("https://evil.test/bad.woff2"), url("data:font/woff2;base64,d09GMgAB") format("woff2");
+              }
+              .drop-me { fill: purple; }
+            </style>
+          </defs>
+          <rect width="50" height="50" fill="red">
+            <animateColor attributeName="fill" from="red" to="blue" dur="1s" />
+          </rect>
+        </svg>`,
+        'optimal'
+      );
+      expect(
+        fontAndStripRes.root.querySelectorAll('animateColor')
+      ).toHaveLength(0);
+      const keptStyles = fontAndStripRes.root.querySelectorAll('style');
+      expect(keptStyles).toHaveLength(1);
+      expect(keptStyles[0].textContent).toContain('@font-face');
+      expect(keptStyles[0].textContent).toContain('SafeFont');
+      expect(keptStyles[0].textContent).toContain(
+        'data:font/woff2;base64,d09GMgAB'
+      );
+      expect(keptStyles[0].textContent).not.toContain('evil.test');
+      expect(keptStyles[0].textContent).not.toContain('drop-me');
+      const rectStyle =
+        fontAndStripRes.root.querySelector('rect')?.getAttribute('style') ?? '';
+      expect(rectStyle).not.toContain('d: none');
     } finally {
       for (const [type, listener] of addListenerSpy.mock.calls) {
         window.removeEventListener(type, listener);
