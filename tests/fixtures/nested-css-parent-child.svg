@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .parent {
+      animation: fade 6s linear;
+      .child {
+        fill: red;
+      }
+    }
+  </style>
+  <g class="parent"><rect class="child" /></g>
+</svg>

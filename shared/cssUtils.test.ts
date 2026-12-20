@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   extractSafeFontFaceRules,
   isValidCssColor,
+  parseCssDeclarationBlocks,
+  parseInlineStyleDimensions,
   parsePixelDimension,
+  resolveCssVars,
   resolveFallbackViewBoxDimensions,
 } from './cssUtils.js';
 
@@ -210,5 +213,29 @@ describe('cssUtils', () => {
     const extracted = extractSafeFontFaceRules(css);
     expect(extracted).toContain('UnicodeSafe');
     expect(extracted).toContain('local("Inter")');
+  });
+
+  it('parses nested CSS blocks, resolves scoped custom properties, and reads inline dimensions', () => {
+    const blocks = parseCssDeclarationBlocks(
+      `@keyframes ign { 50% { animation: x 9s; } }
+       @media screen { .box { --d: 2s; animation: spin var(--d); } }`
+    );
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].selector).toBe('.box');
+
+    expect(
+      resolveCssVars(
+        'fade var(--d) var(--missing, 1s)',
+        new Map([['--d', '2s']]),
+        new Map()
+      )
+    ).toBe('fade 2s 1s');
+
+    expect(
+      parseInlineStyleDimensions('fill: red; width: 320px; height: 180px;')
+    ).toEqual({
+      width: 320,
+      height: 180,
+    });
   });
 });

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .a { animation: slide 2s -.5s linear; }
+  </style>
+  <rect class="a" />
+</svg>

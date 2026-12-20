@@ -139,7 +139,7 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs/SVG Renderer Reviewe
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: Staff Full-Stack Architect & Senior WebCodecs/SVG Renderer Reviewer (`59325525-e4c9-4223-accb-8db2040329dc`); Re-verified after fixes by Independent PR & Security Re-Reviewer (`2c99649f-a9ea-48b4-ad67-d31ff04d3198`)_
+_Reviewed by: Staff Full-Stack Architect & Senior WebCodecs/SVG Renderer Reviewer (`59325525-e4c9-4223-accb-8db2040329dc`); Re-verified after fixes by Independent PR & Security Re-Reviewer (`2c99649f-a9ea-48b4-ad67-d31ff04d3198`) and post-refactor PR & Refactor Re-Reviewer (`57a89b10-cbe0-4957-a22e-bad25564ed9a`)_
 
 ### 🎯 Scope & Diff Verification
 
@@ -196,3 +196,4 @@ _Reviewed by: External Adversarial Security Auditors — CLI/Core (`84ff9236-f4c
 - _2026-12-18: Initial spec drafted for Issue #327._
 - _2026-12-18: Resolved 4 subagent review blockers (targeted SVG2 `animVal` dispatch, `<animateMotion>` origin/CTM guards, `var()` expansion caps, self-contained font-face helper) and adopted recommendations._
 - _2026-12-20: Implemented all fixes, per-feature failing-on-main animation tests (`web/tests/svg-fidelity.spec.ts`, `tests/cli.spec.ts`), docs updates, and resolved all PR & adversarial security review findings._
+- _2026-12-20: Addressed PR #332 review refactors: moved pure CSS helpers to `shared/cssUtils.ts`, extracted `rendererHelpers.ts` and `scriptBuilder.ts`, migrated new PR SVG test inputs to `tests/fixtures/` (`#333` opened for legacy tests, `#334` opened for AST parser evaluation), kept `captureMethod: 'high-fidelity'` default, and re-verified (`57a89b10-cbe0-4957-a22e-bad25564ed9a` → `🟢 Ready for Human Review`)._

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <style>:root { --dur: 10s; }</style>
+  <rect style="--dur: 1.25s; animation: spin var(--dur) linear" />
+</svg>

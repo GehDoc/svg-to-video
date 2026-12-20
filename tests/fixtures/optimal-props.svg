@@ -1,0 +1,47 @@
+<svg width="200" height="120" viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="dot" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="10" markerHeight="10">
+      <circle cx="5" cy="5" r="5" fill="#0000ff" />
+    </marker>
+  </defs>
+  <style>
+    @keyframes slide-ind {
+      from { translate: 0px 0px; scale: 1; }
+      to { translate: 100px 0px; scale: 1.5; }
+    }
+    @keyframes spin-fill {
+      from { rotate: 0deg; }
+      to { rotate: 180deg; }
+    }
+    #mover {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: slide-ind 1s linear forwards;
+    }
+    #spinner {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: spin-fill 1s linear forwards;
+    }
+    #marker-line {
+      marker-end: url(#dot);
+    }
+    #paint-box {
+      paint-order: stroke fill;
+    }
+    #non-scale {
+      vector-effect: non-scaling-stroke;
+    }
+  </style>
+  <rect width="200" height="120" fill="#000000" />
+  <rect id="mover" x="10" y="10" width="30" height="30" fill="#ff0000" />
+  <!-- With transform-box: fill-box + center origin, rotating 90deg around (130, 80) keeps horizontal bar vertical through (130, 80) -->
+  <rect id="spinner" x="110" y="75" width="40" height="10" fill="#00ff00" />
+  <line id="marker-line" x1="20" y1="80" x2="70" y2="80" stroke="#ffffff" stroke-width="2" />
+  <!-- With paint-order: stroke fill, red fill covers inner stroke half at (25, 100) -->
+  <rect id="paint-box" x="15" y="92" width="20" height="16" fill="#ff0000" stroke="#00ff00" stroke-width="10" />
+  <!-- With vector-effect: non-scaling-stroke, 10x-scaled stroke stays 2px tall at y=100 (y=95 stays black) -->
+  <g transform="translate(175, 100) scale(10, 10)">
+    <line id="non-scale" x1="-2" y1="0" x2="2" y2="0" stroke="#00ffff" stroke-width="2" />
+  </g>
+</svg>
