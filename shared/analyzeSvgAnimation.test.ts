@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   analyzeSvgAnimation,
+  detectUnsupportedWebSmilAttributes,
   parseSvgDimensions,
   parsePixelDimension,
   calculateAspectRatio,
@@ -18,6 +19,11 @@ describe('extractTimes', () => {
     expect(extractTimes('transition: opacity 1.5s, transform 0.5s')).toEqual([
       1.5, 0.5,
     ]);
+    expect(extractTimes('animation: pop .5s ease .25ms')).toEqual([
+      0.5, 0.00025,
+    ]);
+    expect(extractTimes('animation: slide 2s -0.5s -.25s')).toEqual([2]);
+    expect(extractTimes('2step foo2s bar100ms')).toEqual([]);
     expect(extractTimes('no-times-here')).toEqual([]);
   });
 });
@@ -245,6 +251,228 @@ describe('analyzeSvgAnimation', () => {
       </svg>
     `;
     expect(analyzeSvgAnimation(svg)).toBe(3.5);
+  });
+
+  it('should parse nested @media, @supports, @layer, and CSS nesting while skipping @keyframes', () => {
+    const svg = `
+      <svg>
+        <style>
+          @keyframes spin {
+            from { transform: rotate(0deg); }
+            50% { --ignored: 99s; animation-duration: 99s; }
+            to { transform: rotate(360deg); }
+          }
+          @media (min-width: 1px) {
+            @supports (animation-name: spin) {
+              .outer {
+                animation: spin 3s linear;
+                .inner {
+                  animation: spin 4.5s ease-in;
+                }
+              }
+            }
+          }
+          .after-media {
+            background: url("data:image/svg+xml;utf8,<svg/>");
+            animation-duration: .5s;
+            animation-delay: 1s;
+          }
+        </style>
+        <rect class="outer" />
+      </svg>
+    `;
+    expect(analyzeSvgAnimation(svg)).toBe(4.5);
+  });
+
+  it('should detect duration from parent block when nested child rule follows', () => {
+    const svg = `
+      <svg>
+        <style>
+          .parent {
+            animation: fade 6s linear;
+            .child {
+              fill: red;
+            }
+          }
+        </style>
+        <g class="parent"><rect class="child" /></g>
+      </svg>
+    `;
+    expect(analyzeSvgAnimation(svg)).toBe(6);
+  });
+
+  it('should resolve CSS custom properties (case-sensitive, local override, fallback, cycle)', () => {
+    const svg = `
+      <svg>
+        <style>
+          :root { --myDur: 2s; --delay: .5s; --loop: var(--loop, 1.5s); }
+          .global { animation: fade var(--myDur) var(--delay); }
+          .local { --myDur: 4s; animation: fade var(--myDur); }
+          .fallback { animation: fade var(--missing, var(--also-missing, 3s)); }
+          .cycle-fallback { animation: fade var(--loop); }
+          .bad-cycle { --x: var(--y); --y: var(--x); animation: fade var(--x); }
+        </style>
+        <rect class="global" />
+      </svg>
+    `;
+    expect(analyzeSvgAnimation(svg)).toBe(4);
+
+    const inlineOverride = `
+      <svg>
+        <style>:root { --dur: 10s; }</style>
+        <rect style="--dur: 1.25s; animation: spin var(--dur) linear" />
+      </svg>
+    `;
+    expect(analyzeSvgAnimation(inlineOverride)).toBe(1.25);
+
+    const cycleFallback = `
+      <svg>
+        <style>
+          :root { --loop: var(--loop, 1.5s); }
+          .a { animation: fade var(--loop); }
+        </style>
+        <rect class="a" />
+      </svg>
+    `;
+    expect(analyzeSvgAnimation(cycleFallback)).toBe(1.5);
+  });
+
+  it('should enforce var() anti-amplification caps against Billion-Laughs CSS', () => {
+    const bomb = `
+      <svg>
+        <style>
+          :root {
+            --a: var(--b) var(--b) var(--b) var(--b) var(--b) var(--b) var(--b) var(--b) var(--b) var(--b);
+            --b: var(--c) var(--c) var(--c) var(--c) var(--c) var(--c) var(--c) var(--c) var(--c) var(--c);
+            --c: var(--d) var(--d) var(--d) var(--d) var(--d) var(--d) var(--d) var(--d) var(--d) var(--d);
+            --d: var(--e) var(--e) var(--e) var(--e) var(--e) var(--e) var(--e) var(--e) var(--e) var(--e);
+            --e: 2s;
+          }
+          .bomb { animation: fade var(--a); }
+        </style>
+        <rect class="bomb" />
+      </svg>
+    `;
+    const start = performance.now();
+    expect(analyzeSvgAnimation(bomb)).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+
+  it('should not let negative CSS delays inflate detected animation duration', () => {
+    const svg = `
+      <svg>
+        <style>
+          .a { animation: slide 2s -.5s linear; }
+        </style>
+        <rect class="a" />
+      </svg>
+    `;
+    expect(analyzeSvgAnimation(svg)).toBe(2);
+  });
+
+  it('should avoid allocating/scanning huge custom properties referenced by non-timing declarations', () => {
+    const huge = 'x'.repeat(200_000);
+    const rules = Array.from(
+      { length: 500 },
+      (_, i) => `.r${i} { color: var(--huge); }`
+    ).join('\n');
+    const svg = `
+      <svg>
+        <style>
+          :root { --huge: ${huge}; }
+          ${rules}
+        </style>
+        <rect />
+      </svg>
+    `;
+    const start = performance.now();
+    expect(analyzeSvgAnimation(svg)).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(150);
+  });
+
+  it('should not return NaN or Infinity when looping animation has 0s duration', () => {
+    const svg = `
+      <svg>
+        <rect>
+          <animate attributeName="opacity" dur="0s" repeatCount="indefinite" />
+          <animate attributeName="width" dur="2s" />
+        </rect>
+      </svg>
+    `;
+    expect(analyzeSvgAnimation(svg)).toBe(2);
+  });
+});
+
+describe('detectUnsupportedWebSmilAttributes', () => {
+  it('warns once per unsupported SMIL element/attribute and ignores supported ones', () => {
+    const svg = `
+      <svg width="100" height="100" viewBox="0 0 100 100">
+        <defs>
+          <linearGradient id="g">
+            <stop offset="0" stop-color="red"><animate attributeName="offset" from="0" to="1" dur="1s"/></stop>
+            <animateTransform attributeName="gradientTransform" type="rotate" from="0" to="90" dur="1s"/>
+          </linearGradient>
+          <filter id="f">
+            <feGaussianBlur stdDeviation="2"><animate attributeName="stdDeviation" from="2" to="8" dur="1s"/></feGaussianBlur>
+            <feFuncR type="table" tableValues="0 1">
+              <animate attributeName="tableValues" from="0 1" to="1 0" dur="1s"/>
+              <animate attributeName="tableValues" from="1 0" to="0 1" dur="1s"/>
+            </feFuncR>
+          </filter>
+        </defs>
+        <polygon points="0,0 10,0 5,10"><animate attributeName="points" from="0,0 10,0 5,10" to="0,0 20,0 10,20" dur="1s"/></polygon>
+        <path d="M 0 0 L 10 10"><animate attributeName="d" from="M 0 0 L 10 10" to="M 0 0 L 20 20" dur="1s"/></path>
+        <rect width="10" height="10">
+          <animateColor attributeName="fill" from="red" to="blue" dur="1s"/>
+          <animateColor attributeName="stroke" from="green" to="yellow" dur="1s"/>
+          <set attributeName="class" to="active" begin="0.5s"/>
+        </rect>
+        <circle r="10"><animateMotion path="M 0 0 L 50 50" dur="1s"/></circle>
+      </svg>
+    `;
+    const warnings = detectUnsupportedWebSmilAttributes(svg);
+    expect(warnings).toHaveLength(3);
+    expect(warnings.some((w) => w.includes('animateColor'))).toBe(true);
+    expect(warnings.some((w) => w.includes('tableValues'))).toBe(true);
+    expect(warnings.some((w) => w.includes('attributeName="class"'))).toBe(
+      true
+    );
+  });
+
+  it('returns empty array for fully supported SMIL attributes', () => {
+    const svg = `
+      <svg width="100" height="100" viewBox="0 0 100 100">
+        <animate attributeName="viewBox" from="0 0 100 100" to="0 0 50 50" dur="1s"/>
+        <circle cx="10" cy="10" r="5" fill="red">
+          <animate attributeName="cx" from="10" to="90" dur="1s"/>
+          <animate attributeName="fill" from="red" to="blue" dur="1s"/>
+          <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="1s"/>
+        </circle>
+      </svg>
+    `;
+    expect(detectUnsupportedWebSmilAttributes(svg)).toEqual([]);
+  });
+
+  it('sanitizes control/bidi/quote characters, truncates long attributeName, and caps total warnings', () => {
+    const anims = Array.from(
+      { length: 20 },
+      (_, i) => `<animate attributeName="badAttr${i}" dur="1s" />`
+    ).join('\n');
+    const svg = `
+      <svg width="100" height="100">
+        <rect>
+          <animate attributeName="spoof\u202e\n&quot;&lt;x&gt;${'a'.repeat(120)}" dur="1s" />
+          ${anims}
+        </rect>
+      </svg>
+    `;
+    const warnings = detectUnsupportedWebSmilAttributes(svg);
+    expect(warnings).toHaveLength(13); // 12 warnings + summary
+    expect(warnings[0]).not.toContain('\u202e');
+    expect(warnings[0]).not.toContain('\n');
+    expect(warnings[0]).not.toContain('<x>');
+    expect(warnings[0]).toContain('…');
+    expect(warnings[12]).toMatch(/9 more unsupported SMIL animations/);
   });
 });
 

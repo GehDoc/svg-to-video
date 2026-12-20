@@ -57,8 +57,8 @@ export class SvgCLIStrategy implements CLIRendererStrategy {
 
     await page.addStyleTag({
       content: `
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        svg { width: 100%; height: 100%; display: block; }
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+        body > svg, :root > svg { width: 100%; height: 100%; display: block; }
       `.trim(),
     });
 

@@ -967,5 +967,111 @@ describe('CLI Functionality', () => {
         }
       }
     });
+
+    test('should preserve nested <svg> size inside <foreignObject> and avoid stretching root rules', () => {
+      const nestedSvgPath = `${outputDir}/nested-fo-anim.svg`;
+      const nestedOutDir = `${outputDir}/nested-fo-out`;
+      fs.writeFileSync(
+        nestedSvgPath,
+        `<!DOCTYPE svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="200" height="150" viewBox="0 0 200 150">
+          <rect width="200" height="150" fill="#0000ff" />
+          <foreignObject x="10" y="10" width="120" height="120">
+            <div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;">
+              <svg width="30" height="30" viewBox="0 0 30 30">
+                <rect width="30" height="30" fill="#ff0000">
+                  <animate attributeName="fill" values="#ff0000;#00ff00" dur="0.5s" fill="freeze" />
+                </rect>
+              </svg>
+            </div>
+          </foreignObject>
+        </svg>`,
+        'utf-8'
+      );
+
+      try {
+        const res = runCli([
+          nestedSvgPath,
+          '10',
+          nestedOutDir,
+          '-d',
+          '0.5',
+          '--format',
+          'apng',
+          '--force',
+        ]);
+        assert.strictEqual(res.status, 0, res.stderr);
+        const outFile = `${nestedOutDir}/nested-fo-anim.apng`;
+        assert.ok(fs.existsSync(outFile));
+
+        const startFrame = `${nestedOutDir}/start.png`;
+        extractFrame(outFile, startFrame, 0);
+
+        // Inside the 30x30 nested SVG (at 25, 25): red at t=0
+        const inside = getPixelRGBA(startFrame, 25, 25);
+        assert.ok(inside.r > 200 && inside.g < 50 && inside.b < 50);
+
+        // Outside the 30x30 nested SVG (at 90, 90) but inside foreignObject: must stay blue background
+        const outside = getPixelRGBA(startFrame, 90, 90);
+        assert.ok(outside.b > 200 && outside.r < 50 && outside.g < 50);
+
+        // Midpoint/end check: nested SVG animates fill red -> green while outer stays blue
+        const endFrame = `${nestedOutDir}/end.png`;
+        extractFrame(outFile, endFrame, 0.4);
+        const insideEnd = getPixelRGBA(endFrame, 25, 25);
+        assert.ok(insideEnd.g > insideEnd.r);
+        const outsideEnd = getPixelRGBA(endFrame, 90, 90);
+        assert.ok(outsideEnd.b > 200 && outsideEnd.r < 50 && outsideEnd.g < 50);
+      } finally {
+        if (fs.existsSync(nestedSvgPath)) {
+          fs.unlinkSync(nestedSvgPath);
+        }
+      }
+    });
+
+    test('should auto-detect duration from nested @media/@supports CSS rules using var(--dur)', () => {
+      const cssSvgPath = `${outputDir}/nested-css-var.svg`;
+      const cssOutDir = `${outputDir}/nested-css-var-out`;
+      fs.writeFileSync(
+        cssSvgPath,
+        `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60" viewBox="0 0 120 60">
+          <style>
+            :root { --dur: 1.2s; }
+            @keyframes move {
+              from { transform: translateX(0px); }
+              to { transform: translateX(60px); }
+            }
+            @media (min-width: 1px) {
+              @supports (animation-name: move) {
+                .box { animation: move var(--dur) linear forwards; }
+              }
+            }
+          </style>
+          <rect width="120" height="60" fill="#000000" />
+          <rect class="box" x="10" y="15" width="30" height="30" fill="#00ff00" />
+        </svg>`,
+        'utf-8'
+      );
+
+      try {
+        const res = runCli([
+          cssSvgPath,
+          '10',
+          cssOutDir,
+          '--format',
+          'apng',
+          '--json',
+          '--force',
+        ]);
+        assert.strictEqual(res.status, 0, res.stderr);
+        const parsed = JSON.parse(res.stdout.trim());
+        assert.strictEqual(parsed.duration, 1.2);
+        assert.ok(fs.existsSync(parsed.outputFile));
+      } finally {
+        if (fs.existsSync(cssSvgPath)) {
+          fs.unlinkSync(cssSvgPath);
+        }
+      }
+    });
   });
 });
