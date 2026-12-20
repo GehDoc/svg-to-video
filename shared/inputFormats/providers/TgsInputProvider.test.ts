@@ -1,18 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { gzipSync, strToU8 } from 'fflate';
+import { readJsonFixture } from '../../../tests/helpers/fixtures.js';
 import { TGS_INPUT_CAPABILITY, TgsInputProvider } from './TgsInputProvider.js';
 
-const stickerLottie = {
-  v: '5.5.2',
-  tgs: 1,
-  nm: 'Sticker',
-  fr: 60,
-  ip: 0,
-  op: 180,
-  w: 512,
-  h: 512,
-  layers: [{ ty: 4, nm: 'Body', ip: 0, op: 180 }],
-};
+const stickerLottie = readJsonFixture('lottie-sticker.json');
 
 describe('TgsInputProvider', () => {
   const provider = new TgsInputProvider();

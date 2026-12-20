@@ -67,6 +67,25 @@ To preserve architectural safety across pull requests, all contributions must ad
    ```
 4. **Browser & Context Lifecycles**: Ensure Puppeteer browser instances and page contexts are explicitly closed (`browser.close()`) across all success, error, and early-exit execution paths.
 
+### 🧪 Test Fixtures & Inline Payload Standard
+
+<a id="test-fixtures--inline-payload-standard"></a>
+
+To keep test suites maintainable, avoid duplicate markup, and ensure realistic input coverage across Node, browser, and Storybook runners, all contributors (human and AI) must follow this standard:
+
+- **Store Multi-Line & File-Based Inputs Under `tests/fixtures/`**:
+  - Migrate any **multi-line (`>= 3` formatted lines)** SVG or standalone Lottie (`.json`, `.lottie`, `.tgs`) payload, any Storybook story (`*.stories.tsx`) visual/nontrivial SVG or Lottie input, and any static input file used in CLI, MCP, or Playwright E2E tests (including inert XSS/SSRF security-boundary fixtures) into `tests/fixtures/` instead of embedding them inline or writing temporary files with `fs.writeFileSync`.
+  - Format new `.json` fixtures with Prettier so `npm run check:fast` passes.
+- **Loading Conventions by Test Runtime**:
+  - **Node unit tests & CLI/MCP/Playwright E2E (`shared/`, `src/`, `tests/`, `web/tests/`)**: Always use the shared CWD-independent fixture helpers in `tests/helpers/fixtures.ts` (`getFixturePath()`, `readTextFixture()`, `readJsonFixture()`)—also re-exported alongside `getTestPaths()` from `tests/helpers/e2e.ts`. Never duplicate `FIXTURES_DIR` constants, local `read*Fixture()` helpers, `fs.readFileSync` path computations, or `process.cwd()` lookups in individual test files.
+  - **Web Studio unit, visual & Storybook tests (`web/src/**/*.test.*`, `*.spec.*`, `*.stories.*`)**: Import text fixtures via Vite `?raw` imports using the `@fixtures/*` alias (e.g., `import sampleSvg from '@fixtures/smil-basic.svg?raw'`). Never use `node:fs`/`node:path` in `web/src/**` tests, and never import `@fixtures/*` or `tests/fixtures/**` in production runtime files (blocked by `no-restricted-imports`/`no-restricted-syntax` in ESLint, `config.resolve.alias['@fixtures'] = false` in `web/next.config.js`, and excluded from npm tarballs).
+- **Permitted Inline Exceptions**:
+  1. **Minimal 1-line stubs** (`<= 120` chars, single line, e.g., `'<svg/>'`, `'<svg width="10" height="10"/>'`, `'{"w":100,"h":100}'`, `'{bad json'`).
+  2. **Single-line parser/dimension/attribute micro-probes** (`<= 200` chars, single line, mapping 1:1 to a unit test assertion).
+  3. **Dynamically generated stress, fuzz, or anti-amplification payloads** (`repeat()`, programmatic loops, dynamic `zipSync` entry-limit builders).
+  4. **Programmatic single-field negative/security mutations** constructed via spread (`{ ...base, ... }`) from a fixture-loaded base object.
+  5. **Non-file inline DSL/snippet inputs** where no standalone input file format applies (e.g., raw CSS snippets, synthetic Markdown AST snippets, binary header byte arrays, or invalid non-SVG XML fragments).
+
 ---
 
 ## 🔄 Development Workflows

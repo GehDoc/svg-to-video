@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import fs from 'node:fs';
-import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import demoFixtureSvg from '@fixtures/demo-fixture.svg?raw';
+import fontFaceStripSvg from '@fixtures/font-face-strip.svg?raw';
 import { SvgEngine } from './SvgEngine';
 import { getRendererScript } from './renderer';
 import {
@@ -703,10 +703,7 @@ describe('SvgEngine', () => {
       })
     );
 
-    const demoSvg = fs.readFileSync(
-      path.resolve(__dirname, '../../../../tests/fixtures/demo-fixture.svg'),
-      'utf8'
-    );
+    const demoSvg = demoFixtureSvg;
 
     const capturePayloads: Array<{ forcePixels?: boolean }> = [];
     vi.mocked(contentWindow.postMessage).mockImplementation((msg: unknown) => {
@@ -1485,15 +1482,8 @@ describe('getRendererScript resilience', () => {
       );
 
       // Case F: Strips animateColor, preserves sanitized @font-face only, drops external URLs and regular CSS rules
-      const fontAndStripSvg = fs.readFileSync(
-        path.resolve(
-          __dirname,
-          '../../../../tests/fixtures/font-face-strip.svg'
-        ),
-        'utf8'
-      );
       const fontAndStripRes = await captureSerializedSvg(
-        fontAndStripSvg,
+        fontFaceStripSvg,
         'optimal'
       );
       expect(

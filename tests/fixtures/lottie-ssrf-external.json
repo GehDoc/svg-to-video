@@ -1,0 +1,11 @@
+{
+  "fr": 20,
+  "ip": 0,
+  "op": 20,
+  "w": 100,
+  "h": 100,
+  "assets": [
+    { "id": "img_0", "u": "https://evil.example/", "p": "a.png", "e": 0 }
+  ],
+  "layers": []
+}

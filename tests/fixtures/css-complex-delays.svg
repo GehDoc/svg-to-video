@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .box-lid { animation: closeLidPerspective 0.8s forwards 7.5s; }
+    .char-group { animation: walkAndSitFinal 4s linear 8.5s forwards; }
+    .char-legs {
+      animation:
+        legSwingWalk 0.4s infinite 8.5s,
+        legsFinal 4s steps(1) 8.5s forwards;
+    }
+  </style>
+  <rect class="box-lid" />
+  <rect class="char-group" />
+  <rect class="char-legs" />
+</svg>

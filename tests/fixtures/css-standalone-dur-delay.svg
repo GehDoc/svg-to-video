@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <style>
+    rect {
+      animation-name: fade;
+      animation-duration: 2s;
+      animation-delay: 1.5s;
+    }
+  </style>
+  <rect />
+</svg>

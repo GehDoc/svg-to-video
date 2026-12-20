@@ -34,6 +34,7 @@ const config: StorybookConfig = {
       alias: {
         ...config.resolve?.alias,
         '@shared': path.resolve(__dirname, '../../shared'),
+        '@fixtures': path.resolve(__dirname, '../../tests/fixtures'),
       },
     };
     return config;

@@ -2,6 +2,7 @@ import { test, type Locator } from '@playwright/test';
 import path from 'path';
 import { fileURLToPath } from 'node:url';
 import { gotoIsolated } from './helpers/web-e2e';
+import { getFixturePath } from '../../tests/helpers/e2e.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DRIVER_JS_PATH = path.resolve(
@@ -147,10 +148,7 @@ test('Generate Demo Video - Web Studio', async ({ page }) => {
     'Drop your animated file',
     'Start by dropping your SVG or Lottie JSON file here.'
   );
-  const svgPath = path.resolve(
-    __dirname,
-    '../../tests/fixtures/demo-fixture.svg'
-  );
+  const svgPath = getFixturePath('demo-fixture.svg');
   await page.setInputFiles('input[type="file"]', svgPath);
   // Not timeout before the file is fully processed, as the dropzone will change apparence causing highlighting issues.
 

@@ -1,7 +1,9 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { gzipSync, strToU8, zipSync } from 'fflate';
+import {
+  readJsonFixture,
+  readTextFixture,
+} from '../../tests/helpers/fixtures.js';
 import {
   decompressGzipBounded,
   detectSafeRasterMime,
@@ -18,16 +20,7 @@ const TINY_PNG = new Uint8Array([
   0x48, 0x44, 0x52,
 ]);
 
-const BASE_LOTTIE = {
-  v: '5.7.4',
-  nm: 'Container Sample',
-  fr: 30,
-  ip: 0,
-  op: 60,
-  w: 300,
-  h: 300,
-  layers: [{ ty: 4, nm: 'Circle', ip: 0, op: 60 }],
-};
+const BASE_LOTTIE = readJsonFixture('lottie-container-base.json');
 
 describe('lottieContainer hardening & unpacking', () => {
   afterEach(() => {
@@ -204,10 +197,7 @@ describe('lottieContainer hardening & unpacking', () => {
   });
 
   it('deduplicates JSON.parse across TGS validate, probe, and resolveLottieJsonData via tgsCache', () => {
-    const warningsJson = fs.readFileSync(
-      path.resolve(process.cwd(), 'tests/fixtures/lottie-warnings.json'),
-      'utf8'
-    );
+    const warningsJson = readTextFixture('lottie-warnings.json');
     const tgsBytes = gzipSync(strToU8(warningsJson));
     const provider = new TgsInputProvider();
     const parseSpy = vi.spyOn(JSON, 'parse');

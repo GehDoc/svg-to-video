@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { JSDOM } from 'jsdom';
+import { readTextFixture } from '../../../tests/helpers/fixtures.js';
 import { SvgInputProvider, SVG_INPUT_CAPABILITY } from './SvgInputProvider.js';
 import {
   analyzeSvgAnimation,
@@ -89,12 +90,7 @@ describe('SvgInputProvider', () => {
   });
 
   it('probes dimensions, duration, aspectRatio, and hasStyles identically to analyzeSvgAnimation', () => {
-    const svg = `
-      <svg width="800" height="400" xmlns="http://www.w3.org/2000/svg">
-        <style>.box { animation: slide 2.5s linear infinite; }</style>
-        <rect class="box" width="50" height="50" />
-      </svg>
-    `;
+    const svg = readTextFixture('svg-css-slide.svg');
 
     const expectedDim = parseSvgDimensions(svg, JsdomDOMParser);
     const expectedDuration = analyzeSvgAnimation(svg, JsdomDOMParser);

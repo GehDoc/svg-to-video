@@ -1,9 +1,8 @@
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import {
   ensureOutputDir,
   extractFrame,
+  getFixturePath,
   getFrameCount,
   getPixelRGBA,
   SUCCESS_TIMEOUT,
@@ -11,11 +10,6 @@ import {
 import { getTestOutputPath, gotoIsolated } from './helpers/web-e2e.js';
 
 ensureOutputDir();
-
-const FIXTURES_DIR = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../../tests/fixtures'
-);
 
 async function renderFixtureToPngFrames(
   page: Page,
@@ -34,10 +28,7 @@ async function renderFixtureToPngFrames(
   await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
   await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
 
-  await page.setInputFiles(
-    'input[type="file"]',
-    path.join(FIXTURES_DIR, `${name}.svg`)
-  );
+  await page.setInputFiles('input[type="file"]', getFixturePath(`${name}.svg`));
 
   if (opts.expectWarningSubstring) {
     const notice = page.locator('.source-warnings');

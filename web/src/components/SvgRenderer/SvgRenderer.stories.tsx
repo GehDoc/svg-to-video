@@ -10,6 +10,14 @@ import { within, expect, waitFor } from 'storybook/test';
 import './SvgRenderer.stories.scss';
 import { RendererMonitor } from '../RendererMonitor';
 import type { AnimationRendererHandle } from '../../types/renderer';
+import storyBackgroundTestSvg from '@fixtures/story-background-test.svg?raw';
+import storyTransparentBgSvg from '@fixtures/story-transparent-bg.svg?raw';
+import storySmilAnimationSvg from '@fixtures/story-smil-animation.svg?raw';
+import storyCssAnimationSvg from '@fixtures/story-css-animation.svg?raw';
+import storyMaliciousXssSvg from '@fixtures/story-malicious-xss.svg?raw';
+import storyAnimationStressSvg from '@fixtures/story-animation-stress.svg?raw';
+import storyFilterFidelitySvg from '@fixtures/story-filter-fidelity.svg?raw';
+import storyStrippedTagsSvg from '@fixtures/story-stripped-tags.svg?raw';
 
 interface WrapperProps {
   backgroundColor: string;
@@ -72,8 +80,7 @@ const meta = {
     height: 500,
     seekTime: 0,
     isTransparent: false,
-    svgContent:
-      '<svg width="500" height="500" xmlns="http://www.w3.org/2000/svg"><polygon points="0,0 500,0 0,500" fill="blue" opacity="0.8" /><circle cx="350" cy="150" r="100" fill="yellow"><animate attributeName="r" from="50" to="150" dur="2s" repeatCount="indefinite" /></circle></svg>',
+    svgContent: storyBackgroundTestSvg,
   },
 } satisfies Meta<typeof Wrapper>;
 
@@ -93,22 +100,14 @@ export const TransparentBackgroundTest: Story = {
   args: {
     backgroundColor: '#0f172a',
     isTransparent: true,
-    svgContent:
-      '<svg width="500" height="500" xmlns="http://www.w3.org/2000/svg"><circle cx="250" cy="250" r="100" fill="red" /></svg>',
+    svgContent: storyTransparentBgSvg,
   },
 };
 
 export const SMILAnimation: Story = {
   args: {
     backgroundColor: '#f0f0f0',
-    svgContent: `
-      <svg width="400" height="100" viewBox="0 0 400 100" xmlns="http://www.w3.org/2000/svg">
-        <rect width="100%" height="100%" fill="#eee" />
-        <circle cx="50" cy="50" r="20" fill="#3b82f6">
-          <animate attributeName="cx" from="50" to="350" dur="2s" repeatCount="indefinite" />
-        </circle>
-      </svg>
-    `,
+    svgContent: storySmilAnimationSvg,
     width: 400,
     height: 100,
   },
@@ -119,21 +118,7 @@ export const CSSAnimation: Story = {
     backgroundColor: '#ffffff',
     width: 400,
     height: 100,
-    svgContent: `
-      <svg width="400" height="100" viewBox="0 0 400 100" xmlns="http://www.w3.org/2000/svg">
-        <style>
-          @keyframes slide {
-            from { transform: translateX(0); }
-            to { transform: translateX(300px); }
-          }
-          circle {
-            animation: slide 2s infinite alternate ease-in-out;
-          }
-        </style>
-        <rect width="100%" height="100%" fill="#eee" />
-        <circle cx="50" cy="50" r="20" fill="#f43f5e" />
-      </svg>
-    `,
+    svgContent: storyCssAnimationSvg,
   },
 };
 
@@ -144,15 +129,7 @@ export const MaliciousXSS: Story = {
     backgroundColor: '#ffffff',
     width: 400,
     height: 200,
-    svgContent: `
-      <svg width="400" height="200" xmlns="http://www.w3.org/2000/svg">
-        <rect width="100%" height="100%" fill="#fee2e2" />
-        <circle cx="200" cy="80" r="50" fill="red" />
-        <script>window.xss_executed = true;</script>
-        <rect x="0" y="0" width="100" height="100" fill="transparent" onload="window.xss_executed = true;" />
-        <text x="20" y="180" font-size="16" font-weight="bold" fill="red">No JS execution allowed here ?</text>
-      </svg>
-    `,
+    svgContent: storyMaliciousXssSvg,
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -184,53 +161,7 @@ export const AnimationStressTest: Story = {
     backgroundColor: '#ffffff',
     width: 600,
     height: 600,
-    svgContent: `
-      <svg width="600" height="600" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg">
-        <rect width="100%" height="100%" fill="#1a1a1a" />
-        <g transform="translate(300, 300)">
-          <circle r="20" fill="none" stroke="hsl(0, 70%, 60%)" stroke-width="2">
-            <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="1s" repeatCount="indefinite" />
-            <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="2s" repeatCount="indefinite" />
-          </circle>
-          <circle r="32" fill="none" stroke="hsl(18, 70%, 60%)" stroke-width="2">
-            <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="1.2s" repeatCount="indefinite" />
-            <animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="2.5s" repeatCount="indefinite" />
-          </circle>
-          <circle r="44" fill="none" stroke="hsl(36, 70%, 60%)" stroke-width="2">
-            <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="1.4s" repeatCount="indefinite" />
-            <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="3s" repeatCount="indefinite" />
-          </circle>
-          <circle r="56" fill="none" stroke="hsl(54, 70%, 60%)" stroke-width="2">
-            <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="1.6s" repeatCount="indefinite" />
-            <animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="3.5s" repeatCount="indefinite" />
-          </circle>
-          <circle r="68" fill="none" stroke="hsl(72, 70%, 60%)" stroke-width="2">
-            <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="1.8s" repeatCount="indefinite" />
-            <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="4s" repeatCount="indefinite" />
-          </circle>
-          <circle r="80" fill="none" stroke="hsl(90, 70%, 60%)" stroke-width="2">
-            <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="2s" repeatCount="indefinite" />
-            <animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="4.5s" repeatCount="indefinite" />
-          </circle>
-          <circle r="92" fill="none" stroke="hsl(108, 70%, 60%)" stroke-width="2">
-            <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="2.2s" repeatCount="indefinite" />
-            <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="5s" repeatCount="indefinite" />
-          </circle>
-          <circle r="104" fill="none" stroke="hsl(126, 70%, 60%)" stroke-width="2">
-            <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="2.4s" repeatCount="indefinite" />
-            <animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="5.5s" repeatCount="indefinite" />
-          </circle>
-          <circle r="116" fill="none" stroke="hsl(144, 70%, 60%)" stroke-width="2">
-            <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="2.6s" repeatCount="indefinite" />
-            <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="6s" repeatCount="indefinite" />
-          </circle>
-          <circle r="128" fill="none" stroke="hsl(162, 70%, 60%)" stroke-width="2">
-            <animate attributeName="stroke-dasharray" from="0, 1000" to="1000, 0" dur="2.8s" repeatCount="indefinite" />
-            <animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="6.5s" repeatCount="indefinite" />
-          </circle>
-        </g>
-      </svg>
-    `,
+    svgContent: storyAnimationStressSvg,
   },
 };
 
@@ -239,24 +170,7 @@ export const FilterFidelity: Story = {
     backgroundColor: '#ffffff',
     width: 500,
     height: 300,
-    svgContent: `
-      <svg width="500" height="300" viewBox="0 0 500 300" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <filter id="blur">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="5" />
-          </filter>
-          <filter id="colorMatrix">
-            <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" />
-          </filter>
-        </defs>
-        <rect width="100%" height="100%" fill="#eee" />
-        <circle cx="100" cy="150" r="50" fill="red" filter="url(#blur)" />
-        <circle cx="250" cy="150" r="50" fill="green" filter="url(#colorMatrix)" />
-        <rect x="350" y="100" width="100" height="100" fill="blue">
-          <animate attributeName="opacity" values="1;0.2;1" dur="2s" repeatCount="indefinite" />
-        </rect>
-      </svg>
-    `,
+    svgContent: storyFilterFidelitySvg,
   },
 };
 
@@ -265,23 +179,6 @@ export const StrippedTagsAnimation: Story = {
     backgroundColor: '#ffffff',
     width: 400,
     height: 200,
-    svgContent: `
-      <svg width="400" height="200" viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg">
-        <rect width="100%" height="100%" fill="#f8fafc" />
-        
-        <!-- set tag test -->
-        <rect x="50" y="50" width="50" height="50" fill="blue">
-          <set attributeName="fill" to="red" begin="1s" />
-        </rect>
-
-        <!-- animateMotion test -->
-        <circle r="15" fill="green">
-          <animateMotion 
-            path="M 50 150 L 350 150" 
-            dur="2s" 
-            repeatCount="indefinite" />
-        </circle>
-      </svg>
-    `,
+    svgContent: storyStrippedTagsSvg,
   },
 };

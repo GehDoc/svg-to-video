@@ -1,12 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
+import { readJsonFixture } from '../../../tests/helpers/fixtures.js';
 import {
   DOTLOTTIE_INPUT_CAPABILITY,
   DotLottieInputProvider,
 } from './DotLottieInputProvider.js';
 
+const baseAnim = readJsonFixture('lottie-sample-dot.json');
+
 const sampleAnim = {
-  v: '5.7.4',
+  ...baseAnim,
   nm: 'dotLottie Box',
   fr: 60,
   ip: 0,

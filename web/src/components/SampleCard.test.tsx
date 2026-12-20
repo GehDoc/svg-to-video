@@ -10,6 +10,7 @@ import { test, expect, afterEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { SampleCard } from './SampleCard';
 import type { SamplePreset } from '../utils/samples';
+import lottieMinimalFixture from '@fixtures/lottie-minimal.json?raw';
 
 const mockLottieAnim = {
   goToAndStop: vi.fn(),
@@ -141,13 +142,10 @@ test('SampleCard pauses Lottie on mount at frame 0, resumes via play() on hover,
     isTransparent: true,
     formatId: 'lottie-json',
     data: JSON.stringify({
-      v: '5.7.4',
-      fr: 30,
-      ip: 0,
+      ...(JSON.parse(lottieMinimalFixture) as Record<string, unknown>),
       op: 90,
       w: 200,
       h: 200,
-      layers: [],
     }),
   };
 

@@ -12,7 +12,8 @@ import '@testing-library/jest-dom/vitest';
 import { Studio } from './Studio';
 import { Providers } from './Providers';
 import { QueryClient } from '@tanstack/react-query';
-import lottieWarningsFixture from '../../../tests/fixtures/lottie-warnings.json?raw';
+import lottieWarningsFixture from '@fixtures/lottie-warnings.json?raw';
+import smilBasicSvg from '@fixtures/smil-basic.svg?raw';
 
 const createHermeticQueryClient = () => {
   const client = new QueryClient({
@@ -122,14 +123,7 @@ test('Studio automatically updates duration when animated SVG is uploaded', asyn
   );
 
   // Upload an animated SVG with 3s duration
-  const animatedSvg = `
-    <svg width="100" height="100">
-      <rect>
-        <animate attributeName="opacity" dur="3s" repeatCount="1" />
-      </rect>
-    </svg>
-  `;
-  const file = new File([animatedSvg], 'animated.svg', {
+  const file = new File([smilBasicSvg], 'animated.svg', {
     type: 'image/svg+xml',
   });
   const input = screen.getByLabelText(

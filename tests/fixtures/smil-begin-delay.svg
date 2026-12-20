@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <rect>
+    <animate attributeName="opacity" dur="2s" begin="3s" />
+  </rect>
+</svg>

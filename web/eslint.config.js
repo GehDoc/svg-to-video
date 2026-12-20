@@ -9,7 +9,14 @@ import tseslint from 'typescript-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
 
 export default defineConfig([
-  globalIgnores(['dist', '.next', 'src/generated']),
+  globalIgnores([
+    'dist',
+    '.next',
+    'out',
+    'storybook-static',
+    'pages-site',
+    'src/generated',
+  ]),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
@@ -37,6 +44,45 @@ export default defineConfig([
     files: ['src/app/**/*.{ts,tsx}'],
     rules: {
       'react-refresh/only-export-components': 'off',
+    },
+  },
+  {
+    files: ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
+    ignores: [
+      '**/*.test.{ts,tsx}',
+      '**/*.spec.{ts,tsx}',
+      '**/*.stories.{ts,tsx}',
+      'src/test/**',
+      'scripts/**',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@fixtures/*', '@fixtures/**', '**/tests/fixtures/**'],
+              message:
+                'Test fixtures under tests/fixtures/ are restricted to test and Storybook story files.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'ImportExpression[source.value=/^@fixtures\\/|tests\\/fixtures\\//]',
+          message:
+            'Test fixtures under tests/fixtures/ are restricted to test and Storybook story files.',
+        },
+        {
+          selector:
+            'CallExpression[callee.name="require"][arguments.0.value=/^@fixtures\\/|tests\\/fixtures\\//]',
+          message:
+            'Test fixtures under tests/fixtures/ are restricted to test and Storybook story files.',
+        },
+      ],
     },
   },
   ...storybook.configs['flat/recommended'],

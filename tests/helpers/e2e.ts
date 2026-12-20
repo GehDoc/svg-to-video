@@ -11,7 +11,13 @@ import {
   hasWebpAlphaStream,
   isWebpFile,
 } from './webpE2e.js';
+import {
+  getFixturePath,
+  readJsonFixture,
+  readTextFixture,
+} from './fixtures.js';
 
+export { getFixturePath, readJsonFixture, readTextFixture };
 export const FIXTURE_DIR_RELATIVE = './tests/fixtures';
 export const OUTPUT_DIR_RELATIVE = './out-dir-test';
 export const SUCCESS_TIMEOUT = 30000;

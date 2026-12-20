@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import fs from 'node:fs';
-import path from 'node:path';
 import { createRef } from 'react';
 import { render, act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -9,6 +7,12 @@ import { gzipSync, strToU8, zipSync } from 'fflate';
 import lottie from 'lottie-web/build/player/lottie_light_canvas';
 import LottieRenderer from './index';
 import type { AnimationRendererHandle } from '../../types/renderer';
+import lottieMinimalFixture from '@fixtures/lottie-minimal.json?raw';
+import lottieWarningsFixture from '@fixtures/lottie-warnings.json?raw';
+
+const baseLottie = JSON.parse(lottieMinimalFixture) as Record<string, unknown>;
+const makeLottie = (overrides: Record<string, unknown> = {}) =>
+  JSON.stringify({ ...baseLottie, ...overrides });
 
 const mockAnim = {
   isLoaded: true,
@@ -49,15 +53,7 @@ describe('LottieRenderer', () => {
 
   test('loads Lottie JSON onto exact target canvas context, seeks clamped frames, captures bitmap, and destroys on unmount', async () => {
     const ref = createRef<AnimationRendererHandle>();
-    const sampleLottie = JSON.stringify({
-      v: '5.7.4',
-      fr: 20,
-      ip: 10,
-      op: 30,
-      w: 100,
-      h: 100,
-      layers: [],
-    });
+    const sampleLottie = makeLottie({ fr: 20, ip: 10, op: 30 });
 
     const { unmount } = render(<LottieRenderer ref={ref} />);
 
@@ -107,15 +103,7 @@ describe('LottieRenderer', () => {
 
   test('skips animation instantiation if unmounted before async load completes', async () => {
     const ref = createRef<AnimationRendererHandle>();
-    const sampleLottie = JSON.stringify({
-      v: '5.7.4',
-      fr: 20,
-      ip: 0,
-      op: 20,
-      w: 100,
-      h: 100,
-      layers: [],
-    });
+    const sampleLottie = makeLottie({ fr: 20, ip: 0, op: 20 });
 
     const { unmount } = render(<LottieRenderer ref={ref} />);
     let loadPromise!: Promise<void>;
@@ -141,15 +129,7 @@ describe('LottieRenderer', () => {
     );
 
     const ref = createRef<AnimationRendererHandle>();
-    const sampleLottie = JSON.stringify({
-      v: '5.7.4',
-      fr: 20,
-      ip: 0,
-      op: 20,
-      w: 100,
-      h: 100,
-      layers: [],
-    });
+    const sampleLottie = makeLottie({ fr: 20, ip: 0, op: 20 });
 
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     render(<LottieRenderer ref={ref} />);
@@ -197,15 +177,7 @@ describe('LottieRenderer', () => {
 
   test('loads binary dotlottie and tgs sources automatically via inputSource prop', async () => {
     const ref = createRef<AnimationRendererHandle>();
-    const sampleLottie = JSON.stringify({
-      v: '5.7.4',
-      fr: 30,
-      ip: 0,
-      op: 60,
-      w: 200,
-      h: 200,
-      layers: [],
-    });
+    const sampleLottie = makeLottie({ op: 60, w: 200, h: 200 });
     const tgsBytes = gzipSync(strToU8(sampleLottie));
     const dotLottieBytes = zipSync({
       'manifest.json': strToU8(JSON.stringify({ animations: [{ id: 'a' }] })),
@@ -241,15 +213,7 @@ describe('LottieRenderer', () => {
 
   test('passes autoloadSegments: false and rejects unvalidated malicious lottie-json payloads directly', async () => {
     const ref = createRef<AnimationRendererHandle>();
-    const valid = JSON.stringify({
-      v: '5.7.4',
-      fr: 30,
-      ip: 0,
-      op: 30,
-      w: 100,
-      h: 100,
-      layers: [],
-    });
+    const valid = lottieMinimalFixture;
 
     const { unmount } = render(<LottieRenderer ref={ref} />);
     await act(async () => {
@@ -264,12 +228,7 @@ describe('LottieRenderer', () => {
       expect.objectContaining({ autoloadSegments: false })
     );
 
-    const maliciousCssFont = JSON.stringify({
-      fr: 30,
-      ip: 0,
-      op: 30,
-      w: 100,
-      h: 100,
+    const maliciousCssFont = makeLottie({
       fonts: {
         list: [
           {
@@ -279,7 +238,6 @@ describe('LottieRenderer', () => {
           },
         ],
       },
-      layers: [],
     });
 
     await expect(
@@ -295,15 +253,7 @@ describe('LottieRenderer', () => {
 
   test('falls back to raw pixel buffer when createImageBitmap(canvas) returns 0x0 and rejects empty fallback', async () => {
     const ref = createRef<AnimationRendererHandle>();
-    const valid = JSON.stringify({
-      v: '5.7.4',
-      fr: 30,
-      ip: 0,
-      op: 30,
-      w: 100,
-      h: 100,
-      layers: [],
-    });
+    const valid = lottieMinimalFixture;
 
     const mockCtx = {
       clearRect: vi.fn(),
@@ -347,13 +297,7 @@ describe('LottieRenderer', () => {
   });
 
   test('parses lottie-json once per loadSource without double-parsing and keeps animationData unshared across loads', async () => {
-    const warningsFixture = fs.readFileSync(
-      path.resolve(
-        __dirname,
-        '../../../../tests/fixtures/lottie-warnings.json'
-      ),
-      'utf8'
-    );
+    const warningsFixture = lottieWarningsFixture;
     const parseSpy = vi.spyOn(JSON, 'parse');
     const ref = createRef<AnimationRendererHandle>();
 

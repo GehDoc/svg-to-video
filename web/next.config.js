@@ -32,6 +32,12 @@ const nextConfig = {
       '.jsx': ['.jsx', '.tsx'],
     };
 
+    // Ensure test-only @fixtures/* TS paths cannot resolve into production Next.js bundles.
+    config.resolve.alias = {
+      ...config.resolve.alias,
+      '@fixtures': false,
+    };
+
     // SVGR support
     // Find the existing rule that handles SVG imports
     const fileLoaderRule = config.module.rules.find((rule) =>

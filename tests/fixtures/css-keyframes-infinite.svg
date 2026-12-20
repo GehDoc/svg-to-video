@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .fade { animation: fade 4s infinite; }
+    @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  </style>
+  <rect class="fade" />
+</svg>

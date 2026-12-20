@@ -1,14 +1,6 @@
 // @vitest-environment jsdom
-import fs from 'node:fs';
-import path from 'node:path';
 import { describe, it, expect } from 'vitest';
-
-function readSvgFixture(name: string): string {
-  return fs.readFileSync(
-    path.resolve(__dirname, '../tests/fixtures', name),
-    'utf8'
-  );
-}
+import { readTextFixture as readSvgFixture } from '../tests/helpers/fixtures.js';
 import {
   analyzeSvgAnimation,
   detectUnsupportedWebSmilAttributes,
@@ -107,104 +99,44 @@ describe('analyzeSvgAnimation', () => {
   });
 
   it('should detect SMIL animation duration', () => {
-    const svg = `
-      <svg>
-        <rect>
-          <animate attributeName="opacity" dur="3s" />
-        </rect>
-      </svg>
-    `;
-    expect(analyzeSvgAnimation(svg)).toBe(3);
+    expect(analyzeSvgAnimation(readSvgFixture('smil-basic.svg'))).toBe(3);
   });
 
   it('should detect multiple SMIL animations and return max if no loop', () => {
-    const svg = `
-      <svg>
-        <rect>
-          <animate attributeName="opacity" dur="3s" />
-          <animate attributeName="width" dur="5s" />
-        </rect>
-      </svg>
-    `;
-    expect(analyzeSvgAnimation(svg)).toBe(5);
+    expect(analyzeSvgAnimation(readSvgFixture('smil-multi-dur.svg'))).toBe(5);
   });
 
   it('should detect SMIL repeats', () => {
-    const svg = `
-      <svg>
-        <rect>
-          <animate attributeName="opacity" dur="2s" repeatCount="3" />
-        </rect>
-      </svg>
-    `;
-    expect(analyzeSvgAnimation(svg)).toBe(6);
+    expect(analyzeSvgAnimation(readSvgFixture('smil-repeat-count.svg'))).toBe(
+      6
+    );
   });
 
   it('should handle LCM for looping SMIL animations', () => {
-    const svg = `
-      <svg>
-        <rect>
-          <animate attributeName="opacity" dur="2s" repeatCount="indefinite" />
-          <animate attributeName="width" dur="3s" repeatCount="indefinite" />
-        </rect>
-      </svg>
-    `;
-    expect(analyzeSvgAnimation(svg)).toBe(6);
+    expect(analyzeSvgAnimation(readSvgFixture('smil-loop-lcm.svg'))).toBe(6);
   });
 
   it('should combine looping LCM with non-looping max', () => {
-    const svg = `
-      <svg>
-        <rect>
-          <animate attributeName="opacity" dur="2s" repeatCount="indefinite" />
-          <animate attributeName="width" dur="7s" />
-        </rect>
-      </svg>
-    `;
     // LCM of looping is 2. Max non-looping is 7.
     // Smallest multiple of 2 >= 7 is 8.
-    expect(analyzeSvgAnimation(svg)).toBe(8);
+    expect(
+      analyzeSvgAnimation(readSvgFixture('smil-loop-and-nonloop.svg'))
+    ).toBe(8);
   });
 
   it('should detect CSS animations (heuristic)', () => {
-    const svg = `
-      <svg>
-        <style>
-          .fade { animation: fade 4s infinite; }
-          @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-        </style>
-        <rect class="fade" />
-      </svg>
-    `;
-    expect(analyzeSvgAnimation(svg)).toBe(4);
+    expect(
+      analyzeSvgAnimation(readSvgFixture('css-keyframes-infinite.svg'))
+    ).toBe(4);
   });
 
   it('should detect inline CSS animations (heuristic)', () => {
-    const svg = `
-      <svg>
-        <rect style="animation: bounce 2.5s" />
-      </svg>
-    `;
-    expect(analyzeSvgAnimation(svg)).toBe(2.5);
+    expect(
+      analyzeSvgAnimation(readSvgFixture('css-inline-animation.svg'))
+    ).toBe(2.5);
   });
 
   it('should correctly handle CSS animations with delays and multiple animations', () => {
-    const svg = `
-      <svg>
-        <style>
-          .box-lid { animation: closeLidPerspective 0.8s forwards 7.5s; }
-          .char-group { animation: walkAndSitFinal 4s linear 8.5s forwards; }
-          .char-legs { 
-            animation: 
-              legSwingWalk 0.4s infinite 8.5s, 
-              legsFinal 4s steps(1) 8.5s forwards; 
-          }
-        </style>
-        <rect class="box-lid" />
-        <rect class="char-group" />
-        <rect class="char-legs" />
-      </svg>
-    `;
     // Expected:
     // closeLidPerspective: 7.5 + 0.8 = 8.3
     // walkAndSitFinal: 8.5 + 4 = 12.5
@@ -212,54 +144,27 @@ describe('analyzeSvgAnimation', () => {
     // legsFinal: 8.5 + 4 = 12.5
     // LCM of loops is 0.4. Max non-loop is 12.5.
     // Smallest multiple of 0.4 >= 12.5 is 12.8.
-    expect(analyzeSvgAnimation(svg)).toBe(12.8);
+    expect(analyzeSvgAnimation(readSvgFixture('css-complex-delays.svg'))).toBe(
+      12.8
+    );
   });
 
   it('should handle SMIL begin delays', () => {
-    const svg = `
-      <svg>
-        <rect>
-          <animate attributeName="opacity" dur="2s" begin="3s" />
-        </rect>
-      </svg>
-    `;
-    expect(analyzeSvgAnimation(svg)).toBe(5);
+    expect(analyzeSvgAnimation(readSvgFixture('smil-begin-delay.svg'))).toBe(5);
   });
 
   it('should handle SMIL repeatDur', () => {
-    const svg = `
-      <svg>
-        <rect>
-          <animate attributeName="opacity" dur="2s" repeatDur="5s" />
-        </rect>
-      </svg>
-    `;
-    expect(analyzeSvgAnimation(svg)).toBe(5);
+    expect(analyzeSvgAnimation(readSvgFixture('smil-repeat-dur.svg'))).toBe(5);
   });
 
   it('should detect CSS transitions', () => {
-    const svg = `
-      <svg>
-        <rect style="transition: opacity 1.5s 0.5s" />
-      </svg>
-    `;
-    expect(analyzeSvgAnimation(svg)).toBe(2.0);
+    expect(analyzeSvgAnimation(readSvgFixture('css-transition.svg'))).toBe(2.0);
   });
 
   it('should handle standalone CSS duration and delay properties', () => {
-    const svg = `
-      <svg>
-        <style>
-          rect { 
-            animation-name: fade;
-            animation-duration: 2s;
-            animation-delay: 1.5s;
-          }
-        </style>
-        <rect />
-      </svg>
-    `;
-    expect(analyzeSvgAnimation(svg)).toBe(3.5);
+    expect(
+      analyzeSvgAnimation(readSvgFixture('css-standalone-dur-delay.svg'))
+    ).toBe(3.5);
   });
 
   it('should parse nested @media, @supports, @layer, and CSS nesting while skipping @keyframes', () => {
@@ -289,21 +194,7 @@ describe('analyzeSvgAnimation', () => {
   });
 
   it('should enforce var() anti-amplification caps against Billion-Laughs CSS', () => {
-    const bomb = `
-      <svg>
-        <style>
-          :root {
-            --a: var(--b) var(--b) var(--b) var(--b) var(--b) var(--b) var(--b) var(--b) var(--b) var(--b);
-            --b: var(--c) var(--c) var(--c) var(--c) var(--c) var(--c) var(--c) var(--c) var(--c) var(--c);
-            --c: var(--d) var(--d) var(--d) var(--d) var(--d) var(--d) var(--d) var(--d) var(--d) var(--d);
-            --d: var(--e) var(--e) var(--e) var(--e) var(--e) var(--e) var(--e) var(--e) var(--e) var(--e);
-            --e: 2s;
-          }
-          .bomb { animation: fade var(--a); }
-        </style>
-        <rect class="bomb" />
-      </svg>
-    `;
+    const bomb = readSvgFixture('css-var-bomb.svg');
     const start = performance.now();
     expect(analyzeSvgAnimation(bomb)).toBeUndefined();
     expect(performance.now() - start).toBeLessThan(100);

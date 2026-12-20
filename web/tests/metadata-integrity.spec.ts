@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getProbeMetadata, ensureOutputDir } from '../../tests/helpers/e2e.js';
+import {
+  getFixturePath,
+  getProbeMetadata,
+  ensureOutputDir,
+} from '../../tests/helpers/e2e.js';
 import {
   getTestOutputPath,
   exportStudioVideo,
   gotoIsolated,
 } from './helpers/web-e2e.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const TEST_METADATA = {
   title: 'E2E Metadata Test',
@@ -34,10 +34,7 @@ test.describe('Rendering Pipeline: Metadata Integrity', () => {
       }, testInfo) => {
         await gotoIsolated(page);
 
-        const svgPath = path.resolve(
-          __dirname,
-          '../../tests/fixtures/demo-fixture.svg'
-        );
+        const svgPath = getFixturePath('demo-fixture.svg');
 
         const download = await exportStudioVideo(page, svgPath, {
           format: format.id,
