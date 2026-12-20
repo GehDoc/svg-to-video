@@ -589,79 +589,11 @@ export class SvgEngine implements AnimationRendererHandle {
     return { kind: 'pixels', width, height, buffer };
   }
 
-  captureFrame(
+  capture(
     method: 'optimal' | 'high-fidelity',
     transparent: boolean
   ): Promise<CapturedFrame> {
     return this.enqueueOp(() => this.captureFrameInternal(method, transparent));
-  }
-
-  capture(
-    method: 'optimal' | 'high-fidelity',
-    transparent: boolean
-  ): Promise<ImageBitmap> {
-    return this.enqueueOp(async () => {
-      const mountSignal = this.mountController?.signal;
-      const frame = await this.captureFrameInternal(method, transparent);
-      if (frame.kind === 'bitmap') {
-        return frame.bitmap;
-      }
-
-      const { width, height, buffer } = frame;
-      const imageData = new ImageData(
-        new Uint8ClampedArray(buffer),
-        width,
-        height
-      );
-      const bitmap = await createImageBitmap(imageData);
-      if (
-        this.disposed ||
-        this.lifecycleController.signal.aborted ||
-        mountSignal?.aborted
-      ) {
-        bitmap.close();
-        throw new Error(
-          this.disposed
-            ? 'SvgEngine has been disposed.'
-            : 'SVG renderer operation aborted.'
-        );
-      }
-      if (
-        typeof bitmap.width === 'number' &&
-        typeof bitmap.height === 'number'
-      ) {
-        if (
-          !Number.isFinite(bitmap.width) ||
-          !Number.isFinite(bitmap.height) ||
-          bitmap.width < 1 ||
-          bitmap.height < 1
-        ) {
-          try {
-            bitmap.close();
-          } catch {
-            /* ignored */
-          }
-          throw new Error(
-            `Reconstructed SVG frame returned empty dimensions (${bitmap.width}x${bitmap.height}) for target ${width}x${height}.`
-          );
-        }
-        if (
-          bitmap.width > MAX_CANVAS_DIMENSION ||
-          bitmap.height > MAX_CANVAS_DIMENSION ||
-          bitmap.width * bitmap.height > MAX_CANVAS_PIXELS
-        ) {
-          try {
-            bitmap.close();
-          } catch {
-            /* ignored */
-          }
-          throw new Error(
-            `Reconstructed SVG frame dimensions ${bitmap.width}x${bitmap.height} exceed safe browser canvas limits.`
-          );
-        }
-      }
-      return bitmap;
-    });
   }
 
   isReady(): boolean {

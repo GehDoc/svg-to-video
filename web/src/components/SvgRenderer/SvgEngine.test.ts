@@ -388,25 +388,6 @@ describe('SvgEngine', () => {
   });
 
   test('retries once with forcePixels when CAPTURE_RESULT delivers a 0x0 ImageBitmap and remembers preferPixelTransfer', async () => {
-    class MockImageData {
-      constructor(
-        public data: Uint8ClampedArray,
-        public width: number,
-        public height: number
-      ) {}
-    }
-    vi.stubGlobal('ImageData', MockImageData);
-
-    const validReconstructedBitmap = {
-      width: 2,
-      height: 2,
-      close: vi.fn(),
-    } as unknown as ImageBitmap;
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn().mockResolvedValue(validReconstructedBitmap)
-    );
-
     const engine = new SvgEngine(5000);
     const { iframe, contentWindow } = createMockIframe();
     const unmount = engine.mountIframe(iframe);
@@ -484,7 +465,12 @@ describe('SvgEngine', () => {
     );
 
     const frame1 = await engine.capture('high-fidelity', false);
-    expect(frame1).toBe(validReconstructedBitmap);
+    expect(frame1.kind).toBe('pixels');
+    if (frame1.kind === 'pixels') {
+      expect(frame1.width).toBe(2);
+      expect(frame1.height).toBe(2);
+      expect(frame1.buffer.byteLength).toBe(16);
+    }
     expect(zeroBitmap.close).toHaveBeenCalledTimes(1);
     expect(capturePayloads).toEqual([
       { method: 'high-fidelity', transparent: false, forcePixels: false },
@@ -576,27 +562,9 @@ describe('SvgEngine', () => {
     engine.dispose();
   });
 
-  test('reconstructs ImageBitmap from CAPTURE_RESULT_PIXELS and closes it if disposed mid-decode', async () => {
-    class MockImageData {
-      constructor(
-        public data: Uint8ClampedArray,
-        public width: number,
-        public height: number
-      ) {}
-    }
-    vi.stubGlobal('ImageData', MockImageData);
-
-    const mockBitmap = { close: vi.fn() } as unknown as ImageBitmap;
-    let resolveBitmap!: (bmp: ImageBitmap) => void;
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn(
-        () =>
-          new Promise<ImageBitmap>((resolve) => {
-            resolveBitmap = resolve;
-          })
-      )
-    );
+  test('returns raw pixel frames from CAPTURE_RESULT_PIXELS without createImageBitmap and rejects if disposed before reply', async () => {
+    const createBitmapSpy = vi.fn();
+    vi.stubGlobal('createImageBitmap', createBitmapSpy);
 
     const engine = new SvgEngine(5000);
     const { iframe, contentWindow } = createMockIframe();
@@ -610,6 +578,7 @@ describe('SvgEngine', () => {
       })
     );
 
+    let deferCapture = false;
     vi.mocked(contentWindow.postMessage).mockImplementation((msg: unknown) => {
       const m = msg as { type: string; requestId?: number };
       if (m.type === 'LOAD_SOURCE') {
@@ -622,7 +591,7 @@ describe('SvgEngine', () => {
             })
           );
         });
-      } else if (m.type === 'CAPTURE') {
+      } else if (m.type === 'CAPTURE' && !deferCapture) {
         queueMicrotask(() => {
           const buffer = new Uint8Array([1, 2, 3, 255]).buffer;
           window.dispatchEvent(
@@ -646,22 +615,20 @@ describe('SvgEngine', () => {
       1
     );
 
-    // 1. Happy path pixel reconstruction
+    // 1. Happy path pixel buffer transfer
     const capturePromise1 = engine.capture('high-fidelity', true);
     await vi.runAllTimersAsync();
-    resolveBitmap(mockBitmap);
-    await expect(capturePromise1).resolves.toBe(mockBitmap);
+    const frame1 = await capturePromise1;
+    expect(frame1.kind).toBe('pixels');
+    expect(createBitmapSpy).not.toHaveBeenCalled();
 
-    // 2. Disposed mid-decode closes reconstructed bitmap and rejects
-    const leakedBitmap = { close: vi.fn() } as unknown as ImageBitmap;
+    // 2. Disposed while capture is in flight rejects cleanly
+    deferCapture = true;
     const capturePromise2 = engine.capture('high-fidelity', false);
-    await vi.runAllTimersAsync();
     engine.dispose();
-    resolveBitmap(leakedBitmap);
     await expect(capturePromise2).rejects.toThrow(
       'SvgEngine has been disposed.'
     );
-    expect(leakedBitmap.close).toHaveBeenCalledTimes(1);
 
     unmount();
   });
@@ -720,7 +687,7 @@ describe('SvgEngine', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(createdBlobs[1].url);
   });
 
-  test('captureFrame latches preferPixelTransfer immediately when CAPTURE_RESULT_PIXELS arrives and avoids createImageBitmap', async () => {
+  test('capture latches preferPixelTransfer immediately when CAPTURE_RESULT_PIXELS arrives and avoids createImageBitmap', async () => {
     const createBitmapSpy = vi.fn();
     vi.stubGlobal('createImageBitmap', createBitmapSpy);
 
@@ -782,7 +749,7 @@ describe('SvgEngine', () => {
 
     await engine.loadSource({ formatId: 'svg', data: demoSvg }, 100, 100);
 
-    const frame1 = await engine.captureFrame('high-fidelity', true);
+    const frame1 = await engine.capture('high-fidelity', true);
     expect(frame1.kind).toBe('pixels');
     if (frame1.kind === 'pixels') {
       expect(frame1.width).toBe(100);
@@ -791,7 +758,7 @@ describe('SvgEngine', () => {
     }
     expect(createBitmapSpy).not.toHaveBeenCalled();
 
-    const frame2 = await engine.captureFrame('high-fidelity', true);
+    const frame2 = await engine.capture('high-fidelity', true);
     expect(frame2.kind).toBe('pixels');
     expect(capturePayloads).toEqual([
       { method: 'high-fidelity', transparent: true, forcePixels: false },

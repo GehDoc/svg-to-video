@@ -14,10 +14,6 @@ export interface AnimationRendererHandle {
   capture: (
     method: 'optimal' | 'high-fidelity',
     transparent: boolean
-  ) => Promise<ImageBitmap>;
-  captureFrame?: (
-    method: 'optimal' | 'high-fidelity',
-    transparent: boolean
   ) => Promise<CapturedFrame>;
   isReady: () => boolean;
 }

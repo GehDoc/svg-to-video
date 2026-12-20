@@ -45,9 +45,10 @@ describe('useRenderer hook', () => {
   const mockRenderer: AnimationRendererHandle = {
     loadSource: vi.fn().mockResolvedValue(undefined),
     seek: vi.fn().mockResolvedValue(undefined),
-    capture: vi.fn().mockResolvedValue({
-      close: vi.fn(),
-    } as unknown as ImageBitmap),
+    capture: vi.fn().mockImplementation(async () => ({
+      kind: 'bitmap' as const,
+      bitmap: { close: vi.fn() } as unknown as ImageBitmap,
+    })),
     isReady: vi.fn().mockReturnValue(true),
   };
 
@@ -359,7 +360,10 @@ describe('useRenderer hook', () => {
         height: 0,
         close: vi.fn(),
       } as unknown as ImageBitmap;
-      vi.mocked(mockRenderer.capture).mockResolvedValueOnce(zeroBitmap);
+      vi.mocked(mockRenderer.capture).mockResolvedValueOnce({
+        kind: 'bitmap',
+        bitmap: zeroBitmap,
+      });
 
       const rendererRef = { current: mockRenderer };
       const { result } = renderHook(() =>
@@ -398,7 +402,7 @@ describe('useRenderer hook', () => {
     expect(result.current.state.isRendering).toBe(false);
   });
 
-  it('routes captureFrame raw pixel buffers directly to putImageData without creating intermediate ImageBitmaps', async () => {
+  it('routes raw pixel frames from capture() directly to putImageData without creating intermediate ImageBitmaps', async () => {
     class MockImageData {
       constructor(
         public data: Uint8ClampedArray,
@@ -413,8 +417,7 @@ describe('useRenderer hook', () => {
     const pixelRenderer: AnimationRendererHandle = {
       loadSource: vi.fn().mockResolvedValue(undefined),
       seek: vi.fn().mockResolvedValue(undefined),
-      capture: vi.fn(),
-      captureFrame: vi.fn().mockImplementation(async () => ({
+      capture: vi.fn().mockImplementation(async () => ({
         kind: 'pixels' as const,
         width: 1280,
         height: 720,
@@ -439,8 +442,7 @@ describe('useRenderer hook', () => {
     });
 
     expect(url).toBe('blob:mock-url');
-    expect(pixelRenderer.captureFrame).toHaveBeenCalledTimes(3);
-    expect(pixelRenderer.capture).not.toHaveBeenCalled();
+    expect(pixelRenderer.capture).toHaveBeenCalledTimes(3);
     expect(createBitmapSpy).not.toHaveBeenCalled();
     expect(mockCtx.putImageData).toHaveBeenCalledTimes(3);
     expect(mockEncoder.addFrame).toHaveBeenCalledTimes(3);

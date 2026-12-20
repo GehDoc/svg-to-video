@@ -28,17 +28,35 @@ async function captureFrameAsDataUrl(
   method: 'optimal' | 'high-fidelity' = 'optimal',
   transparent: boolean = false
 ): Promise<string> {
-  const bitmap = await ref.current!.capture(method, transparent);
+  const frame = await ref.current!.capture(method, transparent);
   const canvas = document.createElement('canvas');
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
-  const ctx = canvas.getContext('bitmaprenderer');
-  if (ctx) {
-    ctx.transferFromImageBitmap(bitmap);
+  if (frame.kind === 'bitmap') {
+    canvas.width = frame.bitmap.width;
+    canvas.height = frame.bitmap.height;
+    const ctx = canvas.getContext('bitmaprenderer');
+    if (ctx) {
+      ctx.transferFromImageBitmap(frame.bitmap);
+    }
+    const dataUrl = canvas.toDataURL();
+    frame.bitmap.close();
+    return dataUrl;
   }
-  const dataUrl = canvas.toDataURL();
-  bitmap.close();
-  return dataUrl;
+
+  canvas.width = frame.width;
+  canvas.height = frame.height;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.putImageData(
+      new ImageData(
+        new Uint8ClampedArray(frame.buffer),
+        frame.width,
+        frame.height
+      ),
+      0,
+      0
+    );
+  }
+  return canvas.toDataURL();
 }
 
 test('SMIL Animation - Frame Comparison and Visual Regression', async () => {
