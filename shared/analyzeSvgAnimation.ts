@@ -1,7 +1,16 @@
-import { parsePixelDimension } from './cssUtils.js';
+import {
+  extractTimes,
+  isRootCssSelector,
+  parseCssDeclarationBlocks,
+  parseCssDeclarations,
+  parseInlineStyleDimensions,
+  parsePixelDimension,
+  resolveCssVars,
+  splitCssTopLevel,
+} from './cssUtils.js';
 import { DEFAULT_FALLBACK_DIMENSIONS } from './dimensionUtils.js';
 
-export { parsePixelDimension };
+export { extractTimes, parsePixelDimension };
 
 /**
  * Utility to analyze SVG content and detect its animation duration.
@@ -93,15 +102,170 @@ export function calculateLCM(numbers: number[]): number {
 }
 
 /**
- * Extracts all time values (seconds or milliseconds) from a CSS property value string.
+ * Attributes baked via CSS `getComputedStyle` or snapshotted via SVG2 `animVal`
+ * in Web Studio's `SvgRenderer` Bake & Clean pipeline. Kept lowercase for
+ * case-insensitive comparison.
  */
-export function extractTimes(str: string): number[] {
-  const matches = str.matchAll(/\b([\d.]+)(s|ms)\b/gi);
-  return Array.from(matches).map((m) => {
-    const val = parseFloat(m[1]);
-    const unit = m[2].toLowerCase();
-    return unit === 'ms' ? val / 1000 : val;
+const WEB_STUDIO_SUPPORTED_SMIL_ATTRS = new Set([
+  // CSS-baked presentation properties
+  'fill',
+  'fill-opacity',
+  'fill-rule',
+  'stroke',
+  'stroke-opacity',
+  'stroke-width',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'stroke-miterlimit',
+  'stroke-dasharray',
+  'stroke-dashoffset',
+  'opacity',
+  'display',
+  'visibility',
+  'filter',
+  'mask',
+  'clip-path',
+  'clip-rule',
+  'stop-color',
+  'stop-opacity',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'text-anchor',
+  'text-decoration',
+  'dominant-baseline',
+  'alignment-baseline',
+  'baseline-shift',
+  'transform',
+  'transform-origin',
+  'transform-box',
+  'translate',
+  'rotate',
+  'scale',
+  'vector-effect',
+  'paint-order',
+  'marker',
+  'marker-start',
+  'marker-mid',
+  'marker-end',
+  'x',
+  'y',
+  'width',
+  'height',
+  'cx',
+  'cy',
+  'r',
+  'rx',
+  'ry',
+  'd',
+  'color',
+  'flood-color',
+  'flood-opacity',
+  'lighting-color',
+  'mix-blend-mode',
+  'isolation',
+  // Non-CSS XML attributes snapshotted via SVG2 animVal in renderer.ts
+  'points',
+  'viewbox',
+  'gradienttransform',
+  'patterntransform',
+  'offset',
+  'stddeviation',
+  'startoffset',
+  'x1',
+  'y1',
+  'x2',
+  'y2',
+  'dx',
+  'dy',
+  'fx',
+  'fy',
+  'fr',
+  'markerwidth',
+  'markerheight',
+  'refx',
+  'refy',
+  'pathlength',
+]);
+
+/**
+ * Detects SMIL animation elements/attributes that Web Studio's Bake & Clean
+ * pipeline cannot snapshot accurately (e.g., `<animateColor>` or non-CSS XML
+ * attributes outside the baked/snapshotted set). Returns deduplicated,
+ * user-friendly non-blocking warning messages. Intended for Web Studio only
+ * (CLI and MCP render SMIL natively via Chromium).
+ */
+export function detectUnsupportedWebSmilAttributes(
+  svgContent: string,
+  parserOverride?: typeof DOMParser
+): string[] {
+  const Parser =
+    parserOverride ||
+    (typeof DOMParser !== 'undefined' ? DOMParser : undefined);
+  if (!Parser) {
+    throw new Error(
+      'DOMParser is not available. Provide it via parserOverride.'
+    );
+  }
+  const parser = new Parser();
+  const root = parser.parseFromString(svgContent, 'image/svg+xml');
+  const warnings: string[] = [];
+  const seen = new Set<string>();
+  const maxWarnings = 12;
+  const maxAttrLen = 64;
+  let suppressedCount = 0;
+
+  const sanitizeAttrDisplay = (raw: string): string => {
+    const cleaned = raw.replace(/[^A-Za-z0-9_.:-]/g, '');
+    if (!cleaned) return '(invalid-name)';
+    return cleaned.length > maxAttrLen
+      ? `${cleaned.slice(0, maxAttrLen)}…`
+      : cleaned;
+  };
+
+  const pushWarning = (key: string, message: string): void => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (warnings.length < maxWarnings) {
+      warnings.push(message);
+    } else {
+      suppressedCount++;
+    }
+  };
+
+  const smilElements = root.querySelectorAll(
+    'animateColor, animate, set, animateTransform'
+  );
+  smilElements.forEach((el) => {
+    const tag = (el.localName || el.tagName).toLowerCase();
+    if (tag === 'animatecolor') {
+      pushWarning(
+        'tag:animatecolor',
+        'SVG uses deprecated <animateColor>, which may not animate consistently in Web Studio Bake & Clean capture. Use the CLI for native rendering or switch to <animate>.'
+      );
+      return;
+    }
+
+    const attrName = el.getAttribute('attributeName')?.trim();
+    if (!attrName) return;
+    const normalizedAttr = attrName.toLowerCase();
+    if (WEB_STUDIO_SUPPORTED_SMIL_ATTRS.has(normalizedAttr)) return;
+
+    const safeDisplay = sanitizeAttrDisplay(attrName);
+    pushWarning(
+      `attr:${tag}:${normalizedAttr}`,
+      `SMIL <${tag} attributeName="${safeDisplay}"> is not snapshotted by Web Studio Bake & Clean capture; use the CLI for native rendering.`
+    );
   });
+
+  if (suppressedCount > 0) {
+    warnings.push(
+      `…and ${suppressedCount} more unsupported SMIL animation${suppressedCount === 1 ? '' : 's'}.`
+    );
+  }
+
+  return warnings;
 }
 
 /**
@@ -153,48 +317,76 @@ export const analyzeSvgAnimation = (
     });
   });
 
-  // 2. CSS Animation Detection (Heuristic)
+  // 2. CSS Animation Detection (Heuristic, linear-time brace/comment/string-aware)
   const styleTags = Array.from(root.querySelectorAll('style'));
   const elementsWithStyle = Array.from(root.querySelectorAll('[style]'));
 
-  // Extract all CSS rules (from style tags)
-  const styleRules =
-    styleTags
-      .map((s) => s.textContent)
-      .join('\n')
-      .match(/[^{}]+\{[^{}]+\}/g) || [];
+  const styleBlocks = styleTags.flatMap((s) =>
+    parseCssDeclarationBlocks(s.textContent || '')
+  );
+  const inlineBlocks = elementsWithStyle
+    .map((el) => el.getAttribute('style') || '')
+    .filter((s) => s.trim().length > 0)
+    .map((block) => ({ selector: '', block }));
 
-  // Extract all inline styles (pretend they are rules)
-  const inlineRules = elementsWithStyle.map(
-    (el) => `* { ${el.getAttribute('style')} }`
+  const parsedBlocks = [...styleBlocks, ...inlineBlocks].map(
+    ({ selector, block }) => ({
+      isRoot: isRootCssSelector(selector),
+      declarations: parseCssDeclarations(block),
+    })
   );
 
-  const allRules = [...styleRules, ...inlineRules];
+  // Prefer root-level (`:root`, `svg`, `html`, `body`, `*`) bindings in
+  // globalVars so a scoped rule like `.local { --myDur: 4s }` does not leak
+  // into `.global` when `:root { --myDur: 2s }` is defined.
+  const globalVars = new Map<string, string>();
+  const rootVarNames = new Set<string>();
+  for (const { isRoot, declarations } of parsedBlocks) {
+    for (const [name, rawVal] of declarations) {
+      if (!name.startsWith('--')) continue;
+      if (isRoot) {
+        globalVars.set(name, rawVal);
+        rootVarNames.add(name);
+      } else if (!rootVarNames.has(name)) {
+        globalVars.set(name, rawVal);
+      }
+    }
+  }
 
-  for (const rule of allRules) {
-    const content = rule.substring(
-      rule.indexOf('{') + 1,
-      rule.lastIndexOf('}')
-    );
-    const props = content
-      .split(';')
-      .map((p) => p.trim())
-      .filter(Boolean);
+  for (const { declarations } of parsedBlocks) {
+    const localVars = new Map<string, string>();
+    for (const [name, rawVal] of declarations) {
+      if (name.startsWith('--')) {
+        localVars.set(name, rawVal);
+      }
+    }
 
     // Track durations and delays per rule to handle separate properties
     let maxRuleDur = 0;
     let maxRuleDelay = 0;
-    const ruleHasInfinite = /infinite/i.test(content);
+    let ruleHasInfinite = false;
 
-    for (const prop of props) {
-      const [name, val] = prop.split(':').map((s) => s.trim().toLowerCase());
-      if (!name || !val) continue;
+    for (const [name, rawVal] of declarations) {
+      if (name.startsWith('--')) continue;
+      if (
+        name !== 'animation' &&
+        name !== 'transition' &&
+        name !== 'animation-iteration-count' &&
+        !name.includes('duration') &&
+        !name.includes('delay')
+      ) {
+        continue;
+      }
+
+      const resolvedVal = resolveCssVars(rawVal, localVars, globalVars);
+      if (resolvedVal === null) continue;
+      const val = resolvedVal.toLowerCase();
 
       if (name === 'animation' || name === 'transition') {
-        const subs = val.split(',');
+        const subs = splitCssTopLevel(val, ',');
         for (const sub of subs) {
           const times = extractTimes(sub);
-          const isLooping = /infinite/i.test(sub);
+          const isLooping = /\binfinite\b/i.test(sub);
           if (times.length > 0) {
             if (isLooping) {
               animations.push({ duration: times[0], isLooping: true });
@@ -211,12 +403,20 @@ export const analyzeSvgAnimation = (
             }
           }
         }
+      } else if (name === 'animation-iteration-count') {
+        if (/\binfinite\b/i.test(val)) {
+          ruleHasInfinite = true;
+        }
       } else if (name.includes('duration')) {
         const times = extractTimes(val);
-        maxRuleDur = Math.max(maxRuleDur, ...times);
+        if (times.length > 0) {
+          maxRuleDur = Math.max(maxRuleDur, ...times);
+        }
       } else if (name.includes('delay')) {
         const times = extractTimes(val);
-        maxRuleDelay = Math.max(maxRuleDelay, ...times);
+        if (times.length > 0) {
+          maxRuleDelay = Math.max(maxRuleDelay, ...times);
+        }
       }
     }
 
@@ -241,10 +441,12 @@ export const analyzeSvgAnimation = (
     const maxNonLoopingS = nonLooping.length > 0 ? Math.max(...nonLooping) : 0;
 
     let totalMs = lcmMs;
-    if (maxNonLoopingS * 1000 > totalMs) {
+    if (lcmMs > 0 && maxNonLoopingS * 1000 > totalMs) {
       totalMs = Math.ceil((maxNonLoopingS * 1000) / lcmMs) * lcmMs;
+    } else if (lcmMs === 0 && maxNonLoopingS > 0) {
+      totalMs = maxNonLoopingS * 1000;
     }
-    return totalMs / 1000;
+    return totalMs > 0 ? totalMs / 1000 : undefined;
   } else if (nonLooping.length > 0) {
     return Math.max(...nonLooping);
   }
@@ -260,53 +462,6 @@ export interface ParsedSvgDimensions {
 
 const MAX_DIMENSION_TOKEN_LENGTH = 128;
 const STRICT_NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-
-function stripCssCommentsLinear(css: string): string {
-  let result = '';
-  let i = 0;
-  while (i < css.length) {
-    const start = css.indexOf('/*', i);
-    if (start === -1) {
-      result += css.slice(i);
-      break;
-    }
-    result += css.slice(i, start);
-    const end = css.indexOf('*/', start + 2);
-    if (end === -1) {
-      break;
-    }
-    i = end + 2;
-  }
-  return result;
-}
-
-function parseInlineStyleDimensions(styleAttr: string | null): {
-  width: number;
-  height: number;
-} {
-  if (!styleAttr) return { width: NaN, height: NaN };
-  const cleaned = stripCssCommentsLinear(styleAttr);
-  let width = NaN;
-  let height = NaN;
-
-  for (const decl of cleaned.split(';')) {
-    const colonIdx = decl.indexOf(':');
-    if (colonIdx === -1) continue;
-    const prop = decl.slice(0, colonIdx).trim().toLowerCase();
-    if (prop !== 'width' && prop !== 'height') continue;
-    const rawVal = decl
-      .slice(colonIdx + 1)
-      .replace(/\s*!important\s*$/i, '')
-      .trim();
-    const parsed = parsePixelDimension(rawVal);
-    if (!isNaN(parsed)) {
-      if (prop === 'width') width = parsed;
-      else height = parsed;
-    }
-  }
-
-  return { width, height };
-}
 
 /**
  * Parses SVG content to extract width and height from width/height attributes,

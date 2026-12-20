@@ -22,61 +22,29 @@ export function getRendererScript(
     fallbackWidth: number,
     fallbackHeight: number,
     parsePx: (val: string | null | undefined) => number
-  ) => { width: number; height: number }
+  ) => { width: number; height: number },
+  extractSafeFontFaceRules: (cssText: string) => string,
+  collectSafeFontFaceRules: (
+    svg: Element,
+    extractSafeFontFaceRules: (cssText: string) => string
+  ) => string,
+  bakeComputedStyles: (
+    svgElements: Element[],
+    cloneElements: Element[],
+    method: 'high-fidelity' | 'optimal',
+    strippedTagSet: Set<string>
+  ) => void,
+  snapshotSmilAnimations: (
+    svg: Element,
+    svgElements: Element[],
+    cloneElements: Element[]
+  ) => void
 ): void {
-  const OPTIMAL_PROPS = [
-    'fill',
-    'fill-opacity',
-    'fill-rule',
-    'stroke',
-    'stroke-opacity',
-    'stroke-width',
-    'stroke-linecap',
-    'stroke-linejoin',
-    'stroke-miterlimit',
-    'stroke-dasharray',
-    'stroke-dashoffset',
-    'opacity',
-    'display',
-    'visibility',
-    'filter',
-    'mask',
-    'clip-path',
-    'clip-rule',
-    'stop-color',
-    'stop-opacity',
-    'font-family',
-    'font-size',
-    'font-weight',
-    'font-style',
-    'text-anchor',
-    'text-decoration',
-    'dominant-baseline',
-    'alignment-baseline',
-    'baseline-shift',
-    'transform',
-    'transform-origin',
-    'x',
-    'y',
-    'width',
-    'height',
-    'cx',
-    'cy',
-    'r',
-    'rx',
-    'ry',
-    'color',
-    'flood-color',
-    'flood-opacity',
-    'lighting-color',
-    'mix-blend-mode',
-    'isolation',
-  ];
-
   const STRIPPED_TAGS = [
     'animate',
     'animateTransform',
     'animateMotion',
+    'animateColor',
     'set',
     'style',
     'script',
@@ -149,6 +117,7 @@ export function getRendererScript(
 
   let isReady = false;
   let activeLoadToken = 0;
+  let cachedFontFaceRules = '';
 
   /**
    * Yield one browser render tick without hanging when the tab is hidden or
@@ -234,6 +203,12 @@ export function getRendererScript(
     svgContainer.style.backgroundColor = 'transparent';
     captureCanvas.width = normWidth;
     captureCanvas.height = normHeight;
+
+    // Pre-extract and sanitize @font-face rules once per SVG load instead of every frame.
+    const loadedSvg = svgContainer.querySelector('svg');
+    cachedFontFaceRules = loadedSvg
+      ? collectSafeFontFaceRules(loadedSvg, extractSafeFontFaceRules)
+      : '';
 
     if (
       captureCanvas.width !== normWidth ||
@@ -382,46 +357,30 @@ export function getRendererScript(
         }
 
         // 3. BAKE COMPUTED STYLES INTO CLONE
-        svgElements.forEach((svgElement, svgElementIndex) => {
-          const cloneElement = cloneElements[svgElementIndex];
-          // Ensure cloneElement is an element with a style property (covers both HTMLElement and SVGElement)
-          if (!(
-            cloneElement instanceof HTMLElement ||
-            cloneElement instanceof SVGElement
-          )) {
-            return;
-          }
+        bakeComputedStyles(
+          svgElements,
+          cloneElements,
+          method,
+          STRIPPED_TAG_SET
+        );
 
-          // Skip animation, style, and script tags (they will be stripped anyway)
-          const tagName = svgElement.tagName.toLowerCase();
-          if (STRIPPED_TAG_SET.has(tagName)) {
-            return;
-          }
-
-          const style = window.getComputedStyle(svgElement);
-
-          if (method === 'high-fidelity') {
-            for (let i = 0; i < style.length; i++) {
-              const propertyName = style[i];
-              cloneElement.style.setProperty(
-                propertyName,
-                style.getPropertyValue(propertyName),
-                style.getPropertyPriority(propertyName)
-              );
-            }
-          } else {
-            // OPTIMAL MODE: Focus on properties that typically change in animations
-            for (const prop of OPTIMAL_PROPS) {
-              const val = style.getPropertyValue(prop);
-              if (val) cloneElement.style.setProperty(prop, val);
-            }
-          }
-        });
+        // 3b. SNAPSHOT TARGETED SMIL animVal ATTRIBUTES & <animateMotion> CTMs
+        snapshotSmilAnimations(svg, svgElements, cloneElements);
 
         // 4. CLEANUP: Strip dynamic tags AFTER baking styles
         // This ensures we capture the visual state but prevent "double-running" or script execution
         const cleanupTags = clone.querySelectorAll(STRIPPED_TAGS_SELECTOR);
         cleanupTags.forEach((tag) => tag.remove());
+
+        // 4b. RE-INJECT CACHED SANITIZED @font-face RULES AFTER CLEANUP
+        if (cachedFontFaceRules.length > 0) {
+          const fontStyleEl = document.createElementNS(
+            'http://www.w3.org/2000/svg',
+            'style'
+          );
+          fontStyleEl.textContent = cachedFontFaceRules;
+          clone.insertBefore(fontStyleEl, clone.firstChild);
+        }
 
         // 5. SERIALIZE AND DRAW TO CANVAS
         // Pin explicit pixel XML attributes and CSS dimensions so off-DOM

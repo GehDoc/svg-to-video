@@ -1,0 +1,5 @@
+<svg width="200" height="100" viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg">
+  <animate attributeName="viewBox" from="0 0 200 100" to="0 0 100 50" dur="1s" fill="freeze" />
+  <rect width="200" height="100" fill="#000000" />
+  <rect x="0" y="0" width="50" height="50" fill="#00ff00" />
+</svg>

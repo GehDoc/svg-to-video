@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <style>
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      50% { --ignored: 99s; animation-duration: 99s; }
+      to { transform: rotate(360deg); }
+    }
+    @media (min-width: 1px) {
+      @supports (animation-name: spin) {
+        .outer {
+          animation: spin 3s linear;
+          .inner {
+            animation: spin 4.5s ease-in;
+          }
+        }
+      }
+    }
+    .after-media {
+      background: url("data:image/svg+xml;utf8,<svg/>");
+      animation-duration: .5s;
+      animation-delay: 1s;
+    }
+  </style>
+  <rect class="outer" />
+</svg>

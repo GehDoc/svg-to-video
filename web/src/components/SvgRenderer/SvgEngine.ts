@@ -1,5 +1,6 @@
 import { seekAnimations } from '@shared/animation-engine';
 import {
+  extractSafeFontFaceRules,
   parsePixelDimension,
   resolveFallbackViewBoxDimensions,
 } from '@shared/cssUtils';
@@ -19,6 +20,12 @@ import {
 import type { InputSource } from '@shared/inputFormats';
 import type { AnimationRendererHandle } from '../../types/renderer';
 import { getRendererScript } from './renderer';
+import {
+  collectSafeFontFaceRules,
+  bakeComputedStyles,
+  snapshotSmilAnimations,
+} from './rendererHelpers';
+import { buildScriptBundle, rawExpr } from './scriptBuilder';
 import rendererTemplate from './renderer.html?raw';
 
 export const SVG_MESSAGE_TIMEOUT_MS = 45000;
@@ -66,13 +73,28 @@ export class SvgEngine implements AnimationRendererHandle {
     this.preferPixelTransfer = false;
 
     const parentOrigin = window.location.origin;
-    const rendererScript = `(${getRendererScript.toString()})(window.seekAnimations, ${isRendererMessage.toString()}, ${JSON.stringify(parentOrigin)}, ${MAX_CANVAS_DIMENSION}, ${MAX_CANVAS_PIXELS}, ${parsePixelDimension.toString()}, ${resolveFallbackViewBoxDimensions.toString()});`;
+    const rendererBundle = buildScriptBundle({
+      windowGlobals: {
+        seekAnimations,
+      },
+      entryFn: getRendererScript,
+      args: [
+        rawExpr('window.seekAnimations'),
+        isRendererMessage,
+        parentOrigin,
+        MAX_CANVAS_DIMENSION,
+        MAX_CANVAS_PIXELS,
+        parsePixelDimension,
+        resolveFallbackViewBoxDimensions,
+        extractSafeFontFaceRules,
+        collectSafeFontFaceRules,
+        bakeComputedStyles,
+        snapshotSmilAnimations,
+      ],
+    });
     const html = rendererTemplate.replace(
       '// RENDERER_SCRIPT_PLACEHOLDER',
-      () => `
-        window.seekAnimations = ${seekAnimations.toString()};
-        ${rendererScript}
-      `
+      () => rendererBundle
     );
 
     this.mountController?.abort();

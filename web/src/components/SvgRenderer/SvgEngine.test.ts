@@ -1,8 +1,21 @@
 // @vitest-environment jsdom
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { SvgEngine } from './SvgEngine';
 import { getRendererScript } from './renderer';
 import {
+  bakeComputedStyles,
+  collectSafeFontFaceRules,
+  snapshotSmilAnimations,
+} from './rendererHelpers';
+import {
+  buildScriptBundle,
+  buildScriptInvocation,
+  rawExpr,
+} from './scriptBuilder';
+import {
+  extractSafeFontFaceRules,
   parsePixelDimension,
   resolveFallbackViewBoxDimensions,
 } from '@shared/cssUtils';
@@ -21,6 +34,32 @@ function createMockIframe() {
     contentWindow,
   } as unknown as HTMLIFrameElement;
   return { iframe, contentWindow };
+}
+
+function isolateFn<T>(fn: T): T {
+  return new Function(`return (${String(fn)})`)() as T;
+}
+
+function invokeRendererScript(
+  seekAnimations: (timeMs: number) => void = vi.fn(),
+  isolate = false
+): void {
+  const entry = isolate ? isolateFn(getRendererScript) : getRendererScript;
+  entry(
+    seekAnimations,
+    isolate ? isolateFn(isRendererMessage) : isRendererMessage,
+    window.location.origin,
+    MAX_CANVAS_DIMENSION,
+    MAX_CANVAS_PIXELS,
+    isolate ? isolateFn(parsePixelDimension) : parsePixelDimension,
+    isolate
+      ? isolateFn(resolveFallbackViewBoxDimensions)
+      : resolveFallbackViewBoxDimensions,
+    isolate ? isolateFn(extractSafeFontFaceRules) : extractSafeFontFaceRules,
+    isolate ? isolateFn(collectSafeFontFaceRules) : collectSafeFontFaceRules,
+    isolate ? isolateFn(bakeComputedStyles) : bakeComputedStyles,
+    isolate ? isolateFn(snapshotSmilAnimations) : snapshotSmilAnimations
+  );
 }
 
 describe('SvgEngine', () => {
@@ -691,28 +730,7 @@ describe('getRendererScript resilience', () => {
       configurable: true,
     });
 
-    const isolatedScript = new Function(
-      `return (${getRendererScript.toString()})`
-    )() as typeof getRendererScript;
-    const isolatedGuard = new Function(
-      `return (${isRendererMessage.toString()})`
-    )() as typeof isRendererMessage;
-    const isolatedParsePx = new Function(
-      `return (${parsePixelDimension.toString()})`
-    )() as typeof parsePixelDimension;
-    const isolatedResolveViewBox = new Function(
-      `return (${resolveFallbackViewBoxDimensions.toString()})`
-    )() as typeof resolveFallbackViewBoxDimensions;
-
-    isolatedScript(
-      vi.fn(),
-      isolatedGuard,
-      window.location.origin,
-      MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS,
-      isolatedParsePx,
-      isolatedResolveViewBox
-    );
+    invokeRendererScript(vi.fn(), true);
     expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
   });
 
@@ -729,15 +747,7 @@ describe('getRendererScript resilience', () => {
       configurable: true,
     });
 
-    getRendererScript(
-      vi.fn(),
-      isRendererMessage,
-      window.location.origin,
-      MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS,
-      parsePixelDimension,
-      resolveFallbackViewBoxDimensions
-    );
+    invokeRendererScript();
 
     expect(posted).toContainEqual({
       type: 'RENDER_ERROR',
@@ -766,15 +776,7 @@ describe('getRendererScript resilience', () => {
     vi.stubGlobal('requestAnimationFrame', vi.fn()); // never invokes callback
 
     const seekAnimations = vi.fn();
-    getRendererScript(
-      seekAnimations,
-      isRendererMessage,
-      window.location.origin,
-      MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS,
-      parsePixelDimension,
-      resolveFallbackViewBoxDimensions
-    );
+    invokeRendererScript(seekAnimations);
 
     expect(posted).toContainEqual({ type: 'SCRIPT_LOADED' });
 
@@ -869,15 +871,7 @@ describe('getRendererScript resilience', () => {
       configurable: true,
     });
 
-    getRendererScript(
-      vi.fn(),
-      isRendererMessage,
-      window.location.origin,
-      MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS,
-      parsePixelDimension,
-      resolveFallbackViewBoxDimensions
-    );
+    invokeRendererScript();
 
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -981,15 +975,7 @@ describe('getRendererScript resilience', () => {
       configurable: true,
     });
 
-    getRendererScript(
-      vi.fn(),
-      isRendererMessage,
-      window.location.origin,
-      MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS,
-      parsePixelDimension,
-      resolveFallbackViewBoxDimensions
-    );
+    invokeRendererScript();
 
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -1065,15 +1051,7 @@ describe('getRendererScript resilience', () => {
       mockCtx
     );
 
-    getRendererScript(
-      vi.fn(),
-      isRendererMessage,
-      window.location.origin,
-      MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS,
-      parsePixelDimension,
-      resolveFallbackViewBoxDimensions
-    );
+    invokeRendererScript();
 
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -1170,15 +1148,7 @@ describe('getRendererScript resilience', () => {
       configurable: true,
     });
 
-    getRendererScript(
-      vi.fn(),
-      isRendererMessage,
-      window.location.origin,
-      MAX_CANVAS_DIMENSION,
-      MAX_CANVAS_PIXELS,
-      parsePixelDimension,
-      resolveFallbackViewBoxDimensions
-    );
+    invokeRendererScript();
 
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -1353,28 +1323,7 @@ describe('getRendererScript resilience', () => {
 
     try {
       // Execute serialized function body through new Function to verify zero external closure deps
-      const isolatedRenderer = new Function(
-        'return (' + getRendererScript.toString() + ')'
-      )() as typeof getRendererScript;
-      const isolatedIsMessage = new Function(
-        'return (' + isRendererMessage.toString() + ')'
-      )() as typeof isRendererMessage;
-      const isolatedParsePx = new Function(
-        'return (' + parsePixelDimension.toString() + ')'
-      )() as typeof parsePixelDimension;
-      const isolatedResolveViewBox = new Function(
-        'return (' + resolveFallbackViewBoxDimensions.toString() + ')'
-      )() as typeof resolveFallbackViewBoxDimensions;
-
-      isolatedRenderer(
-        vi.fn(),
-        isolatedIsMessage,
-        window.location.origin,
-        MAX_CANVAS_DIMENSION,
-        MAX_CANVAS_PIXELS,
-        isolatedParsePx,
-        isolatedResolveViewBox
-      );
+      invokeRendererScript(vi.fn(), true);
 
       // Case A: Percentage attributes with explicit viewBox (e.g. rocket.svg / radar.svg)
       const pctRes = await captureSerializedSvg(
@@ -1431,11 +1380,77 @@ describe('getRendererScript resilience', () => {
       expect(hfRes.root.getAttribute('style')).toContain(
         'height: 400px !important'
       );
+
+      // Case F: Strips animateColor, preserves sanitized @font-face only, drops external URLs and regular CSS rules
+      const fontAndStripSvg = fs.readFileSync(
+        path.resolve(
+          __dirname,
+          '../../../../tests/fixtures/font-face-strip.svg'
+        ),
+        'utf8'
+      );
+      const fontAndStripRes = await captureSerializedSvg(
+        fontAndStripSvg,
+        'optimal'
+      );
+      expect(
+        fontAndStripRes.root.querySelectorAll('animateColor')
+      ).toHaveLength(0);
+      const keptStyles = fontAndStripRes.root.querySelectorAll('style');
+      expect(keptStyles).toHaveLength(1);
+      expect(keptStyles[0].textContent).toContain('@font-face');
+      expect(keptStyles[0].textContent).toContain('SafeFont');
+      expect(keptStyles[0].textContent).toContain(
+        'data:font/woff2;base64,d09GMgAB'
+      );
+      expect(keptStyles[0].textContent).not.toContain('evil.test');
+      expect(keptStyles[0].textContent).not.toContain('drop-me');
+      const rectStyle =
+        fontAndStripRes.root.querySelector('rect')?.getAttribute('style') ?? '';
+      expect(rectStyle).not.toContain('d: none');
     } finally {
       for (const [type, listener] of addListenerSpy.mock.calls) {
         window.removeEventListener(type, listener);
       }
       addListenerSpy.mockRestore();
     }
+  });
+
+  test('scriptBuilder serializes functions, rawExpr, primitives, and rejects arity or global name mismatches', () => {
+    const sampleFn = (a: unknown, b: string, c: number) => [a, b, c];
+    const invocation = buildScriptInvocation(sampleFn, [
+      rawExpr('window.seekAnimations'),
+      'https://example.test',
+      4096,
+    ]);
+    expect(invocation).toContain(
+      '(window.seekAnimations, "https://example.test", 4096);'
+    );
+
+    const bundle = buildScriptBundle({
+      windowGlobals: { seekAnimations: (ms: number) => ms },
+      entryFn: sampleFn,
+      args: [rawExpr('window.seekAnimations'), 'origin', 100],
+    });
+    expect(bundle).toContain('window.seekAnimations = ');
+    expect(bundle).toContain('(window.seekAnimations, "origin", 100);');
+
+    expect(() =>
+      buildScriptInvocation(sampleFn, [rawExpr('window.seekAnimations')])
+    ).toThrow(/argument count mismatch/i);
+
+    expect(() =>
+      buildScriptBundle({
+        windowGlobals: { 'bad-name': 1 },
+        entryFn: (x: number) => x,
+        args: [1],
+      })
+    ).toThrow(/Invalid window global identifier/i);
+  });
+
+  test('extracted rendererHelpers remain self-contained under new Function serialization', () => {
+    expect(() => isolateFn(collectSafeFontFaceRules)).not.toThrow();
+    expect(() => isolateFn(bakeComputedStyles)).not.toThrow();
+    expect(() => isolateFn(snapshotSmilAnimations)).not.toThrow();
   });
 });

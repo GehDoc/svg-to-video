@@ -967,5 +967,65 @@ describe('CLI Functionality', () => {
         }
       }
     });
+
+    test('should preserve nested <svg> size inside <foreignObject> and avoid stretching root rules', () => {
+      const { inputFile: nestedSvgPath } = getTestPaths(
+        'nested-foreignobject',
+        '.apng'
+      );
+      const nestedOutDir = `${outputDir}/nested-fo-out`;
+
+      const res = runCli([
+        nestedSvgPath,
+        '10',
+        nestedOutDir,
+        '-d',
+        '0.5',
+        '--format',
+        'apng',
+        '--force',
+      ]);
+      assert.strictEqual(res.status, 0, res.stderr);
+      const outFile = `${nestedOutDir}/nested-foreignobject.apng`;
+      assert.ok(fs.existsSync(outFile));
+
+      const startFrame = `${nestedOutDir}/start.png`;
+      extractFrame(outFile, startFrame, 0);
+
+      // Inside the 30x30 nested SVG (at 25, 25): red at t=0
+      const inside = getPixelRGBA(startFrame, 25, 25);
+      assert.ok(inside.r > 200 && inside.g < 50 && inside.b < 50);
+
+      // Outside the 30x30 nested SVG (at 90, 90) but inside foreignObject: must stay blue background
+      const outside = getPixelRGBA(startFrame, 90, 90);
+      assert.ok(outside.b > 200 && outside.r < 50 && outside.g < 50);
+
+      // Midpoint/end check: nested SVG animates fill red -> green while outer stays blue
+      const endFrame = `${nestedOutDir}/end.png`;
+      extractFrame(outFile, endFrame, 0.4);
+      const insideEnd = getPixelRGBA(endFrame, 25, 25);
+      assert.ok(insideEnd.g > insideEnd.r);
+      const outsideEnd = getPixelRGBA(endFrame, 90, 90);
+      assert.ok(outsideEnd.b > 200 && outsideEnd.r < 50 && outsideEnd.g < 50);
+    });
+
+    test('should auto-detect duration from nested @media/@supports CSS rules using var(--dur)', () => {
+      const { inputFile: cssSvgPath } = getTestPaths('nested-css-var', '.apng');
+      const cssOutDir = `${outputDir}/nested-css-var-out`;
+
+      const res = runCli([
+        cssSvgPath,
+        '10',
+        cssOutDir,
+        '--format',
+        'apng',
+        '--json',
+        '--force',
+      ]);
+      assert.strictEqual(res.status, 0, res.stderr);
+      const parsed = JSON.parse(res.stdout.trim());
+      assert.strictEqual(parsed.duration, 1.2);
+      assert.ok(fs.existsSync(parsed.outputFile));
+    });
   });
 });

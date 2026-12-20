@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <style>
+    :root { --myDur: 2s; --delay: .5s; --loop: var(--loop, 1.5s); }
+    .global { animation: fade var(--myDur) var(--delay); }
+    .local { --myDur: 4s; animation: fade var(--myDur); }
+    .fallback { animation: fade var(--missing, var(--also-missing, 3s)); }
+    .cycle-fallback { animation: fade var(--loop); }
+    .bad-cycle { --x: var(--y); --y: var(--x); animation: fade var(--x); }
+  </style>
+  <rect class="global" />
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60" viewBox="0 0 120 60">
+  <style>
+    :root { --dur: 1.2s; }
+    @keyframes move {
+      from { transform: translateX(0px); }
+      to { transform: translateX(60px); }
+    }
+    @media (min-width: 1px) {
+      @supports (animation-name: move) {
+        .box { animation: move var(--dur) linear forwards; }
+      }
+    }
+  </style>
+  <rect width="120" height="60" fill="#000000" />
+  <rect class="box" x="10" y="15" width="30" height="30" fill="#00ff00" />
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <style>
+      @font-face {
+        font-family: "SafeFont";
+        src: url("https://evil.test/bad.woff2"), url("data:font/woff2;base64,d09GMgAB") format("woff2");
+      }
+      .drop-me { fill: purple; }
+    </style>
+  </defs>
+  <rect width="50" height="50" fill="red">
+    <animateColor attributeName="fill" from="red" to="blue" dur="1s" />
+  </rect>
+</svg>

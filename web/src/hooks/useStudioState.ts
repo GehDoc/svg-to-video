@@ -30,6 +30,7 @@ type StudioAction =
       fileName: string;
       detectedDuration?: number;
       detectedFps?: number;
+      sourceWarnings?: readonly string[];
       originalDim: {
         width: number;
         height: number;
@@ -39,6 +40,7 @@ type StudioAction =
   | {
       type: 'LOAD_SAMPLE';
       sample: SamplePreset;
+      sourceWarnings?: readonly string[];
       originalDim: {
         width: number;
         height: number;
@@ -113,6 +115,9 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
           inputSource: action.inputSource,
           fileName: action.fileName,
           detectedDuration: action.detectedDuration,
+          sourceWarnings: action.sourceWarnings
+            ? Object.freeze([...action.sourceWarnings])
+            : DEFAULT_SOURCE_STATE.sourceWarnings,
           originalDim: action.originalDim,
         },
         config: {
@@ -146,6 +151,9 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
           },
           fileName: `${sample.id}.${sample.format}`,
           detectedDuration: sample.duration,
+          sourceWarnings: action.sourceWarnings
+            ? Object.freeze([...action.sourceWarnings])
+            : DEFAULT_SOURCE_STATE.sourceWarnings,
           originalDim,
         },
         config: {
@@ -226,7 +234,8 @@ export function useStudioState() {
         isDimensionsDetected: boolean;
       },
       detectedDuration?: number,
-      detectedFps?: number
+      detectedFps?: number,
+      sourceWarnings?: readonly string[]
     ) =>
       dispatch({
         type: 'LOAD_SOURCE',
@@ -235,6 +244,7 @@ export function useStudioState() {
         originalDim,
         detectedDuration,
         detectedFps,
+        sourceWarnings,
       }),
     []
   );
@@ -245,8 +255,9 @@ export function useStudioState() {
         width: number;
         height: number;
         isDimensionsDetected: boolean;
-      }
-    ) => dispatch({ type: 'LOAD_SAMPLE', sample, originalDim }),
+      },
+      sourceWarnings?: readonly string[]
+    ) => dispatch({ type: 'LOAD_SAMPLE', sample, originalDim, sourceWarnings }),
     []
   );
   const setRenderResult = useCallback(

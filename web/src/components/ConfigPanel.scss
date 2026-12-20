@@ -99,6 +99,36 @@
       }
     }
   }
+
+  .source-warnings {
+    margin-top: 0.75rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 6px;
+    border: 1px solid var(--warning-border);
+    background: var(--bg);
+    color: var(--warning-text);
+    font-size: 0.72rem;
+    line-height: 1.4;
+    max-height: 9rem;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .source-warnings-title {
+    margin: 0 0 0.25rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    font-size: 0.68rem;
+  }
+
+  .source-warnings-list {
+    margin: 0;
+    padding-left: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
 }
 
 .input-group {

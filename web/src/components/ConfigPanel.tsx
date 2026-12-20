@@ -78,6 +78,7 @@ interface ConfigPanelProps {
   onOpenSamples?: () => void;
   onClearSvg?: () => void;
   onUploadError?: (error: string | null) => void;
+  sourceWarnings?: readonly string[];
   discoveredFormats?: DiscoveredVideoFormat[];
 }
 
@@ -120,6 +121,7 @@ export const ConfigPanel = ({
   onOpenSamples,
   onClearSvg,
   onUploadError,
+  sourceWarnings,
   discoveredFormats,
 }: ConfigPanelProps) => {
   const formatsRef = useRef<DiscoveredVideoFormat[]>([]);
@@ -323,6 +325,16 @@ export const ConfigPanel = ({
               </Button>
             )}
           </div>
+          {sourceWarnings && sourceWarnings.length > 0 && (
+            <div className="source-warnings" role="status">
+              <p className="source-warnings-title">Capture notices</p>
+              <ul className="source-warnings-list">
+                {sourceWarnings.map((warning, idx) => (
+                  <li key={`warning-${idx}`}>{warning}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
 
         <section

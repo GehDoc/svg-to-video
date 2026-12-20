@@ -1,0 +1,54 @@
+<svg width="240" height="220" viewBox="0 0 240 220" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="0" gradientTransform="rotate(0 0.5 0.5)">
+      <stop offset="0" stop-color="#ff0000">
+        <animate attributeName="offset" from="0" to="0.9" dur="1s" fill="freeze" />
+      </stop>
+      <stop offset="1" stop-color="#0000ff" />
+      <animateTransform attributeName="gradientTransform" type="rotate" from="0 0.5 0.5" to="180 0.5 0.5" dur="1s" fill="freeze" />
+    </linearGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="0">
+        <animate attributeName="stdDeviation" from="0" to="10" dur="1s" fill="freeze" />
+      </feGaussianBlur>
+    </filter>
+    <path id="tp" d="M 10 205 L 230 205" />
+  </defs>
+  <rect width="240" height="220" fill="#000000" />
+
+  <!-- 1. polygon points -->
+  <polygon points="10,10 30,10 30,35 10,35" fill="#ff0000">
+    <animate attributeName="points" from="10,10 30,10 30,35 10,35" to="10,10 150,10 150,35 10,35" dur="1s" fill="freeze" />
+  </polygon>
+
+  <!-- 2. path d -->
+  <path d="M 10 55 L 30 55" stroke="#00ff00" stroke-width="14">
+    <animate attributeName="d" from="M 10 55 L 30 55" to="M 10 55 L 150 55" dur="1s" fill="freeze" />
+  </path>
+
+  <!-- 3. linearGradient stop offset + gradientTransform -->
+  <rect x="10" y="75" width="120" height="25" fill="url(#g)" />
+
+  <!-- 4. feGaussianBlur stdDeviation -->
+  <rect x="160" y="15" width="30" height="30" fill="#ffff00" filter="url(#blur)" />
+
+  <!-- 5. animateMotion inside translated <g> -->
+  <g transform="translate(10, 125)">
+    <circle r="12" fill="#00ffff" style="transform-origin: center;">
+      <animateMotion path="M 10 0 L 170 0" dur="1s" fill="freeze" />
+    </circle>
+  </g>
+
+  <!-- 6. textPath startOffset -->
+  <text font-size="22" font-weight="bold" fill="#ff00ff" font-family="sans-serif">
+    <textPath href="#tp" startOffset="0%">
+      ████
+      <animate attributeName="startOffset" from="0%" to="70%" dur="1s" fill="freeze" />
+    </textPath>
+  </text>
+
+  <!-- 7. Unsupported SMIL triggers non-blocking warning -->
+  <rect x="0" y="0" width="1" height="1" opacity="0">
+    <animateColor attributeName="fill" from="red" to="blue" dur="1s" />
+  </rect>
+</svg>

@@ -123,6 +123,14 @@ describe('CLIInputStrategyRegistry', () => {
       abort: async (reason: string) => reqActions.push(`abort:${reason}`),
     });
     assert.deepStrictEqual(reqActions, ['abort:blockedbyclient', 'continue']);
+    const injectedCss = styleCalls
+      .map((s) => (s as { content?: string }).content ?? '')
+      .join('\n');
+    assert.match(injectedCss, /html,\s*body\s*\{[^}]*height:\s*100%/i);
+    assert.match(injectedCss, /html,\s*body\s*\{[^}]*overflow:\s*hidden/i);
+    assert.match(injectedCss, /body\s*>\s*svg,\s*:root\s*>\s*svg\s*\{/i);
+    assert.strictEqual(/(^|[;\n}])\s*\*\s*\{/m.test(injectedCss), false);
+    assert.strictEqual(/(^|[;\n}])\s*svg\s*\{/m.test(injectedCss), false);
     assert.strictEqual(
       styleCalls.some((s) => JSON.stringify(s).includes('blue')),
       false

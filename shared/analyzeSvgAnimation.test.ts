@@ -1,7 +1,17 @@
 // @vitest-environment jsdom
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
+
+function readSvgFixture(name: string): string {
+  return fs.readFileSync(
+    path.resolve(__dirname, '../tests/fixtures', name),
+    'utf8'
+  );
+}
 import {
   analyzeSvgAnimation,
+  detectUnsupportedWebSmilAttributes,
   parseSvgDimensions,
   parsePixelDimension,
   calculateAspectRatio,
@@ -18,6 +28,11 @@ describe('extractTimes', () => {
     expect(extractTimes('transition: opacity 1.5s, transform 0.5s')).toEqual([
       1.5, 0.5,
     ]);
+    expect(extractTimes('animation: pop .5s ease .25ms')).toEqual([
+      0.5, 0.00025,
+    ]);
+    expect(extractTimes('animation: slide 2s -0.5s -.25s')).toEqual([2]);
+    expect(extractTimes('2step foo2s bar100ms')).toEqual([]);
     expect(extractTimes('no-times-here')).toEqual([]);
   });
 });
@@ -245,6 +260,129 @@ describe('analyzeSvgAnimation', () => {
       </svg>
     `;
     expect(analyzeSvgAnimation(svg)).toBe(3.5);
+  });
+
+  it('should parse nested @media, @supports, @layer, and CSS nesting while skipping @keyframes', () => {
+    expect(analyzeSvgAnimation(readSvgFixture('nested-css-at-rules.svg'))).toBe(
+      4.5
+    );
+  });
+
+  it('should detect duration from parent block when nested child rule follows', () => {
+    expect(
+      analyzeSvgAnimation(readSvgFixture('nested-css-parent-child.svg'))
+    ).toBe(6);
+  });
+
+  it('should resolve CSS custom properties (case-sensitive, local override, fallback, cycle)', () => {
+    expect(analyzeSvgAnimation(readSvgFixture('css-vars-precedence.svg'))).toBe(
+      4
+    );
+
+    expect(
+      analyzeSvgAnimation(readSvgFixture('css-vars-inline-override.svg'))
+    ).toBe(1.25);
+
+    expect(
+      analyzeSvgAnimation(readSvgFixture('css-vars-cycle-fallback.svg'))
+    ).toBe(1.5);
+  });
+
+  it('should enforce var() anti-amplification caps against Billion-Laughs CSS', () => {
+    const bomb = `
+      <svg>
+        <style>
+          :root {
+            --a: var(--b) var(--b) var(--b) var(--b) var(--b) var(--b) var(--b) var(--b) var(--b) var(--b);
+            --b: var(--c) var(--c) var(--c) var(--c) var(--c) var(--c) var(--c) var(--c) var(--c) var(--c);
+            --c: var(--d) var(--d) var(--d) var(--d) var(--d) var(--d) var(--d) var(--d) var(--d) var(--d);
+            --d: var(--e) var(--e) var(--e) var(--e) var(--e) var(--e) var(--e) var(--e) var(--e) var(--e);
+            --e: 2s;
+          }
+          .bomb { animation: fade var(--a); }
+        </style>
+        <rect class="bomb" />
+      </svg>
+    `;
+    const start = performance.now();
+    expect(analyzeSvgAnimation(bomb)).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+
+  it('should not let negative CSS delays inflate detected animation duration', () => {
+    expect(analyzeSvgAnimation(readSvgFixture('css-negative-delay.svg'))).toBe(
+      2
+    );
+  });
+
+  it('should avoid allocating/scanning huge custom properties referenced by non-timing declarations', () => {
+    const huge = 'x'.repeat(200_000);
+    const rules = Array.from(
+      { length: 500 },
+      (_, i) => `.r${i} { color: var(--huge); }`
+    ).join('\n');
+    const svg = `
+      <svg>
+        <style>
+          :root { --huge: ${huge}; }
+          ${rules}
+        </style>
+        <rect />
+      </svg>
+    `;
+    const start = performance.now();
+    expect(analyzeSvgAnimation(svg)).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(150);
+  });
+
+  it('should not return NaN or Infinity when looping animation has 0s duration', () => {
+    expect(
+      analyzeSvgAnimation(readSvgFixture('zero-dur-infinite-loop.svg'))
+    ).toBe(2);
+  });
+});
+
+describe('detectUnsupportedWebSmilAttributes', () => {
+  it('warns once per unsupported SMIL element/attribute and ignores supported ones', () => {
+    const warnings = detectUnsupportedWebSmilAttributes(
+      readSvgFixture('unsupported-smil-warnings.svg')
+    );
+    expect(warnings).toHaveLength(3);
+    expect(warnings.some((w) => w.includes('animateColor'))).toBe(true);
+    expect(warnings.some((w) => w.includes('tableValues'))).toBe(true);
+    expect(warnings.some((w) => w.includes('attributeName="class"'))).toBe(
+      true
+    );
+  });
+
+  it('returns empty array for fully supported SMIL attributes', () => {
+    expect(
+      detectUnsupportedWebSmilAttributes(
+        readSvgFixture('supported-smil-attrs.svg')
+      )
+    ).toEqual([]);
+  });
+
+  it('sanitizes control/bidi/quote characters, truncates long attributeName, and caps total warnings', () => {
+    const anims = Array.from(
+      { length: 20 },
+      (_, i) => `<animate attributeName="badAttr${i}" dur="1s" />`
+    ).join('\n');
+    const svg = `
+      <svg width="100" height="100">
+        <rect>
+          <animate attributeName="spoof\u202e\n&quot;&lt;x&gt;${'a'.repeat(120)}" dur="1s" />
+          ${anims}
+        </rect>
+      </svg>
+    `;
+    const warnings = detectUnsupportedWebSmilAttributes(svg);
+    expect(warnings).toHaveLength(13); // 12 warnings + summary
+    expect(warnings[0]).not.toContain('\u202e');
+    expect(warnings[0]).not.toContain('\n');
+    expect(warnings[0]).not.toContain('<x>');
+    expect(warnings[0]).toContain('…');
+    expect(warnings[12]).toMatch(/9 more unsupported SMIL animations/);
   });
 });
 
