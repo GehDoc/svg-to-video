@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react';
 import type { SamplePreviewProps } from './types';
 
+/**
+ * Thumbnail preview for trusted, bundled static SVG samples (`SAMPLES`).
+ * Do not pass untrusted user-supplied SVG markup here; untrusted SVGs must
+ * render through `SvgRenderer`'s sandboxed `<iframe sandbox="allow-scripts">`.
+ */
 export const SvgSamplePreview = ({ data, isPlaying }: SamplePreviewProps) => {
   const previewRef = useRef<HTMLDivElement>(null);
   const svgHtml = typeof data === 'string' ? data : '';

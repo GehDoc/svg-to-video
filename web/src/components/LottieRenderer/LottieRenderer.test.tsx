@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import fs from 'node:fs';
+import path from 'node:path';
 import { createRef } from 'react';
 import { render, act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -32,9 +34,10 @@ describe('LottieRenderer', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
       mockCtx
     );
+    const expectedBitmap = { close: vi.fn() } as unknown as ImageBitmap;
     vi.stubGlobal(
       'createImageBitmap',
-      vi.fn().mockResolvedValue({ close: vi.fn() } as unknown as ImageBitmap)
+      vi.fn().mockResolvedValue(expectedBitmap)
     );
   });
 
@@ -94,9 +97,9 @@ describe('LottieRenderer', () => {
     expect(lastFrameArg).toBeLessThan(20);
     expect(lastFrameArg).toBeGreaterThan(19);
 
-    const bitmap = await ref.current!.capture('optimal', true);
+    const frame = await ref.current!.capture('optimal', true);
     expect(createImageBitmap).toHaveBeenCalledTimes(1);
-    expect(bitmap).toBeDefined();
+    expect(frame.kind).toBe('bitmap');
 
     unmount();
     expect(mockAnim.destroy).toHaveBeenCalled();
@@ -290,7 +293,7 @@ describe('LottieRenderer', () => {
     unmount();
   });
 
-  test('falls back to ImageData when createImageBitmap(canvas) returns 0x0 and rejects empty fallback', async () => {
+  test('falls back to raw pixel buffer when createImageBitmap(canvas) returns 0x0 and rejects empty fallback', async () => {
     const ref = createRef<AnimationRendererHandle>();
     const valid = JSON.stringify({
       v: '5.7.4',
@@ -301,15 +304,6 @@ describe('LottieRenderer', () => {
       h: 100,
       layers: [],
     });
-
-    class MockImageData {
-      constructor(
-        public data: Uint8ClampedArray,
-        public width: number,
-        public height: number
-      ) {}
-    }
-    vi.stubGlobal('ImageData', MockImageData);
 
     const mockCtx = {
       clearRect: vi.fn(),
@@ -328,18 +322,7 @@ describe('LottieRenderer', () => {
       height: 0,
       close: vi.fn(),
     } as unknown as ImageBitmap;
-    const validBitmap = {
-      width: 100,
-      height: 100,
-      close: vi.fn(),
-    } as unknown as ImageBitmap;
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi
-        .fn()
-        .mockResolvedValueOnce(zeroBitmap)
-        .mockResolvedValueOnce(validBitmap)
-    );
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(zeroBitmap));
 
     const { unmount } = render(<LottieRenderer ref={ref} />);
     await act(async () => {
@@ -351,30 +334,57 @@ describe('LottieRenderer', () => {
     });
 
     const captured = await ref.current!.capture('optimal', true);
-    expect(captured).toBe(validBitmap);
+    expect(captured.kind).toBe('pixels');
+    if (captured.kind === 'pixels') {
+      expect(captured.width).toBe(100);
+      expect(captured.height).toBe(100);
+      expect(captured.buffer.byteLength).toBe(4 * 100 * 100);
+    }
     expect(zeroBitmap.close).toHaveBeenCalledTimes(1);
     expect(mockCtx.getImageData).toHaveBeenCalledWith(0, 0, 100, 100);
 
-    // If both return 0x0, throw diagnostic error
-    const z1 = {
-      width: 0,
-      height: 0,
-      close: vi.fn(),
-    } as unknown as ImageBitmap;
-    const z2 = {
-      width: 0,
-      height: 0,
-      close: vi.fn(),
-    } as unknown as ImageBitmap;
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn().mockResolvedValueOnce(z1).mockResolvedValueOnce(z2)
+    unmount();
+  });
+
+  test('parses lottie-json once per loadSource without double-parsing and keeps animationData unshared across loads', async () => {
+    const warningsFixture = fs.readFileSync(
+      path.resolve(
+        __dirname,
+        '../../../../tests/fixtures/lottie-warnings.json'
+      ),
+      'utf8'
     );
-    await expect(ref.current!.capture('optimal', true)).rejects.toThrow(
-      'Captured Lottie frame returned empty dimensions (0x0) for target 100x100.'
-    );
-    expect(z1.close).toHaveBeenCalledTimes(1);
-    expect(z2.close).toHaveBeenCalledTimes(1);
+    const parseSpy = vi.spyOn(JSON, 'parse');
+    const ref = createRef<AnimationRendererHandle>();
+
+    const { unmount } = render(<LottieRenderer ref={ref} />);
+    await act(async () => {
+      await ref.current!.loadSource(
+        { formatId: 'lottie-json', data: warningsFixture },
+        200,
+        200
+      );
+    });
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    const firstAnimData = (
+      vi.mocked(lottie.loadAnimation).mock.calls[0]?.[0] as
+        { animationData?: unknown } | undefined
+    )?.animationData;
+
+    await act(async () => {
+      await ref.current!.loadSource(
+        { formatId: 'lottie-json', data: warningsFixture },
+        250,
+        250
+      );
+    });
+    expect(parseSpy).toHaveBeenCalledTimes(2);
+    const secondAnimData = (
+      vi.mocked(lottie.loadAnimation).mock.calls[1]?.[0] as
+        { animationData?: unknown } | undefined
+    )?.animationData;
+    expect(firstAnimData).toBeDefined();
+    expect(firstAnimData).not.toBe(secondAnimData);
 
     unmount();
   });

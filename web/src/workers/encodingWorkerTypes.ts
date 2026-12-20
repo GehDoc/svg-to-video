@@ -15,8 +15,24 @@ export type EncodingWorkerRequest =
     }
   | {
       id: number;
+      type: 'ADD_FRAME_PIXELS';
+      width: number;
+      height: number;
+      buffer: ArrayBuffer;
+      timeMs: number;
+      durationMs: number;
+    }
+  | {
+      id: number;
       type: 'PREPARE_HOLD';
       bitmap: ImageBitmap;
+    }
+  | {
+      id: number;
+      type: 'PREPARE_HOLD_PIXELS';
+      width: number;
+      height: number;
+      buffer: ArrayBuffer;
     }
   | {
       id: number;

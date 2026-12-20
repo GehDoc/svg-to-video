@@ -123,13 +123,22 @@ test.describe('SVG Renderer Resilience', () => {
       } else if (window.location.protocol === 'blob:') {
         // Return a non-Transferable stub from createImageBitmap inside the iframe so
         // window.parent.postMessage(..., [bitmap]) genuinely throws DataCloneError.
+        let iframeBitmapCalls = 0;
+        Object.defineProperty(window, '__iframeBitmapCalls', {
+          configurable: true,
+          get: () => iframeBitmapCalls,
+        });
         Object.defineProperty(window, 'createImageBitmap', {
           configurable: true,
-          value: async () => ({
-            width: 200,
-            height: 100,
-            close: () => {},
-          }),
+          value: async () => {
+            iframeBitmapCalls += 1;
+            window.parent.postMessage({ type: '__PROBE_BITMAP_CALL' }, '*');
+            return {
+              width: 200,
+              height: 100,
+              close: () => {},
+            };
+          },
         });
       }
     });
@@ -166,6 +175,10 @@ test.describe('SVG Renderer Resilience', () => {
     );
     expect(capturedTypes).toContain('CAPTURE_RESULT_PIXELS');
     expect(capturedTypes).not.toContain('CAPTURE_RESULT');
+    // preferPixelTransfer latches after frame 1's DataCloneError so frames 2..5 skip createImageBitmap
+    expect(
+      capturedTypes.filter((t) => t === '__PROBE_BITMAP_CALL')
+    ).toHaveLength(1);
 
     const downloadPromise = page.waitForEvent('download');
     await successCard

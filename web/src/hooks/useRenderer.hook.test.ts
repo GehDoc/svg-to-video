@@ -45,9 +45,10 @@ describe('useRenderer hook', () => {
   const mockRenderer: AnimationRendererHandle = {
     loadSource: vi.fn().mockResolvedValue(undefined),
     seek: vi.fn().mockResolvedValue(undefined),
-    capture: vi.fn().mockResolvedValue({
-      close: vi.fn(),
-    } as unknown as ImageBitmap),
+    capture: vi.fn().mockImplementation(async () => ({
+      kind: 'bitmap' as const,
+      bitmap: { close: vi.fn() } as unknown as ImageBitmap,
+    })),
     isReady: vi.fn().mockReturnValue(true),
   };
 
@@ -359,7 +360,10 @@ describe('useRenderer hook', () => {
         height: 0,
         close: vi.fn(),
       } as unknown as ImageBitmap;
-      vi.mocked(mockRenderer.capture).mockResolvedValueOnce(zeroBitmap);
+      vi.mocked(mockRenderer.capture).mockResolvedValueOnce({
+        kind: 'bitmap',
+        bitmap: zeroBitmap,
+      });
 
       const rendererRef = { current: mockRenderer };
       const { result } = renderHook(() =>
@@ -396,5 +400,52 @@ describe('useRenderer hook', () => {
       result.current.render(sampleSource, defaultSettings)
     ).rejects.toThrow('Animation renderer is not mounted.');
     expect(result.current.state.isRendering).toBe(false);
+  });
+
+  it('routes raw pixel frames from capture() directly to putImageData without creating intermediate ImageBitmaps', async () => {
+    class MockImageData {
+      constructor(
+        public data: Uint8ClampedArray,
+        public width: number,
+        public height: number
+      ) {}
+    }
+    vi.stubGlobal('ImageData', MockImageData);
+    const createBitmapSpy = vi.fn();
+    vi.stubGlobal('createImageBitmap', createBitmapSpy);
+
+    const pixelRenderer: AnimationRendererHandle = {
+      loadSource: vi.fn().mockResolvedValue(undefined),
+      seek: vi.fn().mockResolvedValue(undefined),
+      capture: vi.fn().mockImplementation(async () => ({
+        kind: 'pixels' as const,
+        width: 1280,
+        height: 720,
+        buffer: new ArrayBuffer(1280 * 720 * 4),
+      })),
+      isReady: vi.fn().mockReturnValue(true),
+    };
+
+    const rendererRef = { current: pixelRenderer };
+    const { result } = renderHook(() =>
+      useRenderer(rendererRef as React.RefObject<AnimationRendererHandle>)
+    );
+
+    let url: string | undefined;
+    await act(async () => {
+      url = await result.current.render(sampleSource, {
+        ...defaultSettings,
+        duration: 0.2,
+        fps: 10,
+        hold: 0.1,
+      });
+    });
+
+    expect(url).toBe('blob:mock-url');
+    expect(pixelRenderer.capture).toHaveBeenCalledTimes(3);
+    expect(createBitmapSpy).not.toHaveBeenCalled();
+    expect(mockCtx.putImageData).toHaveBeenCalledTimes(3);
+    expect(mockEncoder.addFrame).toHaveBeenCalledTimes(3);
+    vi.unstubAllGlobals();
   });
 });

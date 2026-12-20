@@ -1,5 +1,9 @@
 import type { InputSource } from '@shared/inputFormats';
 
+export type CapturedFrame =
+  | { kind: 'bitmap'; bitmap: ImageBitmap }
+  | { kind: 'pixels'; width: number; height: number; buffer: ArrayBuffer };
+
 export interface AnimationRendererHandle {
   loadSource: (
     source: InputSource,
@@ -10,6 +14,6 @@ export interface AnimationRendererHandle {
   capture: (
     method: 'optimal' | 'high-fidelity',
     transparent: boolean
-  ) => Promise<ImageBitmap>;
+  ) => Promise<CapturedFrame>;
   isReady: () => boolean;
 }

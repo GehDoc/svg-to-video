@@ -18,7 +18,10 @@ import {
   type SeekPayload,
 } from '@shared/types';
 import type { InputSource } from '@shared/inputFormats';
-import type { AnimationRendererHandle } from '../../types/renderer';
+import type {
+  AnimationRendererHandle,
+  CapturedFrame,
+} from '../../types/renderer';
 import { getRendererScript } from './renderer';
 import {
   collectSafeFontFaceRules,
@@ -29,6 +32,18 @@ import { buildScriptBundle, rawExpr } from './scriptBuilder';
 import rendererTemplate from './renderer.html?raw';
 
 export const SVG_MESSAGE_TIMEOUT_MS = 45000;
+
+function generateCspNonce(): string {
+  if (
+    typeof globalThis.crypto !== 'undefined' &&
+    typeof globalThis.crypto.getRandomValues === 'function'
+  ) {
+    const bytes = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+}
 
 type CaptureOutcome =
   | { kind: 'bitmap'; bitmap: ImageBitmap }
@@ -50,8 +65,16 @@ export class SvgEngine implements AnimationRendererHandle {
   private opQueue: Promise<void> = Promise.resolve();
   private lifecycleController = new AbortController();
   private mountController: AbortController | null = null;
+  private activeBlobUrls: string[] = [];
 
   constructor(private readonly timeoutMs: number = SVG_MESSAGE_TIMEOUT_MS) {}
+
+  private revokeActiveBlobUrls(): void {
+    for (const url of this.activeBlobUrls) {
+      URL.revokeObjectURL(url);
+    }
+    this.activeBlobUrls = [];
+  }
 
   private enqueueOp<T>(op: () => Promise<T>): Promise<T> {
     const next = this.opQueue.then(op, op);
@@ -67,6 +90,7 @@ export class SvgEngine implements AnimationRendererHandle {
     if (this.lifecycleController.signal.aborted) {
       this.lifecycleController = new AbortController();
     }
+    this.revokeActiveBlobUrls();
     this.iframe = iframe;
     this.scriptLoaded = false;
     this.ready = false;
@@ -92,10 +116,6 @@ export class SvgEngine implements AnimationRendererHandle {
         snapshotSmilAnimations,
       ],
     });
-    const html = rendererTemplate.replace(
-      '// RENDERER_SCRIPT_PLACEHOLDER',
-      () => rendererBundle
-    );
 
     this.mountController?.abort();
     const mountController = new AbortController();
@@ -125,8 +145,17 @@ export class SvgEngine implements AnimationRendererHandle {
       { signal }
     );
 
+    const nonce = generateCspNonce();
+    const safeScriptBody = rendererBundle.replace(
+      /<\/script/gi,
+      '\\x3c/script'
+    );
+    const html = rendererTemplate
+      .replace(/RENDERER_NONCE_PLACEHOLDER/g, () => nonce)
+      .replace('// RENDERER_SCRIPT_PLACEHOLDER', () => safeScriptBody);
     const blob = new Blob([html], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
+    this.activeBlobUrls = [url];
     iframe.src = url;
 
     return () => {
@@ -135,6 +164,7 @@ export class SvgEngine implements AnimationRendererHandle {
         this.mountController = null;
       }
       URL.revokeObjectURL(url);
+      this.activeBlobUrls = this.activeBlobUrls.filter((u) => u !== url);
       if (this.iframe === iframe) {
         this.iframe = null;
       }
@@ -396,160 +426,62 @@ export class SvgEngine implements AnimationRendererHandle {
     );
   }
 
-  capture(
+  private async captureFrameInternal(
     method: 'optimal' | 'high-fidelity',
     transparent: boolean
-  ): Promise<ImageBitmap> {
-    return this.enqueueOp(async () => {
-      if (this.disposed) {
-        throw new Error('SvgEngine has been disposed.');
-      }
+  ): Promise<CapturedFrame> {
+    if (this.disposed) {
+      throw new Error('SvgEngine has been disposed.');
+    }
 
-      const iframe = this.iframe;
-      if (!iframe || !iframe.contentWindow) {
-        throw new Error('SvgRenderer iframe is not mounted.');
-      }
+    const iframe = this.iframe;
+    if (!iframe || !iframe.contentWindow) {
+      throw new Error('SvgRenderer iframe is not mounted.');
+    }
 
-      const mountSignal = this.mountController?.signal;
-      let outcome = await this.requestCapture(
-        iframe,
-        method,
-        transparent,
-        this.preferPixelTransfer
-      );
+    const mountSignal = this.mountController?.signal;
+    let outcome = await this.requestCapture(
+      iframe,
+      method,
+      transparent,
+      this.preferPixelTransfer
+    );
 
-      if (outcome.kind === 'bitmap') {
-        const bitmap = outcome.bitmap;
-        const hasDim =
-          typeof bitmap.width === 'number' && typeof bitmap.height === 'number';
-        const isZeroOrNonFinite =
-          hasDim &&
-          (!Number.isFinite(bitmap.width) ||
-            !Number.isFinite(bitmap.height) ||
-            bitmap.width < 1 ||
-            bitmap.height < 1);
+    if (outcome.kind === 'bitmap') {
+      const bitmap = outcome.bitmap;
+      const hasDim =
+        typeof bitmap.width === 'number' && typeof bitmap.height === 'number';
+      const isZeroOrNonFinite =
+        hasDim &&
+        (!Number.isFinite(bitmap.width) ||
+          !Number.isFinite(bitmap.height) ||
+          bitmap.width < 1 ||
+          bitmap.height < 1);
 
-        if (isZeroOrNonFinite) {
-          try {
-            bitmap.close();
-          } catch {
-            /* ignored */
-          }
-          if (!this.preferPixelTransfer) {
-            this.preferPixelTransfer = true;
-            outcome = await this.requestCapture(
-              iframe,
-              method,
-              transparent,
-              true
-            );
-          } else {
-            throw new Error(
-              `Captured SVG frame returned empty dimensions (${bitmap.width}x${bitmap.height}) for target ${this.targetWidth}x${this.targetHeight}.`
-            );
-          }
+      if (isZeroOrNonFinite) {
+        try {
+          bitmap.close();
+        } catch {
+          /* ignored */
         }
-      }
-
-      if (outcome.kind === 'bitmap') {
-        const bitmap = outcome.bitmap;
-        if (
-          typeof bitmap.width === 'number' &&
-          typeof bitmap.height === 'number'
-        ) {
-          if (
-            !Number.isFinite(bitmap.width) ||
-            !Number.isFinite(bitmap.height) ||
-            bitmap.width < 1 ||
-            bitmap.height < 1
-          ) {
-            try {
-              bitmap.close();
-            } catch {
-              /* ignored */
-            }
-            throw new Error(
-              `Captured SVG frame returned empty dimensions (${bitmap.width}x${bitmap.height}) for target ${this.targetWidth}x${this.targetHeight}.`
-            );
-          }
-          if (
-            bitmap.width > MAX_CANVAS_DIMENSION ||
-            bitmap.height > MAX_CANVAS_DIMENSION ||
-            bitmap.width * bitmap.height > MAX_CANVAS_PIXELS
-          ) {
-            try {
-              bitmap.close();
-            } catch {
-              /* ignored */
-            }
-            throw new Error(
-              `Captured SVG frame dimensions ${bitmap.width}x${bitmap.height} exceed safe browser canvas limits.`
-            );
-          }
-          if (
-            this.targetWidth > 0 &&
-            this.targetHeight > 0 &&
-            (bitmap.width !== this.targetWidth ||
-              bitmap.height !== this.targetHeight)
-          ) {
-            try {
-              bitmap.close();
-            } catch {
-              /* ignored */
-            }
-            throw new Error(
-              `Captured SVG frame dimensions ${bitmap.width}x${bitmap.height} do not match target ${this.targetWidth}x${this.targetHeight}.`
-            );
-          }
-        }
-        if (
-          this.disposed ||
-          this.lifecycleController.signal.aborted ||
-          mountSignal?.aborted
-        ) {
-          try {
-            bitmap.close();
-          } catch {
-            /* ignored */
-          }
+        if (!this.preferPixelTransfer) {
+          this.preferPixelTransfer = true;
+          outcome = await this.requestCapture(
+            iframe,
+            method,
+            transparent,
+            true
+          );
+        } else {
           throw new Error(
-            this.disposed
-              ? 'SvgEngine has been disposed.'
-              : 'SVG renderer operation aborted.'
+            `Captured SVG frame returned empty dimensions (${bitmap.width}x${bitmap.height}) for target ${this.targetWidth}x${this.targetHeight}.`
           );
         }
-        return bitmap;
       }
+    }
 
-      const { width, height, buffer } = outcome.payload;
-      assertCanvasDimensions(width, height, 'Captured SVG pixel buffer');
-      if (
-        this.targetWidth > 0 &&
-        this.targetHeight > 0 &&
-        (width !== this.targetWidth || height !== this.targetHeight)
-      ) {
-        throw new Error(
-          `Captured SVG pixel buffer dimensions ${width}x${height} do not match target ${this.targetWidth}x${this.targetHeight}.`
-        );
-      }
-      const imageData = new ImageData(
-        new Uint8ClampedArray(buffer),
-        width,
-        height
-      );
-      const bitmap = await createImageBitmap(imageData);
-      if (
-        this.disposed ||
-        this.lifecycleController.signal.aborted ||
-        mountSignal?.aborted
-      ) {
-        bitmap.close();
-        throw new Error(
-          this.disposed
-            ? 'SvgEngine has been disposed.'
-            : 'SVG renderer operation aborted.'
-        );
-      }
+    if (outcome.kind === 'bitmap') {
+      const bitmap = outcome.bitmap;
       if (
         typeof bitmap.width === 'number' &&
         typeof bitmap.height === 'number'
@@ -566,7 +498,7 @@ export class SvgEngine implements AnimationRendererHandle {
             /* ignored */
           }
           throw new Error(
-            `Reconstructed SVG frame returned empty dimensions (${bitmap.width}x${bitmap.height}) for target ${width}x${height}.`
+            `Captured SVG frame returned empty dimensions (${bitmap.width}x${bitmap.height}) for target ${this.targetWidth}x${this.targetHeight}.`
           );
         }
         if (
@@ -580,12 +512,88 @@ export class SvgEngine implements AnimationRendererHandle {
             /* ignored */
           }
           throw new Error(
-            `Reconstructed SVG frame dimensions ${bitmap.width}x${bitmap.height} exceed safe browser canvas limits.`
+            `Captured SVG frame dimensions ${bitmap.width}x${bitmap.height} exceed safe browser canvas limits.`
+          );
+        }
+        if (
+          this.targetWidth > 0 &&
+          this.targetHeight > 0 &&
+          (bitmap.width !== this.targetWidth ||
+            bitmap.height !== this.targetHeight)
+        ) {
+          try {
+            bitmap.close();
+          } catch {
+            /* ignored */
+          }
+          throw new Error(
+            `Captured SVG frame dimensions ${bitmap.width}x${bitmap.height} do not match target ${this.targetWidth}x${this.targetHeight}.`
           );
         }
       }
-      return bitmap;
-    });
+      if (
+        this.disposed ||
+        this.lifecycleController.signal.aborted ||
+        mountSignal?.aborted
+      ) {
+        try {
+          bitmap.close();
+        } catch {
+          /* ignored */
+        }
+        throw new Error(
+          this.disposed
+            ? 'SvgEngine has been disposed.'
+            : 'SVG renderer operation aborted.'
+        );
+      }
+      return { kind: 'bitmap', bitmap };
+    }
+
+    // Latch pixel-transfer mode whenever CAPTURE_RESULT_PIXELS triggers (including DataCloneError fallback)
+    this.preferPixelTransfer = true;
+
+    const { width, height, buffer } = outcome.payload;
+    assertCanvasDimensions(width, height, 'Captured SVG pixel buffer');
+    if (
+      this.targetWidth > 0 &&
+      this.targetHeight > 0 &&
+      (width !== this.targetWidth || height !== this.targetHeight)
+    ) {
+      throw new Error(
+        `Captured SVG pixel buffer dimensions ${width}x${height} do not match target ${this.targetWidth}x${this.targetHeight}.`
+      );
+    }
+    const bufferTag = Object.prototype.toString.call(buffer);
+    if (
+      (!(buffer instanceof ArrayBuffer) &&
+        bufferTag !== '[object ArrayBuffer]') ||
+      buffer.byteLength !== width * height * 4
+    ) {
+      throw new Error(
+        `Captured SVG pixel buffer byteLength (${buffer?.byteLength ?? 'invalid'}) does not match ${width}x${height} RGBA.`
+      );
+    }
+    if (
+      this.disposed ||
+      this.lifecycleController.signal.aborted ||
+      mountSignal?.aborted
+    ) {
+      throw new Error(
+        this.disposed
+          ? 'SvgEngine has been disposed.'
+          : 'SVG renderer operation aborted.'
+      );
+    }
+
+    return { kind: 'pixels', width, height, buffer };
+  }
+
+  capture(
+    method: 'optimal' | 'high-fidelity',
+    transparent: boolean
+  ): Promise<CapturedFrame> {
+    return this.enqueueOp(() => this.captureFrameInternal(method, transparent));
   }
 
   isReady(): boolean {
@@ -599,6 +607,7 @@ export class SvgEngine implements AnimationRendererHandle {
     this.targetWidth = 0;
     this.targetHeight = 0;
     this.lifecycleController.abort();
+    this.revokeActiveBlobUrls();
     this.iframe = null;
   }
 }

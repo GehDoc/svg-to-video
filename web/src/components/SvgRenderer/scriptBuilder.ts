@@ -63,7 +63,7 @@ export function buildScriptBundle<TArgs extends unknown[]>(options: {
   entryFn: (...args: TArgs) => unknown;
   args: readonly ScriptArgValue[];
 }): string {
-  const lines: string[] = [];
+  const lines: string[] = ["'use strict';"];
   if (options.windowGlobals) {
     for (const [key, value] of Object.entries(options.windowGlobals)) {
       if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key)) {

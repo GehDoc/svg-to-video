@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import type { Page } from 'puppeteer';
 import { assertCanvasDimensions } from '#shared/dimensionUtils.js';
 import {
+  parseAndValidateLottie,
   resolveLottieJsonData,
   SAFE_FONT_DATA_URI_RE,
   SAFE_RASTER_DATA_URI_RE,
@@ -42,18 +43,47 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
     );
 
     const rawJson = resolveLottieJsonData(source);
-    const animationData = JSON.parse(rawJson) as {
-      fr: number;
-      ip: number;
-      op: number;
-    };
+    let animationData: { fr: number; ip: number; op: number };
+    if (source.formatId === 'lottie-json') {
+      const { parsed, result } = parseAndValidateLottie(rawJson);
+      if (!result.valid || !parsed) {
+        throw new Error(result.reason || 'Invalid Lottie JSON.');
+      }
+      animationData = parsed as unknown as {
+        fr: number;
+        ip: number;
+        op: number;
+      };
+    } else {
+      animationData = JSON.parse(rawJson) as {
+        fr: number;
+        ip: number;
+        op: number;
+      };
+    }
+
+    // Block all external network/file requests inside headless Chromium before loading content
+    page.on('request', (request) => {
+      if (request.isInterceptResolutionHandled()) return;
+      const url = request.url();
+      if (
+        url === 'about:blank' ||
+        SAFE_RASTER_DATA_URI_RE.test(url) ||
+        SAFE_FONT_DATA_URI_RE.test(url)
+      ) {
+        void request.continue();
+      } else {
+        void request.abort('blockedbyclient');
+      }
+    });
+    await page.setRequestInterception(true);
 
     await page.setContent(
       `<!DOCTYPE html>
 <html>
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; img-src data:; style-src 'unsafe-inline'; font-src data:;" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; img-src data:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none';" />
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: 100%; height: 100%; overflow: hidden; }
@@ -68,22 +98,6 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
     );
 
     await page.addScriptTag({ path: resolveLottiePlayerPath() });
-
-    // Block all external network/file requests inside headless Chromium as defense-in-depth
-    await page.setRequestInterception(true);
-    page.on('request', (request) => {
-      if (request.isInterceptResolutionHandled()) return;
-      const url = request.url();
-      if (
-        url === 'about:blank' ||
-        SAFE_RASTER_DATA_URI_RE.test(url) ||
-        SAFE_FONT_DATA_URI_RE.test(url)
-      ) {
-        void request.continue();
-      } else {
-        void request.abort('blockedbyclient');
-      }
-    });
 
     await page.evaluate(
       async (params: {

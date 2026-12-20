@@ -9,8 +9,11 @@ import {
   type InputProbeResult,
   type InputValidationResult,
 } from '../types.js';
-import { isGzipBytes, toUint8Array, unpackTgs } from '../lottieContainer.js';
-import { probeParsedLottie } from './LottieInputProvider.js';
+import {
+  isGzipBytes,
+  toUint8Array,
+  unpackTgsSummary,
+} from '../lottieContainer.js';
 
 export const TGS_INPUT_CAPABILITY: InputCapability = Object.freeze({
   id: 'tgs',
@@ -55,7 +58,7 @@ export class TgsInputProvider implements InputFormatProvider {
       }
       // For generic gzip/extensionless files, verify inflated payload is valid Lottie JSON
       try {
-        unpackTgs(meta.contentSample);
+        unpackTgsSummary(meta.contentSample);
         return true;
       } catch {
         return false;
@@ -81,7 +84,7 @@ export class TgsInputProvider implements InputFormatProvider {
     }
 
     try {
-      const { warnings } = unpackTgs(data, context?.maxPayloadBytes);
+      const { warnings } = unpackTgsSummary(data, context?.maxPayloadBytes);
       return {
         valid: true,
         ...(warnings.length > 0 ? { warnings } : {}),
@@ -99,7 +102,6 @@ export class TgsInputProvider implements InputFormatProvider {
       throw new Error('TGS input must be binary GZIP data.');
     }
 
-    const { parsed, warnings } = unpackTgs(data, context?.maxPayloadBytes);
-    return probeParsedLottie(parsed, warnings);
+    return unpackTgsSummary(data, context?.maxPayloadBytes).probe;
   }
 }

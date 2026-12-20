@@ -183,6 +183,83 @@ describe('encodingWorkerClient & worker protocol', () => {
       expect(lastCanvas.height).toBe(0);
     });
 
+    it('handles ADD_FRAME_PIXELS and PREPARE_HOLD_PIXELS via putImageData and cleans up scratch surface', async () => {
+      class MockImageData {
+        constructor(
+          public data: Uint8ClampedArray,
+          public width: number,
+          public height: number
+        ) {}
+      }
+      vi.stubGlobal('ImageData', MockImageData);
+
+      const scratchCtx = {
+        clearRect: vi.fn(),
+        putImageData: vi.fn(),
+      };
+      const mainCtx = {
+        clearRect: vi.fn(),
+        drawImage: vi.fn(),
+        fillRect: vi.fn(),
+        putImageData: vi.fn(),
+        fillStyle: '',
+        globalCompositeOperation: 'source-over',
+      };
+      const canvases: Array<{
+        width: number;
+        height: number;
+        getContext: ReturnType<typeof vi.fn>;
+      }> = [];
+      class DualOffscreenCanvas {
+        width: number;
+        height: number;
+        getContext = vi.fn((_id: string, _opts?: unknown) =>
+          canvases.length === 1 ? mainCtx : scratchCtx
+        );
+        constructor(width: number, height: number) {
+          this.width = width;
+          this.height = height;
+          canvases.push(this);
+        }
+      }
+      vi.stubGlobal('OffscreenCanvas', DualOffscreenCanvas);
+
+      const posted: EncodingWorkerResponse[] = [];
+      const handler = createEncodingWorkerHandler((msg) => posted.push(msg));
+
+      await handler({ id: 1, type: 'INIT', options: baseOptions });
+      const pixelBuf = new ArrayBuffer(64 * 32 * 4);
+      await handler({
+        id: 2,
+        type: 'ADD_FRAME_PIXELS',
+        width: 64,
+        height: 32,
+        buffer: pixelBuf,
+        timeMs: 0,
+        durationMs: 100,
+      });
+      expect(canvases).toHaveLength(2);
+      expect(canvases[1].getContext).toHaveBeenCalledWith('2d', {
+        alpha: true,
+      });
+      expect(scratchCtx.putImageData).toHaveBeenCalledTimes(1);
+      expect(mainCtx.drawImage).toHaveBeenCalled();
+      expect(mockEncoder.addFrame).toHaveBeenCalledWith(0, 100);
+
+      await handler({
+        id: 3,
+        type: 'PREPARE_HOLD_PIXELS',
+        width: 64,
+        height: 32,
+        buffer: new ArrayBuffer(64 * 32 * 4),
+      });
+      expect(posted.at(-1)).toEqual({ id: 3, type: 'HOLD_READY' });
+
+      await handler({ id: 4, type: 'CANCEL' });
+      expect(canvases[0].width).toBe(0);
+      expect(canvases[1].width).toBe(0);
+    });
+
     it('closes bitmaps and releases encoder resources on error and CANCEL', async () => {
       const posted: EncodingWorkerResponse[] = [];
       const handler = createEncodingWorkerHandler((msg) => posted.push(msg));
@@ -236,10 +313,14 @@ describe('encodingWorkerClient & worker protocol', () => {
             });
           } else if (
             msg.type === 'ADD_FRAME' ||
+            msg.type === 'ADD_FRAME_PIXELS' ||
             msg.type === 'ADD_HOLD_FRAME'
           ) {
             worker.emitMessage({ id: msg.id, type: 'FRAME_OK' });
-          } else if (msg.type === 'PREPARE_HOLD') {
+          } else if (
+            msg.type === 'PREPARE_HOLD' ||
+            msg.type === 'PREPARE_HOLD_PIXELS'
+          ) {
             worker.emitMessage({ id: msg.id, type: 'HOLD_READY' });
           } else if (msg.type === 'FINALIZE') {
             worker.emitMessage({
@@ -271,6 +352,30 @@ describe('encodingWorkerClient & worker protocol', () => {
       expect(worker.postMessage).toHaveBeenLastCalledWith(
         expect.objectContaining({ type: 'PREPARE_HOLD', bitmap: bHold }),
         [bHold]
+      );
+
+      const pixelBuf = new ArrayBuffer(64 * 32 * 4);
+      await session.addFramePixels(64, 32, pixelBuf, 100, 100);
+      expect(worker.postMessage).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          type: 'ADD_FRAME_PIXELS',
+          width: 64,
+          height: 32,
+          buffer: pixelBuf,
+        }),
+        [pixelBuf]
+      );
+
+      const holdBuf = new ArrayBuffer(64 * 32 * 4);
+      await session.prepareHoldPixels(64, 32, holdBuf);
+      expect(worker.postMessage).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          type: 'PREPARE_HOLD_PIXELS',
+          width: 64,
+          height: 32,
+          buffer: holdBuf,
+        }),
+        [holdBuf]
       );
 
       await session.addHoldFrame(100, 100);

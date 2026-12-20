@@ -12,6 +12,7 @@ import '@testing-library/jest-dom/vitest';
 import { Studio } from './Studio';
 import { Providers } from './Providers';
 import { QueryClient } from '@tanstack/react-query';
+import lottieWarningsFixture from '../../../tests/fixtures/lottie-warnings.json?raw';
 
 const createHermeticQueryClient = () => {
   const client = new QueryClient({
@@ -402,4 +403,30 @@ test('Studio surfaces above-the-fold alert when uploading a non-Lottie JSON file
 
   fireEvent.click(screen.getByRole('button', { name: /Close/i }));
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('Studio surfaces LottieInputProvider validation warnings in Capture notices without disabling export', async () => {
+  render(
+    <Providers queryClient={createHermeticQueryClient()}>
+      <Studio />
+    </Providers>
+  );
+
+  const lottieFile = new File([lottieWarningsFixture], 'lottie-warnings.json', {
+    type: 'application/json',
+  });
+  const input = screen.getByLabelText(
+    /Drop SVG or Lottie here or click to upload/i
+  );
+  fireEvent.change(input, { target: { files: [lottieFile] } });
+
+  await waitFor(() => {
+    const notice = screen.getByRole('status');
+    expect(notice).toHaveTextContent('Capture notices');
+    expect(notice).toHaveTextContent(/expressions/i);
+    expect(notice).toHaveTextContent(/3D layers/i);
+    expect(notice).toHaveTextContent(/Audio layers/i);
+  });
+
+  expect(screen.getByRole('button', { name: /Export WEBM/i })).toBeEnabled();
 });

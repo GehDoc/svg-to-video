@@ -6,11 +6,15 @@ import {
 } from '@shared/dimensionUtils';
 import {
   inputFormatRegistry,
+  parseAndValidateLottie,
   resolveLottieJsonData,
   type InputSource,
 } from '@shared/inputFormats';
 import { getMaxInputBytesForProvider } from '../../utils/inputFiles';
-import type { AnimationRendererHandle } from '../../types/renderer';
+import type {
+  AnimationRendererHandle,
+  CapturedFrame,
+} from '../../types/renderer';
 
 interface ParsedLottieMeta {
   fr: number;
@@ -100,19 +104,21 @@ export class LottieEngine implements AnimationRendererHandle {
       return Promise.reject(error);
     }
 
+    let initialAnimationData: ParsedLottieMeta | null = null;
     let rawJson: string;
     try {
       rawJson = resolveLottieJsonData(source);
       if (source.formatId === 'lottie-json') {
         const lottieValidator = inputFormatRegistry.get('lottie-json');
-        const validation = lottieValidator?.validate(rawJson, {
+        const { parsed, result } = parseAndValidateLottie(rawJson, {
           maxPayloadBytes: lottieValidator
             ? getMaxInputBytesForProvider(lottieValidator)
             : undefined,
         });
-        if (validation && !validation.valid) {
-          throw new Error(validation.reason || 'Invalid Lottie JSON.');
+        if (!result.valid || !parsed) {
+          throw new Error(result.reason || 'Invalid Lottie JSON.');
         }
+        initialAnimationData = parsed as unknown as ParsedLottieMeta;
       }
     } catch (error) {
       return Promise.reject(
@@ -169,8 +175,10 @@ export class LottieEngine implements AnimationRendererHandle {
         return;
       }
 
-      // Parse a fresh object per load because lottie-web mutates animationData in place
-      const animationData = JSON.parse(rawJson) as ParsedLottieMeta;
+      // Use a fresh unshared object per load because lottie-web mutates animationData in place
+      const animationData =
+        initialAnimationData ?? (JSON.parse(rawJson) as ParsedLottieMeta);
+      initialAnimationData = null;
       const totalFrames = Math.max(0, animationData.op - animationData.ip);
       this.meta = {
         fr: animationData.fr,
@@ -275,7 +283,7 @@ export class LottieEngine implements AnimationRendererHandle {
     });
   }
 
-  capture(): Promise<ImageBitmap> {
+  capture(): Promise<CapturedFrame> {
     return this.enqueueOp(async () => {
       if (this.disposed) {
         throw new Error('LottieEngine has been disposed.');
@@ -293,9 +301,9 @@ export class LottieEngine implements AnimationRendererHandle {
         );
       }
 
-      // Always emit an unmatted transparent RGBA ImageBitmap; compositing & keying
+      // Always emit an unmatted transparent RGBA frame; compositing & keying
       // happen uniformly in the Encoding Worker / MainThreadEncodingSession.
-      let bitmap = await createImageBitmap(canvas);
+      const bitmap = await createImageBitmap(canvas);
       if (this.disposed) {
         try {
           bitmap?.close();
@@ -320,25 +328,34 @@ export class LottieEngine implements AnimationRendererHandle {
         }
 
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        bitmap = await createImageBitmap(imageData);
-        if (this.disposed) {
-          try {
-            bitmap?.close();
-          } catch {
-            /* ignored */
-          }
-          throw new Error('LottieEngine has been disposed.');
-        }
-        if (isEmptyBitmap(bitmap)) {
-          try {
-            bitmap?.close();
-          } catch {
-            /* ignored */
-          }
+        const width = imageData.width || canvas.width;
+        const height = imageData.height || canvas.height;
+        if (
+          !Number.isFinite(width) ||
+          !Number.isFinite(height) ||
+          width < 1 ||
+          height < 1
+        ) {
           throw new Error(
-            `Captured Lottie frame returned empty dimensions (${bitmap?.width ?? 0}x${bitmap?.height ?? 0}) for target ${this.targetWidth}x${this.targetHeight}.`
+            `Captured Lottie frame returned empty dimensions (${width}x${height}) for target ${this.targetWidth}x${this.targetHeight}.`
           );
         }
+        if (
+          width > MAX_CANVAS_DIMENSION ||
+          height > MAX_CANVAS_DIMENSION ||
+          width * height > MAX_CANVAS_PIXELS
+        ) {
+          throw new Error(
+            `Captured Lottie frame dimensions ${width}x${height} exceed safe browser canvas limits.`
+          );
+        }
+
+        const buffer =
+          imageData.data.byteOffset === 0 &&
+          imageData.data.buffer.byteLength === imageData.data.byteLength
+            ? imageData.data.buffer
+            : imageData.data.slice().buffer;
+        return { kind: 'pixels', width, height, buffer };
       }
 
       if (
@@ -358,7 +375,7 @@ export class LottieEngine implements AnimationRendererHandle {
         );
       }
 
-      return bitmap;
+      return { kind: 'bitmap', bitmap };
     });
   }
 

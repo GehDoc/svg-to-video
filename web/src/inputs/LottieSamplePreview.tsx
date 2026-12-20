@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 import {
   inputFormatRegistry,
+  parseAndValidateLottie,
   resolveLottieJsonData,
 } from '@shared/inputFormats';
+import { getMaxInputBytesForProvider } from '../utils/inputFiles';
 import type { AnimationItem } from 'lottie-web/build/player/lottie_light_canvas';
 import type { SamplePreviewProps } from './types';
 
@@ -51,22 +53,27 @@ export const LottieSamplePreview = ({
     void (async () => {
       try {
         const rawJson = resolveLottieJsonData({ formatId, data });
+        let animationData: { w?: number; h?: number };
         if (formatId === 'lottie-json') {
-          const validation = inputFormatRegistry
-            .get('lottie-json')
-            ?.validate(rawJson);
-          if (validation && !validation.valid) {
+          const lottieProvider = inputFormatRegistry.get('lottie-json');
+          const { parsed, result } = parseAndValidateLottie(rawJson, {
+            maxPayloadBytes: lottieProvider
+              ? getMaxInputBytesForProvider(lottieProvider)
+              : undefined,
+          });
+          if (!result.valid || !parsed) {
             return;
           }
+          animationData = parsed as { w?: number; h?: number };
+        } else {
+          animationData = JSON.parse(rawJson) as {
+            w?: number;
+            h?: number;
+          };
         }
         const { default: lottie } =
           await import('lottie-web/build/player/lottie_light_canvas');
         if (cancelled) return;
-
-        const animationData = JSON.parse(rawJson) as {
-          w?: number;
-          h?: number;
-        };
         const targetW =
           typeof animationData.w === 'number' &&
           Number.isFinite(animationData.w) &&

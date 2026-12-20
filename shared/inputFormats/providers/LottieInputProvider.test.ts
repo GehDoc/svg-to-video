@@ -1,5 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
+  clearLottieValidationCache,
   LOTTIE_INPUT_CAPABILITY,
   LOTTIE_MAX_DIMENSION,
   LottieInputProvider,
@@ -18,6 +21,11 @@ const minimalValidLottie = JSON.stringify({
 
 describe('LottieInputProvider', () => {
   const provider = new LottieInputProvider();
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    clearLottieValidationCache();
+  });
 
   it('exposes accurate capabilities and base filenames', () => {
     expect(provider.capability).toEqual(LOTTIE_INPUT_CAPABILITY);
@@ -377,5 +385,39 @@ describe('LottieInputProvider', () => {
       provider.validate(JSON.stringify({ ...base, fr: 0.01, ip: 0, op: 600 }))
         .valid
     ).toBe(false);
+  });
+
+  it('deduplicates JSON.parse across validate and probe while still enforcing maxPayloadBytes and emitting all warnings', () => {
+    const warningsFixture = fs.readFileSync(
+      path.resolve(process.cwd(), 'tests/fixtures/lottie-warnings.json'),
+      'utf8'
+    );
+    clearLottieValidationCache();
+    const parseSpy = vi.spyOn(JSON, 'parse');
+
+    const validation = provider.validate(warningsFixture);
+    expect(validation.valid).toBe(true);
+    expect(validation.warnings).toHaveLength(3);
+    expect(validation.warnings?.some((w) => /expressions/i.test(w))).toBe(true);
+    expect(validation.warnings?.some((w) => /3D layers/i.test(w))).toBe(true);
+    expect(validation.warnings?.some((w) => /Audio layers/i.test(w))).toBe(
+      true
+    );
+
+    const probeResult = provider.probe(warningsFixture);
+    expect(probeResult.warnings).toEqual(validation.warnings);
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+
+    // maxPayloadBytes still rejects even when string is cached
+    expect(
+      provider.validate(warningsFixture, { maxPayloadBytes: 10 }).valid
+    ).toBe(false);
+    expect(() =>
+      provider.probe(warningsFixture, { maxPayloadBytes: 10 })
+    ).toThrow(/exceeds maximum allowed size/i);
+
+    clearLottieValidationCache();
+    provider.probe(warningsFixture);
+    expect(parseSpy).toHaveBeenCalledTimes(2);
   });
 });

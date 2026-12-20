@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import type { AnimationRendererHandle } from '../types/renderer';
+import type { AnimationRendererHandle, CapturedFrame } from '../types/renderer';
+import { assertValidPixelBufferFrame } from '@shared/canvasCompositing';
 import { formatRegistry } from '../utils/encoders/Registry';
 import { formatAlphaUnsupportedError } from '../utils/encoders/types';
 import { registerFormats } from '../utils/discoverFormats';
@@ -53,6 +54,93 @@ export const MAX_WEB_DIMENSION = MAX_CANVAS_DIMENSION;
 export const MAX_WEB_PIXELS = MAX_CANVAS_PIXELS;
 
 export const calculateFinalDimensions = resolveWebOutputDimensions;
+
+function assertNonEmptyBitmap(bmp: ImageBitmap, frameIndex: number): void {
+  if (
+    typeof bmp.width === 'number' &&
+    typeof bmp.height === 'number' &&
+    (!Number.isFinite(bmp.width) ||
+      !Number.isFinite(bmp.height) ||
+      bmp.width < 1 ||
+      bmp.height < 1)
+  ) {
+    throw new Error(
+      `Renderer returned an empty ${bmp.width}x${bmp.height} frame at frame ${frameIndex}.`
+    );
+  }
+}
+
+async function captureValidatedFrame(
+  renderer: AnimationRendererHandle,
+  settings: RenderSettings,
+  targetWidth: number,
+  targetHeight: number,
+  frameIndex: number
+): Promise<CapturedFrame> {
+  const captured = await renderer.capture(
+    settings.captureMethod,
+    settings.isTransparent
+  );
+  if (captured.kind === 'bitmap') {
+    try {
+      assertNonEmptyBitmap(captured.bitmap, frameIndex);
+    } catch (err) {
+      try {
+        captured.bitmap.close();
+      } catch {
+        /* ignored */
+      }
+      throw err;
+    }
+  } else {
+    assertValidPixelBufferFrame(
+      captured.width,
+      captured.height,
+      captured.buffer,
+      targetWidth,
+      targetHeight
+    );
+  }
+  return captured;
+}
+
+async function dispatchCapturedFrame(
+  captured: CapturedFrame,
+  frameIndex: number,
+  tracker: ConversionTracker,
+  isCancelled: () => boolean,
+  onCancel: () => void,
+  handlers: {
+    onBitmap: (bitmap: ImageBitmap) => Promise<void>;
+    onPixels: (
+      frameWidth: number,
+      frameHeight: number,
+      buffer: ArrayBuffer
+    ) => Promise<void>;
+  }
+): Promise<boolean> {
+  if (captured.kind === 'bitmap') {
+    try {
+      if (isCancelled()) {
+        onCancel();
+        return false;
+      }
+      tracker.setStage('encode', frameIndex);
+      await handlers.onBitmap(captured.bitmap);
+    } finally {
+      captured.bitmap.close();
+    }
+    return true;
+  }
+
+  if (isCancelled()) {
+    onCancel();
+    return false;
+  }
+  tracker.setStage('encode', frameIndex);
+  await handlers.onPixels(captured.width, captured.height, captured.buffer);
+  return true;
+}
 
 export const useRenderer = (
   rendererRef: React.RefObject<AnimationRendererHandle | null>
@@ -221,21 +309,7 @@ export const useRenderer = (
 
         const frameDuration = 1000 / settings.fps;
         const startTime = performance.now();
-
-        const assertNonEmptyBitmap = (bmp: ImageBitmap, frameIndex: number) => {
-          if (
-            typeof bmp.width === 'number' &&
-            typeof bmp.height === 'number' &&
-            (!Number.isFinite(bmp.width) ||
-              !Number.isFinite(bmp.height) ||
-              bmp.width < 1 ||
-              bmp.height < 1)
-          ) {
-            throw new Error(
-              `Renderer returned an empty ${bmp.width}x${bmp.height} frame at frame ${frameIndex}.`
-            );
-          }
-        };
+        const isCancelled = () => cancelRef.current;
 
         // 1. Animation Loop
         for (let frame = 1; frame <= totalAnimationFrames; frame++) {
@@ -248,21 +322,27 @@ export const useRenderer = (
           tracker.setStage('seek', frame);
           await rendererRef.current.seek(timeMs);
           tracker.setStage('capture', frame);
-          const bitmap = await rendererRef.current.capture(
-            settings.captureMethod,
-            settings.isTransparent
+          const captured = await captureValidatedFrame(
+            rendererRef.current,
+            settings,
+            width,
+            height,
+            frame
           );
-          try {
-            if (cancelRef.current) {
-              handleCancellation();
-              return;
+          const continued = await dispatchCapturedFrame(
+            captured,
+            frame,
+            tracker,
+            isCancelled,
+            handleCancellation,
+            {
+              onBitmap: (bmp) => session!.addFrame(bmp, timeMs, frameDuration),
+              onPixels: (w, h, buf) =>
+                session!.addFramePixels(w, h, buf, timeMs, frameDuration),
             }
-
-            assertNonEmptyBitmap(bitmap, frame);
-            tracker.setStage('encode', frame);
-            await session.addFrame(bitmap, timeMs, frameDuration);
-          } finally {
-            bitmap.close();
+          );
+          if (!continued) {
+            return;
           }
 
           const elapsedTime = (performance.now() - startTime) / 1000;
@@ -288,22 +368,26 @@ export const useRenderer = (
           tracker.setStage('seek', holdFrameMarker);
           await rendererRef.current.seek(settings.duration * 1000);
           tracker.setStage('capture', holdFrameMarker);
-          const finalBitmap = await rendererRef.current.capture(
-            settings.captureMethod,
-            settings.isTransparent
+          const finalCaptured = await captureValidatedFrame(
+            rendererRef.current,
+            settings,
+            width,
+            height,
+            holdFrameMarker
           );
-
-          try {
-            if (cancelRef.current) {
-              handleCancellation();
-              return;
+          const continued = await dispatchCapturedFrame(
+            finalCaptured,
+            holdFrameMarker,
+            tracker,
+            isCancelled,
+            handleCancellation,
+            {
+              onBitmap: (bmp) => session!.prepareHold(bmp),
+              onPixels: (w, h, buf) => session!.prepareHoldPixels(w, h, buf),
             }
-
-            assertNonEmptyBitmap(finalBitmap, holdFrameMarker);
-            tracker.setStage('encode', holdFrameMarker);
-            await session.prepareHold(finalBitmap);
-          } finally {
-            finalBitmap.close();
+          );
+          if (!continued) {
+            return;
           }
 
           for (let frame = 1; frame <= totalHoldFrames; frame++) {
