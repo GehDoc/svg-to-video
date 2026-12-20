@@ -1,7 +1,7 @@
 # Spec: 325 - Renderer Iframe CSP Hardening, DataCloneError Transfer Latch & Lottie Pipeline Efficiency
 
 **GitHub Issue**: [#325](https://github.com/GehDoc/svg-to-video/issues/325)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -155,3 +155,4 @@ _Reviewed by: External CLI & Core Security Auditor (`d97e0592-fe7e-483a-9658-14a
 - _2026-12-20: Initial spec created for Issue #325 and updated to resolve Subagent Spec Review (`2ecb9737-b45d-4c3b-823f-49a338b7f55a`) blockers and recommendations._
 - _2026-12-20: Implementation, fixture-based tests, security hardening, and documentation updates completed and verified (`🟡 To be reviewed`)._
 - _2026-12-20: Addressed PR #335 human review feedback — unified `AnimationRendererHandle.capture()` onto `Promise<CapturedFrame>`, extracted module-level frame helpers in `useRenderer.ts`, restored `SvgSamplePreview.tsx` to trust static `SAMPLES` with JSDoc boundary (preserving hover pause/play without redundant sanitizer bloat), and pruned duplicate E2E/sanitizer tests._
+- _2026-12-20: PR #335 approved; bumped version to `0.49.9` and archived spec to `specs/completed/325-csp-transfer-latch-lottie-warnings.md`._
