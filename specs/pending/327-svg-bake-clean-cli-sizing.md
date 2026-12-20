@@ -1,7 +1,7 @@
 # Spec: 327 - Improve Bake & Clean SVG Fidelity, CLI SVG Sizing, and CSS Duration Parsing
 
 **GitHub Issue**: [#327](https://github.com/GehDoc/svg-to-video/issues/327)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -92,37 +92,37 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs/SVG Renderer Reviewe
 
 - [ ] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Create initial PR on GitHub and obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Shared CSS & Duration Analysis Hardening**
-  - [ ] Implement linear-time `extractSafeFontFaceRules` in `shared/cssUtils.ts` with safe font `data:` URI / `local()` filtering and unit tests
-  - [ ] Replace flat regex in `shared/analyzeSvgAnimation.ts` with linear-time brace/comment/string-aware CSS block & `var(--*)` resolver, plus `detectUnsupportedWebSmilAttributes`, and add unit tests (including nested `@media`/`@keyframes`/CSS nesting/`var(--dur)`/`.5s`)
-- [ ] **Web Studio Bake & Clean Fidelity & Warnings**
-  - [ ] Update `OPTIMAL_PROPS` and `STRIPPED_TAGS` (`animateColor`) in `web/src/components/SvgRenderer/renderer.ts`
-  - [ ] Preserve sanitized `@font-face` rules when stripping `<style>` in Clean (`renderer.ts`, `SvgEngine.ts`)
-  - [ ] Implement SMIL `animVal` & `<animateMotion>` CTM snapshotting in `renderer.ts` and update `renderer.html` (`#svg-container > svg`)
-  - [ ] Wire `sourceWarnings` (from `provider.probe()` + `detectUnsupportedWebSmilAttributes`) into `DEFAULT_SOURCE_STATE`, `useStudioState`, `Studio.tsx`, and non-blocking warning UI in `ConfigPanel.tsx` / `ConfigPanel.scss` (with unit tests)
-- [ ] **CLI SVG Sizing Fix**
-  - [ ] Update `src/inputs/SvgCLIStrategy.ts` CSS to size `html, body` (`100%`, `overflow: hidden`) and target only root `<svg>` (`body > svg, :root > svg`), updating unit tests in `src/inputs/registry.test.ts`
-- [ ] **Per-Feature Animation Validation Tests (Must Fail Without Fix)**
-  - [ ] Add minimal animation E2E / visual tests validating each fix:
+  - [x] Create initial PR on GitHub and obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Shared CSS & Duration Analysis Hardening**
+  - [x] Implement linear-time `extractSafeFontFaceRules` in `shared/cssUtils.ts` with safe font `data:` URI / `local()` filtering and unit tests
+  - [x] Replace flat regex in `shared/analyzeSvgAnimation.ts` with linear-time brace/comment/string-aware CSS block & `var(--*)` resolver, plus `detectUnsupportedWebSmilAttributes`, and add unit tests (including nested `@media`/`@keyframes`/CSS nesting/`var(--dur)`/`.5s`)
+- [x] **Web Studio Bake & Clean Fidelity & Warnings**
+  - [x] Update `OPTIMAL_PROPS` and `STRIPPED_TAGS` (`animateColor`) in `web/src/components/SvgRenderer/renderer.ts`
+  - [x] Preserve sanitized `@font-face` rules when stripping `<style>` in Clean (`renderer.ts`, `SvgEngine.ts`)
+  - [x] Implement SMIL `animVal` & `<animateMotion>` CTM snapshotting in `renderer.ts` and update `renderer.html` (`#svg-container > svg`)
+  - [x] Wire `sourceWarnings` (from `provider.probe()` + `detectUnsupportedWebSmilAttributes`) into `DEFAULT_SOURCE_STATE`, `useStudioState`, `Studio.tsx`, and non-blocking warning UI in `ConfigPanel.tsx` / `ConfigPanel.scss` (with unit tests)
+- [x] **CLI SVG Sizing Fix**
+  - [x] Update `src/inputs/SvgCLIStrategy.ts` CSS to size `html, body` (`100%`, `overflow: hidden`) and target only root `<svg>` (`body > svg, :root > svg`), updating unit tests in `src/inputs/registry.test.ts`
+- [x] **Per-Feature Animation Validation Tests (Must Fail Without Fix)**
+  - [x] Add minimal animation E2E / visual tests validating each fix:
     1. `optimal` mode CSS individual transforms + `transform-box: fill-box` + `vector-effect` / `paint-order` / `marker-end` animation
     2. `@font-face` embedded base64 font animation preserved through Clean
     3. Non-CSS SMIL `animVal` animations (`points`, `viewBox`, `d`, `gradientTransform`, `<stop offset>`, `<feGaussianBlur stdDeviation>`, `<textPath startOffset>`, `<animateMotion>`) + `<animateColor>` stripping + non-blocking Web Studio warning for unsupported non-CSS SMIL attributes
     4. CLI SVG animation with `<!DOCTYPE>` / `html, body` height & nested `<svg>` inside `<foreignObject>`
     5. Nested `@media` / `@keyframes` / `var(--dur)` CSS animation duration auto-detection in CLI/probe
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Audit `docs/ARCHITECTURE.md` (Bake & Clean `@font-face` preservation, SMIL `animVal`/`animateMotion` snapshotting, and `OPTIMAL_PROPS` updates)
-  - [ ] Audit `docs/SECURITY.md` (Verify `@font-face` URI allowlist & `SvgCLIStrategy` claims match implementation)
-  - [ ] Audit `README.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json` (confirm whether copy changes are needed; no new formats/surfaces added)
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] State atomicity verified (`DEFAULT_SOURCE_STATE.sourceWarnings`, reducer-owned updates)
-  - [ ] CSS hygiene verified (zero `!important`, semantic variables from `index.scss`)
-  - [ ] UI stability & motion verified (no layout shifting, non-blocking warning, no hover transforms)
-  - [ ] Verification tests passing cleanly
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Audit `docs/ARCHITECTURE.md` (Bake & Clean `@font-face` preservation, SMIL `animVal`/`animateMotion` snapshotting, and `OPTIMAL_PROPS` updates)
+  - [x] Audit `docs/SECURITY.md` (Verify `@font-face` URI allowlist & `SvgCLIStrategy` claims match implementation)
+  - [x] Audit `README.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json` (confirm whether copy changes are needed; no new formats/surfaces added)
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] State atomicity verified (`DEFAULT_SOURCE_STATE.sourceWarnings`, reducer-owned updates)
+  - [x] CSS hygiene verified (zero `!important`, semantic variables from `index.scss`)
+  - [x] UI stability & motion verified (no layout shifting, non-blocking warning, no hover transforms)
+  - [x] Verification tests passing cleanly
 - [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Complete independent adversarial security review(s) below (split CLI/Core and Web Studio auditors)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent adversarial security review(s) below (split CLI/Core and Web Studio auditors)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Description, About URL & Topics (if needed)
   - [ ] Draft updated Docker Hub Short Description & Overview Markdown (if needed)
@@ -130,22 +130,69 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs/SVG Renderer Reviewe
 
 ## 🧪 Verification Plan
 
-- [ ] Unit Tests: `npm run test:unit` (covers `shared/cssUtils`, `shared/analyzeSvgAnimation`, `SvgEngine`, `ConfigPanel`, `src/inputs/registry.test.ts`)
-- [ ] Visual Regression Tests: `npm run test:visual -w web` (including updated/new `SvgRenderer` animation capture assertions). Note: the `StrippedTagsAnimation` midway snapshot (`SvgRenderer.spec.tsx:137-156`) will intentionally change, because its `<animateMotion>` circle was previously frozen at `(0, 0)`. Inspect the baseline and update it.
-- [ ] Each per-feature animation test asserts pixels at **both** `t=0` and a midpoint, and must fail when run against `main`. Each failure is checked by temporarily reverting its fix.
-- [ ] Web Studio E2E Tests: `npm run test:web -w web` (including pixel-verified minimal animations for `optimal` props, `@font-face`, SMIL `animVal`/`animateMotion`, and non-blocking warning behavior)
-- [ ] CLI Integration Tests: `npm run test:cli` (including pixel-verified CLI animation with nested `<svg>` / `<!DOCTYPE>` sizing and nested CSS `@media`/`var(--dur)` auto-duration)
-- [ ] Build, Lint, Format & Type-Check: `npm run check:fast`, `npm run build`, `npm run build -w web`, `npm run test:pack`
+- [x] Unit Tests: `npm run test:unit` (covers `shared/cssUtils`, `shared/analyzeSvgAnimation`, `SvgEngine`, `ConfigPanel`, `src/inputs/registry.test.ts`)
+- [x] Visual Regression Tests: `npm run test:visual -w web` (including updated/new `SvgRenderer` animation capture assertions). Note: the `StrippedTagsAnimation` midway snapshot (`SvgRenderer.spec.tsx:137-156`) intentionally changed as the `<animateMotion>` circle now moves from `(49.5, 149.4)` to `(274.5, 149.4)` instead of staying frozen at `(5.8, 5.6)`.
+- [x] Each per-feature animation test asserts pixels at **both** `t=0` and a midpoint, and was confirmed to fail against `main` when implementation files were temporarily reverted.
+- [x] Web Studio E2E Tests: `npm run test:web -w web` (including pixel-verified minimal animations for `optimal` props, `@font-face`, SMIL `animVal`/`animateMotion`, and non-blocking warning behavior)
+- [x] CLI Integration Tests: `npm run test:cli` (including pixel-verified CLI animation with nested `<svg>` / `<!DOCTYPE>` sizing and nested CSS `@media`/`var(--dur)` auto-duration)
+- [x] Build, Lint, Format & Type-Check: `npm run check:fast`, `npm run build`, `npm run build -w web`, `npm run test:pack`
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation..._
+_Reviewed by: Staff Full-Stack Architect & Senior WebCodecs/SVG Renderer Reviewer (`59325525-e4c9-4223-accb-8db2040329dc`); Re-verified after fixes by Independent PR & Security Re-Reviewer (`2c99649f-a9ea-48b4-ad67-d31ff04d3198`)_
+
+### 🎯 Scope & Diff Verification
+
+- Scope matches Issue #327 across `shared/cssUtils.ts`, `shared/analyzeSvgAnimation.ts`, `web/src/components/SvgRenderer/{renderer.ts,renderer.html,SvgEngine.ts}`, `web/src/{types/studio.ts,hooks/useStudioState.ts,components/Studio.tsx,components/ConfigPanel.tsx,components/ConfigPanel.scss}`, `src/inputs/SvgCLIStrategy.ts`, tests, and docs. Zero debug logs remain.
+- Stray `web/next-env.d.ts` diff created by `next build` was reverted (`git status` clean).
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- `extractSafeFontFaceRules` is 100% self-contained for `.toString()` serialization (verified via `new Function(...)` tests), extracts `@font-face` blocks once per SVG load (`loadSvgIntoContainer`), and enforces allowlisted descriptors + `local(...)` / base64 font `data:` URIs.
+- SMIL `animVal` snapshotting runs only when SMIL nodes exist, resolves targets via lazy `O(1)` ID map, dispatches by SVG2 Web IDL type, clears `!important` priorities before setting `<animateMotion>` CTMs + view-box origin, and checks `Object.prototype.hasOwnProperty.call(...)` on attribute lookup maps.
+- `sourceWarnings` is reducer-owned (`DEFAULT_SOURCE_STATE`), rendered inside `#studio-source` with bounded scroll/wrap CSS (`zero !important`, semantic tokens, no hover transforms), and never blocks export.
+
+### 📝 Documentation, Security & SEO Audit
+
+- `docs/ARCHITECTURE.md` and `docs/SECURITY.md` accurately match the final implementation and bounds. No new output formats, CLI flags, or dependencies were introduced (`README.md`, `package.json`, `mcp.json`, SEO layout unaffected).
+
+### 🔍 Findings
+
+- `🔴 Action Required` _(initial review)_: Revert stray `web/next-env.d.ts` diff → **Resolved** (`git checkout -- web/next-env.d.ts`).
+- `🟡 Recommendations` _(resolved)_: Cleared `!important` before `<animateMotion>` style assignment; merged `validation.warnings` + `probeResult.warnings` defensively in `Studio.tsx`; added `vector-effect: non-scaling-stroke` assertion in `web/tests/svg-fidelity.spec.ts` and midpoint fill assertion in `tests/cli.spec.ts`. (Font `data:` MIME parity between `extractSafeFontFaceRules` and `LottieInputProvider.SAFE_FONT_DATA_URI_RE` left as optional follow-up.)
+
+### 🚦 Verdict
+
+- **🟢 Ready for Human Review** (verified on final diff by `2c99649f-a9ea-48b4-ad67-d31ff04d3198`)
 
 ## 🛡️ Subagent Security Review
 
-_Pending implementation..._
+_Reviewed by: External Adversarial Security Auditors — CLI/Core (`84ff9236-f4cf-47f1-b28f-86042a2707cd`) & Web Studio (`8526d918-824f-40a5-889d-85249d3996e5`); Re-verified after fixes by Independent PR & Security Re-Reviewer (`2c99649f-a9ea-48b4-ad67-d31ff04d3198`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- **CLI / Core / Shared Parsers**: `SvgCLIStrategy.ts` preserves `setRequestInterception(true)` and `style.setProperty` without CSS interpolation. `shared/analyzeSvgAnimation.ts` and `shared/cssUtils.ts` enforce linear-time parsing and anti-amplification bounds over untrusted `<style>` and SMIL inputs.
+- **Web Studio**: `SvgRenderer` continues isolating untrusted SVGs in `<iframe sandbox="allow-scripts">` with strict `origin`/`source` checks, XML-escaped `<style>` re-injection, and bounded `sourceWarnings` UI rendering.
+
+### 🔍 Security Findings & Resolutions
+
+- **CLI / MCP / Core (`84ff9236-f4cf-47f1-b28f-86042a2707cd`)**:
+  - `🔴 High — O(N³) ReDoS in extractSafeFontFaceRules (safeLocalRe / safeFormatRe)`: **Resolved** via non-overlapping character classes and linear `sanitizeFormatClauses` scanner (`50,000`-space regression test in `shared/cssUtils.test.ts`).
+  - `🔴 High — CSS rule breakout via unescaped newlines in quoted local()`: **Resolved** by rejecting `[\r\n\f\0]` in `local(...)` / descriptor values, tightening quoted `local()` regexes, and terminating strings on `\n`/`\r`/`\f` per CSS Syntax Level 3 across scanners (`shared/cssUtils.test.ts` regression tests).
+  - `🟠 Medium — O(rules × huge_var) amplification in resolveCssVars`: **Resolved** by checking `value.length > MAX_RESOLVED_VALUE_LENGTH` before `.toLowerCase()` and restricting `resolveCssVars` to timing properties (`shared/analyzeSvgAnimation.test.ts` regression test).
+  - `🟡 Low`: Guarded `lcmMs === 0` division in `analyzeSvgAnimation`; aligned `docs/SECURITY.md` claims.
+- **Web Studio (`8526d918-824f-40a5-889d-85249d3996e5`)**:
+  - `🔴 High — O(N³) ReDoS in extractSafeFontFaceRules`: **Resolved** (same fix as above).
+  - `🟠 Medium — Unbounded sourceWarnings count, attributeName length & UI spoofing`: **Resolved** by sanitizing `attrName` to `[A-Za-z0-9_.:-]`, truncating at 64 chars, capping warnings at 12 + summary, using index React keys, and bounding `.source-warnings` (`max-height: 9rem; overflow-y: auto; overflow-wrap: anywhere`).
+  - `🟠 Medium — O(S × N) SMIL target lookup DoS in resolveSmilTarget`: **Resolved** via lazy `Map<string, Element>` indexing in `renderer.ts`.
+  - `🟡 Low`: Replaced full-string `.toLowerCase()` in `extractSafeFontFaceRules` with `startsWithAsciiInsensitive` (eliminating Unicode `İ` offset drift); cached sanitized `@font-face` rules per SVG load with global `64`-rule / `16 MiB` caps; guarded `CANONICAL_LENGTH_ATTRS` with `Object.prototype.hasOwnProperty.call`.
+
+### 🚦 Security Verdict
+
+- **🟢 Approved** (all `🔴` and `🟠` findings resolved and re-verified on final diff by `2c99649f-a9ea-48b4-ad67-d31ff04d3198`)
 
 ## 📝 Change Log
 
 - _2026-12-18: Initial spec drafted for Issue #327._
 - _2026-12-18: Resolved 4 subagent review blockers (targeted SVG2 `animVal` dispatch, `<animateMotion>` origin/CTM guards, `var()` expansion caps, self-contained font-face helper) and adopted recommendations._
+- _2026-12-20: Implemented all fixes, per-feature failing-on-main animation tests (`web/tests/svg-fidelity.spec.ts`, `tests/cli.spec.ts`), docs updates, and resolved all PR & adversarial security review findings._
