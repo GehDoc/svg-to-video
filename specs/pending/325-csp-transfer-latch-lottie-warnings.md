@@ -5,7 +5,7 @@
 
 ## 🎯 Objective
 
-Harden Web Studio SVG iframe and sample preview isolation with standalone CSP and strict SVG DOM sanitization, fix the `SvgEngine` `DataCloneError` pixel-transfer session latch with direct pixel-buffer worker compositing, ensure Lottie validation warnings surface cleanly with `LottieCLIStrategy` request interception enabled before `setContent`, and deduplicate redundant synchronous `JSON.parse` passes across Lottie validation, probing, and rendering.
+Harden Web Studio SVG iframe isolation with standalone nonce CSP, document `SvgSamplePreview`'s static-sample trust boundary, fix the `SvgEngine` `DataCloneError` pixel-transfer session latch with unified `CapturedFrame` / direct pixel-buffer worker compositing, ensure Lottie validation warnings surface cleanly with `LottieCLIStrategy` request interception enabled before `setContent`, and deduplicate redundant synchronous `JSON.parse` passes across Lottie validation, probing, and rendering.
 
 ## 🛠 Technical Strategy
 
@@ -68,7 +68,7 @@ _Reviewed by: WebCodecs & Security Spec Reviewer (`2ecb9737-b45d-4c3b-823f-49a33
   - [x] Update `LottieEngine.ts` and `LottieSamplePreview.tsx` to use single-pass `parseAndValidateLottie` for `lottie-json` (while preserving fresh mutable `animationData` per `lottie.loadAnimation()`) and clear cache on `resetStudio` in `Studio.tsx`
   - [x] Add tests in `Studio.spec.tsx`, `ConfigPanel.test.tsx`, `LottieInputProvider.test.ts`, `lottieContainer.test.ts`, and `LottieRenderer.test.tsx` verifying Lottie `validation.warnings` UI surfacing and deduplicated `JSON.parse` counts
 - [x] **Documentation, Security & SEO Pre-Flight**
-  - [x] Audit `docs/SECURITY.md` and `docs/ARCHITECTURE.md` to ensure CSP, nonce script isolation, `SvgSamplePreview` sanitization, `LottieCLIStrategy` interception order, and pixel-buffer transfer claims match implementation
+  - [x] Audit `docs/SECURITY.md` and `docs/ARCHITECTURE.md` to ensure CSP, nonce script isolation, `SvgSamplePreview` static-sample boundary, `LottieCLIStrategy` interception order, and pixel-buffer transfer claims match implementation
   - [x] Audit `README.md`, `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, and `package.json`
 - [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
   - [x] State atomicity verified (`preferPixelTransfer` lifecycle, `blob:` URL revocation, worker `scratchCanvas` cleanup)
@@ -85,35 +85,36 @@ _Reviewed by: WebCodecs & Security Spec Reviewer (`2ecb9737-b45d-4c3b-823f-49a33
 
 ## 🧪 Verification Plan
 
-- [x] Unit Tests: `npm run test:unit` (including new tests for `SvgEngine` `DataCloneError` latch & nonce CSP `blob:` URL cleanup, `SvgSamplePreview` XSS sanitization, `encodingWorkerClient` / `encoding.worker` raw pixel transfer, `LottieInputProvider` / `lottieContainer` `JSON.parse` deduplication, `ConfigPanel` warnings, and `LottieCLIStrategy` interception ordering)
+- [x] Unit Tests: `npm run test:unit` (including new tests for `SvgEngine` `DataCloneError` latch & nonce CSP `blob:` URL cleanup, `encodingWorkerClient` / `encoding.worker` raw pixel transfer, `useRenderer` direct pixel routing, `LottieInputProvider` / `lottieContainer` / `LottieRenderer` `JSON.parse` deduplication, and `LottieCLIStrategy` interception ordering)
 - [x] Visual & Browser Component Tests: `npm run test:visual -w web` (including `Studio.spec.tsx` Lottie `validation.warnings` UI verification and `SvgRenderer.spec.tsx` in headless Chromium)
 - [x] CLI Integration Tests: `npm run test:cli`
-- [x] Web Studio E2E Tests: `npm run test:web -w web` (including `renderer-resilience.spec.ts` verifying `CAPTURE_RESULT_PIXELS` triggers `forcePixels: true` latch on frame 2+ and iframe CSP blocks inline scripts)
+- [x] Web Studio E2E Tests: `npm run test:web -w web` (including `renderer-resilience.spec.ts` verifying `CAPTURE_RESULT_PIXELS` triggers `forcePixels: true` latch after frame 1)
 - [x] Build & Lint: `npm run check:fast` and `npm run build && npm run build -w web`
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: Staff Full-Stack & WebCodecs Engineer (`dfeb8b12-0d50-4fe7-81e0-1e3dec69234a`)_
+_Reviewed by: Staff Full-Stack & WebCodecs Engineer (initial: `dfeb8b12-0d50-4fe7-81e0-1e3dec69234a`; post-`e1af9cb` refactor: `b7ede26e-8fdf-4c1b-98ed-7d88575b00b3`)_
 
 ### 🎯 Scope & Diff Verification
 
-- All modified source, test, fixture, and documentation files align strictly with `specs/pending/325-csp-transfer-latch-lottie-warnings.md`, with zero debug logs, zero stray diffs, and all new tests backed by shared fixture files (`tests/fixtures/lottie-warnings.json`, `tests/fixtures/sample-preview-unsafe.svg`, `tests/fixtures/lottie-dot.json`, `tests/fixtures/demo-fixture.svg`).
+- All modified source, test, fixture, and documentation files align strictly with `specs/pending/325-csp-transfer-latch-lottie-warnings.md` and the `e1af9cb` PR review refactor (`AnimationRendererHandle.capture()` unified to `Promise<CapturedFrame>`, module-level helpers in `useRenderer.ts`, static-sample `SvgSamplePreview.tsx` with JSDoc trust boundary, and pruned redundant sanitizer/CSP E2E tests), with zero debug logs, zero stray diffs, and fixture-backed tests (`tests/fixtures/lottie-warnings.json`, `tests/fixtures/lottie-dot.json`, `tests/fixtures/demo-fixture.svg`).
 - CSS hygiene verified (zero inline `style={{ ... }}` or `!important`).
 
 ### 🛡️ Runtime Safety, Memory & Security
 
-- `SvgEngine` enforces standalone `<meta>` CSP with per-mount 128-bit cryptographic nonces, `'use strict';`, `</script` escaping, `blob:` URL revocation, non-reentrant `opQueue`, and `preferPixelTransfer = true` session latching on `CAPTURE_RESULT_PIXELS` (`DataCloneError` and `0x0` fallbacks).
-- `encoding.worker.ts` and `MainThreadEncodingSession` validate pixel buffer bounds via `assertValidPixelBufferFrame()` and clean up `{ alpha: true }` `scratchSurface` canvases on `FINALIZE`, `CANCEL`, and error.
+- `SvgEngine` enforces standalone `<meta>` CSP with per-mount 128-bit cryptographic nonces, `'use strict';`, `</script` escaping, `blob:` URL revocation, non-reentrant `opQueue`, `ImageBitmap.close()` on all error/abort/stale paths, and `preferPixelTransfer = true` session latching on `CAPTURE_RESULT_PIXELS` (`DataCloneError` and `0x0` fallbacks).
+- `LottieEngine.capture()` emits `CapturedFrame` pixel buffers directly on `0x0` fallback without `createImageBitmap(imageData)`.
+- `encoding.worker.ts` and `MainThreadEncodingSession` validate pixel buffer bounds via `assertValidPixelBufferFrame()` and clean up `{ alpha: true }` `scratchSurface` canvases on `FINALIZE`, `CANCEL`, error, and `dispose()`.
 - `LottieEngine` and `LottieSamplePreview` validate `lottie-json` in one `JSON.parse` pass (`parseAndValidateLottie`) with fresh unshared `animationData` per load, while `LottieInputProvider` and `tgsCache` enforce pre-cache size bounds.
 
 ### 📝 Documentation, Security & SEO Audit
 
-- `docs/SECURITY.md` and `docs/ARCHITECTURE.md` match implementation across CSP, `SvgSamplePreview` sanitization, `LottieCLIStrategy` pre-`setContent` interception, and pixel-buffer worker transfer; `README.md`, `layout.tsx`, `SeoFallback.tsx`, `package.json`, `mcp.json`, and `docs/ANALYTICS.md` require no changes.
+- `docs/SECURITY.md` and `docs/ARCHITECTURE.md` match the post-`e1af9cb` implementation across nonce CSP, `SvgSamplePreview` static-sample boundary, `LottieCLIStrategy` pre-`setContent` interception, and `CapturedFrame` pixel-buffer worker transfer; `README.md`, `layout.tsx`, `SeoFallback.tsx`, `package.json`, `mcp.json`, and `docs/ANALYTICS.md` require no changes.
 
 ### 🔍 Findings
 
-- `🟡 Recommendation` (Addressed): Added post-`CSS_URL_CALL_RE` residual `url(` and `image-set(` / `src(` checks in `SvgSamplePreview.tsx`.
-- `💡 Suggestion` (Addressed): Checked off parent `Subagent Spec Review & Kickoff Preparation` task in this spec.
+- `🟡 Recommendation` (Addressed): Synced stale Objective / Task List / Verification Plan wording in this spec after `e1af9cb` removed the bespoke `SvgSamplePreview` sanitizer and redundant E2E test.
+- `💡 Suggestion`: Optional `instanceof ArrayBuffer` check alongside `byteOffset === 0` in `LottieEngine.capture()` / `renderer.ts` for synthetic `SharedArrayBuffer`-backed `ImageData` environments.
 
 ### 🚦 Verdict
 
@@ -121,12 +122,12 @@ _Reviewed by: Staff Full-Stack & WebCodecs Engineer (`dfeb8b12-0d50-4fe7-81e0-1e
 
 ## 🛡️ Subagent Security Review
 
-_Reviewed by: External CLI & Core Security Auditor (`d97e0592-fe7e-483a-9658-14ac4d9469eb`) + External Web Studio Security Auditor (`f6ac3c60-4bad-434a-b265-6f842155c8fe`)_
+_Reviewed by: External CLI & Core Security Auditor (`d97e0592-fe7e-483a-9658-14ac4d9469eb`) + External Web Studio Security Auditor (initial: `f6ac3c60-4bad-434a-b265-6f842155c8fe`; post-`e1af9cb` refactor: `fa5cbd15-e02b-45dd-8ea4-3eadcf9c77c7`)_
 
 ### 🧭 Trust Boundary & Surface Assessment
 
-- **CLI / MCP / Core**: `LottieCLIStrategy.setupPage()` registers `page.on('request', ...)` and `page.setRequestInterception(true)` before `page.setContent(...)`, enforces strict `<meta>` CSP, and validates `lottie-json` locally. `getInputByteLength` preserves exact UTF-8 surrogate-pair parity without allocating temporary buffers. `LottieInputProvider` and `tgsCache` enforce `maxPayloadBytes` / `maxCompressed` before cache hits and never share mutable ASTs. `assertValidPixelBufferFrame()` enforces positive integer dimensions, intrinsic `ArrayBuffer` checks, and `width * height * 4` byte lengths.
-- **Web Studio**: `SvgRenderer` isolates untrusted SVGs inside `<iframe sandbox="allow-scripts">` with a standalone `<meta>` CSP (`script-src 'nonce-<128-bit>'`, `connect-src 'none'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`), revokes `blob:` URLs on unmount/re-mount/`dispose()`, and validates `ImageBitmap`/`ArrayBuffer` transfers. `SvgSamplePreview` sanitizes static samples via `DOMParser` + `document.importNode` without `dangerouslySetInnerHTML`. `encoding.worker.ts` validates `ADD_FRAME_PIXELS`/`PREPARE_HOLD_PIXELS` payloads and cleans up `{ alpha: true }` scratch canvases. `docs/SECURITY.md` matches all verified controls.
+- **CLI / MCP / Core (`d97e0592-fe7e-483a-9658-14ac4d9469eb`)**: `LottieCLIStrategy.setupPage()` registers `page.on('request', ...)` and `page.setRequestInterception(true)` before `page.setContent(...)`, enforces strict `<meta>` CSP (`base-uri 'none'; form-action 'none';`), and validates `lottie-json` locally. `getInputByteLength` preserves exact UTF-8 surrogate-pair parity without allocating temporary buffers. `LottieInputProvider` and `tgsCache` enforce `maxPayloadBytes` / `maxCompressed` before cache hits and never share mutable ASTs. `assertValidPixelBufferFrame()` enforces positive integer dimensions, intrinsic `ArrayBuffer.prototype.byteLength` getter checks, and `width * height * 4` byte lengths.
+- **Web Studio (`fa5cbd15-e02b-45dd-8ea4-3eadcf9c77c7`)**: `SvgRenderer` isolates untrusted SVGs inside `<iframe sandbox="allow-scripts">` with a standalone `<meta>` CSP (`script-src 'nonce-<128-bit>'`, `connect-src 'none'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`), revokes `blob:` URLs on unmount/re-mount/`dispose()`, and validates `ImageBitmap`/`ArrayBuffer` transfers. Repo-wide inspection confirmed `SvgSamplePreview` is reachable solely via `SampleCard` (`LandingView` / `SampleModal`) over bundled static `SAMPLES` (`RendererMonitor` routes all user uploads to `SvgRenderer`). `encoding.worker.ts` and `MainThreadEncodingSession` validate `ADD_FRAME_PIXELS`/`PREPARE_HOLD_PIXELS` payloads and clean up `{ alpha: true }` scratch canvases. `docs/SECURITY.md` matches all verified controls 100%.
 
 ### 🔍 Security Findings
 
@@ -134,20 +135,20 @@ _Reviewed by: External CLI & Core Security Auditor (`d97e0592-fe7e-483a-9658-14a
   - `🔴 Critical / High`: None.
   - `🟠 Medium`: None.
   - `🟡 Low / Hardening`:
-    1. `LottieCLIStrategy.setupPage()` now validates `lottie-json` via `parseAndValidateLottie()` locally (`base-uri 'none'; form-action 'none';` also added to CSP).
-    2. `Number.isFinite(maxPayloadBytes)` guarded in `LottieInputProvider.ts` and `lottieContainer.ts`, and intrinsic `ArrayBuffer.prototype.byteLength` getter + safe-integer check added in `assertValidPixelBufferFrame()`.
+    1. `LottieCLIStrategy.setupPage()` validates `lottie-json` via `parseAndValidateLottie()` locally and enforces `base-uri 'none'; form-action 'none';`.
+    2. `Number.isFinite(maxPayloadBytes)` guarded in `LottieInputProvider.ts` and `lottieContainer.ts`, and intrinsic `ArrayBuffer.prototype.byteLength` getter + safe-integer check enforced in `assertValidPixelBufferFrame()`.
     3. Pre-existing `LottieInputProvider` `slots` overrides (`c.sid` / `t.d.sid`) and `cachedLottieSummary` shallow-object freeze noted as follow-up hardening outside PR scope.
-- **Web Studio (`f6ac3c60-4bad-434a-b265-6f842155c8fe`)**:
+- **Web Studio (`fa5cbd15-e02b-45dd-8ea4-3eadcf9c77c7`)**:
   - `🔴 Critical / High`: None.
   - `🟠 Medium`: None.
-  - `🟡 Low / Hardening`:
-    1. `SvgSamplePreview.tsx` CSS comment-splitting (`"/*"`), `url("...")` quote/paren regex, `image-set(` / `src(`, and custom XLink namespace prefix (`xmlns:xl` -> `attr.localName` + `namespaceURI`) edge cases resolved and covered in `SampleCard.test.tsx`.
-    2. `LottieSamplePreview.tsx` `maxPayloadBytes` parity and `encoding.worker.ts` top-level `event.data` shape guard applied.
-    3. Sandboxed `renderer.ts` `svgContainer.innerHTML` HTML foreign-content `<meta http-equiv="refresh">` breakout inside the `null`-origin iframe noted as follow-up defense-in-depth (parent origin unaffected by `sandbox="allow-scripts"`).
+  - `🟡 Low / Hardening` (Follow-up notes only):
+    1. `LottieEngine.capture()` relies on `useRenderer`'s `captureValidatedFrame()` (`assertValidPixelBufferFrame`) for target-dimension parity; duplicating `targetWidth`/`targetHeight` & `Number.isInteger` assertions inside `LottieEngine.capture()` would add engine-level parity with `SvgEngine` for future non-`useRenderer` callers.
+    2. `SvgSamplePreview` relies on static-sample caller discipline (`SAMPLES` only); a branded/nominal `SamplePreset` type or allowlist could enforce that at compile/runtime in future work.
 
 ### 🚦 Security Verdict
 
-- `🟡 Approved with Hardening` (both CLI/Core and Web Studio auditors; zero `🔴 Critical / High` or `🟠 Medium` findings, and scoped `🟡 Low` hardening items applied and verified).
+- **CLI / MCP / Core (`d97e0592-fe7e-483a-9658-14ac4d9469eb`)**: `🟡 Approved with Hardening` (all scoped `🟡 Low` hardening applied)
+- **Web Studio (`fa5cbd15-e02b-45dd-8ea4-3eadcf9c77c7`)**: `🟢 Approved`
 
 ## 📝 Change Log
 
