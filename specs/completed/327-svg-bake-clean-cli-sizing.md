@@ -1,7 +1,7 @@
 # Spec: 327 - Improve Bake & Clean SVG Fidelity, CLI SVG Sizing, and CSS Duration Parsing
 
 **GitHub Issue**: [#327](https://github.com/GehDoc/svg-to-video/issues/327)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -90,7 +90,7 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs/SVG Renderer Reviewe
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
   - [x] Create initial PR on GitHub and obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
 - [x] **Shared CSS & Duration Analysis Hardening**
@@ -119,7 +119,7 @@ _Reviewed by: Staff Full-Stack Architect & Senior WebCodecs/SVG Renderer Reviewe
   - [x] CSS hygiene verified (zero `!important`, semantic variables from `index.scss`)
   - [x] UI stability & motion verified (no layout shifting, non-blocking warning, no hover transforms)
   - [x] Verification tests passing cleanly
-- [ ] **Subagent PR & Security Reviews and Review Handover**
+- [x] **Subagent PR & Security Reviews and Review Handover**
   - [x] Complete independent subagent PR review below (`git diff main`)
   - [x] Complete independent adversarial security review(s) below (split CLI/Core and Web Studio auditors)
   - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
@@ -197,3 +197,4 @@ _Reviewed by: External Adversarial Security Auditors — CLI/Core (`84ff9236-f4c
 - _2026-12-18: Resolved 4 subagent review blockers (targeted SVG2 `animVal` dispatch, `<animateMotion>` origin/CTM guards, `var()` expansion caps, self-contained font-face helper) and adopted recommendations._
 - _2026-12-20: Implemented all fixes, per-feature failing-on-main animation tests (`web/tests/svg-fidelity.spec.ts`, `tests/cli.spec.ts`), docs updates, and resolved all PR & adversarial security review findings._
 - _2026-12-20: Addressed PR #332 review refactors: moved pure CSS helpers to `shared/cssUtils.ts`, extracted `rendererHelpers.ts` and `scriptBuilder.ts`, migrated new PR SVG test inputs to `tests/fixtures/` (`#333` opened for legacy tests, `#334` opened for AST parser evaluation), kept `captureMethod: 'high-fidelity'` default, and re-verified (`57a89b10-cbe0-4957-a22e-bad25564ed9a` → `🟢 Ready for Human Review`)._
+- _2026-12-20: Approved by human reviewer; bumped version to `0.49.8` and archived spec to `specs/completed/`._
