@@ -14,7 +14,11 @@ import {
 } from '@shared/dimensionUtils';
 import { getMimeTypeById } from '../utils/discoverFormats';
 import { getMaxInputBytesForProvider } from '../utils/inputFiles';
-import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
+import {
+  clearLottieValidationCache,
+  inputFormatRegistry,
+  type InputSource,
+} from '@shared/inputFormats';
 import { detectUnsupportedWebSmilAttributes } from '@shared/analyzeSvgAnimation';
 import type { SamplePreset } from '../utils/samples';
 import { useDiscoveredFormats } from '../hooks/useDiscoveredFormats';
@@ -211,6 +215,7 @@ export const Studio = () => {
         cancel();
       }
       clearError();
+      clearLottieValidationCache();
       resetStudio();
     },
     [state.isRendering, cancel, clearError, resetStudio]

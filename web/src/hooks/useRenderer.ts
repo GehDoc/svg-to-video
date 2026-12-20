@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import type { AnimationRendererHandle } from '../types/renderer';
+import type { AnimationRendererHandle, CapturedFrame } from '../types/renderer';
+import { assertValidPixelBufferFrame } from '@shared/canvasCompositing';
 import { formatRegistry } from '../utils/encoders/Registry';
 import { formatAlphaUnsupportedError } from '../utils/encoders/types';
 import { registerFormats } from '../utils/discoverFormats';
@@ -237,6 +238,84 @@ export const useRenderer = (
           }
         };
 
+        const captureCurrentFrame = async (
+          frameIndex: number
+        ): Promise<CapturedFrame> => {
+          const renderer = rendererRef.current!;
+          const captured: CapturedFrame = renderer.captureFrame
+            ? await renderer.captureFrame(
+                settings.captureMethod,
+                settings.isTransparent
+              )
+            : {
+                kind: 'bitmap',
+                bitmap: await renderer.capture(
+                  settings.captureMethod,
+                  settings.isTransparent
+                ),
+              };
+          if (captured.kind === 'bitmap') {
+            try {
+              assertNonEmptyBitmap(captured.bitmap, frameIndex);
+            } catch (err) {
+              try {
+                captured.bitmap.close();
+              } catch {
+                /* ignored */
+              }
+              throw err;
+            }
+          } else {
+            assertValidPixelBufferFrame(
+              captured.width,
+              captured.height,
+              captured.buffer,
+              width,
+              height
+            );
+          }
+          return captured;
+        };
+
+        const sendCapturedFrame = async (
+          captured: CapturedFrame,
+          frameIndex: number,
+          encodeFn: {
+            onBitmap: (bitmap: ImageBitmap) => Promise<void>;
+            onPixels: (
+              frameWidth: number,
+              frameHeight: number,
+              buffer: ArrayBuffer
+            ) => Promise<void>;
+          }
+        ): Promise<boolean> => {
+          if (captured.kind === 'bitmap') {
+            try {
+              if (cancelRef.current) {
+                handleCancellation();
+                return false;
+              }
+              tracker.setStage('encode', frameIndex);
+              await encodeFn.onBitmap(captured.bitmap);
+            } finally {
+              captured.bitmap.close();
+            }
+            return true;
+          }
+
+          if (cancelRef.current) {
+            handleCancellation();
+            return false;
+          }
+          tracker.setStage('encode', frameIndex);
+          await encodeFn.onPixels(
+            captured.width,
+            captured.height,
+            captured.buffer
+          );
+          return true;
+        };
+
         // 1. Animation Loop
         for (let frame = 1; frame <= totalAnimationFrames; frame++) {
           if (cancelRef.current) {
@@ -248,21 +327,14 @@ export const useRenderer = (
           tracker.setStage('seek', frame);
           await rendererRef.current.seek(timeMs);
           tracker.setStage('capture', frame);
-          const bitmap = await rendererRef.current.capture(
-            settings.captureMethod,
-            settings.isTransparent
-          );
-          try {
-            if (cancelRef.current) {
-              handleCancellation();
-              return;
-            }
-
-            assertNonEmptyBitmap(bitmap, frame);
-            tracker.setStage('encode', frame);
-            await session.addFrame(bitmap, timeMs, frameDuration);
-          } finally {
-            bitmap.close();
+          const captured = await captureCurrentFrame(frame);
+          const continued = await sendCapturedFrame(captured, frame, {
+            onBitmap: (bmp) => session!.addFrame(bmp, timeMs, frameDuration),
+            onPixels: (w, h, buf) =>
+              session!.addFramePixels(w, h, buf, timeMs, frameDuration),
+          });
+          if (!continued) {
+            return;
           }
 
           const elapsedTime = (performance.now() - startTime) / 1000;
@@ -288,22 +360,17 @@ export const useRenderer = (
           tracker.setStage('seek', holdFrameMarker);
           await rendererRef.current.seek(settings.duration * 1000);
           tracker.setStage('capture', holdFrameMarker);
-          const finalBitmap = await rendererRef.current.capture(
-            settings.captureMethod,
-            settings.isTransparent
-          );
-
-          try {
-            if (cancelRef.current) {
-              handleCancellation();
-              return;
+          const finalCaptured = await captureCurrentFrame(holdFrameMarker);
+          const continued = await sendCapturedFrame(
+            finalCaptured,
+            holdFrameMarker,
+            {
+              onBitmap: (bmp) => session!.prepareHold(bmp),
+              onPixels: (w, h, buf) => session!.prepareHoldPixels(w, h, buf),
             }
-
-            assertNonEmptyBitmap(finalBitmap, holdFrameMarker);
-            tracker.setStage('encode', holdFrameMarker);
-            await session.prepareHold(finalBitmap);
-          } finally {
-            finalBitmap.close();
+          );
+          if (!continued) {
+            return;
           }
 
           for (let frame = 1; frame <= totalHoldFrames; frame++) {

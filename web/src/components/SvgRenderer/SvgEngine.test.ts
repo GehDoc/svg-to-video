@@ -665,6 +665,142 @@ describe('SvgEngine', () => {
 
     unmount();
   });
+
+  test('mounts renderer via per-mount nonce CSP without unsafe-inline and revokes blob URL on unmount/dispose', async () => {
+    const createdBlobs: Array<{ type: string; text: string; url: string }> = [];
+    let blobSeq = 0;
+    URL.createObjectURL = vi.fn((blob: Blob | MediaSource) => {
+      const url = `blob:mock-${++blobSeq}`;
+      if (blob instanceof Blob) {
+        void blob.text().then((text) => {
+          createdBlobs.push({ type: blob.type, text, url });
+        });
+      }
+      return url;
+    });
+
+    const engine = new SvgEngine(5000);
+    const { iframe } = createMockIframe();
+    const unmount = engine.mountIframe(iframe);
+
+    await vi.waitFor(() => {
+      expect(createdBlobs).toHaveLength(1);
+    });
+
+    const htmlEntry = createdBlobs[0];
+    expect(htmlEntry.type).toBe('text/html');
+    expect(htmlEntry.text).toContain('http-equiv="Content-Security-Policy"');
+    expect(htmlEntry.text).not.toContain("script-src 'unsafe-inline'");
+    expect(htmlEntry.text).not.toContain('RENDERER_NONCE_PLACEHOLDER');
+    expect(htmlEntry.text).not.toContain('RENDERER_SCRIPT_PLACEHOLDER');
+    const cspNonceMatch = htmlEntry.text.match(
+      /script-src 'nonce-([a-z0-9]+)'/
+    );
+    expect(cspNonceMatch).not.toBeNull();
+    const nonce = cspNonceMatch![1];
+    expect(htmlEntry.text).toContain(`<script nonce="${nonce}">`);
+    expect(htmlEntry.text).toContain("'use strict';");
+    expect(iframe.src).toBe(htmlEntry.url);
+
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(htmlEntry.url);
+
+    // Re-mount and dispose revokes the new blob URL with a fresh nonce
+    const { iframe: iframe2 } = createMockIframe();
+    engine.mountIframe(iframe2);
+    await vi.waitFor(() => {
+      expect(createdBlobs).toHaveLength(2);
+    });
+    const nonce2 = createdBlobs[1].text.match(
+      /script-src 'nonce-([a-z0-9]+)'/
+    )?.[1];
+    expect(nonce2).toBeTruthy();
+    expect(nonce2).not.toBe(nonce);
+    engine.dispose();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(createdBlobs[1].url);
+  });
+
+  test('captureFrame latches preferPixelTransfer immediately when CAPTURE_RESULT_PIXELS arrives and avoids createImageBitmap', async () => {
+    const createBitmapSpy = vi.fn();
+    vi.stubGlobal('createImageBitmap', createBitmapSpy);
+
+    const engine = new SvgEngine(5000);
+    const { iframe, contentWindow } = createMockIframe();
+    const unmount = engine.mountIframe(iframe);
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'SCRIPT_LOADED' },
+        origin: 'null',
+        source: contentWindow,
+      })
+    );
+
+    const demoSvg = fs.readFileSync(
+      path.resolve(__dirname, '../../../../tests/fixtures/demo-fixture.svg'),
+      'utf8'
+    );
+
+    const capturePayloads: Array<{ forcePixels?: boolean }> = [];
+    vi.mocked(contentWindow.postMessage).mockImplementation((msg: unknown) => {
+      const m = msg as {
+        type: string;
+        requestId?: number;
+        payload?: { forcePixels?: boolean };
+      };
+      if (m.type === 'LOAD_SOURCE') {
+        queueMicrotask(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: { type: 'READY', requestId: m.requestId },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      } else if (m.type === 'CAPTURE') {
+        capturePayloads.push(m.payload ?? {});
+        queueMicrotask(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: {
+                type: 'CAPTURE_RESULT_PIXELS',
+                requestId: m.requestId,
+                payload: {
+                  width: 100,
+                  height: 100,
+                  buffer: new ArrayBuffer(100 * 100 * 4),
+                },
+              },
+              origin: 'null',
+              source: contentWindow,
+            })
+          );
+        });
+      }
+    });
+
+    await engine.loadSource({ formatId: 'svg', data: demoSvg }, 100, 100);
+
+    const frame1 = await engine.captureFrame('high-fidelity', true);
+    expect(frame1.kind).toBe('pixels');
+    if (frame1.kind === 'pixels') {
+      expect(frame1.width).toBe(100);
+      expect(frame1.height).toBe(100);
+      expect(frame1.buffer.byteLength).toBe(40000);
+    }
+    expect(createBitmapSpy).not.toHaveBeenCalled();
+
+    const frame2 = await engine.captureFrame('high-fidelity', true);
+    expect(frame2.kind).toBe('pixels');
+    expect(capturePayloads).toEqual([
+      { method: 'high-fidelity', transparent: true, forcePixels: false },
+      { method: 'high-fidelity', transparent: true, forcePixels: true },
+    ]);
+
+    unmount();
+    engine.dispose();
+  });
 });
 
 describe('getRendererScript resilience', () => {

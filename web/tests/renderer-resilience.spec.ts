@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import {
   ensureOutputDir,
@@ -123,13 +125,22 @@ test.describe('SVG Renderer Resilience', () => {
       } else if (window.location.protocol === 'blob:') {
         // Return a non-Transferable stub from createImageBitmap inside the iframe so
         // window.parent.postMessage(..., [bitmap]) genuinely throws DataCloneError.
+        let iframeBitmapCalls = 0;
+        Object.defineProperty(window, '__iframeBitmapCalls', {
+          configurable: true,
+          get: () => iframeBitmapCalls,
+        });
         Object.defineProperty(window, 'createImageBitmap', {
           configurable: true,
-          value: async () => ({
-            width: 200,
-            height: 100,
-            close: () => {},
-          }),
+          value: async () => {
+            iframeBitmapCalls += 1;
+            window.parent.postMessage({ type: '__PROBE_BITMAP_CALL' }, '*');
+            return {
+              width: 200,
+              height: 100,
+              close: () => {},
+            };
+          },
         });
       }
     });
@@ -166,6 +177,10 @@ test.describe('SVG Renderer Resilience', () => {
     );
     expect(capturedTypes).toContain('CAPTURE_RESULT_PIXELS');
     expect(capturedTypes).not.toContain('CAPTURE_RESULT');
+    // preferPixelTransfer latches after frame 1's DataCloneError so frames 2..5 skip createImageBitmap
+    expect(
+      capturedTypes.filter((t) => t === '__PROBE_BITMAP_CALL')
+    ).toHaveLength(1);
 
     const downloadPromise = page.waitForEvent('download');
     await successCard
@@ -350,5 +365,61 @@ test.describe('SVG Renderer Resilience', () => {
 
     const star3 = getPixelRGBA(startFrame, 100, 300);
     expect(star3.r).toBeLessThan(220);
+  });
+
+  test('enforces standalone meta CSP inside blob SVG renderer iframe (blocks inline scripts and unsafe SVG vectors)', async ({
+    page,
+  }) => {
+    const unsafeFixturePath = path.resolve(
+      process.cwd(),
+      '../tests/fixtures/sample-preview-unsafe.svg'
+    );
+    const unsafeSvgBuffer = fs.readFileSync(unsafeFixturePath);
+
+    const cspViolations: string[] = [];
+    page.on('console', (msg) => {
+      if (
+        msg.type() === 'error' &&
+        msg.text().includes('Content Security Policy')
+      ) {
+        cspViolations.push(msg.text());
+      }
+    });
+
+    await gotoIsolated(page);
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+    await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
+
+    await page.setInputFiles('input[type="file"]', {
+      name: 'unsafe.svg',
+      mimeType: 'image/svg+xml',
+      buffer: unsafeSvgBuffer,
+    });
+
+    const monitorIframe = page.locator('iframe.monitor-surface');
+    await expect(monitorIframe).toBeVisible({ timeout: SUCCESS_TIMEOUT });
+
+    const frame = page.frameLocator('iframe.monitor-surface');
+    await expect(frame.locator('#svg-container svg')).toBeVisible({
+      timeout: SUCCESS_TIMEOUT,
+    });
+
+    // Standalone meta CSP is present inside iframe with per-mount nonce and no 'unsafe-inline'
+    const iframeCsp = await frame
+      .locator('meta[http-equiv="Content-Security-Policy"]')
+      .getAttribute('content');
+    expect(iframeCsp).toContain("default-src 'none'");
+    expect(iframeCsp).toMatch(/script-src 'nonce-[a-z0-9]+'/);
+    expect(iframeCsp).not.toContain("script-src 'unsafe-inline'");
+
+    // Inline onload / script flags inside the iframe must never execute
+    const xssRan = await frame.locator('body').evaluate(() => {
+      const w = window as unknown as Record<string, unknown>;
+      return Boolean(w.__xss || w.__xssScript || w.__xssHtml || w.__xssSmil);
+    });
+    expect(xssRan).toBe(false);
+    expect(cspViolations.length).toBeGreaterThan(0);
   });
 });

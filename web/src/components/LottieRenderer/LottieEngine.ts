@@ -6,6 +6,7 @@ import {
 } from '@shared/dimensionUtils';
 import {
   inputFormatRegistry,
+  parseAndValidateLottie,
   resolveLottieJsonData,
   type InputSource,
 } from '@shared/inputFormats';
@@ -100,19 +101,21 @@ export class LottieEngine implements AnimationRendererHandle {
       return Promise.reject(error);
     }
 
+    let initialAnimationData: ParsedLottieMeta | null = null;
     let rawJson: string;
     try {
       rawJson = resolveLottieJsonData(source);
       if (source.formatId === 'lottie-json') {
         const lottieValidator = inputFormatRegistry.get('lottie-json');
-        const validation = lottieValidator?.validate(rawJson, {
+        const { parsed, result } = parseAndValidateLottie(rawJson, {
           maxPayloadBytes: lottieValidator
             ? getMaxInputBytesForProvider(lottieValidator)
             : undefined,
         });
-        if (validation && !validation.valid) {
-          throw new Error(validation.reason || 'Invalid Lottie JSON.');
+        if (!result.valid || !parsed) {
+          throw new Error(result.reason || 'Invalid Lottie JSON.');
         }
+        initialAnimationData = parsed as unknown as ParsedLottieMeta;
       }
     } catch (error) {
       return Promise.reject(
@@ -169,8 +172,10 @@ export class LottieEngine implements AnimationRendererHandle {
         return;
       }
 
-      // Parse a fresh object per load because lottie-web mutates animationData in place
-      const animationData = JSON.parse(rawJson) as ParsedLottieMeta;
+      // Use a fresh unshared object per load because lottie-web mutates animationData in place
+      const animationData =
+        initialAnimationData ?? (JSON.parse(rawJson) as ParsedLottieMeta);
+      initialAnimationData = null;
       const totalFrames = Math.max(0, animationData.op - animationData.ip);
       this.meta = {
         fr: animationData.fr,

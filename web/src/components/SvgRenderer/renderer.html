@@ -2,8 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'nonce-RENDERER_NONCE_PLACEHOLDER'; style-src 'unsafe-inline'; img-src blob: data:; font-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';"
+    />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2" />
     <style>
       body,
       html {
@@ -34,7 +37,7 @@
   <body>
     <div id="svg-container"></div>
     <canvas id="capture-canvas"></canvas>
-    <script type="module">
+    <script nonce="RENDERER_NONCE_PLACEHOLDER">
       // RENDERER_SCRIPT_PLACEHOLDER
     </script>
   </body>

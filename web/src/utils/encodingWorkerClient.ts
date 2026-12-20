@@ -1,4 +1,8 @@
-import { compositeFrame } from '@shared/canvasCompositing';
+import {
+  compositeFrame,
+  compositePixelBuffer,
+  type PixelBufferScratchSurface,
+} from '@shared/canvasCompositing';
 import { registerFormats } from './discoverFormats';
 import { formatRegistry } from './encoders/Registry';
 import {
@@ -19,7 +23,19 @@ export interface EncodingSession {
     timeMs: number,
     durationMs: number
   ): Promise<void>;
+  addFramePixels(
+    width: number,
+    height: number,
+    buffer: ArrayBuffer,
+    timeMs: number,
+    durationMs: number
+  ): Promise<void>;
   prepareHold(bitmap: ImageBitmap): Promise<void>;
+  prepareHoldPixels(
+    width: number,
+    height: number,
+    buffer: ArrayBuffer
+  ): Promise<void>;
   addHoldFrame(timeMs: number, durationMs: number): Promise<void>;
   finalize(): Promise<Blob>;
   cancel(): void;
@@ -136,11 +152,45 @@ export class WorkerEncodingSession implements EncodingSession {
     );
   }
 
+  async addFramePixels(
+    width: number,
+    height: number,
+    buffer: ArrayBuffer,
+    timeMs: number,
+    durationMs: number
+  ): Promise<void> {
+    await this.sendRequest(
+      (id) => ({
+        id,
+        type: 'ADD_FRAME_PIXELS',
+        width,
+        height,
+        buffer,
+        timeMs,
+        durationMs,
+      }),
+      'FRAME_OK',
+      [buffer]
+    );
+  }
+
   async prepareHold(bitmap: ImageBitmap): Promise<void> {
     await this.sendRequest(
       (id) => ({ id, type: 'PREPARE_HOLD', bitmap }),
       'HOLD_READY',
       [bitmap]
+    );
+  }
+
+  async prepareHoldPixels(
+    width: number,
+    height: number,
+    buffer: ArrayBuffer
+  ): Promise<void> {
+    await this.sendRequest(
+      (id) => ({ id, type: 'PREPARE_HOLD_PIXELS', width, height, buffer }),
+      'HOLD_READY',
+      [buffer]
     );
   }
 
@@ -242,8 +292,30 @@ export class MainThreadEncodingSession implements EncodingSession {
   private encoder: VideoEncoder | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
+  private scratchSurface: PixelBufferScratchSurface | null = null;
   private backgroundColor: string | undefined;
   private disposed = false;
+
+  private ensureScratchSurface(
+    width: number,
+    height: number
+  ): PixelBufferScratchSurface {
+    if (this.scratchSurface) {
+      return this.scratchSurface;
+    }
+    const scratchCanvas = document.createElement('canvas');
+    scratchCanvas.width = width;
+    scratchCanvas.height = height;
+    // Always keep alpha=true on scratch so putImageData preserves transparency before compositing
+    const scratchCtx = scratchCanvas.getContext('2d', { alpha: true });
+    if (!scratchCtx) {
+      scratchCanvas.width = 0;
+      scratchCanvas.height = 0;
+      throw new Error('Could not get scratch 2D context');
+    }
+    this.scratchSurface = { canvas: scratchCanvas, ctx: scratchCtx };
+    return this.scratchSurface;
+  }
 
   get needsColorKeying(): boolean {
     return this.encoder?.needsColorKeying ?? false;
@@ -320,6 +392,32 @@ export class MainThreadEncodingSession implements EncodingSession {
     await this.encoder.addFrame(timeMs, durationMs);
   }
 
+  async addFramePixels(
+    width: number,
+    height: number,
+    buffer: ArrayBuffer,
+    timeMs: number,
+    durationMs: number
+  ): Promise<void> {
+    if (this.disposed || !this.encoder || !this.ctx || !this.canvas) {
+      throw new Error('Encoding session is not active');
+    }
+
+    compositePixelBuffer(
+      this.ctx,
+      width,
+      height,
+      buffer,
+      this.canvas.width,
+      this.canvas.height,
+      () => this.ensureScratchSurface(width, height),
+      this.backgroundColor,
+      this.encoder.needsColorKeying
+    );
+
+    await this.encoder.addFrame(timeMs, durationMs);
+  }
+
   async prepareHold(bitmap: ImageBitmap): Promise<void> {
     if (this.disposed || !this.encoder || !this.ctx || !this.canvas) {
       throw new Error('Encoding session is not active');
@@ -330,6 +428,28 @@ export class MainThreadEncodingSession implements EncodingSession {
       bitmap,
       this.canvas.width,
       this.canvas.height,
+      this.backgroundColor,
+      this.encoder.needsColorKeying
+    );
+  }
+
+  async prepareHoldPixels(
+    width: number,
+    height: number,
+    buffer: ArrayBuffer
+  ): Promise<void> {
+    if (this.disposed || !this.encoder || !this.ctx || !this.canvas) {
+      throw new Error('Encoding session is not active');
+    }
+
+    compositePixelBuffer(
+      this.ctx,
+      width,
+      height,
+      buffer,
+      this.canvas.width,
+      this.canvas.height,
+      () => this.ensureScratchSurface(width, height),
       this.backgroundColor,
       this.encoder.needsColorKeying
     );
@@ -372,9 +492,14 @@ export class MainThreadEncodingSession implements EncodingSession {
       this.canvas.width = 0;
       this.canvas.height = 0;
     }
+    if (this.scratchSurface) {
+      this.scratchSurface.canvas.width = 0;
+      this.scratchSurface.canvas.height = 0;
+    }
     this.encoder = null;
     this.canvas = null;
     this.ctx = null;
+    this.scratchSurface = null;
     this.backgroundColor = undefined;
   }
 }

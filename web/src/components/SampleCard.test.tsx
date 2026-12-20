@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   render,
   screen,
@@ -36,7 +38,7 @@ const mockSample: SamplePreset = {
   fps: 30,
   isTransparent: true,
   formatId: 'svg',
-  data: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" /></svg>',
+  data: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" /></svg>',
 };
 
 test('SampleCard renders sample name, format tag, description, and preview', () => {
@@ -183,4 +185,72 @@ test('SampleCard pauses Lottie on mount at frame 0, resumes via play() on hover,
   } finally {
     getContextSpy.mockRestore();
   }
+});
+
+test('SampleCard sanitizes unsafe SVG markup without using dangerouslySetInnerHTML while preserving safe gradients and shapes', () => {
+  const unsafeFixture = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../../../tests/fixtures/sample-preview-unsafe.svg'
+    ),
+    'utf8'
+  );
+  render(
+    <SampleCard
+      sample={{
+        ...mockSample,
+        id: 'unsafe-fixture',
+        data: unsafeFixture,
+      }}
+    />
+  );
+
+  const preview = document.querySelector('.sample-preview-svg');
+  expect(preview).toBeInTheDocument();
+  const svg = preview?.querySelector('svg');
+  expect(svg).toBeInTheDocument();
+  expect(svg).not.toHaveAttribute('onload');
+
+  // Unsafe elements and attributes are stripped
+  expect(preview?.querySelector('script')).toBeNull();
+  expect(preview?.querySelector('foreignObject')).toBeNull();
+  expect(preview?.querySelector('iframe')).toBeNull();
+  expect(preview?.querySelector('#badUse')).not.toHaveAttribute('href');
+  expect(preview?.querySelector('#badCustomXlink')).not.toHaveAttribute(
+    'xl:href'
+  );
+  expect(preview?.querySelector('#badSvgData')).not.toHaveAttribute('href');
+  expect(preview?.querySelector('animate[attributeName="href"]')).toBeNull();
+  expect(preview?.querySelector('set[attributeName="onbegin"]')).toBeNull();
+  expect(preview?.querySelector('#smilTarget')).not.toHaveAttribute('fill');
+
+  // Safe vector elements, local #fragment refs, and safe SMIL attributes remain intact
+  const circle = preview?.querySelector('circle.safe-circle');
+  expect(circle).toBeInTheDocument();
+  expect(circle).toHaveAttribute('fill', 'url(#safeGrad)');
+  expect(circle).not.toHaveAttribute('onclick');
+  expect(circle).not.toHaveAttribute('style');
+  expect(preview?.querySelector('#safeUse')).toHaveAttribute(
+    'href',
+    '#safeShape'
+  );
+  expect(
+    preview?.querySelector('animate[attributeName="opacity"]')
+  ).toBeInTheDocument();
+  const styles = Array.from(preview?.querySelectorAll('style') ?? []);
+  expect(styles.some((s) => (s.textContent ?? '').includes('@import'))).toBe(
+    false
+  );
+  expect(
+    styles.some((s) => (s.textContent ?? '').includes('comment-bypass'))
+  ).toBe(false);
+  expect(styles.some((s) => (s.textContent ?? '').includes('a)b.png'))).toBe(
+    false
+  );
+  expect(styles.some((s) => (s.textContent ?? '').includes('image-set'))).toBe(
+    false
+  );
+  expect(
+    styles.some((s) => (s.textContent ?? '').includes('.safe-circle'))
+  ).toBe(true);
 });

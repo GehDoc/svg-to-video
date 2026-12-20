@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import fs from 'node:fs';
+import path from 'node:path';
 import { createRef } from 'react';
 import { render, act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -375,6 +377,49 @@ describe('LottieRenderer', () => {
     );
     expect(z1.close).toHaveBeenCalledTimes(1);
     expect(z2.close).toHaveBeenCalledTimes(1);
+
+    unmount();
+  });
+
+  test('parses lottie-json once per loadSource without double-parsing and keeps animationData unshared across loads', async () => {
+    const warningsFixture = fs.readFileSync(
+      path.resolve(
+        __dirname,
+        '../../../../tests/fixtures/lottie-warnings.json'
+      ),
+      'utf8'
+    );
+    const parseSpy = vi.spyOn(JSON, 'parse');
+    const ref = createRef<AnimationRendererHandle>();
+
+    const { unmount } = render(<LottieRenderer ref={ref} />);
+    await act(async () => {
+      await ref.current!.loadSource(
+        { formatId: 'lottie-json', data: warningsFixture },
+        200,
+        200
+      );
+    });
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    const firstAnimData = (
+      vi.mocked(lottie.loadAnimation).mock.calls[0]?.[0] as
+        { animationData?: unknown } | undefined
+    )?.animationData;
+
+    await act(async () => {
+      await ref.current!.loadSource(
+        { formatId: 'lottie-json', data: warningsFixture },
+        250,
+        250
+      );
+    });
+    expect(parseSpy).toHaveBeenCalledTimes(2);
+    const secondAnimData = (
+      vi.mocked(lottie.loadAnimation).mock.calls[1]?.[0] as
+        { animationData?: unknown } | undefined
+    )?.animationData;
+    expect(firstAnimData).toBeDefined();
+    expect(firstAnimData).not.toBe(secondAnimData);
 
     unmount();
   });
