@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xl="http://www.w3.org/1999/xlink" viewBox="0 0 120 120" width="120" height="120" onload="window.__xss=1">
+  <defs>
+    <linearGradient id="safeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#6366f1" />
+    </linearGradient>
+    <g id="safeShape">
+      <rect x="10" y="10" width="20" height="20" fill="#22c55e" />
+    </g>
+  </defs>
+  <style>
+    @import url("https://evil.test/steal.css");
+    .bad { background: url(https://evil.test/bg.png); }
+  </style>
+  <style>
+    .commentSplit { content: "/*"; background: url(https://evil.test/comment-bypass.png); /* */ }
+  </style>
+  <style>
+    .badParen { background: url("https://evil.test/a)b.png"); }
+  </style>
+  <style>
+    .badImageSet { background: image-set("https://evil.test/set.png" 1x); }
+  </style>
+  <style>
+    .safe-circle { opacity: 0.95; }
+  </style>
+  <script>window.__xssScript = 1;</script>
+  <foreignObject x="0" y="0" width="100" height="100">
+    <div xmlns="http://www.w3.org/1999/xhtml" onclick="window.__xssHtml = 1">bad</div>
+  </foreignObject>
+  <iframe src="https://evil.test/frame.html" />
+  <circle class="safe-circle" cx="60" cy="60" r="40" fill="url(#safeGrad)" onclick="window.__xssClick = 1" style="background-image: url(https://evil.test/css.png)" />
+  <use id="safeUse" href="#safeShape" />
+  <use id="badUse" href="https://evil.test/defs.svg#icon" />
+  <use id="badCustomXlink" xl:href="https://evil.test/custom-xlink.svg#icon" />
+  <image id="badSvgData" href="data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9ImFsZXJ0KDEpIi8+" width="20" height="20" />
+  <rect id="smilTarget" x="0" y="0" width="10" height="10" fill="url(https://evil.test/bad#g)">
+    <animate attributeName="href" values="javascript:alert(1)" dur="1s" />
+    <set attributeName="onbegin" to="window.__xssSmil = 1" />
+    <animate attributeName="opacity" from="0.5" to="1" dur="1s" />
+  </rect>
+</svg>

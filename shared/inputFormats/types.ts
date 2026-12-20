@@ -115,14 +115,37 @@ export function isInputBinaryData(data: unknown): data is InputBinaryData {
 }
 
 /**
- * Returns the byte length of text (UTF-8) or binary input data.
+ * Returns the UTF-8 byte length of text or binary input data without allocating
+ * a temporary encoded buffer.
  */
 export function getInputByteLength(data: InputData): number {
   if (typeof data === 'string') {
-    if (typeof TextEncoder !== 'undefined') {
-      return new TextEncoder().encode(data).byteLength;
+    if (
+      typeof Buffer !== 'undefined' &&
+      typeof Buffer.byteLength === 'function'
+    ) {
+      return Buffer.byteLength(data, 'utf8');
     }
-    return Buffer.byteLength(data, 'utf8');
+    let bytes = 0;
+    for (let i = 0; i < data.length; i++) {
+      const code = data.charCodeAt(i);
+      if (code < 0x80) {
+        bytes += 1;
+      } else if (code < 0x800) {
+        bytes += 2;
+      } else if (code >= 0xd800 && code <= 0xdbff) {
+        const next = i + 1 < data.length ? data.charCodeAt(i + 1) : 0;
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          bytes += 4;
+          i++;
+        } else {
+          bytes += 3;
+        }
+      } else {
+        bytes += 3;
+      }
+    }
+    return bytes;
   }
   return data.byteLength;
 }

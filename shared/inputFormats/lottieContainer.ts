@@ -3,10 +3,12 @@ import {
   getInputByteLength,
   isInputBinaryData,
   type InputBinaryData,
+  type InputProbeResult,
   type InputSource,
 } from './types.js';
 import {
   isPlainObject,
+  probeParsedLottie,
   validateParsedLottie,
 } from './providers/LottieInputProvider.js';
 
@@ -28,8 +30,14 @@ interface DotLottieCacheEntry {
   inlined?: UnpackedLottieResult;
 }
 
+interface UnpackedTgsCacheEntry {
+  json: string;
+  warnings: string[];
+  probe: InputProbeResult;
+}
+
 const dotLottieCache = new WeakMap<InputBinaryData, DotLottieCacheEntry>();
-const tgsCache = new WeakMap<InputBinaryData, string>();
+const tgsCache = new WeakMap<InputBinaryData, UnpackedTgsCacheEntry>();
 
 export function toUint8Array(data: unknown): Uint8Array {
   if (!isInputBinaryData(data)) {
@@ -596,10 +604,10 @@ export function unpackDotLottie(
   options: { inlineAssets?: boolean; maxPayloadBytes?: number } = {}
 ): UnpackedLottieResult {
   const inlineAssets = options.inlineAssets ?? true;
-  const maxCompressed = Math.min(
-    MAX_COMPRESSED_BYTES,
-    options.maxPayloadBytes ?? MAX_COMPRESSED_BYTES
-  );
+  const rawLimit = options.maxPayloadBytes ?? MAX_COMPRESSED_BYTES;
+  const maxCompressed = Number.isFinite(rawLimit)
+    ? Math.min(MAX_COMPRESSED_BYTES, rawLimit)
+    : 0;
   const byteLength = getInputByteLength(data);
   if (byteLength > maxCompressed) {
     throw new Error(
@@ -660,26 +668,33 @@ export function unpackDotLottie(
   return result;
 }
 
-export function unpackTgs(
+export interface UnpackedTgsSummary {
+  json: string;
+  warnings: string[];
+  probe: InputProbeResult;
+}
+
+export function unpackTgsSummary(
   data: InputBinaryData,
   maxPayloadBytes?: number
-): { json: string; parsed: Record<string, unknown>; warnings: string[] } {
-  const maxCompressed = Math.min(
-    MAX_COMPRESSED_BYTES,
-    maxPayloadBytes ?? MAX_COMPRESSED_BYTES
-  );
+): UnpackedTgsSummary {
+  const rawLimit = maxPayloadBytes ?? MAX_COMPRESSED_BYTES;
+  const maxCompressed = Number.isFinite(rawLimit)
+    ? Math.min(MAX_COMPRESSED_BYTES, rawLimit)
+    : 0;
   if (getInputByteLength(data) > maxCompressed) {
     throw new Error(
       `TGS payload exceeds maximum allowed size (${maxCompressed} bytes).`
     );
   }
 
-  let rawJson = tgsCache.get(data);
-  if (rawJson === undefined) {
-    const bytes = toUint8Array(data);
-    rawJson = decompressGzipBounded(bytes, MAX_DECOMPRESSED_TGS_BYTES);
-    tgsCache.set(data, rawJson);
+  const cached = tgsCache.get(data);
+  if (cached) {
+    return cached;
   }
+
+  const bytes = toUint8Array(data);
+  const rawJson = decompressGzipBounded(bytes, MAX_DECOMPRESSED_TGS_BYTES);
 
   let rawParsed: unknown;
   try {
@@ -697,10 +712,25 @@ export function unpackTgs(
     );
   }
 
-  return {
+  const warnings = validation.result.warnings ?? [];
+  const entry: UnpackedTgsCacheEntry = {
     json: rawJson,
-    parsed: validation.parsed,
-    warnings: validation.result.warnings ?? [],
+    warnings,
+    probe: probeParsedLottie(validation.parsed, warnings),
+  };
+  tgsCache.set(data, entry);
+  return entry;
+}
+
+export function unpackTgs(
+  data: InputBinaryData,
+  maxPayloadBytes?: number
+): { json: string; parsed: Record<string, unknown>; warnings: string[] } {
+  const summary = unpackTgsSummary(data, maxPayloadBytes);
+  return {
+    json: summary.json,
+    parsed: JSON.parse(summary.json.trim()) as Record<string, unknown>,
+    warnings: summary.warnings,
   };
 }
 
@@ -732,7 +762,7 @@ export function resolveLottieJsonData(source: InputSource): string {
           'TGS format requires binary ArrayBuffer or Uint8Array data.'
         );
       }
-      return unpackTgs(source.data).json;
+      return unpackTgsSummary(source.data).json;
     }
     default:
       throw new Error(`Unsupported Lottie input format: "${source.formatId}".`);

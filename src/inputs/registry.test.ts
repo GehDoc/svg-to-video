@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { gzipSync, strToU8, zipSync } from 'fflate';
@@ -152,6 +154,71 @@ describe('CLIInputStrategyRegistry', () => {
         ),
       /below minimum/i
     );
+  });
+
+  it('LottieCLIStrategy enables request interception before setContent and aborts external URLs', async () => {
+    const strategy = new LottieCLIStrategy('lottie-json');
+    const lottieFixture = fs.readFileSync(
+      path.resolve(process.cwd(), 'tests/fixtures/lottie-dot.json'),
+      'utf8'
+    );
+    const callOrder: string[] = [];
+    const handlers: Record<string, (req: unknown) => void> = {};
+
+    const mockPage = {
+      on: (event: string, cb: (req: unknown) => void) => {
+        callOrder.push(`on:${event}`);
+        handlers[event] = cb;
+      },
+      setRequestInterception: async (enabled: boolean) => {
+        callOrder.push(`setRequestInterception:${enabled}`);
+      },
+      setContent: async () => {
+        callOrder.push('setContent');
+      },
+      addScriptTag: async () => {
+        callOrder.push('addScriptTag');
+      },
+      evaluate: async () => {
+        callOrder.push('evaluate');
+      },
+    };
+
+    await strategy.setupPage(
+      mockPage as never,
+      { formatId: 'lottie-json', data: lottieFixture },
+      { width: 200, height: 200, transparent: true }
+    );
+
+    const onIdx = callOrder.indexOf('on:request');
+    const interceptIdx = callOrder.indexOf('setRequestInterception:true');
+    const contentIdx = callOrder.indexOf('setContent');
+    assert.ok(onIdx >= 0 && interceptIdx > onIdx && contentIdx > interceptIdx);
+
+    const reqActions: string[] = [];
+    handlers.request({
+      isInterceptResolutionHandled: () => false,
+      url: () => 'https://169.254.169.254/latest/meta-data/',
+      continue: async () => reqActions.push('continue'),
+      abort: async (reason: string) => reqActions.push(`abort:${reason}`),
+    });
+    handlers.request({
+      isInterceptResolutionHandled: () => false,
+      url: () => 'about:blank',
+      continue: async () => reqActions.push('continue'),
+      abort: async (reason: string) => reqActions.push(`abort:${reason}`),
+    });
+    handlers.request({
+      isInterceptResolutionHandled: () => false,
+      url: () => 'data:image/png;base64,AAAA',
+      continue: async () => reqActions.push('continue'),
+      abort: async (reason: string) => reqActions.push(`abort:${reason}`),
+    });
+    assert.deepStrictEqual(reqActions, [
+      'abort:blockedbyclient',
+      'continue',
+      'continue',
+    ]);
   });
 
   it('detectCliInputProvider detects by extension first and falls back safely for unknown extensions', () => {

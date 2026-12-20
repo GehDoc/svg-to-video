@@ -634,10 +634,45 @@ export function validateParsedLottie(
   };
 }
 
-function parseAndValidateLottie(data: InputData): {
+interface CachedLottieSummary {
+  rawText: string;
+  validation: InputValidationResult;
+  probe?: InputProbeResult;
+}
+
+let cachedLottieSummary: CachedLottieSummary | null = null;
+
+/**
+ * Clears the single-entry exact-string Lottie validation/probe summary cache.
+ */
+export function clearLottieValidationCache(): void {
+  cachedLottieSummary = null;
+}
+
+/**
+ * Validates and parses a Lottie JSON payload in a single `JSON.parse` pass,
+ * enforcing optional `maxPayloadBytes` bounds before parsing.
+ */
+export function parseAndValidateLottie(
+  data: InputData,
+  context?: InputProbeContext
+): {
   parsed?: Record<string, unknown>;
   result: InputValidationResult;
 } {
+  if (
+    context?.maxPayloadBytes !== undefined &&
+    (!Number.isFinite(context.maxPayloadBytes) ||
+      getInputByteLength(data) > context.maxPayloadBytes)
+  ) {
+    return {
+      result: {
+        valid: false,
+        reason: `Lottie JSON payload exceeds maximum allowed size (${context.maxPayloadBytes} bytes).`,
+      },
+    };
+  }
+
   if (typeof data !== 'string') {
     return {
       result: {
@@ -669,7 +704,17 @@ function parseAndValidateLottie(data: InputData): {
     };
   }
 
-  return validateParsedLottie(rawParsed);
+  const validated = validateParsedLottie(rawParsed);
+  cachedLottieSummary = {
+    rawText: data,
+    validation: validated.result,
+    ...(validated.result.valid && validated.parsed
+      ? {
+          probe: probeParsedLottie(validated.parsed, validated.result.warnings),
+        }
+      : {}),
+  };
+  return validated;
 }
 
 export function probeParsedLottie(
@@ -743,7 +788,8 @@ export class LottieInputProvider implements InputFormatProvider {
   ): InputValidationResult {
     if (
       context?.maxPayloadBytes !== undefined &&
-      getInputByteLength(data) > context.maxPayloadBytes
+      (!Number.isFinite(context.maxPayloadBytes) ||
+        getInputByteLength(data) > context.maxPayloadBytes)
     ) {
       return {
         valid: false,
@@ -751,20 +797,33 @@ export class LottieInputProvider implements InputFormatProvider {
       };
     }
 
-    return parseAndValidateLottie(data).result;
+    if (typeof data === 'string' && cachedLottieSummary?.rawText === data) {
+      return cachedLottieSummary.validation;
+    }
+
+    return parseAndValidateLottie(data, context).result;
   }
 
   probe(data: InputData, context?: InputProbeContext): InputProbeResult {
     if (
       context?.maxPayloadBytes !== undefined &&
-      getInputByteLength(data) > context.maxPayloadBytes
+      (!Number.isFinite(context.maxPayloadBytes) ||
+        getInputByteLength(data) > context.maxPayloadBytes)
     ) {
       throw new Error(
         `Lottie JSON payload exceeds maximum allowed size (${context.maxPayloadBytes} bytes).`
       );
     }
 
-    const { parsed, result } = parseAndValidateLottie(data);
+    if (typeof data === 'string' && cachedLottieSummary?.rawText === data) {
+      const { validation, probe } = cachedLottieSummary;
+      if (!validation.valid || !probe) {
+        throw new Error(validation.reason || 'Invalid Lottie JSON.');
+      }
+      return probe;
+    }
+
+    const { parsed, result } = parseAndValidateLottie(data, context);
     if (!result.valid || !parsed) {
       throw new Error(result.reason || 'Invalid Lottie JSON.');
     }

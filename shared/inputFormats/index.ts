@@ -22,8 +22,10 @@ export {
   SvgInputProvider,
 } from './providers/SvgInputProvider.js';
 export {
+  clearLottieValidationCache,
   LOTTIE_INPUT_CAPABILITY,
   LottieInputProvider,
+  parseAndValidateLottie,
   SAFE_FONT_DATA_URI_RE,
   SAFE_RASTER_DATA_URI_RE,
 } from './providers/LottieInputProvider.js';
@@ -40,4 +42,5 @@ export {
   resolveLottieJsonData,
   unpackDotLottie,
   unpackTgs,
+  unpackTgsSummary,
 } from './lottieContainer.js';

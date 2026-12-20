@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { gzipSync, strToU8, zipSync } from 'fflate';
 import {
   decompressGzipBounded,
@@ -9,6 +11,7 @@ import {
   unpackDotLottie,
   unpackTgs,
 } from './lottieContainer.js';
+import { TgsInputProvider } from './providers/TgsInputProvider.js';
 
 const TINY_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49,
@@ -27,6 +30,9 @@ const BASE_LOTTIE = {
 };
 
 describe('lottieContainer hardening & unpacking', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
   it('rejects non-gzip inputs, truncated streams, and gzip decompression bombs', () => {
     expect(() => decompressGzipBounded(new Uint8Array([1, 2, 3, 4]))).toThrow(
       /GZIP header/i
@@ -195,5 +201,29 @@ describe('lottieContainer hardening & unpacking', () => {
       )
     ).toMatchObject({ fr: 30, w: 300 });
     expect(unpackTgs(tgsBytes).parsed.nm).toBe('Container Sample');
+  });
+
+  it('deduplicates JSON.parse across TGS validate, probe, and resolveLottieJsonData via tgsCache', () => {
+    const warningsJson = fs.readFileSync(
+      path.resolve(process.cwd(), 'tests/fixtures/lottie-warnings.json'),
+      'utf8'
+    );
+    const tgsBytes = gzipSync(strToU8(warningsJson));
+    const provider = new TgsInputProvider();
+    const parseSpy = vi.spyOn(JSON, 'parse');
+
+    const validation = provider.validate(tgsBytes);
+    expect(validation.valid).toBe(true);
+    expect(validation.warnings).toHaveLength(3);
+
+    const probeResult = provider.probe(tgsBytes);
+    expect(probeResult.warnings).toEqual(validation.warnings);
+
+    const resolvedJson = resolveLottieJsonData({
+      formatId: 'tgs',
+      data: tgsBytes,
+    });
+    expect(resolvedJson).toBe(warningsJson);
+    expect(parseSpy).toHaveBeenCalledTimes(1);
   });
 });
