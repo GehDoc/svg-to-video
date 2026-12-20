@@ -1,7 +1,7 @@
 # Spec: 333 - Migrate Inline Test & Story Payloads to Shared Fixtures and Establish Golden Rule
 
 **GitHub Issue**: [#333](https://github.com/GehDoc/svg-to-video/issues/333)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -196,3 +196,4 @@ _Reviewed by: External Adversarial Security Auditor (`7f5aca6c-75bb-4752-8420-53
 - _2026-12-20: Initial spec drafted for Issue #333 and updated with Subagent Spec Review recommendations (`075b08bf-91a8-4e7a-bedc-dc1376df3cc7`)._
 - _2026-12-20: Migrated multi-line SVG and Lottie test/story payloads to `tests/fixtures/`, configured `@fixtures/*?raw` and `getFixturePath`, documented contributor Golden Rule in `CONTRIBUTING.md` & `AGENTS.md`, applied Subagent PR & Security hardening, and transitioned to `🟡 To be reviewed`._
 - _2026-12-20: Consolidated all Node/Playwright fixture path resolution and loading into a single DRY helper (`tests/helpers/fixtures.ts`, re-exported via `tests/helpers/e2e.ts`) and switched `SvgEngine.test.ts` to `@fixtures/*?raw` so `web/src/**` uses `?raw` uniformly._
+- _2026-12-20: Approved by developer, version bumped to `0.49.10`, and spec archived to `specs/completed/333-migrate-inline-test-fixtures.md`._
