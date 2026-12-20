@@ -754,7 +754,7 @@ describe('CLI Functionality', () => {
     });
 
     test('should convert Lottie (.json) to MP4 with auto-detected duration, scaled viewport, and Lottie attribution', () => {
-      const lottieFixture = './tests/fixtures/lottie-dot.json';
+      const lottieFixture = getFixturePath('lottie-dot.json');
       const outputFile = `${outputDir}/lottie-dot.mp4`;
       const result = runCli([
         lottieFixture,
@@ -812,8 +812,8 @@ describe('CLI Functionality', () => {
     });
 
     test('should convert dotLottie (.lottie) and Telegram sticker (.tgs) to MP4 with distinct format attribution and progression', async () => {
-      const dotLottieInput = './tests/fixtures/lottie-dot.lottie';
-      const tgsInput = './tests/fixtures/lottie-dot.tgs';
+      const dotLottieInput = getFixturePath('lottie-dot.lottie');
+      const tgsInput = getFixturePath('lottie-dot.tgs');
       const dotOutDir = `${outputDir}/dotlottie-out`;
       const tgsOutDir = `${outputDir}/tgs-out`;
 

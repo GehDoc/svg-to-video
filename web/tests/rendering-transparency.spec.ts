@@ -1,10 +1,9 @@
 import { test, expect } from '@playwright/test';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   hasAlphaStream,
   isPixelTransparent,
   extractFrame,
+  getFixturePath,
   getPixelRGBA,
   getFrameCount,
   ensureOutputDir,
@@ -14,8 +13,6 @@ import {
   exportStudioVideo,
   gotoIsolated,
 } from './helpers/web-e2e.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const TEST_DURATION = '0.5';
 const TEST_FPS = '10';
@@ -30,10 +27,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
   }, testInfo) => {
     await gotoIsolated(page);
 
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/transparent-loop-test.svg'
-    );
+    const svgPath = getFixturePath('transparent-loop-test.svg');
 
     const download = await exportStudioVideo(page, svgPath, {
       format: 'mp4',
@@ -63,10 +57,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
   }, testInfo) => {
     await gotoIsolated(page);
 
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/transparent-loop-test.svg'
-    );
+    const svgPath = getFixturePath('transparent-loop-test.svg');
 
     const download = await exportStudioVideo(page, svgPath, {
       format: 'webm',
@@ -92,10 +83,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
   }, testInfo) => {
     await gotoIsolated(page);
 
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/transparent-loop-test.svg'
-    );
+    const svgPath = getFixturePath('transparent-loop-test.svg');
 
     const download = await exportStudioVideo(page, svgPath, {
       format: 'webm',
@@ -126,10 +114,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
   }, testInfo) => {
     await gotoIsolated(page);
 
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/transparent-loop-test.svg'
-    );
+    const svgPath = getFixturePath('transparent-loop-test.svg');
 
     const download = await exportStudioVideo(page, svgPath, {
       format: 'apng',
@@ -157,10 +142,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
   }, testInfo) => {
     await gotoIsolated(page);
 
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/transparent-loop-test.svg'
-    );
+    const svgPath = getFixturePath('transparent-loop-test.svg');
 
     const download = await exportStudioVideo(page, svgPath, {
       format: 'apng',
@@ -191,10 +173,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
   }, testInfo) => {
     await gotoIsolated(page);
 
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/transparent-loop-test.svg'
-    );
+    const svgPath = getFixturePath('transparent-loop-test.svg');
 
     const download = await exportStudioVideo(page, svgPath, {
       format: 'gif',
@@ -221,10 +200,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
   }, testInfo) => {
     await gotoIsolated(page);
 
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/transparent-loop-test.svg'
-    );
+    const svgPath = getFixturePath('transparent-loop-test.svg');
 
     const download = await exportStudioVideo(page, svgPath, {
       format: 'gif',
@@ -257,10 +233,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
   }, testInfo) => {
     await gotoIsolated(page);
 
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/transparent-loop-test.svg'
-    );
+    const svgPath = getFixturePath('transparent-loop-test.svg');
 
     const download = await exportStudioVideo(page, svgPath, {
       format: 'webp',
@@ -330,10 +303,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
   }, testInfo) => {
     await gotoIsolated(page);
 
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/transparent-loop-test.svg'
-    );
+    const svgPath = getFixturePath('transparent-loop-test.svg');
 
     const download = await exportStudioVideo(page, svgPath, {
       format: 'webp',
@@ -366,10 +336,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
   }) => {
     await gotoIsolated(page);
 
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/transparent-loop-test.svg'
-    );
+    const svgPath = getFixturePath('transparent-loop-test.svg');
 
     const loadingPanel = page.locator('.seo-fallback');
     await expect(loadingPanel).toBeVisible();
@@ -401,10 +368,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
   }, testInfo) => {
     await gotoIsolated(page);
 
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/transparent-loop-test.svg'
-    );
+    const svgPath = getFixturePath('transparent-loop-test.svg');
 
     const download = await exportStudioVideo(page, svgPath, {
       format: 'mov',

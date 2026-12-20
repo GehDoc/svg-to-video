@@ -1,6 +1,4 @@
 import { test, expect } from '@playwright/test';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   extractFrame,
   getFixturePath,
@@ -10,8 +8,6 @@ import {
   ensureOutputDir,
 } from '../../tests/helpers/e2e.js';
 import { getTestOutputPath, gotoIsolated } from './helpers/web-e2e.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const findTag = (metadata: Record<string, string>, tagName: string) => {
   const lowerTag = tagName.toLowerCase();
@@ -40,10 +36,7 @@ test.describe('SVG to Video Golden Path', () => {
     await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
 
     // 2. Upload the fixture SVG
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/font-test.svg'
-    );
+    const svgPath = getFixturePath('font-test.svg');
     await page.setInputFiles('input[type="file"]', svgPath);
 
     // 3. Configure (use defaults: 1s, 24fps)
@@ -120,10 +113,7 @@ test.describe('SVG to Video Golden Path', () => {
     await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
     await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
 
-    const lottiePath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/lottie-dot.json'
-    );
+    const lottiePath = getFixturePath('lottie-dot.json');
     await page.setInputFiles('input[type="file"]', lottiePath);
 
     await expect(page.getByTestId('lottie-renderer')).toBeVisible();
@@ -333,10 +323,7 @@ test.describe('SVG to Video Golden Path', () => {
     await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
     await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
 
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/transparent-loop-test.svg'
-    );
+    const svgPath = getFixturePath('transparent-loop-test.svg');
     await page.setInputFiles('input[type="file"]', svgPath);
 
     await page.selectOption('#format', 'gif');
@@ -411,10 +398,7 @@ test.describe('SVG to Video Golden Path', () => {
     await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
     await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
 
-    const dotLottiePath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/lottie-dot.lottie'
-    );
+    const dotLottiePath = getFixturePath('lottie-dot.lottie');
     await page.setInputFiles('input[type="file"]', dotLottiePath);
 
     await expect(page.getByTestId('lottie-renderer')).toBeVisible();
@@ -441,10 +425,7 @@ test.describe('SVG to Video Golden Path', () => {
 
     // Clear and upload Telegram .tgs file
     await successCard.getByRole('button', { name: /Back to Studio/i }).click();
-    const tgsPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/lottie-dot.tgs'
-    );
+    const tgsPath = getFixturePath('lottie-dot.tgs');
     await page.setInputFiles('input[type="file"]', tgsPath);
 
     await expect(page.getByTestId('lottie-renderer')).toBeVisible();

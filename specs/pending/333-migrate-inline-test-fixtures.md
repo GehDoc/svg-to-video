@@ -24,8 +24,8 @@ Eliminate multi-line and nontrivial inline SVG and Lottie test/story payloads ac
 
 - **Fixture Loading & Isolation Architecture**:
   - **Node unit tests & Node/Playwright E2E (`shared/**`, `src/**`, `tests/**`, `web/tests/**`)**:
-    - Load text fixtures via `fs.readFileSync(path.resolve(...), 'utf8')` anchored to `path.dirname(fileURLToPath(import.meta.url))` / `__dirname` (never `process.cwd()`).
-    - Keep `getTestPaths(fixtureName, extension)` in `tests/helpers/e2e.ts` returning `path.join(FIXTURE_DIR_RELATIVE, `${fixtureName}.svg`)` for backwards compatibility with `tests/helpers/e2e.test.ts`. Add a CWD-independent `getFixturePath(fileName)` helper in `tests/helpers/e2e.ts` using `path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures', fileName)` (works identically from root CLI/MCP tests and `web/` Playwright tests).
+    - Centralize all fixture path resolution and loading in a single zero-external-dep module `tests/helpers/fixtures.ts` (`FIXTURES_DIR`, `getFixturePath(fileName)` with traversal containment guard, `readTextFixture(fileName)`, `readJsonFixture(fileName)`), anchored to `path.dirname(fileURLToPath(import.meta.url))` (never `process.cwd()`).
+    - Re-export `getFixturePath`, `readTextFixture`, and `readJsonFixture` from `tests/helpers/e2e.ts` while keeping `getTestPaths(fixtureName, extension)` backwards-compatible with `tests/helpers/e2e.test.ts`. Eliminate all per-file `FIXTURES_DIR` constants, local `readSvgFixture`/`readJsonFixture` helpers, and `path.resolve(..., 'tests/fixtures/...')` calls across `shared/`, `src/`, `tests/`, and `web/tests/`.
   - **Browser Vitest, Visual Regression, Storybook & Web Unit Tests (`web/src/**`)**:
     - Import text fixtures via Vite `?raw` imports (`*.svg?raw`, `*.json?raw`, typed in `web/src/svg.d.ts`).
     - Add `@fixtures` alias:
@@ -195,3 +195,4 @@ _Reviewed by: External Adversarial Security Auditor (`7f5aca6c-75bb-4752-8420-53
 
 - _2026-12-20: Initial spec drafted for Issue #333 and updated with Subagent Spec Review recommendations (`075b08bf-91a8-4e7a-bedc-dc1376df3cc7`)._
 - _2026-12-20: Migrated multi-line SVG and Lottie test/story payloads to `tests/fixtures/`, configured `@fixtures/*?raw` and `getFixturePath`, documented contributor Golden Rule in `CONTRIBUTING.md` & `AGENTS.md`, applied Subagent PR & Security hardening, and transitioned to `🟡 To be reviewed`._
+- _2026-12-20: Consolidated all Node/Playwright fixture path resolution and loading into a single DRY helper (`tests/helpers/fixtures.ts`, re-exported via `tests/helpers/e2e.ts`) and switched `SvgEngine.test.ts` to `@fixtures/*?raw` so `web/src/**` uses `?raw` uniformly._

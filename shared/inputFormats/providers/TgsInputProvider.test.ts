@@ -1,19 +1,9 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { gzipSync, strToU8 } from 'fflate';
+import { readJsonFixture } from '../../../tests/helpers/fixtures.js';
 import { TGS_INPUT_CAPABILITY, TgsInputProvider } from './TgsInputProvider.js';
 
-const stickerLottie = JSON.parse(
-  fs.readFileSync(
-    path.resolve(
-      path.dirname(fileURLToPath(import.meta.url)),
-      '../../../tests/fixtures/lottie-sticker.json'
-    ),
-    'utf8'
-  )
-) as Record<string, unknown>;
+const stickerLottie = readJsonFixture('lottie-sticker.json');
 
 describe('TgsInputProvider', () => {
   const provider = new TgsInputProvider();

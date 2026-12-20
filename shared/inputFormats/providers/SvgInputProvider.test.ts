@@ -1,13 +1,6 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { JSDOM } from 'jsdom';
-
-const FIXTURES_DIR = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../../../tests/fixtures'
-);
+import { readTextFixture } from '../../../tests/helpers/fixtures.js';
 import { SvgInputProvider, SVG_INPUT_CAPABILITY } from './SvgInputProvider.js';
 import {
   analyzeSvgAnimation,
@@ -97,10 +90,7 @@ describe('SvgInputProvider', () => {
   });
 
   it('probes dimensions, duration, aspectRatio, and hasStyles identically to analyzeSvgAnimation', () => {
-    const svg = fs.readFileSync(
-      path.join(FIXTURES_DIR, 'svg-css-slide.svg'),
-      'utf8'
-    );
+    const svg = readTextFixture('svg-css-slide.svg');
 
     const expectedDim = parseSvgDimensions(svg, JsdomDOMParser);
     const expectedDuration = analyzeSvgAnimation(svg, JsdomDOMParser);

@@ -1,7 +1,8 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import {
+  readJsonFixture,
+  readTextFixture,
+} from '../../../tests/helpers/fixtures.js';
 import {
   clearLottieValidationCache,
   LOTTIE_INPUT_CAPABILITY,
@@ -9,17 +10,8 @@ import {
   LottieInputProvider,
 } from './LottieInputProvider.js';
 
-const FIXTURES_DIR = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../../../tests/fixtures'
-);
-
-function readJsonFixture(name: string): string {
-  return fs.readFileSync(path.join(FIXTURES_DIR, name), 'utf8');
-}
-
-const minimalValidLottie = readJsonFixture('lottie-sample-dot.json');
-const baseLottie = JSON.parse(minimalValidLottie) as Record<string, unknown>;
+const minimalValidLottie = readTextFixture('lottie-sample-dot.json');
+const baseLottie = readJsonFixture('lottie-sample-dot.json');
 
 describe('LottieInputProvider', () => {
   const provider = new LottieInputProvider();
@@ -210,7 +202,7 @@ describe('LottieInputProvider', () => {
     });
     expect(provider.validate(withTangentsOnly)).toEqual({ valid: true });
 
-    const res = provider.validate(readJsonFixture('lottie-warnings.json'));
+    const res = provider.validate(readTextFixture('lottie-warnings.json'));
     expect(res.valid).toBe(true);
     expect(res.warnings).toHaveLength(3);
   });
@@ -368,7 +360,7 @@ describe('LottieInputProvider', () => {
   });
 
   it('deduplicates JSON.parse across validate and probe while still enforcing maxPayloadBytes and emitting all warnings', () => {
-    const warningsFixture = readJsonFixture('lottie-warnings.json');
+    const warningsFixture = readTextFixture('lottie-warnings.json');
     clearLottieValidationCache();
     const parseSpy = vi.spyOn(JSON, 'parse');
 

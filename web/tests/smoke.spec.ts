@@ -1,9 +1,5 @@
 import { test, expect } from '@playwright/test';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { getFixturePath, SUCCESS_TIMEOUT } from '../../tests/helpers/e2e.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 test.describe('SVG to Video Web Smoke Test', () => {
   test('should load the page and show the correct title', async ({ page }) => {
@@ -286,10 +282,7 @@ test.describe('SVG to Video Web Smoke Test', () => {
     await expect(loadingPanel).toBeVisible({ timeout: SUCCESS_TIMEOUT });
     await expect(loadingPanel).toBeHidden({ timeout: SUCCESS_TIMEOUT });
 
-    const svgPath = path.resolve(
-      __dirname,
-      '../../tests/fixtures/transparent-loop-test.svg'
-    );
+    const svgPath = getFixturePath('transparent-loop-test.svg');
     await page.setInputFiles('input[type="file"]', svgPath);
     await page.selectOption('#format', 'gif');
     await page.check('#transparent');

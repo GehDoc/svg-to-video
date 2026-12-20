@@ -9,6 +9,7 @@ import {
   getFixturePath,
   getProbeMetadata,
   hasAlphaStream,
+  readTextFixture,
 } from './helpers/e2e.js';
 
 const outputDir = path.resolve(OUTPUT_DIR_RELATIVE, 'mcp');
@@ -343,8 +344,8 @@ describe('MCP Server Integration', () => {
   });
 
   test('should inspect and render .lottie and .tgs files via inputFilePath', async () => {
-    const tgsPath = path.resolve('tests/fixtures/lottie-dot.tgs');
-    const dotLottiePath = path.resolve('tests/fixtures/lottie-dot.lottie');
+    const tgsPath = getFixturePath('lottie-dot.tgs');
+    const dotLottiePath = getFixturePath('lottie-dot.lottie');
 
     const inspectTgs = await client.callTool({
       name: 'inspect_svg_animation',
@@ -493,10 +494,7 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
   });
 
   test('inspect_svg_animation and render_svg_to_video should support valid inline Lottie JSON (inputContent & legacy svgContent) and reject malicious assets when MCP_HOSTED=true', async () => {
-    const rawLottie = fs.readFileSync(
-      path.resolve('tests/fixtures/lottie-dot.json'),
-      'utf-8'
-    );
+    const rawLottie = readTextFixture('lottie-dot.json');
     const inspectRes = await hostedClient.callTool({
       name: 'inspect_svg_animation',
       arguments: { inputContent: rawLottie },
@@ -540,10 +538,7 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
     const ssrfRes = await hostedClient.callTool({
       name: 'render_svg_to_video',
       arguments: {
-        inputContent: fs.readFileSync(
-          getFixturePath('lottie-ssrf-imds.json'),
-          'utf8'
-        ),
+        inputContent: readTextFixture('lottie-ssrf-imds.json'),
       },
     });
     assert.strictEqual(ssrfRes.isError, true);
@@ -566,7 +561,7 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
     );
 
     const tgsBase64 = fs
-      .readFileSync(path.resolve('tests/fixtures/lottie-dot.tgs'))
+      .readFileSync(getFixturePath('lottie-dot.tgs'))
       .toString('base64');
     const inlineArchiveRes = await hostedClient.callTool({
       name: 'inspect_svg_animation',

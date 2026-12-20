@@ -8,6 +8,8 @@ import {
   getTestPaths,
   getProbeMetadata,
   hasAlphaStream,
+  readJsonFixture,
+  readTextFixture,
   OUTPUT_DIR_RELATIVE,
 } from './e2e.js';
 
@@ -40,6 +42,11 @@ describe('e2e helper functions', () => {
     assert.strictEqual(path.isAbsolute(fixturePath), true);
     assert.strictEqual(fs.existsSync(fixturePath), true);
     assert.throws(() => getFixturePath('../cli.spec.ts'), /escapes/i);
+    assert.match(readTextFixture('lottie-dot.json'), /"Pulse Dot"/);
+    assert.strictEqual(
+      readJsonFixture<{ nm?: string }>('lottie-dot.json').nm,
+      'Pulse Dot'
+    );
   });
 
   test('getProbeMetadata parses PNG metadata correctly', () => {

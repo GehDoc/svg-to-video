@@ -1,22 +1,12 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
+import { readJsonFixture } from '../../../tests/helpers/fixtures.js';
 import {
   DOTLOTTIE_INPUT_CAPABILITY,
   DotLottieInputProvider,
 } from './DotLottieInputProvider.js';
 
-const baseAnim = JSON.parse(
-  fs.readFileSync(
-    path.resolve(
-      path.dirname(fileURLToPath(import.meta.url)),
-      '../../../tests/fixtures/lottie-sample-dot.json'
-    ),
-    'utf8'
-  )
-) as Record<string, unknown>;
+const baseAnim = readJsonFixture('lottie-sample-dot.json');
 
 const sampleAnim = {
   ...baseAnim,

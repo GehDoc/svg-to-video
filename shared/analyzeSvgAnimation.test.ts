@@ -1,17 +1,6 @@
 // @vitest-environment jsdom
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
-
-const FIXTURES_DIR = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../tests/fixtures'
-);
-
-function readSvgFixture(name: string): string {
-  return fs.readFileSync(path.join(FIXTURES_DIR, name), 'utf8');
-}
+import { readTextFixture as readSvgFixture } from '../tests/helpers/fixtures.js';
 import {
   analyzeSvgAnimation,
   detectUnsupportedWebSmilAttributes,

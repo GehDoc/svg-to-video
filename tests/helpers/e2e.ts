@@ -1,5 +1,4 @@
 import path from 'path';
-import { fileURLToPath } from 'node:url';
 import { spawnSync, execFileSync } from 'child_process';
 import fs from 'node:fs';
 import { PNG } from 'pngjs';
@@ -12,23 +11,16 @@ import {
   hasWebpAlphaStream,
   isWebpFile,
 } from './webpE2e.js';
+import {
+  getFixturePath,
+  readJsonFixture,
+  readTextFixture,
+} from './fixtures.js';
 
+export { getFixturePath, readJsonFixture, readTextFixture };
 export const FIXTURE_DIR_RELATIVE = './tests/fixtures';
 export const OUTPUT_DIR_RELATIVE = './out-dir-test';
 export const SUCCESS_TIMEOUT = 30000;
-
-const FIXTURES_DIR_ABSOLUTE = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../fixtures'
-);
-
-export const getFixturePath = (fileName: string): string => {
-  const resolved = path.resolve(FIXTURES_DIR_ABSOLUTE, fileName);
-  if (!resolved.startsWith(`${FIXTURES_DIR_ABSOLUTE}${path.sep}`)) {
-    throw new Error(`Fixture path escapes tests/fixtures: ${fileName}`);
-  }
-  return resolved;
-};
 
 export const ensureOutputDir = () => {
   if (!fs.existsSync(OUTPUT_DIR_RELATIVE)) {

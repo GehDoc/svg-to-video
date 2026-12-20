@@ -1,8 +1,7 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { gzipSync, strToU8, zipSync } from 'fflate';
+import { readTextFixture } from '../../tests/helpers/fixtures.js';
 import {
   CLIInputStrategyRegistry,
   cliInputStrategyRegistry,
@@ -158,10 +157,7 @@ describe('CLIInputStrategyRegistry', () => {
 
   it('LottieCLIStrategy enables request interception before setContent and aborts external URLs', async () => {
     const strategy = new LottieCLIStrategy('lottie-json');
-    const lottieFixture = fs.readFileSync(
-      path.resolve(process.cwd(), 'tests/fixtures/lottie-dot.json'),
-      'utf8'
-    );
+    const lottieFixture = readTextFixture('lottie-dot.json');
     const callOrder: string[] = [];
     const handlers: Record<string, (req: unknown) => void> = {};
 
