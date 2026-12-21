@@ -341,6 +341,38 @@ describe('MCP Server Integration', () => {
         'Quality value must be a number between 1 and 100.'
       )
     );
+
+    const translucentMatteResult = await client.callTool({
+      name: 'render_svg_to_video',
+      arguments: {
+        svgFilePath: exampleSvg,
+        outDir: outputDir,
+        format: 'GIF',
+        transparent: true,
+        bgColor: '#ff000080',
+      },
+    });
+    assert.strictEqual(translucentMatteResult.isError, true);
+    assert.match(
+      (translucentMatteResult.content as Array<{ text: string }>)[0].text,
+      /Translucent background color "#ff000080"/
+    );
+
+    const unsupportedMatteResult = await client.callTool({
+      name: 'render_svg_to_video',
+      arguments: {
+        svgFilePath: exampleSvg,
+        outDir: outputDir,
+        format: 'webp',
+        transparent: true,
+        bgColor: '#ffffff',
+      },
+    });
+    assert.strictEqual(unsupportedMatteResult.isError, true);
+    assert.match(
+      (unsupportedMatteResult.content as Array<{ text: string }>)[0].text,
+      /--transparent and --bg-color cannot be used together for format "webp"/
+    );
   });
 
   test('should inspect and render .lottie and .tgs files via inputFilePath', async () => {

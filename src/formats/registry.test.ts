@@ -1,10 +1,14 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import { formatRegistry } from './registry.js';
-import { CLIFormatOptions } from './types.js';
+import {
+  MAX_CLI_GIF_GLOBAL_PALETTE_BYTES,
+  shouldUseStreamingGifPalette,
+} from './generators/GifFormatGenerator.js';
+import { CLIFormatContext } from './types.js';
 
 describe('CLIFormatRegistry', () => {
-  const baseOptions: CLIFormatOptions = {
+  const baseOptions: CLIFormatContext = {
     outputFileName: 'test-output.mp4',
     fps: 30,
     padWidth: 5,
@@ -201,7 +205,7 @@ describe('CLIFormatRegistry', () => {
     }
   });
 
-  test('should build correct FFmpeg args for GIF with transparency and deterministic dithering', () => {
+  test('should build correct FFmpeg args for GIF with transparency, edge matting, and deterministic dithering', () => {
     const gifGen = formatRegistry.get('gif')!;
     const args = gifGen.buildFfmpegArgs({
       ...baseOptions,
@@ -209,10 +213,50 @@ describe('CLIFormatRegistry', () => {
       transparent: true,
     });
     assert.ok(args.includes('-filter_complex'));
-    const filterIdx = args.indexOf('-filter_complex') + 1;
-    assert.ok(args[filterIdx].includes('reserve_transparent=1'));
+    const filterComplex = args[args.indexOf('-filter_complex') + 1];
     assert.ok(
-      args[filterIdx].includes('paletteuse=dither=bayer:bayer_scale=3')
+      filterComplex.includes(
+        'format=rgba,split=3[fg][bgsrc][asrc];[bgsrc]drawbox=t=fill:c=0xffffff@1:replace=1[bg];[asrc]alphaextract[alpha];[bg][fg]overlay=format=rgb[rgb];[rgb][alpha]alphamerge'
+      )
+    );
+    assert.ok(filterComplex.includes('reserve_transparent=1'));
+    assert.ok(filterComplex.includes('paletteuse=dither=bayer:bayer_scale=3'));
+  });
+
+  test('should normalize custom opaque hex bgColor for transparent GIF FFmpeg edge matting and reject translucent/invalid colors', () => {
+    const gifGen = formatRegistry.get('gif')!;
+    const args = gifGen.buildFfmpegArgs({
+      ...baseOptions,
+      outputFileName: 'custom.gif',
+      transparent: true,
+      bgColor: '#f00',
+      hold: 1.5,
+    });
+    const filterComplex = args[args.indexOf('-filter_complex') + 1];
+    assert.ok(
+      filterComplex.includes(
+        'drawbox=t=fill:c=0xff0000@1:replace=1[bg];[asrc]alphaextract[alpha];[bg][fg]overlay=format=rgb[rgb];[rgb][alpha]alphamerge,tpad=stop_mode=clone:stop_duration=1.5,split[a][b]'
+      )
+    );
+    assert.throws(
+      () =>
+        gifGen.buildFfmpegArgs({
+          ...baseOptions,
+          outputFileName: 'bad-alpha.gif',
+          transparent: true,
+          bgColor: '#ff000080',
+        }),
+      /Translucent matte color/
+    );
+    assert.throws(
+      () =>
+        gifGen.buildFfmpegArgs({
+          ...baseOptions,
+          outputFileName: 'bad-color.gif',
+          transparent: true,
+          bgColor: 'rebeccapurple',
+        }),
+      /Invalid GIF edge matte hex color/
     );
   });
 
@@ -222,13 +266,53 @@ describe('CLIFormatRegistry', () => {
       ...baseOptions,
       outputFileName: 'test.gif',
       transparent: false,
+      bgColor: '#11223380',
     });
     assert.ok(args.includes('-filter_complex'));
-    const filterIdx = args.indexOf('-filter_complex') + 1;
-    assert.ok(args[filterIdx].includes('reserve_transparent=0'));
+    const filterComplex = args[args.indexOf('-filter_complex') + 1];
+    assert.strictEqual(filterComplex.includes('alphamerge'), false);
+    assert.strictEqual(filterComplex.includes('drawbox'), false);
+    assert.ok(filterComplex.includes('reserve_transparent=0'));
+    assert.ok(filterComplex.includes('paletteuse=dither=bayer:bayer_scale=3'));
+  });
+
+  test('should switch GIF palettegen to streaming stats_mode=single when estimated raw frames exceed budget', () => {
+    const gifGen = formatRegistry.get('gif')!;
+    const withinBudgetOpts: CLIFormatContext = {
+      ...baseOptions,
+      outputFileName: 'small.gif',
+      width: 500,
+      height: 500,
+      totalFrames: 60, // 500*500*4*60 = 60 MB <= 256 MiB
+    };
+    assert.strictEqual(shouldUseStreamingGifPalette(withinBudgetOpts), false);
+    const smallArgs = gifGen.buildFfmpegArgs(withinBudgetOpts);
+    const smallFilter = smallArgs[smallArgs.indexOf('-filter_complex') + 1];
+    assert.strictEqual(smallFilter.includes('stats_mode=single'), false);
+    assert.strictEqual(smallFilter.includes('new=1'), false);
+
+    // 1920*1080*4*40 = ~331.7 MB > 256 MiB
+    const overBudgetOpts: CLIFormatContext = {
+      ...baseOptions,
+      outputFileName: 'large.gif',
+      width: 1920,
+      height: 1080,
+      totalFrames: 20,
+      hold: 1, // +30 hold frames = 50 frames total (> 400 MB)
+    };
     assert.ok(
-      args[filterIdx].includes('paletteuse=dither=bayer:bayer_scale=3')
+      1920 * 1080 * 4 * 50 > MAX_CLI_GIF_GLOBAL_PALETTE_BYTES,
+      'Test setup should exceed MAX_CLI_GIF_GLOBAL_PALETTE_BYTES'
     );
+    assert.strictEqual(shouldUseStreamingGifPalette(overBudgetOpts), true);
+    assert.strictEqual(gifGen.getWarnings?.(withinBudgetOpts).length, 0);
+    const warnings = gifGen.getWarnings?.(overBudgetOpts) ?? [];
+    assert.strictEqual(warnings.length, 1);
+    assert.match(warnings[0], /256 MiB.*stats_mode=single/);
+    const largeArgs = gifGen.buildFfmpegArgs(overBudgetOpts);
+    const largeFilter = largeArgs[largeArgs.indexOf('-filter_complex') + 1];
+    assert.ok(largeFilter.includes('stats_mode=single'));
+    assert.ok(largeFilter.includes('new=1:dither=bayer:bayer_scale=3'));
   });
 
   test('should build correct FFmpeg args for aPNG with transparency', () => {

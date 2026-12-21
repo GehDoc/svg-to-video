@@ -1,16 +1,96 @@
 import path from 'path';
 import fs from 'fs';
-import { CLIFormatOptions } from '../types.js';
+import { CLIFormatContext } from '../types.js';
 import { BaseCLIFormatGenerator } from '../BaseCLIFormatGenerator.js';
+import { DEFAULT_MATTE_COLOR } from '#shared/canvasCompositing.js';
+import {
+  isOpaqueHexColor,
+  isValidHexColor,
+  parseOpaqueHexRgb,
+} from '#shared/cssUtils.js';
 import { mergeMetadataComments } from '#shared/metadata.js';
 import { injectGifMetadata } from '#shared/gifMetadataInjector.js';
+
+export const MAX_CLI_GIF_GLOBAL_PALETTE_BYTES = 256 * 1024 * 1024;
+
+export function estimateGifRawPaletteBytes(
+  options: Pick<
+    CLIFormatContext,
+    'width' | 'height' | 'totalFrames' | 'fps' | 'hold'
+  >
+): number {
+  if (
+    options.width === undefined ||
+    options.height === undefined ||
+    options.totalFrames === undefined
+  ) {
+    return 0;
+  }
+  if (
+    !Number.isFinite(options.width) ||
+    !Number.isFinite(options.height) ||
+    !Number.isFinite(options.totalFrames) ||
+    !Number.isFinite(options.fps) ||
+    options.width <= 0 ||
+    options.height <= 0 ||
+    options.totalFrames <= 0 ||
+    options.fps <= 0 ||
+    (options.hold !== undefined &&
+      (!Number.isFinite(options.hold) || options.hold < 0))
+  ) {
+    // Fail safe to streaming palette mode on invalid programmatic dimensions/counts
+    return Infinity;
+  }
+  const totalHoldFrames =
+    options.hold > 0 ? Math.ceil(options.fps * options.hold) : 0;
+  return (
+    options.width * options.height * 4 * (options.totalFrames + totalHoldFrames)
+  );
+}
+
+export function shouldUseStreamingGifPalette(
+  options: Pick<
+    CLIFormatContext,
+    'width' | 'height' | 'totalFrames' | 'fps' | 'hold'
+  >
+): boolean {
+  return estimateGifRawPaletteBytes(options) > MAX_CLI_GIF_GLOBAL_PALETTE_BYTES;
+}
+
+function resolveOpaqueFfmpegHexMatte(bgColor?: string): string {
+  const raw = bgColor ?? DEFAULT_MATTE_COLOR;
+  if (!isValidHexColor(raw)) {
+    throw new Error(
+      `Invalid GIF edge matte hex color "${raw}". Expected opaque #RGB or #RRGGBB.`
+    );
+  }
+  if (!isOpaqueHexColor(raw)) {
+    throw new Error(
+      `Translucent matte color "${raw}" cannot be used for GIF edge matting.`
+    );
+  }
+  const rgb = parseOpaqueHexRgb(raw)!;
+  const hex = rgb
+    .map((channel) => channel.toString(16).padStart(2, '0'))
+    .join('');
+  return `0x${hex}`;
+}
 
 export class GifFormatGenerator extends BaseCLIFormatGenerator {
   constructor() {
     super('gif');
   }
 
-  buildFfmpegArgs(options: CLIFormatOptions): string[] {
+  getWarnings(options: CLIFormatContext): string[] {
+    if (shouldUseStreamingGifPalette(options)) {
+      return [
+        `Estimated raw GIF frames exceed ${Math.round(MAX_CLI_GIF_GLOBAL_PALETTE_BYTES / (1024 * 1024))} MiB; using per-frame streaming palette (stats_mode=single) to bound FFmpeg memory.`,
+      ];
+    }
+    return [];
+  }
+
+  buildFfmpegArgs(options: CLIFormatContext): string[] {
     const {
       fps,
       hold,
@@ -52,9 +132,17 @@ export class GifFormatGenerator extends BaseCLIFormatGenerator {
       sourceLabel
     );
 
-    const filters: string[] = [];
+    const preFilters: string[] = [];
+    if (transparent) {
+      const matteHex = resolveOpaqueFfmpegHexMatte(options.bgColor);
+      // Composite semi-transparent anti-aliased edge pixels over the opaque matte
+      // color in FFmpeg while preserving original source alpha via alphamerge.
+      preFilters.push(
+        `format=rgba,split=3[fg][bgsrc][asrc];[bgsrc]drawbox=t=fill:c=${matteHex}@1:replace=1[bg];[asrc]alphaextract[alpha];[bg][fg]overlay=format=rgb[rgb];[rgb][alpha]alphamerge`
+      );
+    }
     if (hold && hold > 0) {
-      filters.push(`tpad=stop_mode=clone:stop_duration=${hold}`);
+      preFilters.push(`tpad=stop_mode=clone:stop_duration=${hold}`);
     }
 
     const reserveTrans = transparent ? 1 : 0;
@@ -67,12 +155,16 @@ export class GifFormatGenerator extends BaseCLIFormatGenerator {
       maxColors = `:max_colors=${colors}`;
     }
 
-    let filterComplex: string;
-    if (filters.length > 0) {
-      filterComplex = `${filters.join(',')},split[a][b];[a]palettegen=reserve_transparent=${reserveTrans}${maxColors}[p];[b][p]paletteuse=dither=bayer:bayer_scale=3`;
-    } else {
-      filterComplex = `split[a][b];[a]palettegen=reserve_transparent=${reserveTrans}${maxColors}[p];[b][p]paletteuse=dither=bayer:bayer_scale=3`;
-    }
+    const streamingPalette = shouldUseStreamingGifPalette(options);
+    const paletteGenOpts = `reserve_transparent=${reserveTrans}${maxColors}${streamingPalette ? ':stats_mode=single' : ''}`;
+    const paletteUseOpts = streamingPalette
+      ? 'new=1:dither=bayer:bayer_scale=3'
+      : 'dither=bayer:bayer_scale=3';
+
+    const filterComplex =
+      preFilters.length > 0
+        ? `${preFilters.join(',')},split[a][b];[a]palettegen=${paletteGenOpts}[p];[b][p]paletteuse=${paletteUseOpts}`
+        : `split[a][b];[a]palettegen=${paletteGenOpts}[p];[b][p]paletteuse=${paletteUseOpts}`;
 
     args.push('-filter_complex', filterComplex);
 
@@ -99,7 +191,7 @@ export class GifFormatGenerator extends BaseCLIFormatGenerator {
     return args;
   }
 
-  postProcess(outputFilePath: string, options: CLIFormatOptions): void {
+  postProcess(outputFilePath: string, options: CLIFormatContext): void {
     const { metadata, pkgVersion, sourceLabel } = options;
     let userComment: string | undefined;
     let title: string | undefined;

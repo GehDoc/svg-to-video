@@ -18,7 +18,7 @@ import {
 import { Dropzone } from './Dropzone';
 import type { VideoMetadata } from '../../../shared/metadata';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
-import { DEFAULT_FALLBACK_PRESET } from '@shared/dimensionUtils';
+import { DEFAULT_FALLBACK_PRESET, MAX_FPS } from '@shared/dimensionUtils';
 import {
   detectInputProviderForFile,
   getMaxInputBytesForProvider,
@@ -174,6 +174,17 @@ export const ConfigPanel = ({
   // Keep alpha disabled until runtime discovery confirms WebCodecs/format support.
   const supportsAlphaForCurrentFormat =
     discoveredFormat?.supportsAlpha ?? false;
+  const isEdgeMatteActive = Boolean(
+    isTransparent && currentFormatInfo?.needsColorKeying
+  );
+  const isBackgroundDisabled =
+    isOptionsDisabled ||
+    (isTransparent && !currentFormatInfo?.needsColorKeying);
+  const backgroundHintText = isEdgeMatteActive
+    ? 'Edge Matte Color: semi-transparent pixels blend against this color when using binary color-keyed transparency.'
+    : isTransparent
+      ? 'Disabled when Transparent Background is active for alpha-capable formats.'
+      : 'Solid canvas background color behind the animation.';
   const loopDisabledTitle = !currentFormatInfo?.supportsLoop
     ? 'Looping is only supported for animated image formats (WebP, aPNG, GIF).'
     : undefined;
@@ -488,7 +499,7 @@ export const ConfigPanel = ({
                   onFpsChange(isNaN(val) ? 0 : val);
                 }}
                 min={1}
-                max={60}
+                max={MAX_FPS}
                 disabled={isOptionsDisabled}
               />
             </div>
@@ -524,30 +535,32 @@ export const ConfigPanel = ({
             )}
           </div>
           <div className="input-group">
-            <label htmlFor="bg-color">Background</label>
+            <label htmlFor="bg-color">
+              {isEdgeMatteActive ? 'Edge Matte Color' : 'Background'}
+            </label>
             <div className="color-picker-wrapper">
               <input
                 type="color"
                 id="bg-color"
                 value={backgroundColor}
                 onChange={(e) => onBackgroundColorChange(e.target.value)}
-                disabled={
-                  isOptionsDisabled ||
-                  (isTransparent && !currentFormatInfo?.needsColorKeying)
-                }
+                disabled={isBackgroundDisabled}
               />
               <input
                 type="text"
                 value={backgroundColor}
                 onChange={(e) => onBackgroundColorChange(e.target.value)}
-                disabled={
-                  isOptionsDisabled ||
-                  (isTransparent && !currentFormatInfo?.needsColorKeying)
-                }
+                disabled={isBackgroundDisabled}
                 className="color-text-input"
                 aria-label="Background color hex code"
               />
             </div>
+            <p
+              className="hint-text hint-text--info"
+              aria-disabled={isBackgroundDisabled}
+            >
+              {backgroundHintText}
+            </p>
           </div>
           <div className="input-group">
             <label htmlFor="capture-method">Capture Method</label>

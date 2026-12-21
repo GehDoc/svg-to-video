@@ -1,5 +1,5 @@
 import path from 'path';
-import { CLIFormatOptions } from '../types.js';
+import { CLIFormatContext } from '../types.js';
 import { BaseCLIFormatGenerator } from '../BaseCLIFormatGenerator.js';
 import { mergeMetadataComments } from '#shared/metadata.js';
 
@@ -8,7 +8,7 @@ export class WebmFormatGenerator extends BaseCLIFormatGenerator {
     super('webm');
   }
 
-  buildFfmpegArgs(options: CLIFormatOptions): string[] {
+  buildFfmpegArgs(options: CLIFormatContext): string[] {
     const {
       fps,
       hold,

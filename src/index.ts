@@ -5,7 +5,7 @@ import { Writable } from 'stream';
 import puppeteer, { Page, Browser, ScreenshotOptions } from 'puppeteer';
 import { Command } from 'commander';
 import path from 'path';
-import { compositeFrame } from '#shared/canvasCompositing.js';
+import { DEFAULT_MATTE_COLOR } from '#shared/canvasCompositing.js';
 import {
   DEFAULT_FALLBACK_DIMENSIONS,
   formatRequiresEvenDimensions,
@@ -32,7 +32,7 @@ import {
   type CLIRendererStrategy,
 } from './inputs/index.js';
 import { formatRegistry } from './formats/registry.js';
-import { CLIFormatGenerator, CLIFormatOptions } from './formats/types.js';
+import { CLIFormatContext, CLIFormatGenerator } from './formats/types.js';
 import { pkg } from './utils/packageInfo.js';
 import { JSDOM } from 'jsdom'; // For duration detection in Node environment
 import { Logger } from './utils/logger.js';
@@ -142,7 +142,7 @@ Resources:
     .option('--transparent', 'render with a transparent background', false)
     .option(
       '--bg-color <hex>',
-      'background color for the video (e.g., #FFFFFF)'
+      `background color for the video (e.g., #FFFFFF). With --transparent on color-keyed formats, sets edge matte color (defaults to ${DEFAULT_MATTE_COLOR})`
     )
     .option(
       '--metadata <items...>',
@@ -464,7 +464,6 @@ async function run(
       puppeteerArgs,
       transparent: options.transparent,
       bgColor: options.bgColor,
-      needsColorKeying: generator.needsColorKeying,
       keepFrames: options.keepFrames,
       hold: options.hold,
       metadata: options.metadata,
@@ -598,7 +597,6 @@ async function renderAndEncodeFrames(params: {
   puppeteerArgs: string[];
   transparent: boolean;
   bgColor?: string;
-  needsColorKeying: boolean;
   keepFrames: boolean;
   hold: number;
   metadata?: string[];
@@ -616,13 +614,14 @@ async function renderAndEncodeFrames(params: {
 }): Promise<void> {
   const { width, height } = params;
 
-  const formatOptions: CLIFormatOptions = {
+  const formatOptions: CLIFormatContext = {
     outputFileName: params.outputFileName,
     fps: params.fps,
     padWidth: params.padWidth,
     hold: params.hold || 0,
     outDir: params.outDir,
     transparent: !!params.transparent,
+    bgColor: params.bgColor,
     metadata: params.metadata,
     inputPattern: 'pipe:0',
     pkgVersion: pkg.version,
@@ -632,7 +631,14 @@ async function renderAndEncodeFrames(params: {
     loop: params.loop,
     noLoop: params.noLoop,
     sourceLabel: params.sourceLabel,
+    width,
+    height,
+    totalFrames: params.totalFrames,
   };
+
+  for (const warning of params.generator.getWarnings?.(formatOptions) ?? []) {
+    params.logger.warn(`⚠️ ${warning}`);
+  }
 
   params.tracker.setStage('encoder-init');
   const args = params.generator.buildFfmpegArgs(formatOptions);
@@ -691,16 +697,6 @@ async function renderAndEncodeFrames(params: {
       omitBackground: params.transparent,
     };
 
-    const shouldKey = Boolean(
-      params.transparent && params.bgColor && params.needsColorKeying
-    );
-
-    if (shouldKey) {
-      await page.addScriptTag({
-        content: `window.__compositeFrame = ${compositeFrame.toString()};`,
-      });
-    }
-
     const progressInterval = Math.max(1, Math.floor(params.totalFrames * 0.05));
 
     params.logger.info('📸 Rendering frames with Puppeteer...');
@@ -719,47 +715,7 @@ async function renderAndEncodeFrames(params: {
       await params.strategy.seekFrame(page, timeMs);
 
       params.tracker.setStage('capture', frame);
-      let frameBuffer: Buffer;
-      if (shouldKey) {
-        const rawScreenshotBuffer = await page.screenshot(screenshotOptions);
-        const b64Input = Buffer.from(rawScreenshotBuffer).toString('base64');
-        const keyedBase64 = await page.evaluate(
-          async (b64, bg, w, h) => {
-            let canvas = document.getElementById(
-              'matte-canvas'
-            ) as HTMLCanvasElement;
-            if (!canvas) {
-              canvas = document.createElement('canvas');
-              canvas.id = 'matte-canvas';
-              canvas.width = w;
-              canvas.height = h;
-              canvas.style.display = 'none';
-              document.body.appendChild(canvas);
-            }
-            const ctx = canvas.getContext('2d')!;
-            const img = new Image();
-            img.src = 'data:image/png;base64,' + b64;
-            await img.decode();
-            const compositeFn = (
-              window as unknown as {
-                __compositeFrame?: typeof compositeFrame;
-              }
-            ).__compositeFrame;
-            if (!compositeFn) {
-              throw new Error('Matte compositing helper is not initialized.');
-            }
-            compositeFn(ctx, img, w, h, bg, true);
-            return canvas.toDataURL('image/png').split(',')[1];
-          },
-          b64Input,
-          params.bgColor,
-          width,
-          height
-        );
-        frameBuffer = Buffer.from(keyedBase64, 'base64');
-      } else {
-        frameBuffer = (await page.screenshot(screenshotOptions)) as Buffer;
-      }
+      const frameBuffer = (await page.screenshot(screenshotOptions)) as Buffer;
 
       if (params.keepFrames) {
         const filename = path.join(

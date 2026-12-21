@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { GifEncoder, injectGifMetadata, applyBayerPalette } from './GifEncoder';
+import {
+  GifEncoder,
+  MAX_GIF_BUFFER_BYTES,
+  MAX_GIF_FRAME_CENTISECONDS,
+  injectGifMetadata,
+  applyBayerPalette,
+} from './GifEncoder';
 import * as gifenc from 'gifenc';
 
 const mockGifHeader = new Uint8Array([
@@ -367,6 +373,82 @@ describe('GifEncoder', () => {
     await encoder.addFrame(0, 100);
     encoder.cancel();
 
+    await expect(encoder.finalize()).rejects.toThrow('Encoder not initialized');
+  });
+
+  it('accumulates centisecond frame durations without drift at 24fps and 60fps and clamps extreme delays', async () => {
+    const mockWriteFrame = vi.fn();
+    vi.mocked(gifenc.GIFEncoder).mockImplementation(() => ({
+      writeFrame: mockWriteFrame,
+      finish: vi.fn(),
+      buffer: new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x3b]).buffer,
+      bytes: vi.fn(),
+      bytesView: vi.fn(),
+      writeHeader: vi.fn(),
+      reset: vi.fn(),
+      stream: vi.fn() as never,
+    }));
+    vi.mocked(gifenc.quantize).mockReturnValue([[0, 0, 0, 255]]);
+
+    const canvas = document.createElement('canvas');
+    await encoder.init({ ...mockOptions, isTransparent: false }, canvas);
+
+    await expect(encoder.addFrame(0, 0)).rejects.toThrow(
+      /Invalid GIF frame duration/
+    );
+
+    // 24fps: 6 frames = 250ms exact
+    const dur24 = 1000 / 24;
+    for (let i = 0; i < 6; i++) {
+      await encoder.addFrame(i * dur24, dur24);
+    }
+    const delays24 = mockWriteFrame.mock.calls.map((c) => c[3].delay);
+    expect(delays24).toEqual([40, 40, 50, 40, 40, 40]);
+    expect(delays24.reduce((a, b) => a + b, 0)).toBe(250);
+
+    // 60fps: 3 frames = 50ms exact
+    mockWriteFrame.mockClear();
+    await encoder.init({ ...mockOptions, isTransparent: false }, canvas);
+    const dur60 = 1000 / 60;
+    for (let i = 0; i < 3; i++) {
+      await encoder.addFrame(i * dur60, dur60);
+    }
+    const delays60 = mockWriteFrame.mock.calls.map((c) => c[3].delay);
+    expect(delays60).toEqual([20, 10, 20]);
+    expect(delays60.reduce((a, b) => a + b, 0)).toBe(50);
+
+    // Extreme single-frame duration clamped to uint16 centisecond ceiling
+    mockWriteFrame.mockClear();
+    await encoder.init({ ...mockOptions, isTransparent: false }, canvas);
+    await encoder.addFrame(0, 999_999);
+    expect(mockWriteFrame.mock.calls[0][3].delay).toBe(
+      MAX_GIF_FRAME_CENTISECONDS * 10
+    );
+  });
+
+  it('enforces MAX_GIF_BUFFER_BYTES and cancels encoder on overflow', async () => {
+    vi.mocked(gifenc.GIFEncoder).mockImplementation(() => ({
+      writeFrame: vi.fn(),
+      finish: vi.fn(),
+      buffer: new ArrayBuffer(0),
+      bytes: vi.fn(),
+      bytesView: vi
+        .fn()
+        .mockReturnValue(new Uint8Array(MAX_GIF_BUFFER_BYTES + 1)),
+      writeHeader: vi.fn(),
+      reset: vi.fn(),
+      stream: vi.fn() as never,
+    }));
+    vi.mocked(gifenc.quantize).mockReturnValue([[0, 0, 0, 255]]);
+
+    const canvas = document.createElement('canvas');
+    await encoder.init({ ...mockOptions, isTransparent: false }, canvas);
+
+    await expect(encoder.addFrame(0, 100)).rejects.toThrow(
+      new RegExp(
+        `${Math.round(MAX_GIF_BUFFER_BYTES / (1024 * 1024))} MiB limit`
+      )
+    );
     await expect(encoder.finalize()).rejects.toThrow('Encoder not initialized');
   });
 });

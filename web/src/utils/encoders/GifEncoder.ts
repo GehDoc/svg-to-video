@@ -1,4 +1,5 @@
 import { GIFEncoder, quantize, WriteFrameOpts } from 'gifenc';
+import { assertCanvasDimensions } from '@shared/dimensionUtils';
 import {
   VideoEncoder,
   EncoderOptions,
@@ -93,14 +94,23 @@ export function applyBayerPalette(
   return index;
 }
 
+export const MAX_GIF_BUFFER_BYTES = 256 * 1024 * 1024;
+export const MAX_GIF_FRAME_CENTISECONDS = 65535;
+
 export class GifEncoder implements VideoEncoder {
   private options: EncoderOptions | null = null;
   private canvas: EncoderCanvas | null = null;
   private ctx: EncoderCanvasContext | null = null;
   private encoder: ReturnType<typeof GIFEncoder> | null = null;
   private frameIndex = 0;
+  private targetMs = 0;
+  private emittedCentiseconds = 0;
 
   async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
+    assertCanvasDimensions(options.width, options.height, 'GIF canvas', {
+      requireInteger: true,
+    });
+
     this.options = options;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', {
@@ -111,10 +121,19 @@ export class GifEncoder implements VideoEncoder {
     }
     this.encoder = GIFEncoder();
     this.frameIndex = 0;
+    this.targetMs = 0;
+    this.emittedCentiseconds = 0;
   }
 
   async addFrame(_timestampMs: number, durationMs: number): Promise<void> {
     if (!this.ctx || !this.options || !this.encoder) return;
+    if (
+      !Number.isFinite(durationMs) ||
+      durationMs <= 0 ||
+      !Number.isSafeInteger(Math.round((this.targetMs + durationMs) / 10))
+    ) {
+      throw new Error(`Invalid GIF frame duration: ${durationMs}`);
+    }
 
     const { width, height, isTransparent, loop } = this.options;
     const imageData = this.ctx.getImageData(0, 0, width, height);
@@ -183,14 +202,28 @@ export class GifEncoder implements VideoEncoder {
       );
     }
 
+    this.targetMs += durationMs;
+    const frameCentiseconds = Math.min(
+      MAX_GIF_FRAME_CENTISECONDS,
+      Math.max(1, Math.round(this.targetMs / 10) - this.emittedCentiseconds)
+    );
+    this.emittedCentiseconds += frameCentiseconds;
+
     const writeOptions: WriteFrameOpts = {
-      delay: Math.round(durationMs),
+      delay: frameCentiseconds * 10,
       palette,
       ...(this.frameIndex === 0 ? { repeat: loop === false ? -1 : 0 } : {}),
       ...(isTransparent ? { transparent: true, transparentIndex: 0 } : {}),
     };
 
     this.encoder.writeFrame(index, width, height, writeOptions);
+    const encodedBytes = this.encoder.bytesView?.()?.byteLength ?? 0;
+    if (encodedBytes > MAX_GIF_BUFFER_BYTES) {
+      this.cancel();
+      throw new Error(
+        `Animated GIF buffer exceeds ${Math.round(MAX_GIF_BUFFER_BYTES / (1024 * 1024))} MiB limit. Reduce duration, FPS, or resolution.`
+      );
+    }
     this.frameIndex++;
   }
 
@@ -210,7 +243,9 @@ export class GifEncoder implements VideoEncoder {
       const rawBytes =
         typeof encoder.bytes === 'function' ? encoder.bytes() : undefined;
       let gifBytes: Uint8Array<ArrayBuffer> = rawBytes
-        ? new Uint8Array(rawBytes)
+        ? rawBytes.buffer instanceof ArrayBuffer
+          ? (rawBytes as Uint8Array<ArrayBuffer>)
+          : new Uint8Array(rawBytes)
         : new Uint8Array(encoder.buffer);
 
       // Drop encoder state before assembling final metadata copy
@@ -219,6 +254,8 @@ export class GifEncoder implements VideoEncoder {
       this.canvas = null;
       this.options = null;
       this.frameIndex = 0;
+      this.targetMs = 0;
+      this.emittedCentiseconds = 0;
 
       if (metadata) {
         gifBytes = injectGifMetadata(gifBytes, metadata, sourceLabel);
@@ -231,6 +268,8 @@ export class GifEncoder implements VideoEncoder {
       this.canvas = null;
       this.options = null;
       this.frameIndex = 0;
+      this.targetMs = 0;
+      this.emittedCentiseconds = 0;
     }
   }
 
@@ -240,6 +279,8 @@ export class GifEncoder implements VideoEncoder {
     this.canvas = null;
     this.options = null;
     this.frameIndex = 0;
+    this.targetMs = 0;
+    this.emittedCentiseconds = 0;
   }
 
   get needsColorKeying(): boolean {

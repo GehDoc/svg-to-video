@@ -1,6 +1,6 @@
 import path from 'path';
 import fs from 'fs';
-import { CLIFormatOptions } from '../types.js';
+import { CLIFormatContext } from '../types.js';
 import { BaseCLIFormatGenerator } from '../BaseCLIFormatGenerator.js';
 import { mergeMetadataComments } from '#shared/metadata.js';
 import { injectApngMetadata } from '#shared/apngMetadataInjector.js';
@@ -10,7 +10,7 @@ export class ApngFormatGenerator extends BaseCLIFormatGenerator {
     super('apng');
   }
 
-  buildFfmpegArgs(options: CLIFormatOptions): string[] {
+  buildFfmpegArgs(options: CLIFormatContext): string[] {
     const {
       fps,
       hold,
@@ -91,7 +91,7 @@ export class ApngFormatGenerator extends BaseCLIFormatGenerator {
     return args;
   }
 
-  postProcess(outputFilePath: string, options: CLIFormatOptions): void {
+  postProcess(outputFilePath: string, options: CLIFormatContext): void {
     const { metadata, pkgVersion, sourceLabel } = options;
     let userComment: string | undefined;
     let title: string | undefined;

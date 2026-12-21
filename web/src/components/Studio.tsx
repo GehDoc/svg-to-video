@@ -10,8 +10,12 @@ import {
 import {
   DEFAULT_FALLBACK_DIMENSIONS,
   DEFAULT_FALLBACK_PRESET,
+  MAX_DURATION_SECONDS,
+  MAX_FPS,
+  MAX_TOTAL_FRAMES,
   MIN_VIDEO_DIMENSION,
 } from '@shared/dimensionUtils';
+import { isOpaqueHexColor } from '@shared/cssUtils';
 import { getMimeTypeById } from '../utils/discoverFormats';
 import { getMaxInputBytesForProvider } from '../utils/inputFiles';
 import {
@@ -132,11 +136,42 @@ export const Studio = () => {
 
   const validationError = useMemo(() => {
     if (!inputSource) return supportError;
-    if (duration <= 0) return 'Duration must be greater than 0s';
-    if (fps <= 0) return 'FPS must be at least 1';
-    if (fps > 60) return 'FPS cannot exceed 60';
+    if (
+      !Number.isFinite(duration) ||
+      duration <= 0 ||
+      duration > MAX_DURATION_SECONDS
+    ) {
+      return `Duration must be greater than 0s and at most ${MAX_DURATION_SECONDS}s`;
+    }
+    if (!Number.isFinite(hold) || hold < 0 || hold > MAX_DURATION_SECONDS) {
+      return `Hold duration must be between 0s and ${MAX_DURATION_SECONDS}s`;
+    }
+    if (!Number.isFinite(fps) || fps < 1) return 'FPS must be at least 1';
+    if (fps > MAX_FPS) return `FPS cannot exceed ${MAX_FPS}`;
+    if (Math.ceil(duration * fps) + Math.ceil(hold * fps) > MAX_TOTAL_FRAMES) {
+      return `Total frame count exceeds limit (${MAX_TOTAL_FRAMES})`;
+    }
+    const activeFormat = discoveredFormats.find((f) => f.id === format);
+    if (
+      isTransparent &&
+      activeFormat?.needsColorKeying &&
+      backgroundColor &&
+      !isOpaqueHexColor(backgroundColor)
+    ) {
+      return 'Edge matte color must be an opaque hex RGB color (e.g. #ffffff)';
+    }
     return supportError;
-  }, [inputSource, duration, fps, supportError]);
+  }, [
+    inputSource,
+    duration,
+    hold,
+    fps,
+    isTransparent,
+    discoveredFormats,
+    format,
+    backgroundColor,
+    supportError,
+  ]);
 
   const handleStartRender = useCallback(async () => {
     if (!inputSource || validationError) return;

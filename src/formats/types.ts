@@ -1,10 +1,16 @@
-export interface CLIFormatOptions {
+/**
+ * Resolved CLI conversion context passed to format generators when building
+ * FFmpeg arguments and post-processing outputs (distinct from raw CLI flags).
+ */
+export interface CLIFormatContext {
   outputFileName: string;
   fps: number;
   padWidth: number;
   hold: number;
   outDir: string;
   transparent: boolean;
+  /** Optional opaque hex matte/background color (`#RGB` / `#RRGGBB`) for transparent color-keyed edge matting. */
+  bgColor?: string;
   metadata?: string[];
   inputPattern: string;
   pkgVersion: string;
@@ -14,6 +20,12 @@ export interface CLIFormatOptions {
   loop?: number | boolean;
   noLoop?: boolean;
   sourceLabel: string;
+  /** Resolved viewport width in pixels for FFmpeg memory-budget estimates. */
+  width?: number;
+  /** Resolved viewport height in pixels for FFmpeg memory-budget estimates. */
+  height?: number;
+  /** Total rendered animation frames (excluding hold) for palette budget checks. */
+  totalFrames?: number;
 }
 
 export interface CLIFormatGenerator {
@@ -23,6 +35,7 @@ export interface CLIFormatGenerator {
   readonly supportsAlpha: boolean;
   readonly supportsLoop: boolean;
   readonly needsColorKeying: boolean;
-  buildFfmpegArgs(options: CLIFormatOptions): string[];
-  postProcess?(outputFilePath: string, options: CLIFormatOptions): void;
+  buildFfmpegArgs(options: CLIFormatContext): string[];
+  getWarnings?(options: CLIFormatContext): string[];
+  postProcess?(outputFilePath: string, options: CLIFormatContext): void;
 }

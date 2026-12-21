@@ -3,6 +3,7 @@ import {
   compositePixelBuffer,
   type PixelBufferScratchSurface,
 } from '@shared/canvasCompositing';
+import { assertCanvasDimensions } from '@shared/dimensionUtils';
 import { registerFormats } from './discoverFormats';
 import { formatRegistry } from './encoders/Registry';
 import {
@@ -132,12 +133,17 @@ export class WorkerEncodingSession implements EncodingSession {
       };
     });
 
-    const res = await this.sendRequest(
-      (id) => ({ id, type: 'INIT', options }),
-      'INIT_OK'
-    );
-    this._needsColorKeying = res.needsColorKeying;
-    return { needsColorKeying: res.needsColorKeying };
+    try {
+      const res = await this.sendRequest(
+        (id) => ({ id, type: 'INIT', options }),
+        'INIT_OK'
+      );
+      this._needsColorKeying = res.needsColorKeying;
+      return { needsColorKeying: res.needsColorKeying };
+    } catch (err) {
+      this.terminateWorker();
+      throw err;
+    }
   }
 
   async addFrame(
@@ -294,6 +300,7 @@ export class MainThreadEncodingSession implements EncodingSession {
   private ctx: CanvasRenderingContext2D | null = null;
   private scratchSurface: PixelBufferScratchSurface | null = null;
   private backgroundColor: string | undefined;
+  private shouldColorKey = false;
   private disposed = false;
 
   private ensureScratchSurface(
@@ -325,6 +332,10 @@ export class MainThreadEncodingSession implements EncodingSession {
     if (this.disposed) {
       throw new Error('Encoding session has been disposed');
     }
+
+    assertCanvasDimensions(options.width, options.height, 'Encoding canvas', {
+      requireInteger: true,
+    });
 
     registerFormats();
     const format = formatRegistry.getFormat(options.format);
@@ -367,6 +378,9 @@ export class MainThreadEncodingSession implements EncodingSession {
       !options.isTransparent || encoder.needsColorKeying
         ? options.backgroundColor
         : undefined;
+    this.shouldColorKey = Boolean(
+      options.isTransparent && encoder.needsColorKeying
+    );
 
     return { needsColorKeying: Boolean(encoder.needsColorKeying) };
   }
@@ -386,7 +400,7 @@ export class MainThreadEncodingSession implements EncodingSession {
       this.canvas.width,
       this.canvas.height,
       this.backgroundColor,
-      this.encoder.needsColorKeying
+      this.shouldColorKey
     );
 
     await this.encoder.addFrame(timeMs, durationMs);
@@ -412,7 +426,7 @@ export class MainThreadEncodingSession implements EncodingSession {
       this.canvas.height,
       () => this.ensureScratchSurface(width, height),
       this.backgroundColor,
-      this.encoder.needsColorKeying
+      this.shouldColorKey
     );
 
     await this.encoder.addFrame(timeMs, durationMs);
@@ -429,8 +443,9 @@ export class MainThreadEncodingSession implements EncodingSession {
       this.canvas.width,
       this.canvas.height,
       this.backgroundColor,
-      this.encoder.needsColorKeying
+      this.shouldColorKey
     );
+    this.encoder.prepareHold?.();
   }
 
   async prepareHoldPixels(
@@ -451,8 +466,9 @@ export class MainThreadEncodingSession implements EncodingSession {
       this.canvas.height,
       () => this.ensureScratchSurface(width, height),
       this.backgroundColor,
-      this.encoder.needsColorKeying
+      this.shouldColorKey
     );
+    this.encoder.prepareHold?.();
   }
 
   async addHoldFrame(timeMs: number, durationMs: number): Promise<void> {
@@ -460,7 +476,11 @@ export class MainThreadEncodingSession implements EncodingSession {
       throw new Error('Encoding session is not active');
     }
 
-    await this.encoder.addFrame(timeMs, durationMs);
+    if (this.encoder.addHoldFrame) {
+      await this.encoder.addHoldFrame(timeMs, durationMs);
+    } else {
+      await this.encoder.addFrame(timeMs, durationMs);
+    }
   }
 
   async finalize(): Promise<Blob> {
@@ -501,6 +521,7 @@ export class MainThreadEncodingSession implements EncodingSession {
     this.ctx = null;
     this.scratchSurface = null;
     this.backgroundColor = undefined;
+    this.shouldColorKey = false;
   }
 }
 

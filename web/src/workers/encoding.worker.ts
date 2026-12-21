@@ -3,6 +3,7 @@ import {
   compositePixelBuffer,
   type PixelBufferScratchSurface,
 } from '@shared/canvasCompositing';
+import { assertCanvasDimensions } from '@shared/dimensionUtils';
 import { registerFormats } from '../utils/discoverFormats';
 import { formatRegistry } from '../utils/encoders/Registry';
 import {
@@ -30,6 +31,7 @@ interface WorkerEncoderState {
   ctx: OffscreenCanvasRenderingContext2D | null;
   scratchSurface: PixelBufferScratchSurface | null;
   backgroundColor: string | undefined;
+  shouldColorKey: boolean;
 }
 
 function cleanupState(state: WorkerEncoderState, cancelEncoder: boolean): void {
@@ -49,6 +51,7 @@ function cleanupState(state: WorkerEncoderState, cancelEncoder: boolean): void {
   state.ctx = null;
   state.scratchSurface = null;
   state.backgroundColor = undefined;
+  state.shouldColorKey = false;
 }
 
 function ensureWorkerScratchSurface(
@@ -87,6 +90,7 @@ export function createEncodingWorkerHandler(
     ctx: null,
     scratchSurface: null,
     backgroundColor: undefined,
+    shouldColorKey: false,
   };
 
   return async (msg: EncodingWorkerRequest): Promise<void> => {
@@ -95,6 +99,13 @@ export function createEncodingWorkerHandler(
         case 'INIT': {
           cleanupState(state, true);
           registerFormats();
+
+          assertCanvasDimensions(
+            msg.options.width,
+            msg.options.height,
+            'Encoding canvas',
+            { requireInteger: true }
+          );
 
           const format = formatRegistry.getFormat(msg.options.format);
           if (!format) {
@@ -134,6 +145,9 @@ export function createEncodingWorkerHandler(
             !msg.options.isTransparent || encoder.needsColorKeying
               ? msg.options.backgroundColor
               : undefined;
+          state.shouldColorKey = Boolean(
+            msg.options.isTransparent && encoder.needsColorKeying
+          );
 
           postMessage({
             id: msg.id,
@@ -155,7 +169,7 @@ export function createEncodingWorkerHandler(
               state.canvas.width,
               state.canvas.height,
               state.backgroundColor,
-              state.encoder.needsColorKeying
+              state.shouldColorKey
             );
 
             await state.encoder.addFrame(msg.timeMs, msg.durationMs);
@@ -180,7 +194,7 @@ export function createEncodingWorkerHandler(
             state.canvas.height,
             () => ensureWorkerScratchSurface(state, msg.width, msg.height),
             state.backgroundColor,
-            state.encoder.needsColorKeying
+            state.shouldColorKey
           );
 
           await state.encoder.addFrame(msg.timeMs, msg.durationMs);
@@ -200,8 +214,9 @@ export function createEncodingWorkerHandler(
               state.canvas.width,
               state.canvas.height,
               state.backgroundColor,
-              state.encoder.needsColorKeying
+              state.shouldColorKey
             );
+            state.encoder.prepareHold?.();
 
             postMessage({ id: msg.id, type: 'HOLD_READY' });
           } finally {
@@ -224,8 +239,9 @@ export function createEncodingWorkerHandler(
             state.canvas.height,
             () => ensureWorkerScratchSurface(state, msg.width, msg.height),
             state.backgroundColor,
-            state.encoder.needsColorKeying
+            state.shouldColorKey
           );
+          state.encoder.prepareHold?.();
 
           postMessage({ id: msg.id, type: 'HOLD_READY' });
           break;
@@ -236,7 +252,11 @@ export function createEncodingWorkerHandler(
             throw new Error('Worker encoder not initialized');
           }
 
-          await state.encoder.addFrame(msg.timeMs, msg.durationMs);
+          if (state.encoder.addHoldFrame) {
+            await state.encoder.addHoldFrame(msg.timeMs, msg.durationMs);
+          } else {
+            await state.encoder.addFrame(msg.timeMs, msg.durationMs);
+          }
           postMessage({ id: msg.id, type: 'FRAME_OK' });
           break;
         }
@@ -261,8 +281,9 @@ export function createEncodingWorkerHandler(
               },
               [buffer]
             );
-          } finally {
-            cleanupState(state, false);
+          } catch (err) {
+            cleanupState(state, true);
+            throw err;
           }
           break;
         }

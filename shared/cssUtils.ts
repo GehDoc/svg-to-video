@@ -1,21 +1,56 @@
-const SAFE_HEX_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const SAFE_NAMED_COLOR_RE = /^[a-z]{3,24}$/i;
-const SAFE_FUNC_COLOR_RE =
-  /^(?:rgb|rgba|hsl|hsla)\(\s*[\d.%+\-\s,/degturnrad]+\s*\)$/i;
+const SAFE_HEX_COLOR_RE = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
 /**
- * Validates CSS background color strings across CLI, MCP, and Web Studio helpers
- * to prevent CSS rule or style-attribute injection.
+ * Parses a hex RGB/RGBA color (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`) into
+ * `[r, g, b, a]` bytes (0-255). Returns `null` for non-hex strings.
  */
-export function isValidCssColor(color: string): boolean {
-  const trimmed = color.trim();
-  if (!trimmed || trimmed.length > 64) return false;
-  if (/[;{}<>\\/@]|url\(|var\(/i.test(trimmed)) return false;
-  return (
-    SAFE_HEX_COLOR_RE.test(trimmed) ||
-    SAFE_NAMED_COLOR_RE.test(trimmed) ||
-    SAFE_FUNC_COLOR_RE.test(trimmed)
-  );
+export function parseHexRgba(
+  color: string
+): readonly [number, number, number, number] | null {
+  if (typeof color !== 'string') return null;
+  const match = SAFE_HEX_COLOR_RE.exec(color.trim());
+  if (!match) return null;
+  const hex = match[1];
+  if (hex.length === 3 || hex.length === 4) {
+    return [
+      parseInt(hex[0], 16) * 17,
+      parseInt(hex[1], 16) * 17,
+      parseInt(hex[2], 16) * 17,
+      hex.length === 4 ? parseInt(hex[3], 16) * 17 : 255,
+    ];
+  }
+  return [
+    parseInt(hex.slice(0, 2), 16),
+    parseInt(hex.slice(2, 4), 16),
+    parseInt(hex.slice(4, 6), 16),
+    hex.length === 8 ? parseInt(hex.slice(6, 8), 16) : 255,
+  ];
+}
+
+/**
+ * Validates hex RGB/RGBA color strings (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`).
+ */
+export function isValidHexColor(color: string): boolean {
+  return parseHexRgba(color) !== null;
+}
+
+/**
+ * Parses an opaque hex RGB/RGBA color (`#RGB`, `#RRGGBB`, or `#RGBA`/`#RRGGBBAA` with alpha=255)
+ * into `[r, g, b]` bytes (0-255). Returns `null` for non-hex or translucent colors.
+ */
+export function parseOpaqueHexRgb(
+  color: string
+): readonly [number, number, number] | null {
+  const rgba = parseHexRgba(color);
+  if (!rgba || rgba[3] !== 255) return null;
+  return [rgba[0], rgba[1], rgba[2]];
+}
+
+/**
+ * Returns true only for fully opaque hex colors (alpha === 255).
+ */
+export function isOpaqueHexColor(color: string): boolean {
+  return parseOpaqueHexRgb(color) !== null;
 }
 
 /**
