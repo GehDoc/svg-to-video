@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
-import { validateOptions } from './validateOptions.js';
+import { validateOptions, validateTotalFrames } from './validateOptions.js';
 
 describe('validateOptions', () => {
   test('should throw error when scale is set without resolution original', () => {
@@ -406,6 +406,41 @@ describe('validateOptions', () => {
           duration: 3601,
         }),
       /Duration must be a positive finite number/
+    );
+
+    for (const badFps of [0, -1, 241, Infinity, NaN]) {
+      assert.throws(
+        () =>
+          validateOptions({
+            fps: badFps,
+            scale: 1,
+            resolution: 'original',
+            transparent: false,
+          }),
+        /FPS must be a finite number between 1 and 240/
+      );
+    }
+
+    for (const badHold of [-0.1, 3601, Infinity, NaN]) {
+      assert.throws(
+        () =>
+          validateOptions({
+            hold: badHold,
+            scale: 1,
+            resolution: 'original',
+            transparent: false,
+          }),
+        /Hold duration must be a finite non-negative number <= 3600 seconds/
+      );
+    }
+
+    assert.deepStrictEqual(validateTotalFrames(60, 2, 1), {
+      totalFrames: 120,
+      totalHoldFrames: 60,
+    });
+    assert.throws(
+      () => validateTotalFrames(240, 1000),
+      /Total frame count \(240000\) exceeds maximum supported limit \(216000\)/
     );
   });
 });

@@ -10,8 +10,8 @@ import path from 'path';
 import os from 'os';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { createRequire } from 'module';
-import { fileURLToPath } from 'url';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import {
   inputFormatRegistry,
   type InputData,
@@ -22,15 +22,15 @@ import { isLoggerJsonOutput } from './utils/logger.js';
 import { DEFAULT_MATTE_COLOR } from '#shared/canvasCompositing.js';
 import { DEFAULT_FALLBACK_DIMENSIONS } from '#shared/dimensionUtils.js';
 import {
-  MAX_DURATION_SECONDS,
-  MAX_FPS,
-  MAX_TOTAL_FRAMES,
   validateOptions,
+  validateTotalFrames,
 } from './utils/validateOptions.js';
+import { resolveDomParserForProvider } from './utils/domParser.js';
 import { trackEvent } from './utils/analytics.js';
 import { pkg } from './utils/packageInfo.js';
 
 const execFileAsync = promisify(execFile);
+// ESM require helper used to resolve tsx/cli directly in dev/test mode without npx
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -38,17 +38,6 @@ const __dirname = path.dirname(__filename);
 const cliJsPath = path.join(__dirname, 'index.js');
 const cliTsPath = path.join(__dirname, 'index.ts');
 const cliIndexPath = fs.existsSync(cliJsPath) ? cliJsPath : cliTsPath;
-
-let cachedDomParserPromise: Promise<typeof DOMParser> | undefined;
-
-async function getDomParser(): Promise<typeof DOMParser> {
-  if (!cachedDomParserPromise) {
-    cachedDomParserPromise = import('jsdom').then(
-      ({ JSDOM }) => new JSDOM('').window.DOMParser
-    );
-  }
-  return cachedDomParserPromise;
-}
 
 const isHosted =
   process.env.MCP_HOSTED === 'true' ||
@@ -471,9 +460,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             )
           : rawBuffer!.toString('utf-8');
 
-      const domParser = provider.capability.supportsCaptureMethod
-        ? await getDomParser()
-        : undefined;
+      const domParser = await resolveDomParserForProvider(provider);
       const probeContext = {
         ...(domParser ? { domParser } : {}),
         ...(isHosted ? { maxPayloadBytes: MAX_HOSTED_PAYLOAD_BYTES } : {}),
@@ -631,39 +618,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       };
     }
 
-    if (
-      params.fps !== undefined &&
-      (!Number.isFinite(params.fps) || params.fps < 1 || params.fps > MAX_FPS)
-    ) {
-      return {
-        isError: true,
-        content: [
-          {
-            type: 'text',
-            text: `FPS must be a finite number between 1 and ${MAX_FPS}.`,
-          },
-        ],
-      };
-    }
-    if (
-      params.hold !== undefined &&
-      (!Number.isFinite(params.hold) ||
-        params.hold < 0 ||
-        params.hold > MAX_DURATION_SECONDS)
-    ) {
-      return {
-        isError: true,
-        content: [
-          {
-            type: 'text',
-            text: `Hold must be a finite non-negative number <= ${MAX_DURATION_SECONDS} seconds.`,
-          },
-        ],
-      };
-    }
     try {
       validateOptions({
+        fps: params.fps,
         duration: params.duration,
+        hold: params.hold,
         scale: params.scale ?? 1,
         resolution: params.resolution ?? 'original',
         transparent: params.transparent ?? false,
@@ -674,6 +633,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         quality: params.quality,
         loop: params.loop,
       });
+      if (params.duration !== undefined) {
+        validateTotalFrames(
+          params.fps ?? 60,
+          params.duration,
+          params.hold ?? 0
+        );
+      }
     } catch (validationError) {
       return {
         isError: true,
@@ -687,25 +653,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           },
         ],
       };
-    }
-
-    if (params.duration !== undefined) {
-      const effectiveFps = params.fps ?? 60;
-      const totalFrames = Math.ceil(effectiveFps * params.duration);
-      const totalHoldFrames = params.hold
-        ? Math.ceil(effectiveFps * params.hold)
-        : 0;
-      if (totalFrames + totalHoldFrames > MAX_TOTAL_FRAMES) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: 'text',
-              text: `Total frame count (${totalFrames + totalHoldFrames}) exceeds maximum supported limit (${MAX_TOTAL_FRAMES}).`,
-            },
-          ],
-        };
-      }
     }
 
     let tempWorkDir: string | null = null;
@@ -743,9 +690,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             ],
           };
         }
-        const domParser = provider.capability.supportsCaptureMethod
-          ? await getDomParser()
-          : undefined;
+        const domParser = await resolveDomParserForProvider(provider);
         const validation = provider.validate(inputContent, {
           ...(domParser ? { domParser } : {}),
           ...(isHosted ? { maxPayloadBytes: MAX_HOSTED_PAYLOAD_BYTES } : {}),

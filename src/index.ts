@@ -19,11 +19,11 @@ import {
 import {
   MAX_DIMENSION_PIXELS,
   MAX_DURATION_SECONDS,
-  MAX_FPS,
   MAX_OUTPUT_PIXELS,
-  MAX_TOTAL_FRAMES,
   validateOptions,
+  validateTotalFrames,
 } from './utils/validateOptions.js';
+import { resolveDomParserForProvider } from './utils/domParser.js';
 import { resolveFfmpegPath } from './utils/ffmpegResolver.js';
 import {
   inputFormatRegistry,
@@ -219,15 +219,7 @@ async function run(
     formatRegistry.resolveFormatAndExtension(options.format);
 
   try {
-    if (!Number.isFinite(fps) || fps < 1 || fps > MAX_FPS) {
-      throw new Error(`FPS must be a finite number between 1 and ${MAX_FPS}.`);
-    }
-    if (options.hold > MAX_DURATION_SECONDS) {
-      throw new Error(
-        `Hold duration must not exceed ${MAX_DURATION_SECONDS} seconds.`
-      );
-    }
-    validateOptions(options);
+    validateOptions({ ...options, fps });
   } catch (error) {
     await logger.fatal(error instanceof Error ? error.message : String(error));
     return;
@@ -287,11 +279,7 @@ async function run(
       )
     : rawBuffer.toString('utf-8');
 
-  let domParser: typeof DOMParser | undefined;
-  if (provider.capability.supportsCaptureMethod) {
-    const { JSDOM } = await import('jsdom');
-    domParser = new JSDOM('').window.DOMParser;
-  }
+  const domParser = await resolveDomParserForProvider(provider);
   const validation = provider.validate(inputData, {
     ...(domParser ? { domParser } : {}),
   });
@@ -356,12 +344,11 @@ async function run(
     return;
   }
 
-  const totalFrames = Math.ceil(fps * duration);
-  const totalHoldFrames = options.hold ? Math.ceil(fps * options.hold) : 0;
-  if (totalFrames + totalHoldFrames > MAX_TOTAL_FRAMES) {
-    await logger.fatal(
-      `Total frame count (${totalFrames + totalHoldFrames}) exceeds maximum supported limit (${MAX_TOTAL_FRAMES}).`
-    );
+  let totalFrames: number;
+  try {
+    ({ totalFrames } = validateTotalFrames(fps, duration, options.hold));
+  } catch (error) {
+    await logger.fatal(error instanceof Error ? error.message : String(error));
     return;
   }
   const padWidth = Math.floor(Math.log10(totalFrames)) + 1;
