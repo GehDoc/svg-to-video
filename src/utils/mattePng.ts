@@ -1,4 +1,5 @@
 import { PNG } from 'pngjs';
+import { parseHexRgba } from '#shared/cssUtils.js';
 import {
   MAX_CANVAS_DIMENSION,
   MAX_CANVAS_PIXELS,
@@ -9,7 +10,6 @@ export type RgbColor = readonly [number, number, number];
 const PNG_SIGNATURE = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 ]);
-const HEX_COLOR_RE = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const VALID_COLOR_TYPES = new Set([0, 2, 3, 4, 6]);
 const VALID_BIT_DEPTHS = new Set([1, 2, 4, 8, 16]);
 
@@ -21,52 +21,22 @@ function clampByte(value: number): number {
 }
 
 /**
- * Flattens an RGBA color onto an opaque white (#ffffff) backing so translucent
- * matte colors behave identically between Web Studio and CLI GIF exports.
+ * Parses an opaque hex RGB color (`#RGB`, `#RRGGBB`, or `#RGBA`/`#RRGGBBAA` with
+ * full 255 alpha) for color-keyed GIF matting.
  */
-export function flattenRgbaOverWhite(
-  r: number,
-  g: number,
-  b: number,
-  a: number
-): RgbColor {
-  const cr = clampByte(r);
-  const cg = clampByte(g);
-  const cb = clampByte(b);
-  const ca = clampByte(a);
-  if (ca === 255) {
-    return [cr, cg, cb];
+export function parseOpaqueHexRgb(color: string): RgbColor {
+  const rgba = parseHexRgba(color);
+  if (!rgba) {
+    throw new Error(
+      `Invalid matte color "${color}". Expected a hex color (e.g., #ffffff).`
+    );
   }
-  const invA = 255 - ca;
-  return [
-    Math.round((cr * ca + 255 * invA) / 255),
-    Math.round((cg * ca + 255 * invA) / 255),
-    Math.round((cb * ca + 255 * invA) / 255),
-  ];
-}
-
-/**
- * Fast-path hex CSS color parser (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`).
- * Returns `null` for non-hex CSS colors (`rgb(...)`, `hsl(...)`, named colors).
- */
-export function parseHexMatteColor(color: string): RgbColor | null {
-  const match = HEX_COLOR_RE.exec(color.trim());
-  if (!match) {
-    return null;
+  if (rgba[3] !== 255) {
+    throw new Error(
+      `Translucent matte color "${color}" is not supported for color-keyed GIF transparency. Expected an opaque hex RGB color.`
+    );
   }
-  const hex = match[1];
-  if (hex.length === 3 || hex.length === 4) {
-    const r = parseInt(hex[0], 16) * 17;
-    const g = parseInt(hex[1], 16) * 17;
-    const b = parseInt(hex[2], 16) * 17;
-    const a = hex.length === 4 ? parseInt(hex[3], 16) * 17 : 255;
-    return flattenRgbaOverWhite(r, g, b, a);
-  }
-  const r = parseInt(hex.slice(0, 2), 16);
-  const g = parseInt(hex.slice(2, 4), 16);
-  const b = parseInt(hex.slice(4, 6), 16);
-  const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) : 255;
-  return flattenRgbaOverWhite(r, g, b, a);
+  return [rgba[0], rgba[1], rgba[2]];
 }
 
 function assertValidPngStructure(

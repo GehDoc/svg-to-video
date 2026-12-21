@@ -205,8 +205,8 @@ describe('encodingWorkerClient & worker protocol', () => {
         timeMs: 0,
         durationMs: 100,
       });
-      // Transparent GIF runs destination-over (2 fillRect) + destination-in (2 drawImage)
-      expect(mockCtx.fillRect).toHaveBeenCalledTimes(2);
+      // Transparent GIF runs destination-over (1 fillRect) + destination-in (2 drawImage)
+      expect(mockCtx.fillRect).toHaveBeenCalledTimes(1);
       expect(mockCtx.drawImage).toHaveBeenCalledTimes(2);
 
       await handler({

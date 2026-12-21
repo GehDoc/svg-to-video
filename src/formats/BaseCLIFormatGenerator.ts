@@ -1,5 +1,5 @@
 import { getFormatCapability } from '#shared/formatCapabilities.js';
-import { CLIFormatGenerator, CLIFormatOptions } from './types.js';
+import { CLIFormatGenerator, CLIFormatContext } from './types.js';
 
 export abstract class BaseCLIFormatGenerator implements CLIFormatGenerator {
   readonly id: string;
@@ -22,5 +22,5 @@ export abstract class BaseCLIFormatGenerator implements CLIFormatGenerator {
     this.needsColorKeying = cap.needsColorKeying;
   }
 
-  abstract buildFfmpegArgs(options: CLIFormatOptions): string[];
+  abstract buildFfmpegArgs(options: CLIFormatContext): string[];
 }

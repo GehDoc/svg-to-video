@@ -106,7 +106,7 @@ describe('CLIInputStrategyRegistry', () => {
     await strategy.setupPage(
       mockPage as never,
       { formatId: 'svg', data: '<svg width="10" height="10"/>' },
-      { width: 100, height: 100, transparent: false, bgColor: 'blue' }
+      { width: 100, height: 100, transparent: false, bgColor: '#0000ff' }
     );
 
     assert.ok(typeof handlers.request === 'function');
@@ -133,10 +133,10 @@ describe('CLIInputStrategyRegistry', () => {
     assert.strictEqual(/(^|[;\n}])\s*\*\s*\{/m.test(injectedCss), false);
     assert.strictEqual(/(^|[;\n}])\s*svg\s*\{/m.test(injectedCss), false);
     assert.strictEqual(
-      styleCalls.some((s) => JSON.stringify(s).includes('blue')),
+      styleCalls.some((s) => JSON.stringify(s).includes('#0000ff')),
       false
     );
-    assert.ok(evalCalls.some((c) => c.args[0] === 'blue'));
+    assert.ok(evalCalls.some((c) => c.args[0] === '#0000ff'));
   });
 
   it('LottieCLIStrategy rejects invalid viewport dimensions in setupPage', async () => {

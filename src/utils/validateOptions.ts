@@ -1,16 +1,17 @@
 import { formatRegistry } from '../formats/registry.js';
-import { isValidCssColor } from '#shared/cssUtils.js';
+import { isOpaqueHexColor, isValidHexColor } from '#shared/cssUtils.js';
 import {
   MAX_CANVAS_DIMENSION,
   MAX_CANVAS_PIXELS,
   MAX_DURATION_SECONDS as SHARED_MAX_DURATION_SECONDS,
+  MAX_FPS as SHARED_MAX_FPS,
   MAX_TOTAL_FRAMES as SHARED_MAX_TOTAL_FRAMES,
 } from '#shared/dimensionUtils.js';
 
 export const MAX_DIMENSION_PIXELS = MAX_CANVAS_DIMENSION; // Maximum supported resolution dimension (8K UHD)
 export const MAX_OUTPUT_PIXELS = MAX_CANVAS_PIXELS;
 export const MAX_SCALE_FACTOR = 4;
-export const MAX_FPS = 240;
+export const MAX_FPS = SHARED_MAX_FPS;
 export const MAX_DURATION_SECONDS = SHARED_MAX_DURATION_SECONDS;
 export const MAX_TOTAL_FRAMES = SHARED_MAX_TOTAL_FRAMES;
 
@@ -121,9 +122,9 @@ export function validateOptions(options: ValidateOptionsParams): void {
     );
   }
 
-  if (options.bgColor !== undefined && !isValidCssColor(options.bgColor)) {
+  if (options.bgColor !== undefined && !isValidHexColor(options.bgColor)) {
     throw new Error(
-      `Invalid background color "${options.bgColor}". Expected a hex color, CSS color name, or rgb/hsl function.`
+      `Invalid background color "${options.bgColor}". Expected a hex color (#RGB, #RGBA, #RRGGBB, or #RRGGBBAA).`
     );
   }
 
@@ -140,6 +141,16 @@ export function validateOptions(options: ValidateOptionsParams): void {
     if (options.bgColor && !generator.needsColorKeying) {
       throw new Error(
         `--transparent and --bg-color cannot be used together for format "${resolvedFormat}".`
+      );
+    }
+
+    if (
+      options.bgColor &&
+      generator.needsColorKeying &&
+      !isOpaqueHexColor(options.bgColor)
+    ) {
+      throw new Error(
+        `Translucent background color "${options.bgColor}" cannot be used with transparent format "${resolvedFormat}". Expected an opaque hex RGB color (e.g., #ffffff).`
       );
     }
   }

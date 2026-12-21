@@ -16,6 +16,7 @@ export const MAX_CANVAS_DIMENSION = 7680;
 export const MAX_CANVAS_PIXELS = 7680 * 4320;
 export const MIN_FRAME_DIMENSION = 1;
 export const MIN_VIDEO_DIMENSION = 2;
+export const MAX_FPS = 240;
 export const MAX_DURATION_SECONDS = 3600;
 export const MAX_TOTAL_FRAMES = 216_000;
 

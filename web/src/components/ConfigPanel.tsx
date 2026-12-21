@@ -18,7 +18,7 @@ import {
 import { Dropzone } from './Dropzone';
 import type { VideoMetadata } from '../../../shared/metadata';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
-import { DEFAULT_FALLBACK_PRESET } from '@shared/dimensionUtils';
+import { DEFAULT_FALLBACK_PRESET, MAX_FPS } from '@shared/dimensionUtils';
 import {
   detectInputProviderForFile,
   getMaxInputBytesForProvider,
@@ -499,7 +499,7 @@ export const ConfigPanel = ({
                   onFpsChange(isNaN(val) ? 0 : val);
                 }}
                 min={1}
-                max={60}
+                max={MAX_FPS}
                 disabled={isOptionsDisabled}
               />
             </div>

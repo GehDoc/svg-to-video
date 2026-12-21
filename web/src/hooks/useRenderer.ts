@@ -13,6 +13,7 @@ import {
   MAX_CANVAS_DIMENSION,
   MAX_CANVAS_PIXELS,
   MAX_DURATION_SECONDS,
+  MAX_FPS,
   MAX_TOTAL_FRAMES,
   MIN_VIDEO_DIMENSION,
   resolveWebOutputDimensions,
@@ -204,9 +205,11 @@ export const useRenderer = (
       if (
         !Number.isFinite(settings.fps) ||
         settings.fps < 1 ||
-        settings.fps > 60
+        settings.fps > MAX_FPS
       ) {
-        throw new Error('FPS must be a finite number between 1 and 60.');
+        throw new Error(
+          `FPS must be a finite number between 1 and ${MAX_FPS}.`
+        );
       }
 
       cancelRef.current = false;

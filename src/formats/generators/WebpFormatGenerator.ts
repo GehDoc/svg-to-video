@@ -1,6 +1,6 @@
 import path from 'path';
 import fs from 'fs';
-import { CLIFormatOptions } from '../types.js';
+import { CLIFormatContext } from '../types.js';
 import { BaseCLIFormatGenerator } from '../BaseCLIFormatGenerator.js';
 import { injectWebpMetadata } from '#shared/webpMuxer.js';
 
@@ -9,7 +9,7 @@ export class WebpFormatGenerator extends BaseCLIFormatGenerator {
     super('webp');
   }
 
-  buildFfmpegArgs(options: CLIFormatOptions): string[] {
+  buildFfmpegArgs(options: CLIFormatContext): string[] {
     const { fps, hold, outDir, transparent, inputPattern, outputFileName } =
       options;
 
@@ -65,7 +65,7 @@ export class WebpFormatGenerator extends BaseCLIFormatGenerator {
     return args;
   }
 
-  postProcess(outputFilePath: string, options: CLIFormatOptions): void {
+  postProcess(outputFilePath: string, options: CLIFormatContext): void {
     const { metadata, pkgVersion, sourceLabel } = options;
     let userComment: string | undefined;
     let title: string | undefined;

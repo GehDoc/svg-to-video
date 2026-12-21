@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   extractSafeFontFaceRules,
-  isValidCssColor,
+  isOpaqueHexColor,
+  isValidHexColor,
   parseCssDeclarationBlocks,
+  parseHexRgba,
   parseInlineStyleDimensions,
   parsePixelDimension,
   resolveCssVars,
@@ -10,33 +12,32 @@ import {
 } from './cssUtils.js';
 
 describe('cssUtils', () => {
-  it('accepts safe hex, named, and functional CSS colors', () => {
-    expect(isValidCssColor('#fff')).toBe(true);
-    expect(isValidCssColor('#ffffff')).toBe(true);
-    expect(isValidCssColor('#11223380')).toBe(true);
-    expect(isValidCssColor('transparent')).toBe(true);
-    expect(isValidCssColor('rebeccapurple')).toBe(true);
-    expect(isValidCssColor('rgb(255, 0, 128)')).toBe(true);
-    expect(isValidCssColor('rgba(255, 0, 128, 0.5)')).toBe(true);
-    expect(isValidCssColor('hsl(120deg, 50%, 50%)')).toBe(true);
+  it('accepts hex RGB and RGBA colors and distinguishes opaque vs translucent hex', () => {
+    expect(isValidHexColor('#fff')).toBe(true);
+    expect(isValidHexColor('#ffffff')).toBe(true);
+    expect(isValidHexColor('#f008')).toBe(true);
+    expect(isValidHexColor('#11223380')).toBe(true);
+    expect(isOpaqueHexColor('#fff')).toBe(true);
+    expect(isOpaqueHexColor('#112233ff')).toBe(true);
+    expect(isOpaqueHexColor('#f008')).toBe(false);
+    expect(isOpaqueHexColor('#11223380')).toBe(false);
+    expect(parseHexRgba(' #123456 ')).toEqual([0x12, 0x34, 0x56, 255]);
+    expect(parseHexRgba('#f008')).toEqual([255, 0, 0, 0x88]);
   });
 
-  it('rejects empty, oversized, or potentially injectable CSS color strings', () => {
-    expect(isValidCssColor('')).toBe(false);
-    expect(isValidCssColor('   ')).toBe(false);
-    expect(isValidCssColor('#fff; background: url(https://evil.test)')).toBe(
+  it('rejects CSS named colors, functional colors, and injectable strings', () => {
+    expect(isValidHexColor('')).toBe(false);
+    expect(isValidHexColor('   ')).toBe(false);
+    expect(isValidHexColor('transparent')).toBe(false);
+    expect(isValidHexColor('rebeccapurple')).toBe(false);
+    expect(isValidHexColor('rgb(255, 0, 128)')).toBe(false);
+    expect(isValidHexColor('rgba(255, 0, 128, 0.5)')).toBe(false);
+    expect(isValidHexColor('hsl(120deg, 50%, 50%)')).toBe(false);
+    expect(isValidHexColor('#fff; background: url(https://evil.test)')).toBe(
       false
     );
-    expect(isValidCssColor('red } body { color: blue')).toBe(false);
-    expect(isValidCssColor('url(javascript:alert(1))')).toBe(false);
-    expect(isValidCssColor('var(--secret)')).toBe(false);
-    expect(isValidCssColor(`#${'f'.repeat(64)}`)).toBe(false);
-    expect(isValidCssColor('currentColor')).toBe(false);
-    expect(isValidCssColor('inherit')).toBe(false);
-    expect(isValidCssColor('initial')).toBe(false);
-    expect(isValidCssColor('unset')).toBe(false);
-    expect(isValidCssColor('revert')).toBe(false);
-    expect(isValidCssColor('revert-layer')).toBe(false);
+    expect(isValidHexColor('var(--secret)')).toBe(false);
+    expect(isValidHexColor(`#${'f'.repeat(64)}`)).toBe(false);
   });
 
   it('parses finite positive px/unitless dimensions and stays self-contained for .toString() serialization', () => {

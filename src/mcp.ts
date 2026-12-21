@@ -19,7 +19,7 @@ import {
 import { detectCliInputProvider } from './inputs/index.js';
 import { formatRegistry } from './formats/registry.js';
 import { isLoggerJsonOutput } from './utils/logger.js';
-import { isValidCssColor } from '#shared/cssUtils.js';
+import { isOpaqueHexColor, isValidHexColor } from '#shared/cssUtils.js';
 import { DEFAULT_FALLBACK_DIMENSIONS } from '#shared/dimensionUtils.js';
 import {
   MAX_DURATION_SECONDS,
@@ -213,7 +213,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             bgColor: {
               type: 'string',
               description:
-                'Background color hex or CSS color (e.g. #ffffff). When transparent is true, acts as the edge matte color for formats requiring color keying (e.g. gif, defaulting to #ffffff when omitted).',
+                'Background hex color (e.g. #ffffff or #11223380). When transparent is true, acts as the opaque edge matte color (#RGB or #RRGGBB, defaulting to #ffffff when omitted) for color-keyed formats (gif).',
             },
             hold: {
               type: 'number',
@@ -586,13 +586,29 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         ],
       };
     }
-    if (params.bgColor !== undefined && !isValidCssColor(params.bgColor)) {
+    if (params.bgColor !== undefined && !isValidHexColor(params.bgColor)) {
       return {
         isError: true,
         content: [
           {
             type: 'text',
-            text: `Invalid background color "${params.bgColor}".`,
+            text: `Invalid background color "${params.bgColor}". Expected a hex color (#RGB, #RGBA, #RRGGBB, or #RRGGBBAA).`,
+          },
+        ],
+      };
+    }
+    if (
+      params.transparent &&
+      params.bgColor &&
+      (params.format === 'gif' || params.format === '.gif') &&
+      !isOpaqueHexColor(params.bgColor)
+    ) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: `Translucent background color "${params.bgColor}" cannot be used with transparent format "gif". Expected an opaque hex RGB color (e.g., #ffffff).`,
           },
         ],
       };

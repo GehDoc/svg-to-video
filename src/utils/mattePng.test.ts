@@ -1,11 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { PNG } from 'pngjs';
-import {
-  flattenRgbaOverWhite,
-  mattePngBuffer,
-  parseHexMatteColor,
-} from './mattePng.js';
+import { mattePngBuffer, parseOpaqueHexRgb } from './mattePng.js';
 
 function createTestPng(
   width: number,
@@ -18,13 +14,23 @@ function createTestPng(
 }
 
 describe('mattePng', () => {
-  it('parses 3, 4, 6, and 8 digit hex colors and flattens translucent alpha over white', () => {
-    assert.deepStrictEqual(parseHexMatteColor('#f00'), [255, 0, 0]);
-    assert.deepStrictEqual(parseHexMatteColor('#123456'), [0x12, 0x34, 0x56]);
-    assert.deepStrictEqual(parseHexMatteColor(' #00000000 '), [255, 255, 255]);
-    assert.deepStrictEqual(flattenRgbaOverWhite(0, 0, 0, 0), [255, 255, 255]);
-    assert.strictEqual(parseHexMatteColor('rebeccapurple'), null);
-    assert.strictEqual(parseHexMatteColor('rgb(10, 20, 30)'), null);
+  it('parses opaque 3, 4, 6, and 8 digit hex colors and rejects translucent or non-hex values', () => {
+    assert.deepStrictEqual(parseOpaqueHexRgb('#f00'), [255, 0, 0]);
+    assert.deepStrictEqual(parseOpaqueHexRgb('#123456'), [0x12, 0x34, 0x56]);
+    assert.deepStrictEqual(parseOpaqueHexRgb(' #00ff00ff '), [0, 255, 0]);
+    assert.throws(
+      () => parseOpaqueHexRgb('#00000000'),
+      /Translucent matte color/
+    );
+    assert.throws(() => parseOpaqueHexRgb('#f008'), /Translucent matte color/);
+    assert.throws(
+      () => parseOpaqueHexRgb('rebeccapurple'),
+      /Invalid matte color/
+    );
+    assert.throws(
+      () => parseOpaqueHexRgb('rgb(10, 20, 30)'),
+      /Invalid matte color/
+    );
   });
 
   it('blends semi-transparent pixels against matteRgb without modifying alpha', () => {
@@ -59,7 +65,7 @@ describe('mattePng', () => {
     assert.strictEqual(result, input);
   });
 
-  it('rejects invalid signatures, mismatched dimensions, and oversized IHDR claims before decoding', () => {
+  it('rejects invalid signatures, mismatched dimensions, interlaced PNGs, duplicate IHDRs, and oversized IHDR claims', () => {
     assert.throws(
       () => mattePngBuffer(Buffer.from('not a png'), [255, 255, 255]),
       /Invalid PNG buffer signature/
@@ -86,7 +92,6 @@ describe('mattePng', () => {
       /Interlaced PNG buffers are not supported/
     );
 
-    // Duplicate IHDR chunk inserted before IEND
     const ihdrChunk = valid.subarray(8, 33);
     const duplicateIhdr = Buffer.concat([
       valid.subarray(0, 33),
@@ -98,20 +103,14 @@ describe('mattePng', () => {
       /Duplicate PNG IHDR chunk/
     );
 
-    // Missing IEND terminator
     const truncated = valid.subarray(0, valid.length - 12);
     assert.throws(
       () => mattePngBuffer(truncated, [255, 255, 255]),
       /missing a valid IEND/
     );
 
-    // Clamping & non-finite guard
-    assert.deepStrictEqual(
-      flattenRgbaOverWhite(300, -10, 128, 255),
-      [255, 0, 128]
-    );
     assert.throws(
-      () => flattenRgbaOverWhite(Number.NaN, 0, 0, 255),
+      () => mattePngBuffer(valid, [Number.NaN, 0, 0]),
       /Invalid color channel value/
     );
   });

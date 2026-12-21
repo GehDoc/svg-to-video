@@ -1,3 +1,9 @@
+/**
+ * Real-Chromium Canvas 2D pixel math specs (executed via `vitest.visual.config.ts`).
+ * Unlike `shared/canvasCompositing.test.ts` (which runs in JSDOM with mocked 2D contexts),
+ * these tests rasterize real RGBA pixel buffers to verify alpha preservation (< 128 vs >= 128)
+ * and edge-matte color blending without halo inflation.
+ */
 import { describe, it, expect } from 'vitest';
 import {
   compositeFrame,
@@ -50,29 +56,6 @@ describe('compositeFrame (real Canvas2D pixel math)', () => {
     expect(out[12]).toBe(0);
     expect(out[14]).toBe(255);
     expect(out[15]).toBe(255);
-  });
-
-  it('guarantees non-eroded destination alpha when backgroundColor is translucent', () => {
-    const srcCanvas = document.createElement('canvas');
-    srcCanvas.width = 1;
-    srcCanvas.height = 1;
-    const srcCtx = srcCanvas.getContext('2d', { alpha: true })!;
-    srcCtx.putImageData(
-      new ImageData(new Uint8ClampedArray([0, 0, 255, 191]), 1, 1),
-      0,
-      0
-    );
-
-    const dstCanvas = document.createElement('canvas');
-    dstCanvas.width = 1;
-    dstCanvas.height = 1;
-    const dstCtx = dstCanvas.getContext('2d', { alpha: true })!;
-
-    compositeFrame(dstCtx, srcCanvas, 1, 1, 'rgba(255, 0, 0, 0.5)', true);
-
-    const out = dstCtx.getImageData(0, 0, 1, 1).data;
-    expect(out[3]).toBeGreaterThanOrEqual(188);
-    expect(out[3]).toBeLessThanOrEqual(194);
   });
 
   it('composites raw RGBA pixel buffers through compositePixelBuffer with alpha-preserving matting', () => {

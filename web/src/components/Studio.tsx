@@ -11,9 +11,11 @@ import {
   DEFAULT_FALLBACK_DIMENSIONS,
   DEFAULT_FALLBACK_PRESET,
   MAX_DURATION_SECONDS,
+  MAX_FPS,
   MAX_TOTAL_FRAMES,
   MIN_VIDEO_DIMENSION,
 } from '@shared/dimensionUtils';
+import { isOpaqueHexColor } from '@shared/cssUtils';
 import { getMimeTypeById } from '../utils/discoverFormats';
 import { getMaxInputBytesForProvider } from '../utils/inputFiles';
 import {
@@ -145,12 +147,31 @@ export const Studio = () => {
       return `Hold duration must be between 0s and ${MAX_DURATION_SECONDS}s`;
     }
     if (!Number.isFinite(fps) || fps < 1) return 'FPS must be at least 1';
-    if (fps > 60) return 'FPS cannot exceed 60';
+    if (fps > MAX_FPS) return `FPS cannot exceed ${MAX_FPS}`;
     if (Math.ceil(duration * fps) + Math.ceil(hold * fps) > MAX_TOTAL_FRAMES) {
       return `Total frame count exceeds limit (${MAX_TOTAL_FRAMES})`;
     }
+    const activeFormat = discoveredFormats.find((f) => f.id === format);
+    if (
+      isTransparent &&
+      activeFormat?.needsColorKeying &&
+      backgroundColor &&
+      !isOpaqueHexColor(backgroundColor)
+    ) {
+      return 'Edge matte color must be an opaque hex RGB color (e.g. #ffffff)';
+    }
     return supportError;
-  }, [inputSource, duration, hold, fps, supportError]);
+  }, [
+    inputSource,
+    duration,
+    hold,
+    fps,
+    isTransparent,
+    discoveredFormats,
+    format,
+    backgroundColor,
+    supportError,
+  ]);
 
   const handleStartRender = useCallback(async () => {
     if (!inputSource || validationError) return;

@@ -1,6 +1,6 @@
 import path from 'path';
 import fs from 'fs';
-import { CLIFormatOptions } from '../types.js';
+import { CLIFormatContext } from '../types.js';
 import { BaseCLIFormatGenerator } from '../BaseCLIFormatGenerator.js';
 import { mergeMetadataComments } from '#shared/metadata.js';
 import { injectGifMetadata } from '#shared/gifMetadataInjector.js';
@@ -9,7 +9,7 @@ export const MAX_CLI_GIF_GLOBAL_PALETTE_BYTES = 256 * 1024 * 1024;
 
 export function estimateGifRawPaletteBytes(
   options: Pick<
-    CLIFormatOptions,
+    CLIFormatContext,
     'width' | 'height' | 'totalFrames' | 'fps' | 'hold'
   >
 ): number {
@@ -44,7 +44,7 @@ export function estimateGifRawPaletteBytes(
 
 export function shouldUseStreamingGifPalette(
   options: Pick<
-    CLIFormatOptions,
+    CLIFormatContext,
     'width' | 'height' | 'totalFrames' | 'fps' | 'hold'
   >
 ): boolean {
@@ -56,7 +56,7 @@ export class GifFormatGenerator extends BaseCLIFormatGenerator {
     super('gif');
   }
 
-  buildFfmpegArgs(options: CLIFormatOptions): string[] {
+  buildFfmpegArgs(options: CLIFormatContext): string[] {
     const {
       fps,
       hold,
@@ -151,7 +151,7 @@ export class GifFormatGenerator extends BaseCLIFormatGenerator {
     return args;
   }
 
-  postProcess(outputFilePath: string, options: CLIFormatOptions): void {
+  postProcess(outputFilePath: string, options: CLIFormatContext): void {
     const { metadata, pkgVersion, sourceLabel } = options;
     let userComment: string | undefined;
     let title: string | undefined;

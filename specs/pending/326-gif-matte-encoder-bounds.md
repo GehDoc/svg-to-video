@@ -181,3 +181,4 @@ _Reviewed by: External CLI & Core Security Auditor (`d468dc70-df38-4d9a-9bc5-b02
 
 - _2026-12-20: Initial spec created and updated after Staff Full-Stack Architect subagent spec review (`fcfc6219-cbbf-4604-a4e9-c3aa6fba5e2b`) for Issue #326._
 - _2026-12-21: Implemented GIF edge-matting fix, CLI Node PNG matting & `#ffffff` default matte, Web encoder memory bounds/hold collapsing/drift-free timing, CLI streaming `palettegen` fallback, and docs/security updates; resolved all PR & split Security audit findings (`🟡 To be reviewed`)._
+- _2026-12-21: Addressed human PR review feedback: restricted CLI/MCP/keyed-GIF background colors to hex RGB/RGBA (`isValidHexColor`/`isOpaqueHexColor`, rejecting translucent matte on keyed GIF and removing `resolveMatteRgb()` / `flattenRgbaOverWhite`), renamed `CLIFormatOptions` to `CLIFormatContext` with JSDoc on render-context fields, shared `MAX_FPS = 240` across CLI and Web Studio, and documented `canvasCompositing.spec.ts`._

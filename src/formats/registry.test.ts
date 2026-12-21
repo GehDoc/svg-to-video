@@ -5,10 +5,10 @@ import {
   MAX_CLI_GIF_GLOBAL_PALETTE_BYTES,
   shouldUseStreamingGifPalette,
 } from './generators/GifFormatGenerator.js';
-import { CLIFormatOptions } from './types.js';
+import { CLIFormatContext } from './types.js';
 
 describe('CLIFormatRegistry', () => {
-  const baseOptions: CLIFormatOptions = {
+  const baseOptions: CLIFormatContext = {
     outputFileName: 'test-output.mp4',
     fps: 30,
     padWidth: 5,
@@ -237,7 +237,7 @@ describe('CLIFormatRegistry', () => {
 
   test('should switch GIF palettegen to streaming stats_mode=single when estimated raw frames exceed budget', () => {
     const gifGen = formatRegistry.get('gif')!;
-    const withinBudgetOpts: CLIFormatOptions = {
+    const withinBudgetOpts: CLIFormatContext = {
       ...baseOptions,
       outputFileName: 'small.gif',
       width: 500,
@@ -251,7 +251,7 @@ describe('CLIFormatRegistry', () => {
     assert.strictEqual(smallFilter.includes('new=1'), false);
 
     // 1920*1080*4*40 = ~331.7 MB > 256 MiB
-    const overBudgetOpts: CLIFormatOptions = {
+    const overBudgetOpts: CLIFormatContext = {
       ...baseOptions,
       outputFileName: 'large.gif',
       width: 1920,

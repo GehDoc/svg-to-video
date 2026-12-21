@@ -456,23 +456,23 @@ describe('CLI Functionality', () => {
       );
     });
 
-    test('should support non-hex CSS --bg-color (rgb) for transparent GIF matting', () => {
+    test('should support short 3-digit hex --bg-color (#f00) and reject non-hex or translucent matte colors for transparent GIF', () => {
       const { inputFile } = getTestPaths('transparent-loop-test');
-      const cssMatteDir = `${outputDir}/rgb-matte-gif`;
-      const outputFile = `${cssMatteDir}/transparent-loop-test.gif`;
-      const framePath = `${cssMatteDir}/transparent-loop-test-frame.png`;
+      const shortHexDir = `${outputDir}/short-hex-matte-gif`;
+      const outputFile = `${shortHexDir}/transparent-loop-test.gif`;
+      const framePath = `${shortHexDir}/transparent-loop-test-frame.png`;
 
       const result = runCli([
         inputFile,
         '12',
-        cssMatteDir,
+        shortHexDir,
         '-d',
         '0.5',
         '--format',
         'gif',
         '--transparent',
         '--bg-color',
-        'rgb(255, 0, 0)',
+        '#f00',
         '--force',
       ]);
       assert.strictEqual(result.status, 0, result.stderr);
@@ -486,8 +486,38 @@ describe('CLI Functionality', () => {
       const edgePixel = getPixelRGBA(framePath, 69, 50);
       assert.ok(
         edgePixel.r > centerPixel.r,
-        `Edge pixel r (${edgePixel.r}) should increase toward rgb(255, 0, 0) compared to center (${centerPixel.r})`
+        `Edge pixel r (${edgePixel.r}) should increase toward #f00 compared to center (${centerPixel.r})`
       );
+
+      const nonHexRes = runCli([
+        inputFile,
+        '12',
+        shortHexDir,
+        '-d',
+        '0.5',
+        '--format',
+        'gif',
+        '--transparent',
+        '--bg-color',
+        'rgb(255, 0, 0)',
+        '--force',
+      ]);
+      assert.notStrictEqual(nonHexRes.status, 0);
+
+      const translucentRes = runCli([
+        inputFile,
+        '12',
+        shortHexDir,
+        '-d',
+        '0.5',
+        '--format',
+        'gif',
+        '--transparent',
+        '--bg-color',
+        '#ff000080',
+        '--force',
+      ]);
+      assert.notStrictEqual(translucentRes.status, 0);
     });
 
     test('should render font-test.svg to animated PNG (aPNG) with custom metadata', () => {

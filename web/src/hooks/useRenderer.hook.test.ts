@@ -131,7 +131,11 @@ describe('useRenderer hook', () => {
 
     await expect(
       result.current.render(sampleSource, { ...defaultSettings, fps: 0.5 })
-    ).rejects.toThrow(/FPS must be a finite number between 1 and 60/);
+    ).rejects.toThrow(/FPS must be a finite number between 1 and 240/);
+
+    await expect(
+      result.current.render(sampleSource, { ...defaultSettings, fps: 241 })
+    ).rejects.toThrow(/FPS must be a finite number between 1 and 240/);
 
     await expect(
       result.current.render(sampleSource, { ...defaultSettings, hold: -1 })

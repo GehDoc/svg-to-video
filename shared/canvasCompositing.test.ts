@@ -72,11 +72,10 @@ describe('compositeFrame', () => {
     compositeFrame(ctx, mockImage, 300, 200, '#ff0000', true);
 
     expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 300, 200);
-    expect(fillStyles).toEqual(['#ff0000', DEFAULT_GIF_MATTE_COLOR]);
+    expect(fillStyles).toEqual(['#ff0000']);
     expect(ctx.globalCompositeOperation).toBe('source-over');
     expect(ops).toEqual([
       'drawImage:source-over',
-      'fillRect:destination-over',
       'fillRect:destination-over',
       'drawImage:destination-in',
     ]);
@@ -100,9 +99,6 @@ describe('compositeFrame', () => {
 
     compositeFrame(ctx, mockImage, 100, 100, '', true);
 
-    expect(fillStyles).toEqual([
-      DEFAULT_GIF_MATTE_COLOR,
-      DEFAULT_GIF_MATTE_COLOR,
-    ]);
+    expect(fillStyles).toEqual([DEFAULT_GIF_MATTE_COLOR]);
   });
 });

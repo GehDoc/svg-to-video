@@ -36,16 +36,11 @@ import {
   MAX_CLI_GIF_GLOBAL_PALETTE_BYTES,
   shouldUseStreamingGifPalette,
 } from './formats/generators/GifFormatGenerator.js';
-import { CLIFormatGenerator, CLIFormatOptions } from './formats/types.js';
+import { CLIFormatContext, CLIFormatGenerator } from './formats/types.js';
 import { pkg } from './utils/packageInfo.js';
 import { JSDOM } from 'jsdom'; // For duration detection in Node environment
 import { Logger } from './utils/logger.js';
-import {
-  flattenRgbaOverWhite,
-  mattePngBuffer,
-  parseHexMatteColor,
-  type RgbColor,
-} from './utils/mattePng.js';
+import { mattePngBuffer, parseOpaqueHexRgb } from './utils/mattePng.js';
 import { trackEvent, flushAnalytics } from './utils/analytics.js';
 import { ConversionTracker } from '#shared/rendererTracking.js';
 
@@ -594,59 +589,6 @@ async function launchBrowser(
 /**
  * Render frames with Puppeteer and stream PNG buffers into FFmpeg stdin.
  */
-async function resolveMatteRgb(
-  page: Page,
-  matteColor: string
-): Promise<RgbColor> {
-  const parsedHex = parseHexMatteColor(matteColor);
-  if (parsedHex) {
-    return parsedHex;
-  }
-
-  const rgba = await page.evaluate((color: string) => {
-    const canvas = document.createElementNS(
-      'http://www.w3.org/1999/xhtml',
-      'canvas'
-    ) as HTMLCanvasElement;
-    canvas.width = 1;
-    canvas.height = 1;
-    const ctx = canvas.getContext('2d', { alpha: true });
-    if (!ctx) {
-      throw new Error('Could not create 2D context to resolve matte color.');
-    }
-
-    ctx.fillStyle = '#000000';
-    ctx.fillStyle = color;
-    const afterBlack = ctx.fillStyle;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillStyle = color;
-    const afterWhite = ctx.fillStyle;
-    if (afterBlack !== afterWhite) {
-      throw new Error(`Invalid CSS matte color "${color}".`);
-    }
-
-    ctx.clearRect(0, 0, 1, 1);
-    ctx.fillRect(0, 0, 1, 1);
-    const data = ctx.getImageData(0, 0, 1, 1).data;
-    return [data[0], data[1], data[2], data[3]] as [
-      number,
-      number,
-      number,
-      number,
-    ];
-  }, matteColor);
-
-  if (
-    !Array.isArray(rgba) ||
-    rgba.length !== 4 ||
-    !rgba.every((channel) => Number.isFinite(channel))
-  ) {
-    throw new Error(`Resolved invalid matte RGBA payload for "${matteColor}".`);
-  }
-
-  return flattenRgbaOverWhite(rgba[0], rgba[1], rgba[2], rgba[3]);
-}
-
 async function renderAndEncodeFrames(params: {
   source: InputSource;
   strategy: CLIRendererStrategy;
@@ -679,7 +621,7 @@ async function renderAndEncodeFrames(params: {
 }): Promise<void> {
   const { width, height } = params;
 
-  const formatOptions: CLIFormatOptions = {
+  const formatOptions: CLIFormatContext = {
     outputFileName: params.outputFileName,
     fps: params.fps,
     padWidth: params.padWidth,
@@ -756,9 +698,8 @@ async function renderAndEncodeFrames(params: {
     await page.setViewport({ width, height });
 
     const shouldKey = Boolean(params.transparent && params.needsColorKeying);
-    // Resolve CSS matte color on clean about:blank before loading untrusted SVG scripts
     const matteRgb = shouldKey
-      ? await resolveMatteRgb(page, params.bgColor ?? DEFAULT_GIF_MATTE_COLOR)
+      ? parseOpaqueHexRgb(params.bgColor ?? DEFAULT_GIF_MATTE_COLOR)
       : null;
 
     await params.strategy.setupPage(page, params.source, {

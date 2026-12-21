@@ -115,6 +115,43 @@ describe('validateOptions', () => {
         }),
       /--transparent and --bg-color cannot be used together for format "webm"/
     );
+
+    // GIF with translucent hex bgColor throws (color-keyed matte requires opaque RGB hex)
+    assert.throws(
+      () =>
+        validateOptions({
+          scale: 1,
+          resolution: 'original',
+          transparent: true,
+          bgColor: '#ff000080',
+          format: 'gif',
+        }),
+      /Translucent background color "#ff000080" cannot be used with transparent format "gif"/
+    );
+
+    // Non-hex CSS colors are rejected
+    assert.throws(
+      () =>
+        validateOptions({
+          scale: 1,
+          resolution: 'original',
+          transparent: false,
+          bgColor: 'rgb(255, 0, 0)',
+          format: 'mp4',
+        }),
+      /Invalid background color "rgb\(255, 0, 0\)"\. Expected a hex color/
+    );
+
+    // Translucent hex is allowed for opaque backgrounds
+    assert.doesNotThrow(() =>
+      validateOptions({
+        scale: 1,
+        resolution: 'original',
+        transparent: false,
+        bgColor: '#ff000080',
+        format: 'mp4',
+      })
+    );
   });
 
   test('should throw error when invalid format is provided', () => {
