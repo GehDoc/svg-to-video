@@ -1,7 +1,7 @@
 # Spec: 326 - Fix GIF Matte Compositing Halos, CLI Matte Roundtrip, and Encoder Memory Bounds
 
 **GitHub Issue**: [#326](https://github.com/GehDoc/svg-to-video/issues/326)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -182,3 +182,4 @@ _Reviewed by: External CLI & Core Security Auditor (`d468dc70-df38-4d9a-9bc5-b02
 - _2026-12-21: Implemented GIF edge-matting fix, CLI Node PNG matting & `#ffffff` default matte, Web encoder memory bounds/hold collapsing/drift-free timing, CLI streaming `palettegen` fallback, and docs/security updates; resolved all PR & split Security audit findings (`🟡 To be reviewed`)._
 - _2026-12-21: Addressed human PR review feedback: restricted CLI/MCP/keyed-GIF background colors to hex RGB/RGBA (`isValidHexColor`/`isOpaqueHexColor`, rejecting translucent matte on keyed GIF and removing `resolveMatteRgb()` / `flattenRgbaOverWhite`), renamed `CLIFormatOptions` to `CLIFormatContext` with JSDoc on render-context fields, shared `MAX_FPS = 240` across CLI and Web Studio, and documented `canvasCompositing.spec.ts`._
 - _2026-12-21: Addressed second human PR review pass: renamed `DEFAULT_GIF_MATTE_COLOR` to `DEFAULT_MATTE_COLOR`, added `parseOpaqueHexRgb()` in `shared/cssUtils.ts` backing `isOpaqueHexColor()` and `GifFormatGenerator` validation, added `CLIFormatGenerator.getWarnings()` to decouple `src/index.ts` from `GifFormatGenerator`, generalized `src/mcp.ts` pre-validation via `formatRegistry.resolveFormatAndExtension()`, and removed the `GIF` reference from `ConfigPanel.tsx` edge-matte hint copy._
+- _2026-12-21: Approved on PR #337; bumped version to `0.49.11` and archived spec to `specs/completed/326-gif-matte-encoder-bounds.md` (`🟢 Completed`)._
