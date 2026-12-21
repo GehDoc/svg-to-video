@@ -356,12 +356,13 @@ Puppeteer (headless Chrome)
 
 **Key design decisions:**
 
-1. **FFmpeg starts before Puppeteer** — `child_process.spawn('ffmpeg', [..., '-f', 'image2pipe', '-i', 'pipe:0', ...])` is called first. This ensures the pipe is open and ready before the first frame arrives.
-2. **`-f image2pipe`** — tells FFmpeg to treat `stdin` as a stream of concatenated image files rather than a single file. Each write to `stdin` appends one complete PNG.
-3. **`writeFrameToStdin(stdin, buffer)`** — a thin wrapper around `stdin.write()`. Resolves/rejects exclusively via the write callback (the callback always fires once data is accepted, regardless of backpressure). The return value of `write()` is intentionally ignored for resolution — it is only a flow-control hint.
-4. **`stdin.end()`** after the loop — signals EOF to FFmpeg, causing it to finalize the output container and exit cleanly.
-5. **`--keep-frames` flag** — when set, each frame buffer is _also_ written to `outDir/%05d.png` before being piped to FFmpeg. This preserves the previous behavior for debugging. On failure, any partially written frames are left on disk (intentional — useful as a debugging aid).
-6. **`postProcess` hook** — called after FFmpeg exits cleanly (exit code 0). Used by `GifFormatGenerator` (`injectGifMetadata`), `ApngFormatGenerator` (`injectApngMetadata`), and `WebpFormatGenerator` (`injectWebpMetadata`) to inject attribution metadata and loop configuration.
+1. **Puppeteer launches inside `try/finally` before FFmpeg spawns** — `launchBrowser()` and `strategy.setupPage()` initialize the browser/page inside the unified `try/finally` cleanup scope before `child_process.spawn(ffmpegPath, [..., '-f', 'image2pipe', '-i', 'pipe:0', ...])` opens the encoder pipe. If Puppeteer fails to import or launch, FFmpeg is never spawned (preventing orphaned processes or 0-byte output files).
+2. **`optimizeForSpeed: true` PNG capture** — `page.screenshot()` passes `optimizeForSpeed: true` alongside `omitBackground` to reduce per-frame Chromium zlib overhead while preserving RGBA PNG alpha and `--keep-frames` compatibility.
+3. **`-f image2pipe`** — tells FFmpeg to treat `stdin` as a stream of concatenated image files rather than a single file. Each write to `stdin` appends one complete PNG.
+4. **`writeFrameToStdin(stdin, buffer)`** — a thin wrapper around `stdin.write()`. Resolves/rejects exclusively via the write callback (the callback always fires once data is accepted, regardless of backpressure). The return value of `write()` is intentionally ignored for resolution — it is only a flow-control hint.
+5. **`stdin.end()`** after the loop — signals EOF to FFmpeg, causing it to finalize the output container and exit cleanly.
+6. **`--keep-frames` flag** — when set, each frame buffer is _also_ written to `outDir/%05d.png` before being piped to FFmpeg. This preserves the previous behavior for debugging. On failure, any partially written frames are left on disk (intentional — useful as a debugging aid).
+7. **`postProcess` hook** — called after FFmpeg exits cleanly (exit code 0). Used by `GifFormatGenerator` (`injectGifMetadata`), `ApngFormatGenerator` (`injectApngMetadata`), and `WebpFormatGenerator` (`injectWebpMetadata`) to inject attribution metadata and loop configuration.
 
 > [!NOTE]
 > **FFmpeg Resolution Architecture**: Executable resolution follows a Puppeteer-style priority:
@@ -380,6 +381,7 @@ The CLI format generators implement rate-control strategies suited to each outpu
    - **Target Bitrate**: When `--bitrate <rate>` is supplied without `--crf`, `-crf` is omitted and `-b:v <rate>` is emitted, allowing `libx264` to encode cleanly in target average bitrate mode without rate-control conflicts.
    - **Transparent MOV (`--transparent`)**: `MovFormatGenerator` switches to `-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le` (`ap4h`) for Apple ProRes 4444 alpha channel preservation.
 2. **VP9 Video (`WebM`, `MKV`)**:
+   - **Row-Based Multithreading**: Passes `-row-mt 1` to `libvpx-vp9` (leaving FFmpeg's thread count automatic and preserving default compression quality without hardcoding `-cpu-used`) so VP9 encoding scales dynamically with host CPU cores.
    - **Constant Quality Mode**: When `--crf <val>` is supplied without bitrate, FFmpeg requires `-crf <val> -b:v 0` to uncap bitrate and enable true constant quality.
    - **Target Bitrate / Constrained Quality**: When `--bitrate` is specified, `-b:v <rate>` is set. If both are passed, VP9 runs in standard Constrained Quality (CQ) mode.
 3. **GIF Quantization**:

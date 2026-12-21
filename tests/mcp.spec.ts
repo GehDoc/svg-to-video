@@ -2,6 +2,7 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import {
@@ -12,6 +13,8 @@ import {
   readTextFixture,
 } from './helpers/e2e.js';
 
+const require = createRequire(import.meta.url);
+const tsxCliPath = require.resolve('tsx/cli');
 const outputDir = path.resolve(OUTPUT_DIR_RELATIVE, 'mcp');
 const exampleSvg = path.resolve('examples/example.svg');
 
@@ -25,8 +28,8 @@ describe('MCP Server Integration', () => {
     }
 
     transport = new StdioClientTransport({
-      command: 'npx',
-      args: ['tsx', 'src/mcp.ts'],
+      command: process.execPath,
+      args: [tsxCliPath, 'src/mcp.ts'],
       env: {
         ...process.env,
         NODE_ENV: 'test',
@@ -135,8 +138,8 @@ describe('MCP Server Integration', () => {
       arguments: {
         svgFilePath: exampleSvg,
         outDir: outputDir,
-        fps: 24,
-        duration: 1,
+        fps: 10,
+        duration: 0.5,
         format: 'gif',
       },
     });
@@ -218,8 +221,8 @@ describe('MCP Server Integration', () => {
       arguments: {
         svgFilePath: exampleSvg,
         outDir: outputDir,
-        fps: 12,
-        duration: 1,
+        fps: 10,
+        duration: 0.5,
         format: 'mp4',
         crf: 24,
         bitrate: '1M',
@@ -241,8 +244,8 @@ describe('MCP Server Integration', () => {
       arguments: {
         svgFilePath: exampleSvg,
         outDir: outputDir,
-        fps: 12,
-        duration: 1,
+        fps: 10,
+        duration: 0.5,
         format: 'gif',
         loop: false,
       },
@@ -263,8 +266,8 @@ describe('MCP Server Integration', () => {
       name: 'render_svg_to_video',
       arguments: {
         svgContent: rawSvg,
-        fps: 24,
-        duration: 1,
+        fps: 10,
+        duration: 0.5,
         format: 'webm',
       },
     });
@@ -299,8 +302,8 @@ describe('MCP Server Integration', () => {
       arguments: {
         svgFilePath: exampleSvg,
         outDir: outputDir,
-        fps: 24,
-        duration: 1,
+        fps: 10,
+        duration: 0.3,
         format: 'mp4',
         resolution: '1080x1080',
       },
@@ -426,8 +429,8 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
 
   before(async () => {
     hostedTransport = new StdioClientTransport({
-      command: 'npx',
-      args: ['tsx', 'src/mcp.ts'],
+      command: process.execPath,
+      args: [tsxCliPath, 'src/mcp.ts'],
       env: {
         ...process.env,
         MCP_HOSTED: 'true',
@@ -589,7 +592,7 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
     assert.strictEqual(badScaleRes.isError, true);
     assert.match(
       (badScaleRes.content as Array<{ text: string }>)[0].text,
-      /Scale must be a finite positive number/i
+      /Scale factor must be a positive finite number/i
     );
 
     const tgsBase64 = fs

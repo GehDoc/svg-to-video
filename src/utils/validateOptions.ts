@@ -19,7 +19,9 @@ export const MAX_TOTAL_FRAMES = SHARED_MAX_TOTAL_FRAMES;
  * Validates CLI options
  */
 export interface ValidateOptionsParams {
+  fps?: number;
   duration?: number;
+  hold?: number;
   scale: number;
   resolution: string;
   transparent: boolean;
@@ -32,7 +34,40 @@ export interface ValidateOptionsParams {
   noLoop?: boolean;
 }
 
+export function validateTotalFrames(
+  fps: number,
+  duration: number,
+  hold = 0
+): { totalFrames: number; totalHoldFrames: number } {
+  const totalFrames = Math.ceil(fps * duration);
+  const totalHoldFrames = hold ? Math.ceil(fps * hold) : 0;
+  if (totalFrames + totalHoldFrames > MAX_TOTAL_FRAMES) {
+    throw new Error(
+      `Total frame count (${totalFrames + totalHoldFrames}) exceeds maximum supported limit (${MAX_TOTAL_FRAMES}).`
+    );
+  }
+  return { totalFrames, totalHoldFrames };
+}
+
 export function validateOptions(options: ValidateOptionsParams): void {
+  if (
+    options.fps !== undefined &&
+    (!Number.isFinite(options.fps) || options.fps < 1 || options.fps > MAX_FPS)
+  ) {
+    throw new Error(`FPS must be a finite number between 1 and ${MAX_FPS}.`);
+  }
+
+  if (
+    options.hold !== undefined &&
+    (!Number.isFinite(options.hold) ||
+      options.hold < 0 ||
+      options.hold > MAX_DURATION_SECONDS)
+  ) {
+    throw new Error(
+      `Hold duration must be a finite non-negative number <= ${MAX_DURATION_SECONDS} seconds.`
+    );
+  }
+
   if (
     options.duration !== undefined &&
     (!Number.isFinite(options.duration) ||

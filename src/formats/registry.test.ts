@@ -132,10 +132,25 @@ describe('CLIFormatRegistry', () => {
     });
     assert.ok(args.includes('-c:v'));
     assert.ok(args.includes('libvpx-vp9'));
+    assert.strictEqual(args[args.indexOf('-row-mt') + 1], '1');
+    assert.strictEqual(args.includes('-cpu-used'), false);
     assert.ok(args.includes('-crf'));
     assert.strictEqual(args[args.indexOf('-crf') + 1], '24');
     assert.ok(args.includes('-b:v'));
     assert.strictEqual(args[args.indexOf('-b:v') + 1], '2000k');
+  });
+
+  test('should build correct FFmpeg args for transparent MKV with VP9 row-mt and no hardcoded cpu-used', () => {
+    const mkvGen = formatRegistry.get('mkv')!;
+    const args = mkvGen.buildFfmpegArgs({
+      ...baseOptions,
+      outputFileName: 'test.mkv',
+      transparent: true,
+    });
+    assert.strictEqual(args[args.indexOf('-c:v') + 1], 'libvpx-vp9');
+    assert.strictEqual(args[args.indexOf('-row-mt') + 1], '1');
+    assert.strictEqual(args.includes('-cpu-used'), false);
+    assert.strictEqual(args[args.indexOf('-pix_fmt') + 1], 'yuva420p');
   });
 
   test('should build correct FFmpeg args for WebM with CRF only (-b:v 0 for constant quality)', () => {
