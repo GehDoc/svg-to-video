@@ -10,34 +10,45 @@ import path from 'path';
 import os from 'os';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
-import { JSDOM } from 'jsdom';
 import {
   inputFormatRegistry,
   type InputData,
 } from '#shared/inputFormats/index.js';
 import { detectCliInputProvider } from './inputs/index.js';
 import { formatRegistry } from './formats/registry.js';
-import { type CLIFormatGenerator } from './formats/types.js';
 import { isLoggerJsonOutput } from './utils/logger.js';
 import { DEFAULT_MATTE_COLOR } from '#shared/canvasCompositing.js';
-import { isOpaqueHexColor, isValidHexColor } from '#shared/cssUtils.js';
 import { DEFAULT_FALLBACK_DIMENSIONS } from '#shared/dimensionUtils.js';
 import {
   MAX_DURATION_SECONDS,
   MAX_FPS,
-  MAX_SCALE_FACTOR,
+  MAX_TOTAL_FRAMES,
+  validateOptions,
 } from './utils/validateOptions.js';
 import { trackEvent } from './utils/analytics.js';
 import { pkg } from './utils/packageInfo.js';
 
 const execFileAsync = promisify(execFile);
+const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const cliJsPath = path.join(__dirname, 'index.js');
 const cliTsPath = path.join(__dirname, 'index.ts');
 const cliIndexPath = fs.existsSync(cliJsPath) ? cliJsPath : cliTsPath;
+
+let cachedDomParserPromise: Promise<typeof DOMParser> | undefined;
+
+async function getDomParser(): Promise<typeof DOMParser> {
+  if (!cachedDomParserPromise) {
+    cachedDomParserPromise = import('jsdom').then(
+      ({ JSDOM }) => new JSDOM('').window.DOMParser
+    );
+  }
+  return cachedDomParserPromise;
+}
 
 const isHosted =
   process.env.MCP_HOSTED === 'true' ||
@@ -319,12 +330,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   if (name === 'inspect_svg_animation') {
     const rawParams = (args || {}) as Record<string, unknown>;
-    const rawFilePath = rawParams.inputFilePath ?? rawParams.svgFilePath;
-    const rawContent = rawParams.inputContent ?? rawParams.svgContent;
-
     if (
-      (rawFilePath !== undefined && typeof rawFilePath !== 'string') ||
-      (rawContent !== undefined && typeof rawContent !== 'string')
+      (rawParams.inputFilePath !== undefined &&
+        typeof rawParams.inputFilePath !== 'string') ||
+      (rawParams.svgFilePath !== undefined &&
+        typeof rawParams.svgFilePath !== 'string') ||
+      (rawParams.inputContent !== undefined &&
+        typeof rawParams.inputContent !== 'string') ||
+      (rawParams.svgContent !== undefined &&
+        typeof rawParams.svgContent !== 'string')
     ) {
       return {
         isError: true,
@@ -337,10 +351,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       };
     }
 
-    const inputFilePath = rawFilePath as string | undefined;
-    const inputContent = rawContent as string | undefined;
+    const inputFilePath = (rawParams.inputFilePath ?? rawParams.svgFilePath) as
+      string | undefined;
+    const inputContent = (rawParams.inputContent ?? rawParams.svgContent) as
+      string | undefined;
 
-    if (isHosted && inputFilePath) {
+    if (isHosted && inputFilePath !== undefined) {
       trackSecurityRejection();
       return {
         isError: true,
@@ -456,7 +472,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           : rawBuffer!.toString('utf-8');
 
       const domParser = provider.capability.supportsCaptureMethod
-        ? new JSDOM('').window.DOMParser
+        ? await getDomParser()
         : undefined;
       const probeContext = {
         ...(domParser ? { domParser } : {}),
@@ -554,11 +570,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       quality?: number;
       loop?: number | boolean;
     };
-    const rawFilePath = params.inputFilePath ?? params.svgFilePath;
-    const rawContent = params.inputContent ?? params.svgContent;
     if (
-      (rawFilePath !== undefined && typeof rawFilePath !== 'string') ||
-      (rawContent !== undefined && typeof rawContent !== 'string') ||
+      (params.inputFilePath !== undefined &&
+        typeof params.inputFilePath !== 'string') ||
+      (params.svgFilePath !== undefined &&
+        typeof params.svgFilePath !== 'string') ||
+      (params.inputContent !== undefined &&
+        typeof params.inputContent !== 'string') ||
+      (params.svgContent !== undefined &&
+        typeof params.svgContent !== 'string') ||
       (params.outDir !== undefined && typeof params.outDir !== 'string') ||
       (params.format !== undefined && typeof params.format !== 'string') ||
       (params.resolution !== undefined &&
@@ -587,8 +607,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         ],
       };
     }
-    const inputFilePath = rawFilePath as string | undefined;
-    const inputContent = rawContent as string | undefined;
+    const inputFilePath = (params.inputFilePath ?? params.svgFilePath) as
+      string | undefined;
+    const inputContent = (params.inputContent ?? params.svgContent) as
+      string | undefined;
     const explicitOutDir = params.outDir as string | undefined;
 
     if (
@@ -609,61 +631,77 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       };
     }
 
-    if (params.bgColor !== undefined && !isValidHexColor(params.bgColor)) {
+    if (
+      params.fps !== undefined &&
+      (!Number.isFinite(params.fps) || params.fps < 1 || params.fps > MAX_FPS)
+    ) {
       return {
         isError: true,
         content: [
           {
             type: 'text',
-            text: `Invalid background color "${params.bgColor}". Expected a hex color (#RGB, #RGBA, #RRGGBB, or #RRGGBBAA).`,
+            text: `FPS must be a finite number between 1 and ${MAX_FPS}.`,
           },
         ],
       };
     }
-    if (params.transparent && params.bgColor) {
-      let resolved: { generator: CLIFormatGenerator; format: string };
-      try {
-        resolved = formatRegistry.resolveFormatAndExtension(params.format);
-      } catch (err) {
+    if (
+      params.hold !== undefined &&
+      (!Number.isFinite(params.hold) ||
+        params.hold < 0 ||
+        params.hold > MAX_DURATION_SECONDS)
+    ) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: `Hold must be a finite non-negative number <= ${MAX_DURATION_SECONDS} seconds.`,
+          },
+        ],
+      };
+    }
+    try {
+      validateOptions({
+        duration: params.duration,
+        scale: params.scale ?? 1,
+        resolution: params.resolution ?? 'original',
+        transparent: params.transparent ?? false,
+        bgColor: params.bgColor,
+        format: params.format,
+        bitrate: params.bitrate,
+        crf: params.crf,
+        quality: params.quality,
+        loop: params.loop,
+      });
+    } catch (validationError) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text:
+              validationError instanceof Error
+                ? validationError.message
+                : String(validationError),
+          },
+        ],
+      };
+    }
+
+    if (params.duration !== undefined) {
+      const effectiveFps = params.fps ?? 60;
+      const totalFrames = Math.ceil(effectiveFps * params.duration);
+      const totalHoldFrames = params.hold
+        ? Math.ceil(effectiveFps * params.hold)
+        : 0;
+      if (totalFrames + totalHoldFrames > MAX_TOTAL_FRAMES) {
         return {
           isError: true,
           content: [
             {
               type: 'text',
-              text: err instanceof Error ? err.message : String(err),
-            },
-          ],
-        };
-      }
-      if (!resolved.generator.supportsAlpha) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: 'text',
-              text: `Format "${resolved.format}" does not support transparency.`,
-            },
-          ],
-        };
-      }
-      if (!resolved.generator.needsColorKeying) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: 'text',
-              text: `--transparent and --bg-color cannot be used together for format "${resolved.format}".`,
-            },
-          ],
-        };
-      }
-      if (!isOpaqueHexColor(params.bgColor)) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: 'text',
-              text: `Translucent background color "${params.bgColor}" cannot be used with transparent format "${resolved.format}". Expected an opaque hex RGB color (e.g., #ffffff).`,
+              text: `Total frame count (${totalFrames + totalHoldFrames}) exceeds maximum supported limit (${MAX_TOTAL_FRAMES}).`,
             },
           ],
         };
@@ -706,7 +744,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           };
         }
         const domParser = provider.capability.supportsCaptureMethod
-          ? new JSDOM('').window.DOMParser
+          ? await getDomParser()
           : undefined;
         const validation = provider.validate(inputContent, {
           ...(domParser ? { domParser } : {}),
@@ -756,69 +794,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         };
       }
 
-      if (
-        params.fps !== undefined &&
-        (!Number.isFinite(params.fps) || params.fps < 1 || params.fps > MAX_FPS)
-      ) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: 'text',
-              text: `FPS must be a finite number between 1 and ${MAX_FPS}.`,
-            },
-          ],
-        };
-      }
-      if (
-        params.duration !== undefined &&
-        (!Number.isFinite(params.duration) ||
-          params.duration <= 0 ||
-          params.duration > MAX_DURATION_SECONDS)
-      ) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: 'text',
-              text: `Duration must be a finite positive number <= ${MAX_DURATION_SECONDS} seconds.`,
-            },
-          ],
-        };
-      }
-      if (
-        params.hold !== undefined &&
-        (!Number.isFinite(params.hold) ||
-          params.hold < 0 ||
-          params.hold > MAX_DURATION_SECONDS)
-      ) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: 'text',
-              text: `Hold must be a finite non-negative number <= ${MAX_DURATION_SECONDS} seconds.`,
-            },
-          ],
-        };
-      }
-      if (
-        params.scale !== undefined &&
-        (!Number.isFinite(params.scale) ||
-          params.scale <= 0 ||
-          params.scale > MAX_SCALE_FACTOR)
-      ) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: 'text',
-              text: `Scale must be a finite positive number <= ${MAX_SCALE_FACTOR}.`,
-            },
-          ],
-        };
-      }
-
       const isExplicitOutDir = Boolean(params.outDir);
       let renderOutDir: string;
       if (isExplicitOutDir && params.outDir) {
@@ -832,10 +807,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       const fps = String(params.fps || 60);
 
-      const command = cliIndexPath.endsWith('.ts') ? 'npx' : process.execPath;
+      const command = process.execPath;
       const cliArgs: string[] = cliIndexPath.endsWith('.ts')
         ? [
-            'tsx',
+            require.resolve('tsx/cli'),
             cliIndexPath,
             targetInputPath,
             fps,

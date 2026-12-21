@@ -249,6 +249,15 @@ We employ a comprehensive multi-tiered testing strategy:
    STORYBOOK_THEME=dark npm run test:storybook -w web
    ```
 
+#### ⚡ CLI & MCP E2E Testing Standards
+
+To keep `test:cli` and `test:mcp` fast, deterministic, and Docker-hermetic as new features land:
+
+1. **No `npx` / `npm exec` in Tests or Internal Spawners**: Invoke `.ts` entrypoints via `process.execPath` and `createRequire(import.meta.url).resolve('tsx/cli')` (since `tsx` lives in `dependencies` and survives Docker `npm prune --omit=dev`). In `tests/cli.spec.ts`, route every CLI call through the shared async `runCli()` helper so `NODE_ENV: 'test'` and concurrency bounds apply uniformly.
+2. **Minimal Frame & Explicit Fast-Format Budget**: Tests that verify flags, dimensions, metadata, or cleanup—rather than WebM/VP9 encoding or long-duration playback—**must** pass an explicit fast format (e.g., `--format mp4` or `--format apng`) and minimal frame counts (`1–5` frames) instead of relying on the default format (`webm` / `libvpx-vp9`) or `24` fps × `1s`. Keep exhaustive invalid-option permutations in unit tests (`*.test.ts`) with only minimal smoke checks in E2E.
+3. **Isolated Per-Test Output Directories & Local-Capped Concurrency**: Never write E2E outputs to shared root filenames in `out-dir-test`; assign a unique subdirectory (`path.join(outputDir, '<test-slug>')`) per test, use async `spawn` (never blocking `spawnSync`), and match Playwright's local resource cap (`1` worker when `!process.env.CI`, bounded parallel workers in `CI` within Docker `shm_size: 2gb`).
+4. **Performance Verification Gate**: Whenever a PR changes default output formats/encoders or adds E2E tests, measure `time npm run test:cli && time npm run test:mcp` (and run `npm run benchmark:ci` on CI) in the Verification Plan.
+
 ### 🎥 Automated Demo Generation
 
 The project features an automated demo recorder that captures the Web Studio UI in action:

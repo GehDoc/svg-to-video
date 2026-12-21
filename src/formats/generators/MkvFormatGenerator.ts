@@ -57,7 +57,7 @@ export class MkvFormatGenerator extends BaseCLIFormatGenerator {
     args.push('-metadata', `comment=${finalComment}`);
 
     if (transparent) {
-      args.push('-c:v', 'libvpx-vp9');
+      args.push('-c:v', 'libvpx-vp9', '-row-mt', '1');
       if (options.crf !== undefined) {
         args.push('-crf', String(options.crf));
         if (!options.bitrate) {

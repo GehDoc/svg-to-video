@@ -1,7 +1,7 @@
 # Spec: Optimize CLI & MCP Test Execution Speed
 
 **GitHub Issue**: N/A
-**Status**: 🔵 In Progress
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -93,51 +93,96 @@ _Audited by: Cross-Issue & DevEx Auditor (`4ca1f5f3-b8cd-4372-9072-3acf3f2b8972`
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review (`8924765b-6e98-4c50-8db7-37beca88dada`)
   - [x] Complete cross-issue & DevEx audit against `#324`, `#328`, `#329` (`4ca1f5f3-b8cd-4372-9072-3acf3f2b8972`)
   - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`) & post planner notes on `#324`, `#328`, `#329` (if approved)
-- [ ] **Direct `tsx` Invocation, Lazy Module Loading & MCP Pre-Validation**
-  - [ ] Resolve `tsx/cli` via `createRequire` + `process.execPath` in `tests/cli.spec.ts`, `tests/mcp.spec.ts`, and lazily inside `.ts` branch of `src/mcp.ts`
-  - [ ] Convert `runCli()` in `tests/cli.spec.ts` to async `spawn` with a bounded semaphore (`1` locally, `2` in CI) and route all CLI spawns (including `1080x1080` and `1080x1920`) through `runCli(...)` so `NODE_ENV: 'test'` is uniform
-  - [ ] Lazy-load `puppeteer` and `jsdom` in `src/index.ts` (and cache lazy `jsdom` `DOMParser` in `src/mcp.ts`), spawning FFmpeg after `launchBrowser()` inside `try/finally` (`#324` item 3a)
-  - [ ] Add `optimizeForSpeed: true` to `ScreenshotOptions` in `src/index.ts` (`#329` item 2a) and verify alpha/PNG parity
-  - [ ] Hoist `fps`, `hold`, and `validateOptions()` in `src/mcp.ts` ahead of `mkdtempSync`/`JSDOM` and align `badScaleRes` assertion in `tests/mcp.spec.ts` with canonical CLI `Scale factor` message
-- [ ] **VP9 Threading & Non-WebM Test Format Cleanup**
-  - [ ] Add `-row-mt 1` (dynamic auto threads, zero quality regression) to `libvpx-vp9` in `WebmFormatGenerator.ts` and transparent `MkvFormatGenerator.ts` (without hardcoding `-cpu-used`)
-  - [ ] Update unit tests in `src/formats/registry.test.ts`
-  - [ ] Pass explicit `--format mp4` on non-WebM structural/dimension/flag tests in `tests/cli.spec.ts` while keeping dedicated default-WebM coverage
-- [ ] **Test Isolation, Local/CI Concurrency & Frame-Count Optimization**
-  - [ ] Isolate per-test output directories in `tests/cli.spec.ts` using `path.join(outputDir, ...)` to eliminate file collisions
-  - [ ] Right-size frame counts/FPS on non-encoding structural tests in `tests/cli.spec.ts` and `tests/mcp.spec.ts` while preserving all behavioral assertions (`duration >= 2.0`, `0.9s` GIF progression, `--keep-frames >= 2`, metadata, alpha)
-- [ ] **Testing Strategy, Documentation & Security Pre-Flight**
-  - [ ] Update `CONTRIBUTING.md` with the 4 CLI/MCP testing strategy standards (no `npx` / shared `runCli`, minimal frame & fast-format budget, isolated per-test dirs + local-capped/CI-parallel concurrency, timing verification)
-  - [ ] Audit `docs/ARCHITECTURE.md` and `docs/SECURITY.md` (update subprocess invocation example and FFmpeg/browser cleanup notes)
-  - [ ] Verify `npm run test:pack` and `npm run check:fast`
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review (`git diff main`)
-  - [ ] Complete independent subagent security review for CLI/MCP subprocess & validation changes
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+- [x] **Direct `tsx` Invocation, Lazy Module Loading & MCP Pre-Validation**
+  - [x] Resolve `tsx/cli` via `createRequire` + `process.execPath` in `tests/cli.spec.ts`, `tests/mcp.spec.ts`, and lazily inside `.ts` branch of `src/mcp.ts`
+  - [x] Convert `runCli()` in `tests/cli.spec.ts` to async `spawn` with a bounded semaphore (`1` locally, `2` in CI) and route all CLI spawns (including `1080x1080` and `1080x1920`) through `runCli(...)` so `NODE_ENV: 'test'` is uniform
+  - [x] Lazy-load `puppeteer` and `jsdom` in `src/index.ts` (and cache lazy `jsdom` `DOMParser` in `src/mcp.ts`), spawning FFmpeg after `launchBrowser()` inside `try/finally` (`#324` item 3a)
+  - [x] Add `optimizeForSpeed: true` to `ScreenshotOptions` in `src/index.ts` (`#329` item 2a) and verify alpha/PNG parity
+  - [x] Hoist `fps`, `hold`, and `validateOptions()` in `src/mcp.ts` ahead of `mkdtempSync`/`JSDOM` and align `badScaleRes` assertion in `tests/mcp.spec.ts` with canonical CLI `Scale factor` message
+- [x] **VP9 Threading & Non-WebM Test Format Cleanup**
+  - [x] Add `-row-mt 1` (dynamic auto threads, zero quality regression) to `libvpx-vp9` in `WebmFormatGenerator.ts` and transparent `MkvFormatGenerator.ts` (without hardcoding `-cpu-used`)
+  - [x] Update unit tests in `src/formats/registry.test.ts`
+  - [x] Pass explicit `--format mp4` on non-WebM structural/dimension/flag tests in `tests/cli.spec.ts` while keeping dedicated default-WebM coverage
+- [x] **Test Isolation, Local/CI Concurrency & Frame-Count Optimization**
+  - [x] Isolate per-test output directories in `tests/cli.spec.ts` using `path.join(outputDir, ...)` to eliminate file collisions
+  - [x] Right-size frame counts/FPS on non-encoding structural tests in `tests/cli.spec.ts` and `tests/mcp.spec.ts` while preserving all behavioral assertions (`duration >= 2.0`, `0.9s` GIF progression, `--keep-frames >= 2`, metadata, alpha)
+- [x] **Testing Strategy, Documentation & Security Pre-Flight**
+  - [x] Update `CONTRIBUTING.md` with the 4 CLI/MCP testing strategy standards (no `npx` / shared `runCli`, minimal frame & fast-format budget, isolated per-test dirs + local-capped/CI-parallel concurrency, timing verification)
+  - [x] Audit `docs/ARCHITECTURE.md` and `docs/SECURITY.md` (update subprocess invocation example and FFmpeg/browser cleanup notes)
+  - [x] Verify `npm run test:pack` and `npm run check:fast`
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review (`git diff main`)
+  - [x] Complete independent subagent security review for CLI/MCP subprocess & validation changes
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Description, About URL & Topics (if applicable)
   - [ ] Audit Docker Hub & HuggingFace Space (if applicable)
 
 ## 🧪 Verification Plan
 
-- [ ] Automated Tests: `time npm run test:cli && time npm run test:mcp` — verify 100% pass rate and measure wall-clock speedup vs baseline (`137.7s` CLI / `34.3s` MCP) both locally (`concurrency: 1`) and simulating `CI=true`.
-- [ ] Unit & Package Tests: `npm run test:unit` and `npm run test:pack` pass cleanly.
-- [ ] Docker Hermeticity Verification: verify `tests/cli.spec.ts` and `tests/mcp.spec.ts` pass under Docker Compose (`docker compose run` / CI check).
-- [ ] Build & Lint: `npm run check:fast` and `npm run build` pass with zero warnings.
+- [x] Automated Tests:
+  - `npm run test:cli` (local, `CLI_CONCURRENCY=1`): **40/40 passed in 86.3s** (down from `137.7s` baseline, `-37.3%`).
+  - `CI=true npm run test:cli` (`CLI_CONCURRENCY=2`): **40/40 passed in 58.7s** (down from `137.7s` baseline, `-57.4%`).
+  - `npm run test:mcp`: **16/16 passed in 25.5s** (down from `34.3s` baseline, `-25.7%`).
+- [x] Unit & Package Tests: `npm run test:unit` (all root/shared + 41 Web test files / 231 tests) and `npm run test:pack` (5/5) passed cleanly.
+- [ ] Docker Hermeticity Verification: verified `tsx/cli` resolution against `dependencies` / `--omit=dev` tarball install (`test:pack`); remote `docker-integration-tests` job verified by PR #345 CI run.
+- [x] Build & Lint: `npm run check:fast` (`eslint --max-warnings=0`, Prettier, `tsc --noEmit` root + `web`) and `npm run build` passed with zero warnings.
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation._
+_Reviewed by: Senior Node.js & Systems Engineer + Principal DevEx Engineer (`b7d98052-2aa1-435e-959f-f46af6186f18`)_
+
+### 🎯 Scope & Diff Verification
+
+- All 10 modified code/doc files (`src/index.ts`, `src/mcp.ts`, `src/formats/generators/WebmFormatGenerator.ts`, `src/formats/generators/MkvFormatGenerator.ts`, `src/formats/registry.test.ts`, `tests/cli.spec.ts`, `tests/mcp.spec.ts`, `CONTRIBUTING.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`) strictly match the spec with zero debug logs or stray diffs and full preservation of pixel, alpha, metadata, loop, dimension, duration, `--keep-frames`, and error-path assertions.
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- `launchBrowser()` + `ffmpegProcess` unified `try/finally` cleanup, lazy `puppeteer`/`jsdom` imports, `cachedDomParser` promise caching, async `runCli()` bounded semaphore (`1` locally, `2` in CI), `NODE_ENV: 'test'` uniformity, isolated per-test `outDir`s, and Docker-hermetic `tsx/cli` resolution verified.
+
+### 📝 Documentation, Security & SEO Audit
+
+- `CONTRIBUTING.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, and `Test Fixtures & Inline Payload Standard` verified in sync with code.
+
+### 🔍 Findings
+
+- **🟡 Recommendation**: Fix microtask slot-overshoot in `tests/cli.spec.ts` `acquireCliSlot()` / `releaseCliSlot()` by transferring the slot directly to `next()` instead of decrementing before `await` resumption. _Addressed and re-verified (`CI=true npm run test:cli` 58.7s)._
+
+### 🚦 Verdict
+
+- **🟢 Ready for Human Review**
 
 ## 🛡️ Subagent Security Review
 
-_Pending implementation._
+_Reviewed by: External Adversarial Security Auditor — CLI / MCP / Core (`f218f9b5-4931-441b-ba08-d26ae50e0949`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- **Subprocess & Argument Injection (`src/mcp.ts`, `src/index.ts`, `WebmFormatGenerator.ts`, `MkvFormatGenerator.ts`, `tests/`)**: Verified `process.execPath` + `require.resolve('tsx/cli')` and static FFmpeg `-row-mt 1` argument arrays with zero shell interpolation.
+- **Pre-Spawn Validation Symmetry & `MCP_HOSTED=true` (`src/mcp.ts`)**: Verified `typeof` guards, `isHosted` rejection + `trackSecurityRejection()`, hoisted `validateOptions()`, inline byte caps, and `fs.statSync` bounds execute before `mkdtempSync`, `getDomParser()`, or CLI spawning.
+- **Process, Temp-Dir & `DOMParser` Lifecycles (`src/index.ts`, `src/mcp.ts`)**: Verified `launchBrowser()` precedes FFmpeg spawn inside `try/finally`, `tempWorkDir` cleanup runs unconditionally in `finally`, and shared inert `DOMParser` carries no cross-request contamination.
+- **`docs/SECURITY.md` Claim Verification**: All updated subprocess and lifecycle claims match implementation.
+
+### 🔍 Security Findings
+
+- **CLI / MCP / Core**:
+  - **🔴 Critical / High**: None.
+  - **🟠 Medium**: None.
+  - **🟡 Low / Hardening**:
+    1. Defer partial-output `fs.unlinkSync` in `src/index.ts` until after `await ffmpegExitPromise` in `finally` (avoiding transient `EBUSY` on Windows). _Addressed._
+    2. Validate `inputFilePath`/`svgFilePath`/`inputContent`/`svgContent` types individually before `??` coalescing and guard `inputFilePath !== undefined` for `isHosted` in `inspect_svg_animation` (`src/mcp.ts`). _Addressed._
+  - **💡 Defense-in-Depth**: Pre-spawn `MAX_TOTAL_FRAMES` check in `src/mcp.ts` and promise-cached `getDomParser()` initialization. _Addressed._
+
+### 🚦 Security Verdict
+
+- **🟢 Approved**
 
 ## 📝 Change Log
 
 - 2026-12-21: Initial spec created by Antigravity; updated to resolve independent subagent review blockers (`async` `runCli` + bounded concurrency, MCP `validateOptions` scale message parity), incorporate `#324`/`#328`/`#329` cross-issue audit, preserve production VP9 quality (`!CI` capped at 1 worker locally), and add `CONTRIBUTING.md` testing strategy standards.
 - 2026-12-21: Developer approved kickoff (`🔵 In Progress`); posted planner notes to GitHub Issues `#324`, `#328`, and `#329`; confirmed `-row-mt 1` yields ~21% VP9 speedup with no quality loss.
+- 2026-12-21: Implementation, post-review hardening, verification (`test:cli` 86.3s local / 58.7s CI vs 137.7s baseline; `test:mcp` 25.5s vs 34.3s baseline), and independent PR (`b7d98052`) & Security (`f218f9b5`) reviews complete; transitioned to `🟡 To be reviewed`.

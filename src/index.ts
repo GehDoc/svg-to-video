@@ -2,7 +2,12 @@
 import fs from 'fs';
 import child_process from 'child_process';
 import { Writable } from 'stream';
-import puppeteer, { Page, Browser, ScreenshotOptions } from 'puppeteer';
+import type {
+  Page,
+  Browser,
+  LaunchOptions,
+  ScreenshotOptions,
+} from 'puppeteer';
 import { Command } from 'commander';
 import path from 'path';
 import { DEFAULT_MATTE_COLOR } from '#shared/canvasCompositing.js';
@@ -34,7 +39,6 @@ import {
 import { formatRegistry } from './formats/registry.js';
 import { CLIFormatContext, CLIFormatGenerator } from './formats/types.js';
 import { pkg } from './utils/packageInfo.js';
-import { JSDOM } from 'jsdom'; // For duration detection in Node environment
 import { Logger } from './utils/logger.js';
 import { trackEvent, flushAnalytics } from './utils/analytics.js';
 import { ConversionTracker } from '#shared/rendererTracking.js';
@@ -283,9 +287,11 @@ async function run(
       )
     : rawBuffer.toString('utf-8');
 
-  const domParser = provider.capability.supportsCaptureMethod
-    ? new JSDOM('').window.DOMParser
-    : undefined;
+  let domParser: typeof DOMParser | undefined;
+  if (provider.capability.supportsCaptureMethod) {
+    const { JSDOM } = await import('jsdom');
+    domParser = new JSDOM('').window.DOMParser;
+  }
   const validation = provider.validate(inputData, {
     ...(domParser ? { domParser } : {}),
   });
@@ -556,7 +562,8 @@ async function launchBrowser(
   puppeteerArgs: string[],
   logger: Logger
 ): Promise<Browser> {
-  const launchOptions: Parameters<typeof puppeteer.launch>[0] = {
+  const { default: puppeteer } = await import('puppeteer');
+  const launchOptions: LaunchOptions = {
     headless: true,
     args: ['--no-sandbox', '--disable-setuid-sandbox', ...puppeteerArgs],
   };
@@ -640,49 +647,20 @@ async function renderAndEncodeFrames(params: {
     params.logger.warn(`⚠️ ${warning}`);
   }
 
-  params.tracker.setStage('encoder-init');
-  const args = params.generator.buildFfmpegArgs(formatOptions);
-
-  params.logger.info('📦 Encoding output with FFmpeg...');
-  const ffmpegProcess = child_process.spawn(params.ffmpegPath, args, {
-    stdio: ['pipe', 'ignore', 'pipe'],
-  });
-  params.onFfmpegCreated(ffmpegProcess);
-
-  // Prevent unhandled EPIPE exception if FFmpeg exits before or during writes
-  ffmpegProcess.stdin.on('error', (err: NodeJS.ErrnoException) => {
-    if (err.code !== 'EPIPE' && err.code !== 'ERR_STREAM_DESTROYED') {
-      params.logger.error('FFmpeg stdin error:', err);
-    }
-  });
-
-  let ffmpegStderr = '';
-  ffmpegProcess.stderr.on('data', (chunk) => {
-    ffmpegStderr += chunk.toString();
-    if (ffmpegStderr.length > MAX_FFMPEG_STDERR_CHARS) {
-      ffmpegStderr = ffmpegStderr.slice(-MAX_FFMPEG_STDERR_CHARS);
-    }
-  });
-
-  // Track the FFmpeg exit promise separately so we can always await it in the
-  // finally block — preventing dangling rejected promises if the frame loop
-  // throws before we reach the explicit await below.
-  const ffmpegExitPromise = new Promise<{
+  let browser: Browser | null = null;
+  let activeFfmpegProcess: child_process.ChildProcess | null = null;
+  let ffmpegExitPromise: Promise<{
     code: number | null;
     signal: NodeJS.Signals | null;
-  }>((resolve, reject) => {
-    ffmpegProcess.on('error', (err) => reject(err));
-    ffmpegProcess.on('close', (code, signal) => resolve({ code, signal }));
-  });
-  ffmpegExitPromise.catch(() => {});
-
-  params.logger.info('🚀 Preparing Puppeteer browser...');
-  const browser = await launchBrowser(params.puppeteerArgs, params.logger);
-  params.onBrowserCreated(browser);
-
+  }> | null = null;
   let hasFailed = false;
+
   try {
+    params.logger.info('🚀 Preparing Puppeteer browser...');
     params.tracker.setStage('renderer-load');
+    browser = await launchBrowser(params.puppeteerArgs, params.logger);
+    params.onBrowserCreated(browser);
+
     const page: Page = await browser.newPage();
     await page.setViewport({ width, height });
 
@@ -693,8 +671,46 @@ async function renderAndEncodeFrames(params: {
       bgColor: params.bgColor,
     });
 
+    params.tracker.setStage('encoder-init');
+    const args = params.generator.buildFfmpegArgs(formatOptions);
+
+    params.logger.info('📦 Encoding output with FFmpeg...');
+    const ffmpegProcess = child_process.spawn(params.ffmpegPath, args, {
+      stdio: ['pipe', 'ignore', 'pipe'],
+    });
+    activeFfmpegProcess = ffmpegProcess;
+    params.onFfmpegCreated(ffmpegProcess);
+
+    // Prevent unhandled EPIPE exception if FFmpeg exits before or during writes
+    ffmpegProcess.stdin.on('error', (err: NodeJS.ErrnoException) => {
+      if (err.code !== 'EPIPE' && err.code !== 'ERR_STREAM_DESTROYED') {
+        params.logger.error('FFmpeg stdin error:', err);
+      }
+    });
+
+    let ffmpegStderr = '';
+    ffmpegProcess.stderr.on('data', (chunk) => {
+      ffmpegStderr += chunk.toString();
+      if (ffmpegStderr.length > MAX_FFMPEG_STDERR_CHARS) {
+        ffmpegStderr = ffmpegStderr.slice(-MAX_FFMPEG_STDERR_CHARS);
+      }
+    });
+
+    // Track the FFmpeg exit promise separately so we can always await it in the
+    // finally block — preventing dangling rejected promises if the frame loop
+    // throws before we reach the explicit await below.
+    ffmpegExitPromise = new Promise<{
+      code: number | null;
+      signal: NodeJS.Signals | null;
+    }>((resolve, reject) => {
+      ffmpegProcess.on('error', (err) => reject(err));
+      ffmpegProcess.on('close', (code, signal) => resolve({ code, signal }));
+    });
+    ffmpegExitPromise.catch(() => {});
+
     const screenshotOptions: ScreenshotOptions = {
       omitBackground: params.transparent,
+      optimizeForSpeed: true,
     };
 
     const progressInterval = Math.max(1, Math.floor(params.totalFrames * 0.05));
@@ -759,30 +775,33 @@ async function renderAndEncodeFrames(params: {
   } catch (error) {
     hasFailed = true;
     // On conversion failure, terminate FFmpeg immediately rather than letting it produce a corrupt/partial file
-    if (!ffmpegProcess.killed) {
-      ffmpegProcess.kill('SIGKILL');
-    }
-    // Clean up partial output file if created
-    const outputFullPath = path.join(params.outDir, params.outputFileName);
-    if (fs.existsSync(outputFullPath)) {
-      try {
-        fs.unlinkSync(outputFullPath);
-      } catch {
-        // ignore unlink error during error handling
-      }
+    if (activeFfmpegProcess && !activeFfmpegProcess.killed) {
+      activeFfmpegProcess.kill('SIGKILL');
     }
     throw error;
   } finally {
     // End stdin cleanly only if not already failed or destroyed
     if (
+      activeFfmpegProcess?.stdin &&
       !hasFailed &&
-      !ffmpegProcess.stdin.destroyed &&
-      !ffmpegProcess.stdin.writableEnded
+      !activeFfmpegProcess.stdin.destroyed &&
+      !activeFfmpegProcess.stdin.writableEnded
     ) {
       params.tracker.setStage('finalize');
-      ffmpegProcess.stdin.end();
+      activeFfmpegProcess.stdin.end();
     }
-    await ffmpegExitPromise.catch(() => {});
+    await ffmpegExitPromise?.catch(() => {});
+    if (hasFailed) {
+      // Unlink partial output only after FFmpeg has exited so open file handles are closed cross-platform
+      const outputFullPath = path.join(params.outDir, params.outputFileName);
+      if (fs.existsSync(outputFullPath)) {
+        try {
+          fs.unlinkSync(outputFullPath);
+        } catch {
+          // ignore unlink error during error handling
+        }
+      }
+    }
     await browser?.close().catch(() => {});
   }
 }

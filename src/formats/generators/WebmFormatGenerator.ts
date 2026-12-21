@@ -57,7 +57,7 @@ export class WebmFormatGenerator extends BaseCLIFormatGenerator {
     args.push('-metadata', `comment=${finalComment}`);
 
     const pixFmt = transparent ? 'yuva420p' : 'yuv420p';
-    args.push('-c:v', 'libvpx-vp9');
+    args.push('-c:v', 'libvpx-vp9', '-row-mt', '1');
 
     if (options.crf !== undefined) {
       args.push('-crf', String(options.crf));
