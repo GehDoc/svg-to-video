@@ -9,6 +9,8 @@ export interface CLIFormatContext {
   hold: number;
   outDir: string;
   transparent: boolean;
+  /** Optional opaque hex matte/background color (`#RGB` / `#RRGGBB`) for transparent GIF edge matting. */
+  bgColor?: string;
   metadata?: string[];
   inputPattern: string;
   pkgVersion: string;

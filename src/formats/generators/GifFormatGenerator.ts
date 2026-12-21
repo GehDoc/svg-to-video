@@ -2,6 +2,8 @@ import path from 'path';
 import fs from 'fs';
 import { CLIFormatContext } from '../types.js';
 import { BaseCLIFormatGenerator } from '../BaseCLIFormatGenerator.js';
+import { DEFAULT_GIF_MATTE_COLOR } from '#shared/canvasCompositing.js';
+import { parseHexRgba } from '#shared/cssUtils.js';
 import { mergeMetadataComments } from '#shared/metadata.js';
 import { injectGifMetadata } from '#shared/gifMetadataInjector.js';
 
@@ -51,6 +53,25 @@ export function shouldUseStreamingGifPalette(
   return estimateGifRawPaletteBytes(options) > MAX_CLI_GIF_GLOBAL_PALETTE_BYTES;
 }
 
+function resolveOpaqueFfmpegHexMatte(bgColor?: string): string {
+  const raw = bgColor ?? DEFAULT_GIF_MATTE_COLOR;
+  const rgba = parseHexRgba(raw);
+  if (!rgba) {
+    throw new Error(
+      `Invalid GIF edge matte hex color "${raw}". Expected opaque #RGB or #RRGGBB.`
+    );
+  }
+  if (rgba[3] !== 255) {
+    throw new Error(
+      `Translucent matte color "${raw}" cannot be used for GIF edge matting.`
+    );
+  }
+  const hex = [rgba[0], rgba[1], rgba[2]]
+    .map((channel) => channel.toString(16).padStart(2, '0'))
+    .join('');
+  return `0x${hex}`;
+}
+
 export class GifFormatGenerator extends BaseCLIFormatGenerator {
   constructor() {
     super('gif');
@@ -98,9 +119,17 @@ export class GifFormatGenerator extends BaseCLIFormatGenerator {
       sourceLabel
     );
 
-    const filters: string[] = [];
+    const preFilters: string[] = [];
+    if (transparent) {
+      const matteHex = resolveOpaqueFfmpegHexMatte(options.bgColor);
+      // Composite semi-transparent anti-aliased edge pixels over the opaque matte
+      // color in FFmpeg while preserving original source alpha via alphamerge.
+      preFilters.push(
+        `format=rgba,split=3[fg][bgsrc][asrc];[bgsrc]drawbox=t=fill:c=${matteHex}@1:replace=1[bg];[asrc]alphaextract[alpha];[bg][fg]overlay=format=rgb[rgb];[rgb][alpha]alphamerge`
+      );
+    }
     if (hold && hold > 0) {
-      filters.push(`tpad=stop_mode=clone:stop_duration=${hold}`);
+      preFilters.push(`tpad=stop_mode=clone:stop_duration=${hold}`);
     }
 
     const reserveTrans = transparent ? 1 : 0;
@@ -119,12 +148,10 @@ export class GifFormatGenerator extends BaseCLIFormatGenerator {
       ? 'new=1:dither=bayer:bayer_scale=3'
       : 'dither=bayer:bayer_scale=3';
 
-    let filterComplex: string;
-    if (filters.length > 0) {
-      filterComplex = `${filters.join(',')},split[a][b];[a]palettegen=${paletteGenOpts}[p];[b][p]paletteuse=${paletteUseOpts}`;
-    } else {
-      filterComplex = `split[a][b];[a]palettegen=${paletteGenOpts}[p];[b][p]paletteuse=${paletteUseOpts}`;
-    }
+    const filterComplex =
+      preFilters.length > 0
+        ? `${preFilters.join(',')},split[a][b];[a]palettegen=${paletteGenOpts}[p];[b][p]paletteuse=${paletteUseOpts}`
+        : `split[a][b];[a]palettegen=${paletteGenOpts}[p];[b][p]paletteuse=${paletteUseOpts}`;
 
     args.push('-filter_complex', filterComplex);
 

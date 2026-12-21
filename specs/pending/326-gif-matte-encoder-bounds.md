@@ -9,9 +9,9 @@ Eliminate GIF semi-transparent edge halos caused by alpha-boosting compositing m
 
 ## 🛠 Technical Strategy
 
-- **Core Technologies**: Canvas 2D Porter-Duff compositing (`shared/canvasCompositing.ts`), Node PNG pixel processing (`pngjs`), Web Studio `ApngEncoder` (`upng-js`) & `GifEncoder` (`gifenc`), Dedicated Encoding Worker (`encoding.worker.ts`), CLI Puppeteer + FFmpeg (`GifFormatGenerator.ts`).
-- **Architecture**: Shared pure compositing & constants in `shared/`, Web Studio encoders & worker IPC in `web/src/`, CLI runtime & format generators in `src/`.
-- **Key Dependencies**: Move existing MIT-licensed `pngjs` from `devDependencies` to `dependencies` in root `package.json` so CLI Node PNG matting requires no new external package (`@types/pngjs` remains in `devDependencies`). Update `tests/pack.spec.ts` (`REQUIRED_FILES` and `shippedPaths.length`) for `dist/src/utils/mattePng.js`.
+- **Core Technologies**: Canvas 2D Porter-Duff compositing (`shared/canvasCompositing.ts`), FFmpeg filtergraph edge matting (`drawbox` + `overlay=format=rgb` + `alphamerge` in `GifFormatGenerator.ts`), Web Studio `ApngEncoder` (`upng-js`) & `GifEncoder` (`gifenc`), Dedicated Encoding Worker (`encoding.worker.ts`), CLI Puppeteer + FFmpeg.
+- **Architecture**: Shared pure compositing, hex color parsing, & dimension bounds in `shared/`, Web Studio encoders & worker IPC in `web/src/`, CLI runtime & format generators (`CLIFormatContext`) in `src/`.
+- **Key Dependencies**: Zero runtime PNG dependencies (`pngjs` stays strictly in `devDependencies` for E2E test helpers); CLI GIF edge matting runs inside FFmpeg's filtergraph (`tests/pack.spec.ts` remains at `49` shipped files).
 - **State Architecture & Source of Truth**:
   - Define `DEFAULT_GIF_MATTE_COLOR = '#ffffff'` in `shared/canvasCompositing.ts` so Web Studio (`DEFAULT_STUDIO_CONFIG.backgroundColor = '#ffffff'`) and CLI/MCP (`--format gif --transparent` without `--bg-color`) share a single default matte source of truth.
   - Extend `VideoEncoder` (`web/src/utils/encoders/types.ts`) with optional `prepareHold?()` and `addHoldFrame?(timestampMs, durationMs)` lifecycle hooks so `encoding.worker.ts` and `MainThreadEncodingSession` share one unified hold-frame protocol without duplicating encoder-specific branching.
@@ -21,9 +21,8 @@ Eliminate GIF semi-transparent edge halos caused by alpha-boosting compositing m
   - Motion constraints: No hover transforms (`translateY`/`scale`) or new animations.
   - CSS hygiene: Zero `!important` and zero inline styles; use existing semantic classes (`.hint-text`, `.hint-text--info`) and tokens from `web/src/index.scss`.
 - **Security & Trust Boundaries**:
-  - Untrusted input bounds: Enforce `MAX_APNG_BUFFER_BYTES = 256 * 1024 * 1024` raw RGBA byte budget (checked _before_ `ctx.getImageData` allocation) in `ApngEncoder`, `MAX_GIF_BUFFER_BYTES = 256 * 1024 * 1024` encoded byte budget in `GifEncoder`, and `MAX_CLI_GIF_GLOBAL_PALETTE_BYTES = 256 * 1024 * 1024` raw frame threshold in `GifFormatGenerator` (falling back to $O(1)$ streaming `palettegen=stats_mode=single` + `paletteuse=new=1` above threshold to prevent multi-GB FFmpeg OOM).
-  - Node PNG matting bounds: In `mattePngBuffer()`, verify PNG signature and `IHDR` `width`/`height` bytes (`16..23`) against `expectedWidth`/`expectedHeight` and `MAX_OUTPUT_PIXELS` _before_ zlib decompression in `PNG.sync.read()`, and verify `png.data.length === png.width * png.height * 4` post-decode.
-  - CSS color resolution: Validate `--bg-color` with `isValidCssColor` before resolving CSS colors once via `page.evaluate` using `document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas')` (so SVG XML documents create an HTML canvas cleanly), validating against `'#000000'` and `'#ffffff'` sentinels so unrecognized CSS identifiers fail fast, and flattening semi-transparent matte colors over `#ffffff` consistently with Web Studio.
+  - Untrusted input bounds: Enforce `MAX_APNG_BUFFER_BYTES = 256 * 1024 * 1024` raw RGBA byte budget (checked _before_ `ctx.getImageData` allocation) in `ApngEncoder`, `MAX_GIF_BUFFER_BYTES = 256 * 1024 * 1024` encoded byte budget in `GifEncoder`, and `MAX_CLI_GIF_GLOBAL_PALETTE_BYTES = 256 * 1024 * 1024` raw frame threshold in `GifFormatGenerator` (falling back to $O(1)$ streaming `palettegen=stats_mode=single` + `paletteuse=new=1` above threshold to prevent multi-GB FFmpeg OOM), alongside shared `MAX_FPS = 240`, `MAX_DURATION_SECONDS = 3600`, and `MAX_TOTAL_FRAMES = 216_000` limits in `shared/dimensionUtils.ts`.
+  - Hex-only `bgColor` / matte validation: Enforce hex-only `#RGB` / `#RGBA` / `#RRGGBB` / `#RRGGBBAA` (`parseHexRgba`, `isValidHexColor`, `isOpaqueHexColor` in `shared/cssUtils.ts`) across CLI/MCP/Web Studio, rejecting translucent hex colors on color-keyed transparent `gif` exports, and normalizing CLI GIF matte colors strictly to `0xRRGGBB` literals before passing to FFmpeg `drawbox`.
   - 16-bit container delay guards: Split `ApngEncoder` `fcTL` frame delays exceeding `65535` ms into shared-`ArrayBuffer` entries (without double-counting `totalRawBytes` since `UPNG.encode` reads `bufs` non-destructively), and clamp single-frame `GifEncoder` centisecond delays to `65535` (`655_350` ms) to prevent `uint16` wraparound.
 
 ### Detailed Component Design
@@ -39,11 +38,10 @@ Eliminate GIF semi-transparent edge halos caused by alpha-boosting compositing m
 2. **Web Studio UI Clarification (`web/src/components/ConfigPanel.tsx`)**:
    - When `isTransparent && currentFormatInfo?.needsColorKeying`, label the background color control `Edge Matte Color` (preserving `aria-label="Background color hex code"` on the hex text input for accessibility and test parity).
    - Keep a persistent `.hint-text.hint-text--info` element inside the Background `.input-group` explaining the active behavior (edge matte color for GIF transparency vs solid canvas background vs disabled for alpha-preserving formats).
-3. **CLI GIF Matting in Node & Default Matte Alignment (`src/index.ts`, `src/utils/mattePng.ts`)**:
+3. **CLI GIF Matting in FFmpeg & Default Matte Alignment (`src/index.ts`, `src/formats/generators/GifFormatGenerator.ts`)**:
    - Remove the per-frame `page.evaluate()` `<img>.decode()` → `#matte-canvas` → `toDataURL('image/png')` roundtrip and `window.__compositeFrame` injection.
-   - When `params.transparent && params.needsColorKeying`, resolve `matteColor = params.bgColor ?? DEFAULT_GIF_MATTE_COLOR` (`#ffffff`) once before the frame loop to `[r, g, b]` (fast-path `#hex` parser in Node flattening any alpha over `#ffffff`, plus single 1x1 `xhtml` canvas `page.evaluate` fallback with `#000000`/`#ffffff` sentinel checks for named/`rgb()`/`hsl()` colors).
-   - In the frame loop, pass `rawScreenshotBuffer` through pure `mattePngBuffer(buffer, matteRgb, width, height)` in Node using `pngjs` (`PNG.sync.read` / `PNG.sync.write`, skipping re-encoding if no pixel has `0 < alpha < 255`): for pixels with `0 < alpha < 255`, blend straight RGB against `(matteR, matteG, matteB)` while preserving `alpha` unchanged.
-   - Document default `#ffffff` matte behavior for `--format gif --transparent` in `docs/CLI.md`, `docs/MCP.md`, `src/index.ts`, and `src/mcp.ts`.
+   - Pass optional `bgColor` via `CLIFormatContext` to `GifFormatGenerator`: when `transparent` is `true`, resolve `bgColor ?? DEFAULT_GIF_MATTE_COLOR` (`#ffffff`) via `parseHexRgba()` to `0xRRGGBB` (throwing on invalid or translucent hex) and prepend `format=rgba,split=3[fg][bgsrc][asrc];[bgsrc]drawbox=t=fill:c=0xRRGGBB@1:replace=1[bg];[asrc]alphaextract[alpha];[bg][fg]overlay=format=rgb[rgb];[rgb][alpha]alphamerge` before `tpad` / `palettegen`, keeping Puppeteer PNGs raw (so `--keep-frames` saves unmatted PNGs) and avoiding any Node PNG re-encoding or extra runtime dependency (`pngjs` stays in `devDependencies`).
+   - Document default `#ffffff` matte behavior, hex-only `--bg-color` constraints, and `--keep-frames` raw PNG behavior in `docs/CLI.md`, `docs/MCP.md`, `src/index.ts`, and `src/mcp.ts`.
 4. **Web `ApngEncoder` Memory Budget, Hold Collapsing & Timing (`web/src/utils/encoders/ApngEncoder.ts`, `types.ts`, `encoding.worker.ts`, `encodingWorkerClient.ts`)**:
    - Add `MAX_APNG_BUFFER_BYTES = 256 * 1024 * 1024` and check `this.totalRawBytes + expectedBytes > MAX_APNG_BUFFER_BYTES` _before_ calling `this.ctx.getImageData()`; on overflow, call `this.cancel()` and throw a descriptive error.
    - Add optional `prepareHold?(): void` and `addHoldFrame?(timestampMs, durationMs): Promise<void>` to `VideoEncoder`, invoked symmetrically by both `encoding.worker.ts` (`PREPARE_HOLD`, `PREPARE_HOLD_PIXELS`, `ADD_HOLD_FRAME`) and `MainThreadEncodingSession` (`prepareHold`, `prepareHoldPixels`, `addHoldFrame`).
@@ -95,10 +93,10 @@ _Reviewed by: Staff Full-Stack Architect (`fcfc6219-cbbf-4604-a4e9-c3aa6fba5e2b`
   - [x] Fix `compositeFrame()` in `shared/canvasCompositing.ts` (`destination-over` + `DEFAULT_GIF_MATTE_COLOR` fallback + `destination-in`) and export `DEFAULT_GIF_MATTE_COLOR = '#ffffff'`
   - [x] Update `shared/canvasCompositing.test.ts` and add real-pixel alpha preservation verification
   - [x] Clarify GIF edge-matte label & persistent hint in `web/src/components/ConfigPanel.tsx` and update `ConfigPanel.test.tsx`
-- [x] **CLI Node Matting & Default Matte Alignment**
-  - [x] Move `pngjs` to `dependencies` in root `package.json`, update `tests/pack.spec.ts` (`REQUIRED_FILES` & file count `50`), and verify `npm run test:pack`
-  - [x] Implement `src/utils/mattePng.ts` (with pre-decode PNG signature/`IHDR` dimension bounds) and unit tests (`src/utils/mattePng.test.ts`)
-  - [x] Replace per-frame Chromium `#matte-canvas` roundtrip in `src/index.ts` with one-time `xhtml` canvas CSS color resolution + Node PNG matting and `#ffffff` default matte
+- [x] **CLI FFmpeg Edge Matting & Default Matte Alignment**
+  - [x] Keep `pngjs` in `devDependencies` (`tests/pack.spec.ts` `REQUIRED_FILES` & count `49`) and remove temporary `src/utils/mattePng.ts`
+  - [x] Move CLI transparent GIF edge matting into `GifFormatGenerator.buildFfmpegArgs()` (`drawbox` + `overlay=format=rgb` + `alphamerge`) via `CLIFormatContext.bgColor` with `parseHexRgba()` validation + `src/formats/registry.test.ts` unit tests
+  - [x] Remove per-frame Chromium `#matte-canvas` roundtrip in `src/index.ts`, pipe raw Puppeteer PNGs to FFmpeg (`--keep-frames` preserves unmatted PNGs), and enforce opaque `#RGB`/`#RRGGBB` matte for transparent GIFs across CLI/MCP/Web Studio
 - [x] **Encoder Memory Bounds, Hold Collapsing & Timing**
   - [x] Add `MAX_APNG_BUFFER_BYTES` (pre-`getImageData` check), `prepareHold`/`addHoldFrame` hold collapsing (`65535` ms `uint16` splitting), and 1ms duration error accumulation in `ApngEncoder.ts` + unit & unmocked `UPNG.decode` roundtrip tests
   - [x] Wire `prepareHold?()` / `addHoldFrame?()` symmetrically in `web/src/utils/encoders/types.ts`, `encoding.worker.ts`, and `encodingWorkerClient.ts` + tests
@@ -124,7 +122,7 @@ _Reviewed by: Staff Full-Stack Architect (`fcfc6219-cbbf-4604-a4e9-c3aa6fba5e2b`
 
 ## 🧪 Verification Plan
 
-- [x] Unit Tests: `npm run test:unit` (including `shared/canvasCompositing.test.ts`, `src/utils/mattePng.test.ts`, `ApngEncoder.test.ts`, `GifEncoder.test.ts`, `encodingWorkerClient.test.ts`, `ConfigPanel.test.tsx`, `src/formats/registry.test.ts`)
+- [x] Unit Tests: `npm run test:unit` (including `shared/canvasCompositing.test.ts`, `shared/cssUtils.test.ts`, `ApngEncoder.test.ts`, `GifEncoder.test.ts`, `encodingWorkerClient.test.ts`, `ConfigPanel.test.tsx`, `src/formats/registry.test.ts`)
 - [x] CLI & MCP Integration Tests: `npm run test:cli` and `npm run test:mcp`
 - [x] Packaging Snapshot & Runtime Deps: `npm run test:pack`
 - [x] Build, Lint, Format & Type-Check: `npm run check:fast`, `npm run build`, and `npm run build -w web`
@@ -132,45 +130,45 @@ _Reviewed by: Staff Full-Stack Architect (`fcfc6219-cbbf-4604-a4e9-c3aa6fba5e2b`
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: Staff Full-Stack Architect (`cbcb1c79-74fa-4cb5-8231-a8b05908f214`, `147f88c9-7575-48af-a58c-db973a7143c5`, `4e9645e8-432b-4fb7-84a6-2e1e6da05abb`)_
+_Reviewed by: Staff Full-Stack Architect (`cbcb1c79-74fa-4cb5-8231-a8b05908f214`, `147f88c9-7575-48af-a58c-db973a7143c5`, `4e9645e8-432b-4fb7-84a6-2e1e6da05abb`, `e2a5f212-62d8-46bd-9a28-ae0f25a994dc`)_
 
 ### 🎯 Scope & Diff Verification
 
 - Audited `git diff main` across shared contracts, CLI/Core, Web Studio encoders/worker/UI, tests, `package.json`, `package-lock.json`, and documentation (`docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`).
-- Resolved all review findings from iterative PR passes: deduplicated `src/formats/registry.test.ts`, ticked spec checkboxes, added `DEFAULT_GIF_MATTE_COLOR` fallback to `compositePixelBuffer()`, added worker `shouldColorKey` & `prepareHold`/`addHoldFrame` delegation tests, restored `web/next-env.d.ts`, synchronized `package-lock.json` (`pngjs` moved out of `devDependencies` / `"dev": true`), and added CSS keyword & `useRenderer` bound assertions.
+- Replaced temporary Node `mattePng.ts` / runtime `pngjs` with FFmpeg filtergraph edge matting (`drawbox` + `overlay=format=rgb` + `alphamerge`) in `src/formats/generators/GifFormatGenerator.ts`, restored `pngjs` to `devDependencies` (matching `package-lock.json` and `tests/pack.spec.ts` `49`-file count), preserved raw unmatted Puppeteer PNGs under `--keep-frames`, deduplicated `src/formats/registry.test.ts`, added worker `shouldColorKey` & `prepareHold`/`addHoldFrame` tests, restored `web/next-env.d.ts`, and added CSS hex & `useRenderer` bound assertions.
 
 ### 🛡️ Runtime Safety, Memory & Security
 
-- Porter-Duff `drawImage` -> `destination-over` (matte + `#ffffff` backing) -> `destination-in` preserves source alpha $\alpha$ across `compositeFrame()` and `compositePixelBuffer()`.
+- Porter-Duff `drawImage` -> `destination-over` (matte + `#ffffff` backing) -> `destination-in` preserves source alpha $\alpha$ across `compositeFrame()` and `compositePixelBuffer()`, while FFmpeg `drawbox` + `overlay=format=rgb` + `alphamerge` mirrors exact alpha-preserving edge matting in CLI without Chromium roundtrips or Node PNG decoding.
 - `shouldColorKey` (`isTransparent && encoder.needsColorKeying`) cleanly separates opaque GIF solid fills from transparent GIF edge matting in `encoding.worker.ts` and `MainThreadEncodingSession`.
 - `ConfigPanel.tsx` uses semantic CSS classes with persistent `.hint-text` layout stability, zero inline styles, and zero `!important`.
 
 ### 📝 Documentation, Security & SEO Audit
 
-- `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `src/index.ts`, and `src/mcp.ts` accurately document `#ffffff` default GIF matting, Node PNG pre-decode bounds, 256 MiB encoder caps, and CLI streaming `palettegen=stats_mode=single` fallback.
+- `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `src/index.ts`, and `src/mcp.ts` accurately document `#ffffff` default GIF matting, hex-only `--bg-color`/`bgColor` constraints, FFmpeg filtergraph edge matting (`--keep-frames` raw PNGs), 256 MiB encoder caps, and CLI streaming `palettegen=stats_mode=single` fallback.
 
 ### 🔍 Findings
 
-- **🔴 Action Required**: None remaining (lockfile sync for `pngjs` resolved via `npm install --package-lock-only --offline`).
-- **🟡 Recommendations**: Added targeted unit test assertions in `shared/cssUtils.test.ts` and `web/src/hooks/useRenderer.hook.test.ts`.
-- **💡 Suggestions**: Future polish noted (`aria-describedby` on hex input, CLI negative `--hold` parity).
+- **🔴 Action Required**: None remaining (`mattePng.ts` removed and `package.json` / `package-lock.json` restored to `pngjs` in `devDependencies`).
+- **🟡 Recommendations**: Added `GifFormatGenerator` FFmpeg filtergraph matting unit tests in `src/formats/registry.test.ts` and refreshed spec review metadata alongside full CI/test re-verification.
+- **💡 Suggestions**: Future polish noted (`aria-describedby` on hex input, CLI negative `--hold` parity, optional `--keep-frames` raw PNG E2E assertion).
 
 ### 🚦 Verdict
 
-- 🟢 Ready for Human Review (all prior blockers resolved and lockfile synchronized)
+- 🟢 Ready for Human Review (verified across unit, visual, web E2E, pack, CLI, MCP, and lint/type-check suites)
 
 ## 🛡️ Subagent Security Review
 
-_Reviewed by: External CLI & Core Security Auditor (`d468dc70-df38-4d9a-9bc5-b026f27b6d28` -> `c85d2417-6764-4cfd-a3bc-d883c631bd0e`) and External Web Studio Security Auditor (`4a6d5e21-c34a-448e-b077-8546dc461b10` -> `fde56c76-4999-4e84-8924-448152a4413d`)_
+_Reviewed by: External CLI & Core Security Auditor (`d468dc70-df38-4d9a-9bc5-b026f27b6d28` -> `c85d2417-6764-4cfd-a3bc-d883c631bd0e` -> `9bf6f967-1590-4076-b4d4-c0ed7e731cb0`) and External Web Studio Security Auditor (`4a6d5e21-c34a-448e-b077-8546dc461b10` -> `fde56c76-4999-4e84-8924-448152a4413d`)_
 
 ### 🧭 Trust Boundary & Surface Assessment
 
-- **CLI / MCP / Core**: `resolveMatteRgb()` runs on a clean `about:blank` document before untrusted SVG/Lottie `setupPage()`, validates RGBA finiteness, and clamps channels to `[0, 255]`. `assertValidPngStructure()` validates PNG signature, non-interlaced (`interlace=0`) `IHDR` bounds, and $O(\text{chunks})$ chunk framing (no duplicate `IHDR` or missing `IEND`) prior to `PNG.sync.read()`. `GifFormatGenerator` fails safe to streaming `stats_mode=single` above `256 MiB` or on invalid numeric bounds.
-- **Web Studio**: `ApngEncoder` and `GifEncoder` validate integer canvas bounds via `assertCanvasDimensions` and enforce `256 MiB` memory caps (including projected `UPNG.encode` frame-array size and `MAX_APNG_SINGLE_STEP_DURATION_MS` step caps prior to `getImageData()`). `Studio.tsx` and `useRenderer.ts` enforce shared `MAX_DURATION_SECONDS` (`3600s`), `fps` (`[1, 60]`), and `MAX_TOTAL_FRAMES` (`216,000`) bounds.
+- **CLI / MCP / Core**: `parseHexRgba()`, `isValidHexColor()`, and `isOpaqueHexColor()` (`shared/cssUtils.ts`) strictly validate hex-only `--bg-color` / `bgColor` values in `src/utils/validateOptions.ts` and `src/mcp.ts`, rejecting translucent matte colors on transparent color-keyed `gif` exports. `resolveOpaqueFfmpegHexMatte()` (`GifFormatGenerator.ts`) fails closed on invalid/translucent inputs and normalizes colors strictly to canonical `0x[0-9a-f]{6}` literals before FFmpeg `drawbox` interpolation (no shell execution; no custom PNG decoder in runtime `dependencies`). `GifFormatGenerator` fails safe to $O(1)$ streaming `stats_mode=single` above `256 MiB` or on invalid numeric bounds.
+- **Web Studio**: `ApngEncoder` and `GifEncoder` validate integer canvas bounds via `assertCanvasDimensions` and enforce `256 MiB` memory caps (including projected `UPNG.encode` frame-array size and `MAX_APNG_SINGLE_STEP_DURATION_MS` step caps prior to `getImageData()`). `Studio.tsx` and `useRenderer.ts` enforce shared `MAX_DURATION_SECONDS` (`3600s`), `MAX_FPS` (`240`), and `MAX_TOTAL_FRAMES` (`216,000`) bounds.
 
 ### 🔍 Security Findings
 
-- **CLI / MCP / Core (`c85d2417-6764-4cfd-a3bc-d883c631bd0e`)**: `0` Critical/High, `0` Medium, `0` Low (`2` prior Medium findings resolved and verified).
+- **CLI / MCP / Core (`9bf6f967-1590-4076-b4d4-c0ed7e731cb0`)**: `0` Critical/High, `0` Medium (`2` low hardening observations: pre-existing `launchBrowser()` outside FFmpeg cleanup block and `mcp.ts` case-insensitive format normalization parity; `3` defense-in-depth notes).
 - **Web Studio (`fde56c76-4999-4e84-8924-448152a4413d`)**: `0` Critical/High, `0` Medium (`compositePixelBuffer()` default matte fallback and `fps < 1` Low/Hardening items resolved and verified).
 
 ### 🚦 Security Verdict
@@ -182,3 +180,4 @@ _Reviewed by: External CLI & Core Security Auditor (`d468dc70-df38-4d9a-9bc5-b02
 - _2026-12-20: Initial spec created and updated after Staff Full-Stack Architect subagent spec review (`fcfc6219-cbbf-4604-a4e9-c3aa6fba5e2b`) for Issue #326._
 - _2026-12-21: Implemented GIF edge-matting fix, CLI Node PNG matting & `#ffffff` default matte, Web encoder memory bounds/hold collapsing/drift-free timing, CLI streaming `palettegen` fallback, and docs/security updates; resolved all PR & split Security audit findings (`🟡 To be reviewed`)._
 - _2026-12-21: Addressed human PR review feedback: restricted CLI/MCP/keyed-GIF background colors to hex RGB/RGBA (`isValidHexColor`/`isOpaqueHexColor`, rejecting translucent matte on keyed GIF and removing `resolveMatteRgb()` / `flattenRgbaOverWhite`), renamed `CLIFormatOptions` to `CLIFormatContext` with JSDoc on render-context fields, shared `MAX_FPS = 240` across CLI and Web Studio, and documented `canvasCompositing.spec.ts`._
+- _2026-12-21: Replaced `src/utils/mattePng.ts` and runtime `pngjs` with FFmpeg filtergraph edge matting (`drawbox` + `overlay=format=rgb` + `alphamerge`) in `GifFormatGenerator.ts`, preserved raw unmatted PNGs under `--keep-frames`, updated docs/spec/tests, and completed independent PR (`e2a5f212-62d8-46bd-9a28-ae0f25a994dc`) and CLI/Core security (`9bf6f967-1590-4076-b4d4-c0ed7e731cb0`) reviews._

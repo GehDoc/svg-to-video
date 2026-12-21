@@ -205,7 +205,7 @@ describe('CLIFormatRegistry', () => {
     }
   });
 
-  test('should build correct FFmpeg args for GIF with transparency and deterministic dithering', () => {
+  test('should build correct FFmpeg args for GIF with transparency, edge matting, and deterministic dithering', () => {
     const gifGen = formatRegistry.get('gif')!;
     const args = gifGen.buildFfmpegArgs({
       ...baseOptions,
@@ -213,10 +213,50 @@ describe('CLIFormatRegistry', () => {
       transparent: true,
     });
     assert.ok(args.includes('-filter_complex'));
-    const filterIdx = args.indexOf('-filter_complex') + 1;
-    assert.ok(args[filterIdx].includes('reserve_transparent=1'));
+    const filterComplex = args[args.indexOf('-filter_complex') + 1];
     assert.ok(
-      args[filterIdx].includes('paletteuse=dither=bayer:bayer_scale=3')
+      filterComplex.includes(
+        'format=rgba,split=3[fg][bgsrc][asrc];[bgsrc]drawbox=t=fill:c=0xffffff@1:replace=1[bg];[asrc]alphaextract[alpha];[bg][fg]overlay=format=rgb[rgb];[rgb][alpha]alphamerge'
+      )
+    );
+    assert.ok(filterComplex.includes('reserve_transparent=1'));
+    assert.ok(filterComplex.includes('paletteuse=dither=bayer:bayer_scale=3'));
+  });
+
+  test('should normalize custom opaque hex bgColor for transparent GIF FFmpeg edge matting and reject translucent/invalid colors', () => {
+    const gifGen = formatRegistry.get('gif')!;
+    const args = gifGen.buildFfmpegArgs({
+      ...baseOptions,
+      outputFileName: 'custom.gif',
+      transparent: true,
+      bgColor: '#f00',
+      hold: 1.5,
+    });
+    const filterComplex = args[args.indexOf('-filter_complex') + 1];
+    assert.ok(
+      filterComplex.includes(
+        'drawbox=t=fill:c=0xff0000@1:replace=1[bg];[asrc]alphaextract[alpha];[bg][fg]overlay=format=rgb[rgb];[rgb][alpha]alphamerge,tpad=stop_mode=clone:stop_duration=1.5,split[a][b]'
+      )
+    );
+    assert.throws(
+      () =>
+        gifGen.buildFfmpegArgs({
+          ...baseOptions,
+          outputFileName: 'bad-alpha.gif',
+          transparent: true,
+          bgColor: '#ff000080',
+        }),
+      /Translucent matte color/
+    );
+    assert.throws(
+      () =>
+        gifGen.buildFfmpegArgs({
+          ...baseOptions,
+          outputFileName: 'bad-color.gif',
+          transparent: true,
+          bgColor: 'rebeccapurple',
+        }),
+      /Invalid GIF edge matte hex color/
     );
   });
 
@@ -226,13 +266,14 @@ describe('CLIFormatRegistry', () => {
       ...baseOptions,
       outputFileName: 'test.gif',
       transparent: false,
+      bgColor: '#11223380',
     });
     assert.ok(args.includes('-filter_complex'));
-    const filterIdx = args.indexOf('-filter_complex') + 1;
-    assert.ok(args[filterIdx].includes('reserve_transparent=0'));
-    assert.ok(
-      args[filterIdx].includes('paletteuse=dither=bayer:bayer_scale=3')
-    );
+    const filterComplex = args[args.indexOf('-filter_complex') + 1];
+    assert.strictEqual(filterComplex.includes('alphamerge'), false);
+    assert.strictEqual(filterComplex.includes('drawbox'), false);
+    assert.ok(filterComplex.includes('reserve_transparent=0'));
+    assert.ok(filterComplex.includes('paletteuse=dither=bayer:bayer_scale=3'));
   });
 
   test('should switch GIF palettegen to streaming stats_mode=single when estimated raw frames exceed budget', () => {

@@ -40,7 +40,6 @@ import { CLIFormatContext, CLIFormatGenerator } from './formats/types.js';
 import { pkg } from './utils/packageInfo.js';
 import { JSDOM } from 'jsdom'; // For duration detection in Node environment
 import { Logger } from './utils/logger.js';
-import { mattePngBuffer, parseOpaqueHexRgb } from './utils/mattePng.js';
 import { trackEvent, flushAnalytics } from './utils/analytics.js';
 import { ConversionTracker } from '#shared/rendererTracking.js';
 
@@ -469,7 +468,6 @@ async function run(
       puppeteerArgs,
       transparent: options.transparent,
       bgColor: options.bgColor,
-      needsColorKeying: generator.needsColorKeying,
       keepFrames: options.keepFrames,
       hold: options.hold,
       metadata: options.metadata,
@@ -603,7 +601,6 @@ async function renderAndEncodeFrames(params: {
   puppeteerArgs: string[];
   transparent: boolean;
   bgColor?: string;
-  needsColorKeying: boolean;
   keepFrames: boolean;
   hold: number;
   metadata?: string[];
@@ -628,6 +625,7 @@ async function renderAndEncodeFrames(params: {
     hold: params.hold || 0,
     outDir: params.outDir,
     transparent: !!params.transparent,
+    bgColor: params.bgColor,
     metadata: params.metadata,
     inputPattern: 'pipe:0',
     pkgVersion: pkg.version,
@@ -697,11 +695,6 @@ async function renderAndEncodeFrames(params: {
     const page: Page = await browser.newPage();
     await page.setViewport({ width, height });
 
-    const shouldKey = Boolean(params.transparent && params.needsColorKeying);
-    const matteRgb = shouldKey
-      ? parseOpaqueHexRgb(params.bgColor ?? DEFAULT_GIF_MATTE_COLOR)
-      : null;
-
     await params.strategy.setupPage(page, params.source, {
       width,
       height,
@@ -731,12 +724,7 @@ async function renderAndEncodeFrames(params: {
       await params.strategy.seekFrame(page, timeMs);
 
       params.tracker.setStage('capture', frame);
-      const rawScreenshotBuffer = (await page.screenshot(
-        screenshotOptions
-      )) as Buffer;
-      const frameBuffer = matteRgb
-        ? mattePngBuffer(rawScreenshotBuffer, matteRgb, width, height)
-        : rawScreenshotBuffer;
+      const frameBuffer = (await page.screenshot(screenshotOptions)) as Buffer;
 
       if (params.keepFrames) {
         const filename = path.join(
