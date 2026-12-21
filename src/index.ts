@@ -5,7 +5,7 @@ import { Writable } from 'stream';
 import puppeteer, { Page, Browser, ScreenshotOptions } from 'puppeteer';
 import { Command } from 'commander';
 import path from 'path';
-import { compositeFrame } from '#shared/canvasCompositing.js';
+import { DEFAULT_GIF_MATTE_COLOR } from '#shared/canvasCompositing.js';
 import {
   DEFAULT_FALLBACK_DIMENSIONS,
   formatRequiresEvenDimensions,
@@ -32,10 +32,20 @@ import {
   type CLIRendererStrategy,
 } from './inputs/index.js';
 import { formatRegistry } from './formats/registry.js';
+import {
+  MAX_CLI_GIF_GLOBAL_PALETTE_BYTES,
+  shouldUseStreamingGifPalette,
+} from './formats/generators/GifFormatGenerator.js';
 import { CLIFormatGenerator, CLIFormatOptions } from './formats/types.js';
 import { pkg } from './utils/packageInfo.js';
 import { JSDOM } from 'jsdom'; // For duration detection in Node environment
 import { Logger } from './utils/logger.js';
+import {
+  flattenRgbaOverWhite,
+  mattePngBuffer,
+  parseHexMatteColor,
+  type RgbColor,
+} from './utils/mattePng.js';
 import { trackEvent, flushAnalytics } from './utils/analytics.js';
 import { ConversionTracker } from '#shared/rendererTracking.js';
 
@@ -142,7 +152,7 @@ Resources:
     .option('--transparent', 'render with a transparent background', false)
     .option(
       '--bg-color <hex>',
-      'background color for the video (e.g., #FFFFFF)'
+      `background color for the video (e.g., #FFFFFF). With --transparent on gif, sets edge matte color (defaults to ${DEFAULT_GIF_MATTE_COLOR})`
     )
     .option(
       '--metadata <items...>',
@@ -584,6 +594,59 @@ async function launchBrowser(
 /**
  * Render frames with Puppeteer and stream PNG buffers into FFmpeg stdin.
  */
+async function resolveMatteRgb(
+  page: Page,
+  matteColor: string
+): Promise<RgbColor> {
+  const parsedHex = parseHexMatteColor(matteColor);
+  if (parsedHex) {
+    return parsedHex;
+  }
+
+  const rgba = await page.evaluate((color: string) => {
+    const canvas = document.createElementNS(
+      'http://www.w3.org/1999/xhtml',
+      'canvas'
+    ) as HTMLCanvasElement;
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext('2d', { alpha: true });
+    if (!ctx) {
+      throw new Error('Could not create 2D context to resolve matte color.');
+    }
+
+    ctx.fillStyle = '#000000';
+    ctx.fillStyle = color;
+    const afterBlack = ctx.fillStyle;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = color;
+    const afterWhite = ctx.fillStyle;
+    if (afterBlack !== afterWhite) {
+      throw new Error(`Invalid CSS matte color "${color}".`);
+    }
+
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillRect(0, 0, 1, 1);
+    const data = ctx.getImageData(0, 0, 1, 1).data;
+    return [data[0], data[1], data[2], data[3]] as [
+      number,
+      number,
+      number,
+      number,
+    ];
+  }, matteColor);
+
+  if (
+    !Array.isArray(rgba) ||
+    rgba.length !== 4 ||
+    !rgba.every((channel) => Number.isFinite(channel))
+  ) {
+    throw new Error(`Resolved invalid matte RGBA payload for "${matteColor}".`);
+  }
+
+  return flattenRgbaOverWhite(rgba[0], rgba[1], rgba[2], rgba[3]);
+}
+
 async function renderAndEncodeFrames(params: {
   source: InputSource;
   strategy: CLIRendererStrategy;
@@ -632,7 +695,19 @@ async function renderAndEncodeFrames(params: {
     loop: params.loop,
     noLoop: params.noLoop,
     sourceLabel: params.sourceLabel,
+    width,
+    height,
+    totalFrames: params.totalFrames,
   };
+
+  if (
+    params.generator.id === 'gif' &&
+    shouldUseStreamingGifPalette(formatOptions)
+  ) {
+    params.logger.warn(
+      `⚠️ Estimated raw GIF frames exceed ${Math.round(MAX_CLI_GIF_GLOBAL_PALETTE_BYTES / (1024 * 1024))} MiB; using per-frame streaming palette (stats_mode=single) to bound FFmpeg memory.`
+    );
+  }
 
   params.tracker.setStage('encoder-init');
   const args = params.generator.buildFfmpegArgs(formatOptions);
@@ -680,6 +755,12 @@ async function renderAndEncodeFrames(params: {
     const page: Page = await browser.newPage();
     await page.setViewport({ width, height });
 
+    const shouldKey = Boolean(params.transparent && params.needsColorKeying);
+    // Resolve CSS matte color on clean about:blank before loading untrusted SVG scripts
+    const matteRgb = shouldKey
+      ? await resolveMatteRgb(page, params.bgColor ?? DEFAULT_GIF_MATTE_COLOR)
+      : null;
+
     await params.strategy.setupPage(page, params.source, {
       width,
       height,
@@ -690,16 +771,6 @@ async function renderAndEncodeFrames(params: {
     const screenshotOptions: ScreenshotOptions = {
       omitBackground: params.transparent,
     };
-
-    const shouldKey = Boolean(
-      params.transparent && params.bgColor && params.needsColorKeying
-    );
-
-    if (shouldKey) {
-      await page.addScriptTag({
-        content: `window.__compositeFrame = ${compositeFrame.toString()};`,
-      });
-    }
 
     const progressInterval = Math.max(1, Math.floor(params.totalFrames * 0.05));
 
@@ -719,47 +790,12 @@ async function renderAndEncodeFrames(params: {
       await params.strategy.seekFrame(page, timeMs);
 
       params.tracker.setStage('capture', frame);
-      let frameBuffer: Buffer;
-      if (shouldKey) {
-        const rawScreenshotBuffer = await page.screenshot(screenshotOptions);
-        const b64Input = Buffer.from(rawScreenshotBuffer).toString('base64');
-        const keyedBase64 = await page.evaluate(
-          async (b64, bg, w, h) => {
-            let canvas = document.getElementById(
-              'matte-canvas'
-            ) as HTMLCanvasElement;
-            if (!canvas) {
-              canvas = document.createElement('canvas');
-              canvas.id = 'matte-canvas';
-              canvas.width = w;
-              canvas.height = h;
-              canvas.style.display = 'none';
-              document.body.appendChild(canvas);
-            }
-            const ctx = canvas.getContext('2d')!;
-            const img = new Image();
-            img.src = 'data:image/png;base64,' + b64;
-            await img.decode();
-            const compositeFn = (
-              window as unknown as {
-                __compositeFrame?: typeof compositeFrame;
-              }
-            ).__compositeFrame;
-            if (!compositeFn) {
-              throw new Error('Matte compositing helper is not initialized.');
-            }
-            compositeFn(ctx, img, w, h, bg, true);
-            return canvas.toDataURL('image/png').split(',')[1];
-          },
-          b64Input,
-          params.bgColor,
-          width,
-          height
-        );
-        frameBuffer = Buffer.from(keyedBase64, 'base64');
-      } else {
-        frameBuffer = (await page.screenshot(screenshotOptions)) as Buffer;
-      }
+      const rawScreenshotBuffer = (await page.screenshot(
+        screenshotOptions
+      )) as Buffer;
+      const frameBuffer = matteRgb
+        ? mattePngBuffer(rawScreenshotBuffer, matteRgb, width, height)
+        : rawScreenshotBuffer;
 
       if (params.keepFrames) {
         const filename = path.join(

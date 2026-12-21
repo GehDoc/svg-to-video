@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   ApngEncoder,
+  MAX_APNG_BUFFER_BYTES,
+  MAX_APNG_FRAME_DELAY_MS,
   injectApngMetadata,
   setApngNumPlays,
 } from './ApngEncoder';
+import UPNG from 'upng-js';
 
 const mockPngHeader = new Uint8Array([
   0x89,
@@ -206,5 +209,150 @@ describe('ApngEncoder', () => {
     );
     // Offset for acTL: 8 bytes sig + 4 bytes length + 4 bytes type + 4 bytes num_frames = 20
     expect(view.getUint32(20, false)).toBe(1);
+  });
+
+  it('enforces MAX_APNG_BUFFER_BYTES before calling getImageData on overflow', async () => {
+    // 4096 x 4096 x 4 = 64 MiB per frame; 4 frames = 256 MiB, 5th overflows
+    const frameBytes = 4096 * 4096 * 4;
+    const mockGetImageData = vi.fn().mockReturnValue({
+      data: new Uint8ClampedArray(frameBytes),
+    });
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData: mockGetImageData,
+    });
+
+    const canvas = document.createElement('canvas');
+    await encoder.init({ ...mockOptions, width: 4096, height: 4096 }, canvas);
+
+    for (let i = 0; i < 4; i++) {
+      await encoder.addFrame(i * 100, 100);
+    }
+    expect(mockGetImageData).toHaveBeenCalledTimes(4);
+
+    await expect(encoder.addFrame(400, 100)).rejects.toThrow(
+      new RegExp(
+        `${Math.round(MAX_APNG_BUFFER_BYTES / (1024 * 1024))} MiB limit`
+      )
+    );
+    // Overflow checked prior to getImageData allocation
+    expect(mockGetImageData).toHaveBeenCalledTimes(4);
+    await expect(encoder.finalize()).rejects.toThrow('Encoder not initialized');
+  });
+
+  it('collapses hold frames onto the hold frame delay and splits delays above 65535ms', async () => {
+    const mockGetImageData = vi.fn().mockReturnValue({
+      data: new Uint8ClampedArray(10 * 10 * 4).fill(255),
+    });
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData: mockGetImageData,
+    });
+
+    const canvas = document.createElement('canvas');
+    await encoder.init(mockOptions, canvas);
+    await encoder.addFrame(0, 100);
+
+    encoder.prepareHold();
+    await encoder.addHoldFrame(100, 30_000);
+    await encoder.addHoldFrame(30_100, 30_000);
+    await encoder.addHoldFrame(60_100, 10_000); // Total hold = 70_000ms (> 65535)
+
+    // 1 animation frame + 1 captured hold frame (subsequent hold frames collapsed)
+    expect(mockGetImageData).toHaveBeenCalledTimes(2);
+
+    await encoder.finalize();
+    const encodeCall = vi.mocked(UPNG.encode).mock.calls[0];
+    const buffers = encodeCall[0];
+    const delays = encodeCall[4];
+    expect(buffers).toHaveLength(3);
+    expect(buffers[1]).toBe(buffers[2]);
+    expect(delays).toEqual([
+      100,
+      MAX_APNG_FRAME_DELAY_MS,
+      70_000 - MAX_APNG_FRAME_DELAY_MS,
+    ]);
+  });
+
+  it('accumulates fractional frame durations without drift and rejects invalid durations', async () => {
+    const canvas = document.createElement('canvas');
+    await encoder.init(mockOptions, canvas);
+
+    await expect(encoder.addFrame(0, 0)).rejects.toThrow(
+      /Invalid aPNG frame duration/
+    );
+
+    const frameDur = 1000 / 24;
+    for (let i = 0; i < 6; i++) {
+      await encoder.addFrame(i * frameDur, frameDur);
+    }
+
+    await encoder.finalize();
+    const delays = vi.mocked(UPNG.encode).mock.calls[0][4];
+    expect(delays).toEqual([42, 41, 42, 42, 41, 42]);
+    expect(delays!.reduce((a, b) => a + b, 0)).toBe(250);
+  });
+
+  it('roundtrips collapsed >65535ms hold frames through real UPNG encode/decode without uint16 wrap', async () => {
+    const actualUpng = (await vi.importActual('upng-js')) as
+      typeof import('upng-js') | { default: typeof import('upng-js') };
+    const realUpng = 'default' in actualUpng ? actualUpng.default : actualUpng;
+    vi.mocked(UPNG.encode).mockImplementationOnce((...args) =>
+      realUpng.encode(...args)
+    );
+
+    const px = new Uint8ClampedArray(20 * 20 * 4);
+    for (let i = 0; i < px.length; i += 4) {
+      px[i] = (i * 7) & 255;
+      px[i + 1] = (i * 13) & 255;
+      px[i + 2] = (i * 29) & 255;
+      px[i + 3] = 255;
+    }
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData: vi.fn().mockReturnValue({ data: px }),
+    });
+
+    const canvas = document.createElement('canvas');
+    await encoder.init({ ...mockOptions, width: 20, height: 20 }, canvas);
+    await encoder.addFrame(0, 100);
+    encoder.prepareHold();
+    await encoder.addHoldFrame(100, 40_000);
+    await encoder.addHoldFrame(40_100, 30_000);
+
+    const blob = await encoder.finalize();
+    const decoded = realUpng.decode(await blob.arrayBuffer());
+    const totalDelay = decoded.frames.reduce((sum, f) => sum + f.delay, 0);
+    expect(decoded.frames).toHaveLength(3);
+    expect(totalDelay).toBe(70_100);
+  });
+
+  it('rejects non-finite/NaN dimensions and extreme or splitting-bypassing durations in O(1)', async () => {
+    const canvas = document.createElement('canvas');
+    await expect(
+      encoder.init({ ...mockOptions, width: Number.NaN }, canvas)
+    ).rejects.toThrow(/non-finite and invalid/i);
+
+    await encoder.init(mockOptions, canvas);
+    await expect(encoder.addFrame(0, Number.POSITIVE_INFINITY)).rejects.toThrow(
+      /Invalid aPNG frame duration/
+    );
+    await expect(encoder.addFrame(0, 1e12)).rejects.toThrow(
+      /Invalid aPNG frame duration/
+    );
+
+    // 4096x4096 = 64 MiB per frame => max 4 UPNG frame entries within 256 MiB budget.
+    // Splitting a long hold into >4 chunks must fail before allocating/looping.
+    const frameBytes = 4096 * 4096 * 4;
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData: vi.fn().mockReturnValue({
+        data: new Uint8ClampedArray(frameBytes),
+      }),
+    });
+    await encoder.init({ ...mockOptions, width: 4096, height: 4096 }, canvas);
+    await encoder.addFrame(0, 100);
+    encoder.prepareHold();
+    await encoder.addHoldFrame(100, 100);
+    await expect(encoder.addHoldFrame(200, 300_000)).rejects.toThrow(
+      /256 MiB limit/
+    );
+    await expect(encoder.finalize()).rejects.toThrow('Encoder not initialized');
   });
 });

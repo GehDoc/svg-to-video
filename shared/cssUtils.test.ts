@@ -31,6 +31,12 @@ describe('cssUtils', () => {
     expect(isValidCssColor('url(javascript:alert(1))')).toBe(false);
     expect(isValidCssColor('var(--secret)')).toBe(false);
     expect(isValidCssColor(`#${'f'.repeat(64)}`)).toBe(false);
+    expect(isValidCssColor('currentColor')).toBe(false);
+    expect(isValidCssColor('inherit')).toBe(false);
+    expect(isValidCssColor('initial')).toBe(false);
+    expect(isValidCssColor('unset')).toBe(false);
+    expect(isValidCssColor('revert')).toBe(false);
+    expect(isValidCssColor('revert-layer')).toBe(false);
   });
 
   it('parses finite positive px/unitless dimensions and stays self-contained for .toString() serialization', () => {

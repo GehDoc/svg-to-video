@@ -25,7 +25,7 @@ export default defineConfig({
       '**/dist/**',
       '**/tests/**',
       '**/*.visual.test.ts',
-      '**/*.spec.tsx',
+      '**/*.spec.{ts,tsx}',
     ],
   },
 });

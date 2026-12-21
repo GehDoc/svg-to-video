@@ -5,6 +5,52 @@ import { BaseCLIFormatGenerator } from '../BaseCLIFormatGenerator.js';
 import { mergeMetadataComments } from '#shared/metadata.js';
 import { injectGifMetadata } from '#shared/gifMetadataInjector.js';
 
+export const MAX_CLI_GIF_GLOBAL_PALETTE_BYTES = 256 * 1024 * 1024;
+
+export function estimateGifRawPaletteBytes(
+  options: Pick<
+    CLIFormatOptions,
+    'width' | 'height' | 'totalFrames' | 'fps' | 'hold'
+  >
+): number {
+  if (
+    options.width === undefined ||
+    options.height === undefined ||
+    options.totalFrames === undefined
+  ) {
+    return 0;
+  }
+  if (
+    !Number.isFinite(options.width) ||
+    !Number.isFinite(options.height) ||
+    !Number.isFinite(options.totalFrames) ||
+    !Number.isFinite(options.fps) ||
+    options.width <= 0 ||
+    options.height <= 0 ||
+    options.totalFrames <= 0 ||
+    options.fps <= 0 ||
+    (options.hold !== undefined &&
+      (!Number.isFinite(options.hold) || options.hold < 0))
+  ) {
+    // Fail safe to streaming palette mode on invalid programmatic dimensions/counts
+    return Infinity;
+  }
+  const totalHoldFrames =
+    options.hold > 0 ? Math.ceil(options.fps * options.hold) : 0;
+  return (
+    options.width * options.height * 4 * (options.totalFrames + totalHoldFrames)
+  );
+}
+
+export function shouldUseStreamingGifPalette(
+  options: Pick<
+    CLIFormatOptions,
+    'width' | 'height' | 'totalFrames' | 'fps' | 'hold'
+  >
+): boolean {
+  return estimateGifRawPaletteBytes(options) > MAX_CLI_GIF_GLOBAL_PALETTE_BYTES;
+}
+
 export class GifFormatGenerator extends BaseCLIFormatGenerator {
   constructor() {
     super('gif');
@@ -67,11 +113,17 @@ export class GifFormatGenerator extends BaseCLIFormatGenerator {
       maxColors = `:max_colors=${colors}`;
     }
 
+    const streamingPalette = shouldUseStreamingGifPalette(options);
+    const paletteGenOpts = `reserve_transparent=${reserveTrans}${maxColors}${streamingPalette ? ':stats_mode=single' : ''}`;
+    const paletteUseOpts = streamingPalette
+      ? 'new=1:dither=bayer:bayer_scale=3'
+      : 'dither=bayer:bayer_scale=3';
+
     let filterComplex: string;
     if (filters.length > 0) {
-      filterComplex = `${filters.join(',')},split[a][b];[a]palettegen=reserve_transparent=${reserveTrans}${maxColors}[p];[b][p]paletteuse=dither=bayer:bayer_scale=3`;
+      filterComplex = `${filters.join(',')},split[a][b];[a]palettegen=${paletteGenOpts}[p];[b][p]paletteuse=${paletteUseOpts}`;
     } else {
-      filterComplex = `split[a][b];[a]palettegen=reserve_transparent=${reserveTrans}${maxColors}[p];[b][p]paletteuse=dither=bayer:bayer_scale=3`;
+      filterComplex = `split[a][b];[a]palettegen=${paletteGenOpts}[p];[b][p]paletteuse=${paletteUseOpts}`;
     }
 
     args.push('-filter_complex', filterComplex);

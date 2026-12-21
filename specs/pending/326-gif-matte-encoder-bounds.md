@@ -1,7 +1,7 @@
 # Spec: 326 - Fix GIF Matte Compositing Halos, CLI Matte Roundtrip, and Encoder Memory Bounds
 
 **GitHub Issue**: [#326](https://github.com/GehDoc/svg-to-video/issues/326)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -90,33 +90,33 @@ _Reviewed by: Staff Full-Stack Architect (`fcfc6219-cbbf-4604-a4e9-c3aa6fba5e2b`
 
 - [ ] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Core Compositing & UI Clarity**
-  - [ ] Fix `compositeFrame()` in `shared/canvasCompositing.ts` (`destination-over` + `DEFAULT_GIF_MATTE_COLOR` fallback + `destination-in`) and export `DEFAULT_GIF_MATTE_COLOR = '#ffffff'`
-  - [ ] Update `shared/canvasCompositing.test.ts` and add real-pixel alpha preservation verification
-  - [ ] Clarify GIF edge-matte label & persistent hint in `web/src/components/ConfigPanel.tsx` and update `ConfigPanel.test.tsx`
-- [ ] **CLI Node Matting & Default Matte Alignment**
-  - [ ] Move `pngjs` to `dependencies` in root `package.json`, update `tests/pack.spec.ts` (`REQUIRED_FILES` & file count `50`), and verify `npm run test:pack`
-  - [ ] Implement `src/utils/mattePng.ts` (with pre-decode PNG signature/`IHDR` dimension bounds) and unit tests (`src/utils/mattePng.test.ts`)
-  - [ ] Replace per-frame Chromium `#matte-canvas` roundtrip in `src/index.ts` with one-time `xhtml` canvas CSS color resolution + Node PNG matting and `#ffffff` default matte
-- [ ] **Encoder Memory Bounds, Hold Collapsing & Timing**
-  - [ ] Add `MAX_APNG_BUFFER_BYTES` (pre-`getImageData` check), `prepareHold`/`addHoldFrame` hold collapsing (`65535` ms `uint16` splitting), and 1ms duration error accumulation in `ApngEncoder.ts` + unit & unmocked `UPNG.decode` roundtrip tests
-  - [ ] Wire `prepareHold?()` / `addHoldFrame?()` symmetrically in `web/src/utils/encoders/types.ts`, `encoding.worker.ts`, and `encodingWorkerClient.ts` + tests
-  - [ ] Add `MAX_GIF_BUFFER_BYTES` (`bytesView?.()?.byteLength ?? 0`) and centisecond duration error accumulation (clamped `[1, 65535]`) in `GifEncoder.ts` + tests
-  - [ ] Add `MAX_CLI_GIF_GLOBAL_PALETTE_BYTES` + pure `shouldUseStreamingGifPalette()` streaming `palettegen=stats_mode=single` fallback in `GifFormatGenerator.ts` + `src/index.ts` warning + tests
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `src/index.ts` help text, and `src/mcp.ts` `bgColor` schema description
-  - [ ] Audit `docs/SECURITY.md` (document encoder memory caps and Node PNG pre-decode / matting bounds)
-  - [ ] Audit `README.md`, `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, and `package.json` keywords (verify no drift)
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] State atomicity verified (single source of truth, atomic reset, no loose duplicate setters)
-  - [ ] CSS hygiene verified (zero `!important`, semantic variables from `index.scss`)
-  - [ ] UI stability & motion verified (no layout shifting, no unprompted hover transforms)
-  - [ ] Verification tests passing cleanly
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Complete independent adversarial security review(s) below (CLI/Core & Web Studio; resolve all `🔴`/`🟠` findings)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Core Compositing & UI Clarity**
+  - [x] Fix `compositeFrame()` in `shared/canvasCompositing.ts` (`destination-over` + `DEFAULT_GIF_MATTE_COLOR` fallback + `destination-in`) and export `DEFAULT_GIF_MATTE_COLOR = '#ffffff'`
+  - [x] Update `shared/canvasCompositing.test.ts` and add real-pixel alpha preservation verification
+  - [x] Clarify GIF edge-matte label & persistent hint in `web/src/components/ConfigPanel.tsx` and update `ConfigPanel.test.tsx`
+- [x] **CLI Node Matting & Default Matte Alignment**
+  - [x] Move `pngjs` to `dependencies` in root `package.json`, update `tests/pack.spec.ts` (`REQUIRED_FILES` & file count `50`), and verify `npm run test:pack`
+  - [x] Implement `src/utils/mattePng.ts` (with pre-decode PNG signature/`IHDR` dimension bounds) and unit tests (`src/utils/mattePng.test.ts`)
+  - [x] Replace per-frame Chromium `#matte-canvas` roundtrip in `src/index.ts` with one-time `xhtml` canvas CSS color resolution + Node PNG matting and `#ffffff` default matte
+- [x] **Encoder Memory Bounds, Hold Collapsing & Timing**
+  - [x] Add `MAX_APNG_BUFFER_BYTES` (pre-`getImageData` check), `prepareHold`/`addHoldFrame` hold collapsing (`65535` ms `uint16` splitting), and 1ms duration error accumulation in `ApngEncoder.ts` + unit & unmocked `UPNG.decode` roundtrip tests
+  - [x] Wire `prepareHold?()` / `addHoldFrame?()` symmetrically in `web/src/utils/encoders/types.ts`, `encoding.worker.ts`, and `encodingWorkerClient.ts` + tests
+  - [x] Add `MAX_GIF_BUFFER_BYTES` (`bytesView?.()?.byteLength ?? 0`) and centisecond duration error accumulation (clamped `[1, 65535]`) in `GifEncoder.ts` + tests
+  - [x] Add `MAX_CLI_GIF_GLOBAL_PALETTE_BYTES` + pure `shouldUseStreamingGifPalette()` streaming `palettegen=stats_mode=single` fallback in `GifFormatGenerator.ts` + `src/index.ts` warning + tests
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Update `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `src/index.ts` help text, and `src/mcp.ts` `bgColor` schema description
+  - [x] Audit `docs/SECURITY.md` (document encoder memory caps and Node PNG pre-decode / matting bounds)
+  - [x] Audit `README.md`, `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, and `package.json` keywords (verify no drift)
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] State atomicity verified (single source of truth, atomic reset, no loose duplicate setters)
+  - [x] CSS hygiene verified (zero `!important`, semantic variables from `index.scss`)
+  - [x] UI stability & motion verified (no layout shifting, no unprompted hover transforms)
+  - [x] Verification tests passing cleanly
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent adversarial security review(s) below (CLI/Core & Web Studio; resolve all `🔴`/`🟠` findings)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Description, About URL & Topics (propose 1-for-1 topic swaps if at 20-topic cap)
   - [ ] Draft updated Docker Hub Short Description (`<= 100` chars) & Overview Markdown
@@ -124,20 +124,60 @@ _Reviewed by: Staff Full-Stack Architect (`fcfc6219-cbbf-4604-a4e9-c3aa6fba5e2b`
 
 ## 🧪 Verification Plan
 
-- [ ] Unit Tests: `npm run test:unit` (including `shared/canvasCompositing.test.ts`, `src/utils/mattePng.test.ts`, `ApngEncoder.test.ts`, `GifEncoder.test.ts`, `encodingWorkerClient.test.ts`, `ConfigPanel.test.tsx`, `src/formats/registry.test.ts`)
-- [ ] CLI & MCP Integration Tests: `npm run test:cli` and `npm run test:mcp`
-- [ ] Packaging Snapshot & Runtime Deps: `npm run test:pack`
-- [ ] Build, Lint, Format & Type-Check: `npm run check:fast`, `npm run build`, and `npm run build -w web`
-- [ ] Web Studio Visual/E2E Tests: `npm run test:visual -w web` and `npm run test:web -w web` (as applicable)
+- [x] Unit Tests: `npm run test:unit` (including `shared/canvasCompositing.test.ts`, `src/utils/mattePng.test.ts`, `ApngEncoder.test.ts`, `GifEncoder.test.ts`, `encodingWorkerClient.test.ts`, `ConfigPanel.test.tsx`, `src/formats/registry.test.ts`)
+- [x] CLI & MCP Integration Tests: `npm run test:cli` and `npm run test:mcp`
+- [x] Packaging Snapshot & Runtime Deps: `npm run test:pack`
+- [x] Build, Lint, Format & Type-Check: `npm run check:fast`, `npm run build`, and `npm run build -w web`
+- [x] Web Studio Visual/E2E Tests: `npm run test:visual -w web` and `npm run test:web -w web` (as applicable)
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: Pending_
+_Reviewed by: Staff Full-Stack Architect (`cbcb1c79-74fa-4cb5-8231-a8b05908f214`, `147f88c9-7575-48af-a58c-db973a7143c5`, `4e9645e8-432b-4fb7-84a6-2e1e6da05abb`)_
+
+### 🎯 Scope & Diff Verification
+
+- Audited `git diff main` across shared contracts, CLI/Core, Web Studio encoders/worker/UI, tests, `package.json`, `package-lock.json`, and documentation (`docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`).
+- Resolved all review findings from iterative PR passes: deduplicated `src/formats/registry.test.ts`, ticked spec checkboxes, added `DEFAULT_GIF_MATTE_COLOR` fallback to `compositePixelBuffer()`, added worker `shouldColorKey` & `prepareHold`/`addHoldFrame` delegation tests, restored `web/next-env.d.ts`, synchronized `package-lock.json` (`pngjs` moved out of `devDependencies` / `"dev": true`), and added CSS keyword & `useRenderer` bound assertions.
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- Porter-Duff `drawImage` -> `destination-over` (matte + `#ffffff` backing) -> `destination-in` preserves source alpha $\alpha$ across `compositeFrame()` and `compositePixelBuffer()`.
+- `shouldColorKey` (`isTransparent && encoder.needsColorKeying`) cleanly separates opaque GIF solid fills from transparent GIF edge matting in `encoding.worker.ts` and `MainThreadEncodingSession`.
+- `ConfigPanel.tsx` uses semantic CSS classes with persistent `.hint-text` layout stability, zero inline styles, and zero `!important`.
+
+### 📝 Documentation, Security & SEO Audit
+
+- `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `src/index.ts`, and `src/mcp.ts` accurately document `#ffffff` default GIF matting, Node PNG pre-decode bounds, 256 MiB encoder caps, and CLI streaming `palettegen=stats_mode=single` fallback.
+
+### 🔍 Findings
+
+- **🔴 Action Required**: None remaining (lockfile sync for `pngjs` resolved via `npm install --package-lock-only --offline`).
+- **🟡 Recommendations**: Added targeted unit test assertions in `shared/cssUtils.test.ts` and `web/src/hooks/useRenderer.hook.test.ts`.
+- **💡 Suggestions**: Future polish noted (`aria-describedby` on hex input, CLI negative `--hold` parity).
+
+### 🚦 Verdict
+
+- 🟢 Ready for Human Review (all prior blockers resolved and lockfile synchronized)
 
 ## 🛡️ Subagent Security Review
 
-_Reviewed by: Pending_
+_Reviewed by: External CLI & Core Security Auditor (`d468dc70-df38-4d9a-9bc5-b026f27b6d28` -> `c85d2417-6764-4cfd-a3bc-d883c631bd0e`) and External Web Studio Security Auditor (`4a6d5e21-c34a-448e-b077-8546dc461b10` -> `fde56c76-4999-4e84-8924-448152a4413d`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- **CLI / MCP / Core**: `resolveMatteRgb()` runs on a clean `about:blank` document before untrusted SVG/Lottie `setupPage()`, validates RGBA finiteness, and clamps channels to `[0, 255]`. `assertValidPngStructure()` validates PNG signature, non-interlaced (`interlace=0`) `IHDR` bounds, and $O(\text{chunks})$ chunk framing (no duplicate `IHDR` or missing `IEND`) prior to `PNG.sync.read()`. `GifFormatGenerator` fails safe to streaming `stats_mode=single` above `256 MiB` or on invalid numeric bounds.
+- **Web Studio**: `ApngEncoder` and `GifEncoder` validate integer canvas bounds via `assertCanvasDimensions` and enforce `256 MiB` memory caps (including projected `UPNG.encode` frame-array size and `MAX_APNG_SINGLE_STEP_DURATION_MS` step caps prior to `getImageData()`). `Studio.tsx` and `useRenderer.ts` enforce shared `MAX_DURATION_SECONDS` (`3600s`), `fps` (`[1, 60]`), and `MAX_TOTAL_FRAMES` (`216,000`) bounds.
+
+### 🔍 Security Findings
+
+- **CLI / MCP / Core (`c85d2417-6764-4cfd-a3bc-d883c631bd0e`)**: `0` Critical/High, `0` Medium, `0` Low (`2` prior Medium findings resolved and verified).
+- **Web Studio (`fde56c76-4999-4e84-8924-448152a4413d`)**: `0` Critical/High, `0` Medium (`compositePixelBuffer()` default matte fallback and `fps < 1` Low/Hardening items resolved and verified).
+
+### 🚦 Security Verdict
+
+- 🟢 Approved (both CLI/Core and Web Studio surfaces approved on re-review)
 
 ## 📝 Change Log
 
 - _2026-12-20: Initial spec created and updated after Staff Full-Stack Architect subagent spec review (`fcfc6219-cbbf-4604-a4e9-c3aa6fba5e2b`) for Issue #326._
+- _2026-12-21: Implemented GIF edge-matting fix, CLI Node PNG matting & `#ffffff` default matte, Web encoder memory bounds/hold collapsing/drift-free timing, CLI streaming `palettegen` fallback, and docs/security updates; resolved all PR & split Security audit findings (`🟡 To be reviewed`)._

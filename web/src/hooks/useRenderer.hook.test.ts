@@ -123,6 +123,30 @@ describe('useRenderer hook', () => {
     expect(result.current.state.status).toBe('Done!');
   });
 
+  it('rejects non-finite/out-of-bounds duration, hold, fps, and totalFrames', async () => {
+    const rendererRef = { current: mockRenderer };
+    const { result } = renderHook(() =>
+      useRenderer(rendererRef as React.RefObject<AnimationRendererHandle>)
+    );
+
+    await expect(
+      result.current.render(sampleSource, { ...defaultSettings, fps: 0.5 })
+    ).rejects.toThrow(/FPS must be a finite number between 1 and 60/);
+
+    await expect(
+      result.current.render(sampleSource, { ...defaultSettings, hold: -1 })
+    ).rejects.toThrow(/Hold duration must be between 0s and 3600s/);
+
+    await expect(
+      result.current.render(sampleSource, {
+        ...defaultSettings,
+        duration: 3600,
+        hold: 3600,
+        fps: 60,
+      })
+    ).rejects.toThrow(/exceeds maximum supported limit/);
+  });
+
   it('should handle errors gracefully', async () => {
     const rendererRef = { current: mockRenderer };
     vi.mocked(mockRenderer.loadSource).mockRejectedValueOnce(

@@ -421,6 +421,75 @@ describe('CLI Functionality', () => {
       );
     });
 
+    test('should default transparent GIF edge matting to #ffffff when --bg-color is omitted', () => {
+      const { inputFile } = getTestPaths('transparent-loop-test');
+      const matteOutDir = `${outputDir}/default-matte-gif`;
+      const outputFile = `${matteOutDir}/transparent-loop-test.gif`;
+      const framePath = `${matteOutDir}/transparent-loop-test-frame.png`;
+
+      const result = runCli([
+        inputFile,
+        '12',
+        matteOutDir,
+        '-d',
+        '0.5',
+        '--format',
+        'gif',
+        '--transparent',
+        '--force',
+      ]);
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.ok(fs.existsSync(outputFile));
+      assert.ok(extractFrame(outputFile, framePath));
+
+      const outerPixel = getPixelRGBA(framePath, 10, 10);
+      assert.strictEqual(outerPixel.a, 0, 'Outer pixel should be transparent');
+
+      const centerPixel = getPixelRGBA(framePath, 50, 50);
+      assert.strictEqual(centerPixel.a, 255, 'Center pixel should be opaque');
+
+      const edgePixel = getPixelRGBA(framePath, 69, 50);
+      assert.strictEqual(edgePixel.a, 255, 'Inner edge pixel should be opaque');
+      assert.ok(
+        edgePixel.r > centerPixel.r && edgePixel.g > centerPixel.g,
+        `Edge pixel (${edgePixel.r},${edgePixel.g},${edgePixel.b}) should blend toward #ffffff compared to center (${centerPixel.r},${centerPixel.g},${centerPixel.b})`
+      );
+    });
+
+    test('should support non-hex CSS --bg-color (rgb) for transparent GIF matting', () => {
+      const { inputFile } = getTestPaths('transparent-loop-test');
+      const cssMatteDir = `${outputDir}/rgb-matte-gif`;
+      const outputFile = `${cssMatteDir}/transparent-loop-test.gif`;
+      const framePath = `${cssMatteDir}/transparent-loop-test-frame.png`;
+
+      const result = runCli([
+        inputFile,
+        '12',
+        cssMatteDir,
+        '-d',
+        '0.5',
+        '--format',
+        'gif',
+        '--transparent',
+        '--bg-color',
+        'rgb(255, 0, 0)',
+        '--force',
+      ]);
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.ok(fs.existsSync(outputFile));
+      assert.ok(extractFrame(outputFile, framePath));
+
+      const outerPixel = getPixelRGBA(framePath, 10, 10);
+      assert.strictEqual(outerPixel.a, 0, 'Outer pixel should be transparent');
+
+      const centerPixel = getPixelRGBA(framePath, 50, 50);
+      const edgePixel = getPixelRGBA(framePath, 69, 50);
+      assert.ok(
+        edgePixel.r > centerPixel.r,
+        `Edge pixel r (${edgePixel.r}) should increase toward rgb(255, 0, 0) compared to center (${centerPixel.r})`
+      );
+    });
+
     test('should render font-test.svg to animated PNG (aPNG) with custom metadata', () => {
       const { inputFile } = getTestPaths('font-test');
       const outputFile = `${outputDir}/font-test.apng`;

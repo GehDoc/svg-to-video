@@ -3,14 +3,16 @@ import { isValidCssColor } from '#shared/cssUtils.js';
 import {
   MAX_CANVAS_DIMENSION,
   MAX_CANVAS_PIXELS,
+  MAX_DURATION_SECONDS as SHARED_MAX_DURATION_SECONDS,
+  MAX_TOTAL_FRAMES as SHARED_MAX_TOTAL_FRAMES,
 } from '#shared/dimensionUtils.js';
 
 export const MAX_DIMENSION_PIXELS = MAX_CANVAS_DIMENSION; // Maximum supported resolution dimension (8K UHD)
 export const MAX_OUTPUT_PIXELS = MAX_CANVAS_PIXELS;
 export const MAX_SCALE_FACTOR = 4;
 export const MAX_FPS = 240;
-export const MAX_DURATION_SECONDS = 3600;
-export const MAX_TOTAL_FRAMES = 216_000;
+export const MAX_DURATION_SECONDS = SHARED_MAX_DURATION_SECONDS;
+export const MAX_TOTAL_FRAMES = SHARED_MAX_TOTAL_FRAMES;
 
 /**
  * Validates CLI options

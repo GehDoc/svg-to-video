@@ -1,10 +1,14 @@
+export const DEFAULT_GIF_MATTE_COLOR = '#ffffff';
+
 /**
  * Composites an image onto a 2D canvas context, handling background colors and color keying.
  *
  * When `needsColorKeying` is true (e.g. for transparent GIF exports):
- * - The canvas background remains transparent.
- * - Semi-transparent anti-aliased edge pixels are keyed against `backgroundColor`
- *   using 'source-in' + 'source-over' compositing to prevent halos.
+ * - The canvas background remains transparent (`alpha_out === alpha_src`).
+ * - Semi-transparent anti-aliased edge pixels blend against `backgroundColor`
+ *   using `destination-over` (plus an opaque `DEFAULT_GIF_MATTE_COLOR` backing
+ *   for translucent matte colors) followed by `destination-in` so destination
+ *   alpha is preserved without inflating `alpha < 128` pixels into edge halos.
  *
  * When `needsColorKeying` is false:
  * - If `backgroundColor` is provided, fills the canvas with that solid background.
@@ -18,15 +22,29 @@ export function compositeFrame(
   backgroundColor?: string,
   needsColorKeying?: boolean
 ): void {
+  ctx.globalCompositeOperation = 'source-over';
   ctx.clearRect(0, 0, width, height);
-  if (backgroundColor) {
+  const effectiveBg =
+    backgroundColor || (needsColorKeying ? DEFAULT_GIF_MATTE_COLOR : undefined);
+  if (effectiveBg) {
     if (needsColorKeying) {
       ctx.drawImage(source, 0, 0, width, height);
-      ctx.globalCompositeOperation = 'source-in';
+      ctx.globalCompositeOperation = 'destination-over';
+      // Pre-seed deterministic fallback in case effectiveBg is an incomplete/invalid CSS string
+      ctx.fillStyle = DEFAULT_GIF_MATTE_COLOR;
+      ctx.fillStyle = effectiveBg;
+      ctx.fillRect(0, 0, width, height);
+      // Guarantee opaque backing (alpha=1) even if effectiveBg is translucent
+      ctx.fillStyle = DEFAULT_GIF_MATTE_COLOR;
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.drawImage(source, 0, 0, width, height);
+      ctx.globalCompositeOperation = 'source-over';
+      return;
     }
-    ctx.fillStyle = backgroundColor;
+    ctx.fillStyle = DEFAULT_GIF_MATTE_COLOR;
+    ctx.fillStyle = effectiveBg;
     ctx.fillRect(0, 0, width, height);
-    ctx.globalCompositeOperation = 'source-over';
   }
   ctx.drawImage(source, 0, 0, width, height);
 }
@@ -108,7 +126,9 @@ export function compositePixelBuffer(
 
   const imageData = new ImageData(new Uint8ClampedArray(buffer), width, height);
 
-  if (!backgroundColor) {
+  const effectiveBg =
+    backgroundColor || (needsColorKeying ? DEFAULT_GIF_MATTE_COLOR : undefined);
+  if (!effectiveBg) {
     ctx.clearRect(0, 0, width, height);
     ctx.putImageData(imageData, 0, 0);
     return;
@@ -127,7 +147,7 @@ export function compositePixelBuffer(
     scratch.canvas,
     width,
     height,
-    backgroundColor,
+    effectiveBg,
     needsColorKeying
   );
 }

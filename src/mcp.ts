@@ -213,7 +213,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             bgColor: {
               type: 'string',
               description:
-                'Background color hex code (e.g. #ffffff). When transparent is true, acts as a keying/matting color for formats requiring color keying (e.g. gif).',
+                'Background color hex or CSS color (e.g. #ffffff). When transparent is true, acts as the edge matte color for formats requiring color keying (e.g. gif, defaulting to #ffffff when omitted).',
             },
             hold: {
               type: 'number',

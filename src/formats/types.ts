@@ -14,6 +14,9 @@ export interface CLIFormatOptions {
   loop?: number | boolean;
   noLoop?: boolean;
   sourceLabel: string;
+  width?: number;
+  height?: number;
+  totalFrames?: number;
 }
 
 export interface CLIFormatGenerator {

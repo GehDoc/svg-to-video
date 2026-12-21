@@ -1,5 +1,13 @@
 const SAFE_HEX_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const SAFE_NAMED_COLOR_RE = /^[a-z]{3,24}$/i;
+const DISALLOWED_CSS_COLOR_KEYWORDS = new Set([
+  'currentcolor',
+  'inherit',
+  'initial',
+  'unset',
+  'revert',
+  'revert-layer',
+]);
 const SAFE_FUNC_COLOR_RE =
   /^(?:rgb|rgba|hsl|hsla)\(\s*[\d.%+\-\s,/degturnrad]+\s*\)$/i;
 
@@ -11,6 +19,7 @@ export function isValidCssColor(color: string): boolean {
   const trimmed = color.trim();
   if (!trimmed || trimmed.length > 64) return false;
   if (/[;{}<>\\/@]|url\(|var\(/i.test(trimmed)) return false;
+  if (DISALLOWED_CSS_COLOR_KEYWORDS.has(trimmed.toLowerCase())) return false;
   return (
     SAFE_HEX_COLOR_RE.test(trimmed) ||
     SAFE_NAMED_COLOR_RE.test(trimmed) ||

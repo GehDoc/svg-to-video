@@ -1,6 +1,10 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import { formatRegistry } from './registry.js';
+import {
+  MAX_CLI_GIF_GLOBAL_PALETTE_BYTES,
+  shouldUseStreamingGifPalette,
+} from './generators/GifFormatGenerator.js';
 import { CLIFormatOptions } from './types.js';
 
 describe('CLIFormatRegistry', () => {
@@ -229,6 +233,41 @@ describe('CLIFormatRegistry', () => {
     assert.ok(
       args[filterIdx].includes('paletteuse=dither=bayer:bayer_scale=3')
     );
+  });
+
+  test('should switch GIF palettegen to streaming stats_mode=single when estimated raw frames exceed budget', () => {
+    const gifGen = formatRegistry.get('gif')!;
+    const withinBudgetOpts: CLIFormatOptions = {
+      ...baseOptions,
+      outputFileName: 'small.gif',
+      width: 500,
+      height: 500,
+      totalFrames: 60, // 500*500*4*60 = 60 MB <= 256 MiB
+    };
+    assert.strictEqual(shouldUseStreamingGifPalette(withinBudgetOpts), false);
+    const smallArgs = gifGen.buildFfmpegArgs(withinBudgetOpts);
+    const smallFilter = smallArgs[smallArgs.indexOf('-filter_complex') + 1];
+    assert.strictEqual(smallFilter.includes('stats_mode=single'), false);
+    assert.strictEqual(smallFilter.includes('new=1'), false);
+
+    // 1920*1080*4*40 = ~331.7 MB > 256 MiB
+    const overBudgetOpts: CLIFormatOptions = {
+      ...baseOptions,
+      outputFileName: 'large.gif',
+      width: 1920,
+      height: 1080,
+      totalFrames: 20,
+      hold: 1, // +30 hold frames = 50 frames total (> 400 MB)
+    };
+    assert.ok(
+      1920 * 1080 * 4 * 50 > MAX_CLI_GIF_GLOBAL_PALETTE_BYTES,
+      'Test setup should exceed MAX_CLI_GIF_GLOBAL_PALETTE_BYTES'
+    );
+    assert.strictEqual(shouldUseStreamingGifPalette(overBudgetOpts), true);
+    const largeArgs = gifGen.buildFfmpegArgs(overBudgetOpts);
+    const largeFilter = largeArgs[largeArgs.indexOf('-filter_complex') + 1];
+    assert.ok(largeFilter.includes('stats_mode=single'));
+    assert.ok(largeFilter.includes('new=1:dither=bayer:bayer_scale=3'));
   });
 
   test('should build correct FFmpeg args for aPNG with transparency', () => {

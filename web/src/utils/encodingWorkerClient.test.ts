@@ -148,7 +148,9 @@ describe('encodingWorkerClient & worker protocol', () => {
         durationMs: 100,
       });
       expect(frameBitmap.close).toHaveBeenCalledTimes(1);
-      expect(mockCtx.drawImage).toHaveBeenCalled();
+      // Opaque GIF (isTransparent=false, needsColorKeying=true) must use solid fill, not edge-matting
+      expect(mockCtx.fillRect).toHaveBeenCalledTimes(1);
+      expect(mockCtx.drawImage).toHaveBeenCalledTimes(1);
       expect(mockEncoder.addFrame).toHaveBeenNthCalledWith(1, 0, 100);
       expect(posted[1]?.msg).toEqual({ id: 2, type: 'FRAME_OK' });
 
@@ -181,6 +183,47 @@ describe('encodingWorkerClient & worker protocol', () => {
       }
       expect(lastCanvas.width).toBe(0);
       expect(lastCanvas.height).toBe(0);
+    });
+
+    it('gates shouldColorKey on isTransparent=true and delegates prepareHold/addHoldFrame in worker handler', async () => {
+      const prepareHoldMock = vi.fn();
+      const addHoldFrameMock = vi.fn().mockResolvedValue(undefined);
+      mockEncoder.prepareHold = prepareHoldMock;
+      mockEncoder.addHoldFrame = addHoldFrameMock;
+
+      const handler = createEncodingWorkerHandler(vi.fn());
+      await handler({
+        id: 1,
+        type: 'INIT',
+        options: { ...baseOptions, isTransparent: true },
+      });
+
+      await handler({
+        id: 2,
+        type: 'ADD_FRAME',
+        bitmap: { close: vi.fn() } as unknown as ImageBitmap,
+        timeMs: 0,
+        durationMs: 100,
+      });
+      // Transparent GIF runs destination-over (2 fillRect) + destination-in (2 drawImage)
+      expect(mockCtx.fillRect).toHaveBeenCalledTimes(2);
+      expect(mockCtx.drawImage).toHaveBeenCalledTimes(2);
+
+      await handler({
+        id: 3,
+        type: 'PREPARE_HOLD',
+        bitmap: { close: vi.fn() } as unknown as ImageBitmap,
+      });
+      expect(prepareHoldMock).toHaveBeenCalledTimes(1);
+
+      await handler({
+        id: 4,
+        type: 'ADD_HOLD_FRAME',
+        timeMs: 100,
+        durationMs: 100,
+      });
+      expect(addHoldFrameMock).toHaveBeenCalledWith(100, 100);
+      await handler({ id: 5, type: 'FINALIZE' });
     });
 
     it('handles ADD_FRAME_PIXELS and PREPARE_HOLD_PIXELS via putImageData and cleans up scratch surface', async () => {
@@ -510,6 +553,63 @@ describe('encodingWorkerClient & worker protocol', () => {
       expect(blob.type).toBe('image/gif');
       expect(createdCanvases[0]?.width).toBe(0);
       expect(createdCanvases[0]?.height).toBe(0);
+    });
+
+    it('invokes optional prepareHold and addHoldFrame hooks when provided by encoder', async () => {
+      const mockCtx = {
+        clearRect: vi.fn(),
+        drawImage: vi.fn(),
+        fillRect: vi.fn(),
+        fillStyle: '',
+        globalCompositeOperation: 'source-over',
+      };
+      const origCreateElement = document.createElement.bind(document);
+      vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+        const el = origCreateElement(tag);
+        if (tag === 'canvas') {
+          (el as unknown as { getContext: unknown }).getContext = vi
+            .fn()
+            .mockReturnValue(mockCtx);
+        }
+        return el;
+      });
+
+      const prepareHoldMock = vi.fn();
+      const addHoldFrameMock = vi.fn().mockResolvedValue(undefined);
+      const mockEncoder: VideoEncoder = {
+        init: vi.fn().mockResolvedValue(undefined),
+        addFrame: vi.fn().mockResolvedValue(undefined),
+        prepareHold: prepareHoldMock,
+        addHoldFrame: addHoldFrameMock,
+        finalize: vi
+          .fn()
+          .mockResolvedValue(new Blob(['ok'], { type: 'image/png' })),
+        cancel: vi.fn(),
+      };
+      vi.spyOn(formatRegistry, 'getFormat').mockReturnValue({
+        id: 'apng',
+        label: 'aPNG',
+        extension: '.png',
+        mimeType: 'image/png',
+        supportsAlpha: true,
+        supportsMetadata: true,
+        supportsLoop: true,
+        needsColorKeying: false,
+        createEncoder: () => mockEncoder,
+        isSupported: vi.fn().mockResolvedValue(true),
+        isAlphaSupported: vi.fn().mockResolvedValue(true),
+      });
+
+      const session = new MainThreadEncodingSession();
+      await session.init({ ...baseOptions, format: 'apng' });
+      await session.prepareHold({ close: vi.fn() } as unknown as ImageBitmap);
+      await session.addHoldFrame(100, 100);
+      await session.addHoldFrame(200, 100);
+
+      expect(prepareHoldMock).toHaveBeenCalledTimes(1);
+      expect(addHoldFrameMock).toHaveBeenCalledTimes(2);
+      expect(mockEncoder.addFrame).not.toHaveBeenCalled();
+      await session.finalize();
     });
 
     it('rejects transparent init when format.isAlphaSupported resolves false in MainThreadEncodingSession and worker INIT', async () => {

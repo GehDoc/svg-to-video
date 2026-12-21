@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { compositeFrame } from './canvasCompositing.js';
+import {
+  compositeFrame,
+  DEFAULT_GIF_MATTE_COLOR,
+} from './canvasCompositing.js';
 
 describe('compositeFrame', () => {
   const mockImage = {} as CanvasImageSource;
@@ -40,30 +43,66 @@ describe('compositeFrame', () => {
     expect(ctx.drawImage).toHaveBeenCalledWith(mockImage, 0, 0, 200, 150);
   });
 
-  it('should perform source-in + source-over keying when needsColorKeying is true', () => {
+  it('should perform destination-over + destination-in matting without boosting alpha when needsColorKeying is true', () => {
     const ops: string[] = [];
-    let gco = 'source-over';
+    const fillStyles: string[] = [];
+    let gco = 'multiply';
+    let currentFill = '';
     const ctx = {
       clearRect: vi.fn(),
       drawImage: vi.fn(() => ops.push(`drawImage:${gco}`)),
-      fillRect: vi.fn(() => ops.push(`fillRect:${gco}`)),
+      fillRect: vi.fn(() => {
+        ops.push(`fillRect:${gco}`);
+        fillStyles.push(currentFill);
+      }),
       get globalCompositeOperation() {
         return gco;
       },
       set globalCompositeOperation(val: string) {
         gco = val;
       },
-      fillStyle: '',
+      get fillStyle() {
+        return currentFill;
+      },
+      set fillStyle(val: string) {
+        currentFill = val;
+      },
     } as unknown as CanvasRenderingContext2D;
 
     compositeFrame(ctx, mockImage, 300, 200, '#ff0000', true);
 
     expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 300, 200);
-    expect(ctx.fillStyle).toBe('#ff0000');
+    expect(fillStyles).toEqual(['#ff0000', DEFAULT_GIF_MATTE_COLOR]);
+    expect(ctx.globalCompositeOperation).toBe('source-over');
     expect(ops).toEqual([
       'drawImage:source-over',
-      'fillRect:source-in',
-      'drawImage:source-over',
+      'fillRect:destination-over',
+      'fillRect:destination-over',
+      'drawImage:destination-in',
+    ]);
+  });
+
+  it('falls back to DEFAULT_GIF_MATTE_COLOR when backgroundColor is empty and needsColorKeying is true', () => {
+    const fillStyles: string[] = [];
+    let currentFill = '';
+    const ctx = {
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      fillRect: vi.fn(() => fillStyles.push(currentFill)),
+      globalCompositeOperation: 'source-over',
+      get fillStyle() {
+        return currentFill;
+      },
+      set fillStyle(val: string) {
+        currentFill = val;
+      },
+    } as unknown as CanvasRenderingContext2D;
+
+    compositeFrame(ctx, mockImage, 100, 100, '', true);
+
+    expect(fillStyles).toEqual([
+      DEFAULT_GIF_MATTE_COLOR,
+      DEFAULT_GIF_MATTE_COLOR,
     ]);
   });
 });

@@ -22,6 +22,16 @@ export type EncoderCanvasContext =
 export interface VideoEncoder {
   init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void>;
   addFrame(timestampMs: number, durationMs: number): Promise<void>;
+  /**
+   * Optional hook invoked once when a trailing hold sequence begins after
+   * the hold frame has been composited onto the encoder canvas.
+   */
+  prepareHold?(): void;
+  /**
+   * Optional hook for trailing hold frames so buffered encoders can extend
+   * the previous frame's delay instead of duplicating pixel buffers.
+   */
+  addHoldFrame?(timestampMs: number, durationMs: number): Promise<void>;
   finalize(): Promise<Blob>;
   cancel(): void;
   /**
