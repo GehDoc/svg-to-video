@@ -305,6 +305,10 @@ describe('CLIFormatRegistry', () => {
       'Test setup should exceed MAX_CLI_GIF_GLOBAL_PALETTE_BYTES'
     );
     assert.strictEqual(shouldUseStreamingGifPalette(overBudgetOpts), true);
+    assert.strictEqual(gifGen.getWarnings?.(withinBudgetOpts).length, 0);
+    const warnings = gifGen.getWarnings?.(overBudgetOpts) ?? [];
+    assert.strictEqual(warnings.length, 1);
+    assert.match(warnings[0], /256 MiB.*stats_mode=single/);
     const largeArgs = gifGen.buildFfmpegArgs(overBudgetOpts);
     const largeFilter = largeArgs[largeArgs.indexOf('-filter_complex') + 1];
     assert.ok(largeFilter.includes('stats_mode=single'));

@@ -97,6 +97,10 @@ test('ConfigPanel: GIF with transparent background enables background color sele
   expect(
     screen.getByText(/semi-transparent pixels blend against this color/i)
   ).toBeInTheDocument();
+  expect(
+    screen.getByText(/semi-transparent pixels blend against this color/i)
+      .textContent
+  ).not.toMatch(/\bgif\b/i);
 });
 
 test('ConfigPanel dependency: MP4 disables transparency toggle', async () => {

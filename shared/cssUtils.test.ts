@@ -5,6 +5,7 @@ import {
   isValidHexColor,
   parseCssDeclarationBlocks,
   parseHexRgba,
+  parseOpaqueHexRgb,
   parseInlineStyleDimensions,
   parsePixelDimension,
   resolveCssVars,
@@ -21,6 +22,10 @@ describe('cssUtils', () => {
     expect(isOpaqueHexColor('#112233ff')).toBe(true);
     expect(isOpaqueHexColor('#f008')).toBe(false);
     expect(isOpaqueHexColor('#11223380')).toBe(false);
+    expect(parseOpaqueHexRgb('#f00')).toEqual([255, 0, 0]);
+    expect(parseOpaqueHexRgb('#112233ff')).toEqual([0x11, 0x22, 0x33]);
+    expect(parseOpaqueHexRgb('#f008')).toBeNull();
+    expect(parseOpaqueHexRgb('rebeccapurple')).toBeNull();
     expect(parseHexRgba(' #123456 ')).toEqual([0x12, 0x34, 0x56, 255]);
     expect(parseHexRgba('#f008')).toEqual([255, 0, 0, 0x88]);
   });

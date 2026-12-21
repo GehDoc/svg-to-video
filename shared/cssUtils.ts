@@ -7,6 +7,7 @@ const SAFE_HEX_COLOR_RE = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 export function parseHexRgba(
   color: string
 ): readonly [number, number, number, number] | null {
+  if (typeof color !== 'string') return null;
   const match = SAFE_HEX_COLOR_RE.exec(color.trim());
   if (!match) return null;
   const hex = match[1];
@@ -34,11 +35,22 @@ export function isValidHexColor(color: string): boolean {
 }
 
 /**
+ * Parses an opaque hex RGB/RGBA color (`#RGB`, `#RRGGBB`, or `#RGBA`/`#RRGGBBAA` with alpha=255)
+ * into `[r, g, b]` bytes (0-255). Returns `null` for non-hex or translucent colors.
+ */
+export function parseOpaqueHexRgb(
+  color: string
+): readonly [number, number, number] | null {
+  const rgba = parseHexRgba(color);
+  if (!rgba || rgba[3] !== 255) return null;
+  return [rgba[0], rgba[1], rgba[2]];
+}
+
+/**
  * Returns true only for fully opaque hex colors (alpha === 255).
  */
 export function isOpaqueHexColor(color: string): boolean {
-  const rgba = parseHexRgba(color);
-  return rgba !== null && rgba[3] === 255;
+  return parseOpaqueHexRgb(color) !== null;
 }
 
 /**

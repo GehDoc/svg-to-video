@@ -1,8 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-  compositeFrame,
-  DEFAULT_GIF_MATTE_COLOR,
-} from './canvasCompositing.js';
+import { compositeFrame, DEFAULT_MATTE_COLOR } from './canvasCompositing.js';
 
 describe('compositeFrame', () => {
   const mockImage = {} as CanvasImageSource;
@@ -81,7 +78,7 @@ describe('compositeFrame', () => {
     ]);
   });
 
-  it('falls back to DEFAULT_GIF_MATTE_COLOR when backgroundColor is empty and needsColorKeying is true', () => {
+  it('falls back to DEFAULT_MATTE_COLOR when backgroundColor is empty and needsColorKeying is true', () => {
     const fillStyles: string[] = [];
     let currentFill = '';
     const ctx = {
@@ -99,6 +96,6 @@ describe('compositeFrame', () => {
 
     compositeFrame(ctx, mockImage, 100, 100, '', true);
 
-    expect(fillStyles).toEqual([DEFAULT_GIF_MATTE_COLOR]);
+    expect(fillStyles).toEqual([DEFAULT_MATTE_COLOR]);
   });
 });

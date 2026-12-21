@@ -2,8 +2,12 @@ import path from 'path';
 import fs from 'fs';
 import { CLIFormatContext } from '../types.js';
 import { BaseCLIFormatGenerator } from '../BaseCLIFormatGenerator.js';
-import { DEFAULT_GIF_MATTE_COLOR } from '#shared/canvasCompositing.js';
-import { parseHexRgba } from '#shared/cssUtils.js';
+import { DEFAULT_MATTE_COLOR } from '#shared/canvasCompositing.js';
+import {
+  isOpaqueHexColor,
+  isValidHexColor,
+  parseOpaqueHexRgb,
+} from '#shared/cssUtils.js';
 import { mergeMetadataComments } from '#shared/metadata.js';
 import { injectGifMetadata } from '#shared/gifMetadataInjector.js';
 
@@ -54,19 +58,19 @@ export function shouldUseStreamingGifPalette(
 }
 
 function resolveOpaqueFfmpegHexMatte(bgColor?: string): string {
-  const raw = bgColor ?? DEFAULT_GIF_MATTE_COLOR;
-  const rgba = parseHexRgba(raw);
-  if (!rgba) {
+  const raw = bgColor ?? DEFAULT_MATTE_COLOR;
+  if (!isValidHexColor(raw)) {
     throw new Error(
       `Invalid GIF edge matte hex color "${raw}". Expected opaque #RGB or #RRGGBB.`
     );
   }
-  if (rgba[3] !== 255) {
+  if (!isOpaqueHexColor(raw)) {
     throw new Error(
       `Translucent matte color "${raw}" cannot be used for GIF edge matting.`
     );
   }
-  const hex = [rgba[0], rgba[1], rgba[2]]
+  const rgb = parseOpaqueHexRgb(raw)!;
+  const hex = rgb
     .map((channel) => channel.toString(16).padStart(2, '0'))
     .join('');
   return `0x${hex}`;
@@ -75,6 +79,15 @@ function resolveOpaqueFfmpegHexMatte(bgColor?: string): string {
 export class GifFormatGenerator extends BaseCLIFormatGenerator {
   constructor() {
     super('gif');
+  }
+
+  getWarnings(options: CLIFormatContext): string[] {
+    if (shouldUseStreamingGifPalette(options)) {
+      return [
+        `Estimated raw GIF frames exceed ${Math.round(MAX_CLI_GIF_GLOBAL_PALETTE_BYTES / (1024 * 1024))} MiB; using per-frame streaming palette (stats_mode=single) to bound FFmpeg memory.`,
+      ];
+    }
+    return [];
   }
 
   buildFfmpegArgs(options: CLIFormatContext): string[] {

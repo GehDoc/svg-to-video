@@ -89,7 +89,7 @@ describe('compositeFrame (real Canvas2D pixel math)', () => {
     expect(out[4]).toBeGreaterThan(50);
   });
 
-  it('applies DEFAULT_GIF_MATTE_COLOR (#ffffff) in compositePixelBuffer when backgroundColor is empty and needsColorKeying is true', () => {
+  it('applies DEFAULT_MATTE_COLOR (#ffffff) in compositePixelBuffer when backgroundColor is empty and needsColorKeying is true', () => {
     const scratchCanvas = document.createElement('canvas');
     scratchCanvas.width = 2;
     scratchCanvas.height = 1;

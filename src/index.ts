@@ -5,7 +5,7 @@ import { Writable } from 'stream';
 import puppeteer, { Page, Browser, ScreenshotOptions } from 'puppeteer';
 import { Command } from 'commander';
 import path from 'path';
-import { DEFAULT_GIF_MATTE_COLOR } from '#shared/canvasCompositing.js';
+import { DEFAULT_MATTE_COLOR } from '#shared/canvasCompositing.js';
 import {
   DEFAULT_FALLBACK_DIMENSIONS,
   formatRequiresEvenDimensions,
@@ -32,10 +32,6 @@ import {
   type CLIRendererStrategy,
 } from './inputs/index.js';
 import { formatRegistry } from './formats/registry.js';
-import {
-  MAX_CLI_GIF_GLOBAL_PALETTE_BYTES,
-  shouldUseStreamingGifPalette,
-} from './formats/generators/GifFormatGenerator.js';
 import { CLIFormatContext, CLIFormatGenerator } from './formats/types.js';
 import { pkg } from './utils/packageInfo.js';
 import { JSDOM } from 'jsdom'; // For duration detection in Node environment
@@ -146,7 +142,7 @@ Resources:
     .option('--transparent', 'render with a transparent background', false)
     .option(
       '--bg-color <hex>',
-      `background color for the video (e.g., #FFFFFF). With --transparent on gif, sets edge matte color (defaults to ${DEFAULT_GIF_MATTE_COLOR})`
+      `background color for the video (e.g., #FFFFFF). With --transparent on color-keyed formats, sets edge matte color (defaults to ${DEFAULT_MATTE_COLOR})`
     )
     .option(
       '--metadata <items...>',
@@ -640,13 +636,8 @@ async function renderAndEncodeFrames(params: {
     totalFrames: params.totalFrames,
   };
 
-  if (
-    params.generator.id === 'gif' &&
-    shouldUseStreamingGifPalette(formatOptions)
-  ) {
-    params.logger.warn(
-      `⚠️ Estimated raw GIF frames exceed ${Math.round(MAX_CLI_GIF_GLOBAL_PALETTE_BYTES / (1024 * 1024))} MiB; using per-frame streaming palette (stats_mode=single) to bound FFmpeg memory.`
-    );
+  for (const warning of params.generator.getWarnings?.(formatOptions) ?? []) {
+    params.logger.warn(`⚠️ ${warning}`);
   }
 
   params.tracker.setStage('encoder-init');

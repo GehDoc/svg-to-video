@@ -181,7 +181,7 @@ export const ConfigPanel = ({
     isOptionsDisabled ||
     (isTransparent && !currentFormatInfo?.needsColorKeying);
   const backgroundHintText = isEdgeMatteActive
-    ? 'Edge Matte Color: semi-transparent pixels blend against this color for binary GIF transparency.'
+    ? 'Edge Matte Color: semi-transparent pixels blend against this color when using binary color-keyed transparency.'
     : isTransparent
       ? 'Disabled when Transparent Background is active for alpha-capable formats.'
       : 'Solid canvas background color behind the animation.';

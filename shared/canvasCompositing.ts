@@ -1,9 +1,9 @@
-export const DEFAULT_GIF_MATTE_COLOR = '#ffffff';
+export const DEFAULT_MATTE_COLOR = '#ffffff';
 
 /**
  * Composites an image onto a 2D canvas context, handling background colors and color keying.
  *
- * When `needsColorKeying` is true (e.g. for transparent GIF exports):
+ * When `needsColorKeying` is true (for color-keyed transparent exports):
  * - The canvas background remains transparent (`alpha_out === alpha_src`).
  * - Semi-transparent anti-aliased edge pixels blend against `backgroundColor`
  *   using `destination-over` followed by `destination-in` so destination
@@ -24,13 +24,13 @@ export function compositeFrame(
   ctx.globalCompositeOperation = 'source-over';
   ctx.clearRect(0, 0, width, height);
   const effectiveBg =
-    backgroundColor || (needsColorKeying ? DEFAULT_GIF_MATTE_COLOR : undefined);
+    backgroundColor || (needsColorKeying ? DEFAULT_MATTE_COLOR : undefined);
   if (effectiveBg) {
     if (needsColorKeying) {
       ctx.drawImage(source, 0, 0, width, height);
       ctx.globalCompositeOperation = 'destination-over';
       // Pre-seed deterministic fallback in case effectiveBg is an incomplete hex string
-      ctx.fillStyle = DEFAULT_GIF_MATTE_COLOR;
+      ctx.fillStyle = DEFAULT_MATTE_COLOR;
       ctx.fillStyle = effectiveBg;
       ctx.fillRect(0, 0, width, height);
       ctx.globalCompositeOperation = 'destination-in';
@@ -38,7 +38,7 @@ export function compositeFrame(
       ctx.globalCompositeOperation = 'source-over';
       return;
     }
-    ctx.fillStyle = DEFAULT_GIF_MATTE_COLOR;
+    ctx.fillStyle = DEFAULT_MATTE_COLOR;
     ctx.fillStyle = effectiveBg;
     ctx.fillRect(0, 0, width, height);
   }
@@ -123,7 +123,7 @@ export function compositePixelBuffer(
   const imageData = new ImageData(new Uint8ClampedArray(buffer), width, height);
 
   const effectiveBg =
-    backgroundColor || (needsColorKeying ? DEFAULT_GIF_MATTE_COLOR : undefined);
+    backgroundColor || (needsColorKeying ? DEFAULT_MATTE_COLOR : undefined);
   if (!effectiveBg) {
     ctx.clearRect(0, 0, width, height);
     ctx.putImageData(imageData, 0, 0);

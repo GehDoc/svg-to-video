@@ -9,7 +9,7 @@ export interface CLIFormatContext {
   hold: number;
   outDir: string;
   transparent: boolean;
-  /** Optional opaque hex matte/background color (`#RGB` / `#RRGGBB`) for transparent GIF edge matting. */
+  /** Optional opaque hex matte/background color (`#RGB` / `#RRGGBB`) for transparent color-keyed edge matting. */
   bgColor?: string;
   metadata?: string[];
   inputPattern: string;
@@ -36,5 +36,6 @@ export interface CLIFormatGenerator {
   readonly supportsLoop: boolean;
   readonly needsColorKeying: boolean;
   buildFfmpegArgs(options: CLIFormatContext): string[];
+  getWarnings?(options: CLIFormatContext): string[];
   postProcess?(outputFilePath: string, options: CLIFormatContext): void;
 }
