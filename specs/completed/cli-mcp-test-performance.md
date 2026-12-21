@@ -1,7 +1,7 @@
 # Spec: Optimize CLI & MCP Test Execution Speed
 
 **GitHub Issue**: N/A
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -129,7 +129,7 @@ _Audited by: Cross-Issue & DevEx Auditor (`4ca1f5f3-b8cd-4372-9072-3acf3f2b8972`
   - `CI=true npm run test:cli` (`CLI_CONCURRENCY=2`): **40/40 passed in 58.7s** (down from `137.7s` baseline, `-57.4%`).
   - `npm run test:mcp`: **16/16 passed in 25.5s** (down from `34.3s` baseline, `-25.7%`).
 - [x] Unit & Package Tests: `npm run test:unit` (all root/shared + 41 Web test files / 231 tests) and `npm run test:pack` (5/5) passed cleanly.
-- [ ] Docker Hermeticity Verification: verified `tsx/cli` resolution against `dependencies` / `--omit=dev` tarball install (`test:pack`); remote `docker-integration-tests` job verified by PR #345 CI run.
+- [x] Docker Hermeticity Verification: verified `tsx/cli` resolution against `dependencies` / `--omit=dev` tarball install (`test:pack`); remote `docker-integration-tests` job verified by PR #345 CI run (`CI/CLI & MCP Integration Tests (Docker)` passed).
 - [x] Build & Lint: `npm run check:fast` (`eslint --max-warnings=0`, Prettier, `tsc --noEmit` root + `web`) and `npm run build` passed with zero warnings.
 
 ## 🕵️ Subagent PR Review
@@ -187,3 +187,4 @@ _Reviewed by: External Adversarial Security Auditor — CLI / MCP / Core (`f218f
 - 2026-12-21: Developer approved kickoff (`🔵 In Progress`); posted planner notes to GitHub Issues `#324`, `#328`, and `#329`; confirmed `-row-mt 1` yields ~21% VP9 speedup with no quality loss.
 - 2026-12-21: Implementation, post-review hardening, verification (`test:cli` 86.3s local / 58.7s CI vs 137.7s baseline; `test:mcp` 25.5s vs 34.3s baseline), and independent PR (`b7d98052`) & Security (`f218f9b5`) reviews complete; transitioned to `🟡 To be reviewed`.
 - 2026-12-21: Addressed PR #345 review feedback by extracting shared lazy `JSDOM` loader into `src/utils/domParser.ts` (`resolveDomParserForProvider`), unifying `fps`/`hold`/`validateTotalFrames` validation in `src/utils/validateOptions.ts` across CLI & MCP, updating `tests/pack.spec.ts` (`50` files), and adding a clarifying comment on `createRequire` in `src/mcp.ts`. Re-verified `check:fast`, `test:unit`, `test:pack` (`5/5`), `test:cli` (`40/40`, `89.4s` local), and `test:mcp` (`16/16`, `28.9s`).
+- 2026-12-21: Developer approved PR #345; bumped version to `0.49.12` and archived spec to `specs/completed/cli-mcp-test-performance.md` (`🟢 Completed`).
