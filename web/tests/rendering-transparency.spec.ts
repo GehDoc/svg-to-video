@@ -6,6 +6,7 @@ import {
   getFixturePath,
   getPixelRGBA,
   getFrameCount,
+  getVideoColorSpaceMetadata,
   ensureOutputDir,
 } from '../../tests/helpers/e2e.js';
 import {
@@ -42,6 +43,12 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
 
     const outputPath = getTestOutputPath(testInfo, suggestedName);
     await download.saveAs(outputPath);
+    expect(getVideoColorSpaceMetadata(outputPath)).toEqual({
+      color_space: 'bt709',
+      color_primaries: 'bt709',
+      color_transfer: 'iec61966-2-1',
+      color_range: 'pc',
+    });
     const framePath = getTestOutputPath(testInfo, 'frame.png');
     extractFrame(outputPath, framePath);
     const pixel = getPixelRGBA(framePath, 10, 10);
@@ -52,9 +59,28 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
     expect(pixel.a).toBe(255);
   });
 
-  test('should successfully render an SVG into a WebM with transparency', async ({
+  test('should successfully render an SVG into a WebM with transparency and zero CSP violations', async ({
     page,
   }, testInfo) => {
+    const cspErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (
+        msg.type() === 'error' &&
+        /Content Security Policy|securitypolicyviolation/i.test(msg.text())
+      ) {
+        cspErrors.push(msg.text());
+      }
+    });
+    await page.addInitScript(() => {
+      const target = window as unknown as { __cspViolations?: string[] };
+      target.__cspViolations = [];
+      document.addEventListener('securitypolicyviolation', (event) => {
+        target.__cspViolations?.push(
+          `${event.violatedDirective}:${event.blockedURI}`
+        );
+      });
+    });
+
     await gotoIsolated(page);
 
     const svgPath = getFixturePath('transparent-loop-test.svg');
@@ -76,6 +102,20 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
     extractFrame(outputPath, framePath);
     expect(isPixelTransparent(framePath, 10, 10)).toBe(true);
     expect(hasAlphaStream(outputPath)).toBe(true);
+    expect(getVideoColorSpaceMetadata(outputPath)).toEqual({
+      color_space: 'bt709',
+      color_primaries: 'bt709',
+      color_transfer: 'iec61966-2-1',
+      color_range: 'pc',
+    });
+
+    const cspViolations = await page.evaluate(
+      () =>
+        (window as unknown as { __cspViolations?: string[] }).__cspViolations ??
+        []
+    );
+    expect(cspViolations).toEqual([]);
+    expect(cspErrors).toEqual([]);
   });
 
   test('should successfully render an SVG into a WebM (opaque with background backfilling)', async ({
@@ -98,6 +138,13 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
 
     const outputPath = getTestOutputPath(testInfo, suggestedName);
     await download.saveAs(outputPath);
+
+    expect(getVideoColorSpaceMetadata(outputPath)).toEqual({
+      color_space: 'bt709',
+      color_primaries: 'bt709',
+      color_transfer: 'iec61966-2-1',
+      color_range: 'pc',
+    });
 
     const framePath = getTestOutputPath(testInfo, 'frame.png');
     extractFrame(outputPath, framePath);
@@ -385,6 +432,11 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
     await download.saveAs(outputPath);
 
     expect(hasAlphaStream(outputPath)).toBe(false);
+    expect(getVideoColorSpaceMetadata(outputPath)).toMatchObject({
+      color_space: 'bt709',
+      color_primaries: 'bt709',
+      color_transfer: 'iec61966-2-1',
+    });
     const framePath = getTestOutputPath(testInfo, 'frame.png');
     extractFrame(outputPath, framePath);
     const pixel = getPixelRGBA(framePath, 10, 10);

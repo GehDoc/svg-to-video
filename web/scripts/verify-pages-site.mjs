@@ -80,6 +80,41 @@ assert.doesNotMatch(
   /wasm-unsafe-eval/i,
   'CSP must not allow wasm-unsafe-eval when no WebAssembly is used'
 );
+const cspDirectives = new Map();
+for (const part of cspContent.split(';')) {
+  const trimmed = part.trim();
+  if (!trimmed) continue;
+  const [rawName, ...rawValues] = trimmed.split(/\s+/);
+  const name = rawName.toLowerCase();
+  if (!cspDirectives.has(name)) {
+    cspDirectives.set(
+      name,
+      rawValues.map((value) => value.toLowerCase())
+    );
+  }
+}
+assert.ok(
+  cspDirectives.has('script-src'),
+  'CSP must declare a script-src directive'
+);
+const scriptSrc = cspDirectives.get('script-src') ?? [];
+assert.ok(
+  !scriptSrc.includes('blob:'),
+  `CSP script-src must not allow blob:, got: ${scriptSrc.join(' ')}`
+);
+assert.ok(
+  !scriptSrc.includes("'unsafe-eval'"),
+  `Production CSP script-src must not allow 'unsafe-eval', got: ${scriptSrc.join(' ')}`
+);
+assert.ok(
+  cspDirectives.has('worker-src'),
+  'CSP must declare a worker-src directive'
+);
+const workerSrc = cspDirectives.get('worker-src') ?? [];
+assert.ok(
+  workerSrc.includes('blob:'),
+  `CSP worker-src must allow blob: for nested Mediabunny workers, got: ${workerSrc.join(' ')}`
+);
 assert.equal(
   fs.existsSync(path.join(siteDir, 'coi-serviceworker.js')),
   false,

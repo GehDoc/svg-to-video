@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MediaBunnyEngine, canEncodeWithMediaBunny } from './MediaBunnyEngine';
 import type { EncoderCanvas, EncoderOptions } from '../types';
 
-const mockGetFirstEncodableVideoCodec = vi.fn();
+const mockCanEncodeVideo = vi.fn();
 const mockOutputStart = vi.fn().mockResolvedValue(undefined);
 const mockOutputFinalize = vi.fn().mockResolvedValue(undefined);
 const mockOutputCancel = vi.fn().mockResolvedValue(undefined);
@@ -10,6 +10,7 @@ const mockSetMetadataTags = vi.fn();
 const mockAddVideoTrack = vi.fn();
 const mockCanvasSourceAdd = vi.fn().mockResolvedValue(undefined);
 let lastCanvasSourceOptions: Record<string, unknown> | null = null;
+let canvasSourceConstructorThrow: Error | null = null;
 
 vi.mock('mediabunny', () => {
   class MockOutputFormat {
@@ -30,6 +31,11 @@ vi.mock('mediabunny', () => {
   class MockCanvasSource {
     add = mockCanvasSourceAdd;
     constructor(_canvas: unknown, options: Record<string, unknown>) {
+      if (canvasSourceConstructorThrow) {
+        const err = canvasSourceConstructorThrow;
+        canvasSourceConstructorThrow = null;
+        throw err;
+      }
       lastCanvasSourceOptions = options;
     }
   }
@@ -46,8 +52,7 @@ vi.mock('mediabunny', () => {
     Output: MockOutput,
     CanvasSource: MockCanvasSource,
     QUALITY_HIGH: 1,
-    getFirstEncodableVideoCodec: (...args: unknown[]) =>
-      mockGetFirstEncodableVideoCodec(...args),
+    canEncodeVideo: (...args: unknown[]) => mockCanEncodeVideo(...args),
   };
 });
 
@@ -68,11 +73,12 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     lastCanvasSourceOptions = null;
-    mockGetFirstEncodableVideoCodec.mockResolvedValue('vp9');
+    canvasSourceConstructorThrow = null;
+    mockCanEncodeVideo.mockResolvedValue(true);
   });
 
-  it('probes prores for mov alpha and allows all codecs for opaque mov', async () => {
-    mockGetFirstEncodableVideoCodec.mockResolvedValueOnce(null);
+  it('probes prores with latencyMode quality for mov alpha and allows all codecs for opaque mov', async () => {
+    mockCanEncodeVideo.mockResolvedValue(false);
     await expect(
       canEncodeWithMediaBunny(
         { container: 'mov', alphaCodecs: ['prores'] },
@@ -80,12 +86,20 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
         true
       )
     ).resolves.toBe(false);
-    expect(mockGetFirstEncodableVideoCodec).toHaveBeenCalledWith(['prores'], {
+    expect(mockCanEncodeVideo).toHaveBeenNthCalledWith(1, 'prores', {
       width: 120,
       height: 80,
+      latencyMode: 'quality',
+      contentHint: 'detail',
+    });
+    expect(mockCanEncodeVideo).toHaveBeenNthCalledWith(2, 'prores', {
+      width: 120,
+      height: 80,
+      latencyMode: 'quality',
     });
 
-    mockGetFirstEncodableVideoCodec.mockResolvedValueOnce('prores');
+    vi.clearAllMocks();
+    mockCanEncodeVideo.mockImplementation(async (codec) => codec === 'prores');
     await expect(
       canEncodeWithMediaBunny(
         { container: 'mov', alphaCodecs: ['prores'] },
@@ -93,8 +107,16 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
         true
       )
     ).resolves.toBe(true);
+    expect(mockCanEncodeVideo).toHaveBeenCalledTimes(1);
+    expect(mockCanEncodeVideo).toHaveBeenCalledWith('prores', {
+      width: 120,
+      height: 80,
+      latencyMode: 'quality',
+      contentHint: 'detail',
+    });
 
-    mockGetFirstEncodableVideoCodec.mockResolvedValueOnce('avc');
+    vi.clearAllMocks();
+    mockCanEncodeVideo.mockResolvedValue(true);
     await expect(
       canEncodeWithMediaBunny(
         { container: 'mov', alphaCodecs: ['prores'] },
@@ -102,10 +124,32 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
         false
       )
     ).resolves.toBe(true);
-    expect(mockGetFirstEncodableVideoCodec).toHaveBeenLastCalledWith(
-      ['avc', 'hevc', 'vp9', 'av1', 'vp8', 'prores'],
-      { width: 120, height: 80 }
+    expect(mockCanEncodeVideo).toHaveBeenCalledTimes(1);
+    expect(mockCanEncodeVideo).toHaveBeenCalledWith('avc', {
+      width: 120,
+      height: 80,
+      contentHint: 'detail',
+    });
+  });
+
+  it('preserves codec preference order and short-circuits on the first supported codec', async () => {
+    mockCanEncodeVideo.mockImplementation(
+      async (codec) => codec === 'vp9' || codec === 'av1'
     );
+
+    const engine = new MediaBunnyEngine({ container: 'webm' });
+    await engine.init(
+      { ...baseOptions, format: 'webm', mimeType: 'video/webm' },
+      mockCanvas
+    );
+
+    // vp8 tried with contentHint + fallback (2 calls), then vp9 succeeds on first call; av1 is never probed
+    expect(mockCanEncodeVideo.mock.calls.map((c) => c[0])).toEqual([
+      'vp8',
+      'vp8',
+      'vp9',
+    ]);
+    expect(lastCanvasSourceOptions?.codec).toBe('vp9');
   });
 
   it('short-circuits probing and rejects transparent init when alphaCodecs is empty', async () => {
@@ -116,7 +160,7 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
         true
       )
     ).resolves.toBe(false);
-    expect(mockGetFirstEncodableVideoCodec).not.toHaveBeenCalled();
+    expect(mockCanEncodeVideo).not.toHaveBeenCalled();
 
     const engine = new MediaBunnyEngine({ container: 'mp4', alphaCodecs: [] });
     await expect(
@@ -135,7 +179,8 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     expect(mockOutputStart).not.toHaveBeenCalled();
   });
 
-  it('filters mkv codecs to alphaCodecs when isTransparent is true', async () => {
+  it('filters mkv codecs to alphaCodecs and sets latencyMode quality and contentHint detail when isTransparent is true', async () => {
+    mockCanEncodeVideo.mockImplementation(async (codec) => codec === 'vp9');
     const engine = new MediaBunnyEngine({
       container: 'mkv',
       alphaCodecs: ['vp9', 'av1', 'vp8'],
@@ -151,20 +196,25 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
       mockCanvas
     );
 
-    expect(mockGetFirstEncodableVideoCodec).toHaveBeenCalledWith(
-      ['vp9', 'av1', 'vp8'],
-      { width: 120, height: 80 }
-    );
-    expect(lastCanvasSourceOptions).toEqual({
+    expect(mockCanEncodeVideo).toHaveBeenCalledWith('vp9', {
+      width: 120,
+      height: 80,
+      latencyMode: 'quality',
+      contentHint: 'detail',
+    });
+    expect(lastCanvasSourceOptions).toMatchObject({
       codec: 'vp9',
       bitrate: 1,
       alpha: 'keep',
+      latencyMode: 'quality',
+      contentHint: 'detail',
     });
+    expect(typeof lastCanvasSourceOptions?.onEncodedPacket).toBe('function');
     expect(mockOutputStart).toHaveBeenCalledTimes(1);
   });
 
   it('uses all container codecs for opaque init and handles finalize/cancel lifecycle', async () => {
-    mockGetFirstEncodableVideoCodec.mockResolvedValueOnce('avc');
+    mockCanEncodeVideo.mockImplementation(async (codec) => codec === 'avc');
     const engine = new MediaBunnyEngine({
       container: 'mkv',
       alphaCodecs: ['vp9', 'av1', 'vp8'],
@@ -180,15 +230,18 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
       mockCanvas
     );
 
-    expect(mockGetFirstEncodableVideoCodec).toHaveBeenCalledWith(
-      ['avc', 'hevc', 'vp9', 'av1', 'vp8', 'prores'],
-      { width: 120, height: 80 }
-    );
-    expect(lastCanvasSourceOptions).toEqual({
+    expect(mockCanEncodeVideo).toHaveBeenCalledWith('avc', {
+      width: 120,
+      height: 80,
+      contentHint: 'detail',
+    });
+    expect(lastCanvasSourceOptions).toMatchObject({
       codec: 'avc',
       bitrate: 1,
       alpha: 'discard',
+      contentHint: 'detail',
     });
+    expect(lastCanvasSourceOptions).not.toHaveProperty('latencyMode');
 
     await engine.addFrame(500, 33);
     expect(mockCanvasSourceAdd).toHaveBeenCalledWith(0.5, 0.033);
@@ -200,8 +253,125 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     engine.cancel();
   });
 
-  it('throws clear errors when no encodable codec is found or canEncode throws', async () => {
-    mockGetFirstEncodableVideoCodec.mockResolvedValueOnce(null);
+  it('falls back without contentHint on TypeError during probing or CanvasSource construction', async () => {
+    mockCanEncodeVideo.mockImplementation(
+      async (_codec, opts?: Record<string, unknown>) => {
+        if (opts && 'contentHint' in opts) {
+          throw new TypeError('Unsupported contentHint');
+        }
+        return true;
+      }
+    );
+
+    const engine = new MediaBunnyEngine({ container: 'mp4' });
+    await engine.init(
+      { ...baseOptions, format: 'mp4', mimeType: 'video/mp4' },
+      mockCanvas
+    );
+
+    expect(lastCanvasSourceOptions).not.toHaveProperty('contentHint');
+
+    // Test false-return fallback without contentHint on the same codec
+    vi.clearAllMocks();
+    mockCanEncodeVideo.mockImplementation(
+      async (_codec, opts?: Record<string, unknown>) =>
+        !(opts && 'contentHint' in opts)
+    );
+
+    await engine.init(
+      { ...baseOptions, format: 'mp4', mimeType: 'video/mp4' },
+      mockCanvas
+    );
+    expect(mockCanEncodeVideo).toHaveBeenNthCalledWith(1, 'avc', {
+      width: 120,
+      height: 80,
+      contentHint: 'detail',
+    });
+    expect(mockCanEncodeVideo).toHaveBeenNthCalledWith(2, 'avc', {
+      width: 120,
+      height: 80,
+    });
+    expect(lastCanvasSourceOptions).not.toHaveProperty('contentHint');
+
+    // Now test CanvasSource constructor TypeError fallback when probing succeeded
+    vi.clearAllMocks();
+    mockCanEncodeVideo.mockResolvedValue(true);
+    canvasSourceConstructorThrow = new TypeError('contentHint rejected');
+
+    await engine.init(
+      { ...baseOptions, format: 'mp4', mimeType: 'video/mp4' },
+      mockCanvas
+    );
+    expect(lastCanvasSourceOptions).not.toHaveProperty('contentHint');
+  });
+
+  it('defensively fills only missing VideoColorSpaceInit fields in onEncodedPacket without throwing on frozen objects', async () => {
+    const engine = new MediaBunnyEngine({ container: 'mp4' });
+    await engine.init(
+      { ...baseOptions, format: 'mp4', mimeType: 'video/mp4' },
+      mockCanvas
+    );
+
+    const onEncodedPacket = lastCanvasSourceOptions?.onEncodedPacket as (
+      packet: unknown,
+      meta: Record<string, unknown> | undefined
+    ) => void;
+
+    // 1. Missing colorSpace entirely
+    const missingMeta: { decoderConfig: { colorSpace?: VideoColorSpaceInit } } =
+      { decoderConfig: {} };
+    onEncodedPacket(null, missingMeta);
+    expect(missingMeta.decoderConfig.colorSpace).toEqual({
+      primaries: 'bt709',
+      transfer: 'iec61966-2-1',
+      matrix: 'bt709',
+      fullRange: true,
+    });
+
+    // 2. Partial browser-populated fields (must preserve existing fields, including fullRange: false)
+    const partialMeta: { decoderConfig: { colorSpace?: VideoColorSpaceInit } } =
+      {
+        decoderConfig: {
+          colorSpace: {
+            matrix: 'smpte170m',
+            fullRange: false,
+          },
+        },
+      };
+    onEncodedPacket(null, partialMeta);
+    expect(partialMeta.decoderConfig.colorSpace).toEqual({
+      primaries: 'bt709',
+      transfer: 'iec61966-2-1',
+      matrix: 'smpte170m',
+      fullRange: false,
+    });
+
+    // 3. Frozen colorSpace & frozen decoderConfig (clones cleanly onto mutable meta)
+    const frozenDecoderMeta: {
+      decoderConfig: { colorSpace?: VideoColorSpaceInit };
+    } = {
+      decoderConfig: Object.freeze({
+        colorSpace: Object.freeze({ primaries: 'bt709' }),
+      }),
+    };
+    onEncodedPacket(null, frozenDecoderMeta);
+    expect(frozenDecoderMeta.decoderConfig.colorSpace).toEqual({
+      primaries: 'bt709',
+      transfer: 'iec61966-2-1',
+      matrix: 'bt709',
+      fullRange: true,
+    });
+
+    // 4. Fully frozen meta / undefined meta must not throw
+    const fullyFrozenMeta = Object.freeze({
+      decoderConfig: Object.freeze({}),
+    });
+    expect(() => onEncodedPacket(null, fullyFrozenMeta)).not.toThrow();
+    expect(() => onEncodedPacket(null, undefined)).not.toThrow();
+  });
+
+  it('throws clear errors when no encodable codec is found or probing/start fails', async () => {
+    mockCanEncodeVideo.mockResolvedValue(false);
     const engine = new MediaBunnyEngine({ container: 'webm' });
 
     await expect(
@@ -213,12 +383,26 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
       'No supported transparent video codec found for this format and resolution.'
     );
 
-    mockGetFirstEncodableVideoCodec.mockRejectedValueOnce(
-      new Error('probe err')
-    );
+    mockCanEncodeVideo.mockRejectedValue(new Error('probe err'));
     await expect(
       canEncodeWithMediaBunny({ container: 'webm' }, { width: 120, height: 80 })
     ).resolves.toBe(false);
+    await expect(
+      engine.init(
+        { ...baseOptions, format: 'webm', isTransparent: false },
+        mockCanvas
+      )
+    ).rejects.toThrow('probe err');
+
+    mockCanEncodeVideo.mockResolvedValue(true);
+    canvasSourceConstructorThrow = new Error('canvas source failed');
+    await expect(
+      engine.init(
+        { ...baseOptions, format: 'webm', isTransparent: false },
+        mockCanvas
+      )
+    ).rejects.toThrow('canvas source failed');
+    expect(mockOutputCancel).toHaveBeenCalledTimes(1);
 
     mockOutputStart.mockRejectedValueOnce(new Error('start failed'));
     await expect(
@@ -227,6 +411,6 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
         mockCanvas
       )
     ).rejects.toThrow('start failed');
-    expect(mockOutputCancel).toHaveBeenCalledTimes(1);
+    expect(mockOutputCancel).toHaveBeenCalledTimes(2);
   });
 });

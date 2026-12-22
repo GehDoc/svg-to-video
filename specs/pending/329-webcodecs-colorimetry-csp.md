@@ -1,7 +1,7 @@
 # Spec: 329 - WebCodecs Colorimetry, contentHint & CSP Alignment
 
 **GitHub Issue**: [Part of #329](https://github.com/GehDoc/svg-to-video/issues/329)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -86,48 +86,91 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`53c522ad-9b80-49da-813b-862
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Core Encoder Logic (`MediaBunnyEngine.ts`)**
-  - [ ] Implement `fillMissingColorSpace` (`DEFAULT_SRGB_COLOR_SPACE`) in `CanvasSource` `onEncodedPacket` with shallow-clone and `try/catch` protection for frozen metadata
-  - [ ] Replace `getFirstEncodableVideoCodec` with sequential `Mediabunny.canEncodeVideo` probing in `resolveEncodableCodec()` passing `latencyMode: 'quality'` (when transparent) and `contentHint: 'detail'` with fallback without `contentHint`
-  - [ ] Apply `latencyMode: 'quality'` (when transparent) and `contentHint: 'detail'` (with `TypeError` retry fallback) in `MediaBunnyEngine.init()` `CanvasSource` instantiation
-- [ ] **CSP Tightening (`web/src/app/layout.tsx` & `verify-pages-site.mjs`)**
-  - [ ] Remove redundant `blob:` from `script-src` in `web/src/app/layout.tsx` while keeping `worker-src 'self' blob:`
-  - [ ] Add CSP directive verification in `web/scripts/verify-pages-site.mjs`
-- [ ] **Unit & E2E Test Coverage**
-  - [ ] Update `web/src/utils/encoders/engines/MediaBunnyEngine.test.ts` for `canEncodeVideo` probing, `latencyMode`, `contentHint` fallback, and `onEncodedPacket` colorimetry pinning (including frozen-object handling)
-  - [ ] Update `web/src/utils/discoverFormats.test.ts` `canEncodeVideo` mock parity for `prores`
-  - [ ] Add `getVideoColorSpaceMetadata` helper in `tests/helpers/e2e.ts` and assert colorimetry (`bt709` / `iec61966-2-1`, plus `color_range: 'pc'` on MP4/WebM) + zero `securitypolicyviolation` events in `web/tests/rendering-transparency.spec.ts`
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `docs/ARCHITECTURE.md` (`MediaBunnyEngine` colorimetry, `contentHint`, and `canEncodeVideo` alpha probing)
-  - [ ] Audit and update `docs/SECURITY.md` (`script-src` without `blob:` + `worker-src 'self' blob:` for nested `ColorAlphaSplitter` worker)
-  - [ ] Confirm `README.md`, `docs/ANALYTICS.md`, `web/src/components/SeoFallback.tsx`, `package.json`, and `mcp.json` require no changes for Plan 1
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] Verify state atomicity, zero stray diffs, and test fixture compliance
-  - [ ] Run all verification checks cleanly (`check:fast`, `test:unit`, `test:web`, `test:visual`, `build`)
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Complete independent adversarial security review below (Web Studio CSP & metadata boundary) and resolve any `🔴`/`🟠` findings
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Core Encoder Logic (`MediaBunnyEngine.ts`)**
+  - [x] Implement `fillMissingColorSpace` (`DEFAULT_SRGB_COLOR_SPACE`) in `CanvasSource` `onEncodedPacket` with shallow-clone and `try/catch` protection for frozen metadata
+  - [x] Replace `getFirstEncodableVideoCodec` with sequential `Mediabunny.canEncodeVideo` probing in `resolveEncodableCodec()` passing `latencyMode: 'quality'` (when transparent) and `contentHint: 'detail'` with fallback without `contentHint`
+  - [x] Apply `latencyMode: 'quality'` (when transparent) and `contentHint: 'detail'` (with `TypeError` retry fallback) in `MediaBunnyEngine.init()` `CanvasSource` instantiation
+- [x] **CSP Tightening (`web/src/app/layout.tsx` & `verify-pages-site.mjs`)**
+  - [x] Remove redundant `blob:` from `script-src` in `web/src/app/layout.tsx` while keeping `worker-src 'self' blob:`
+  - [x] Add CSP directive verification in `web/scripts/verify-pages-site.mjs`
+- [x] **Unit & E2E Test Coverage**
+  - [x] Update `web/src/utils/encoders/engines/MediaBunnyEngine.test.ts` for `canEncodeVideo` probing, `latencyMode`, `contentHint` fallback, and `onEncodedPacket` colorimetry pinning (including frozen-object handling)
+  - [x] Update `web/src/utils/discoverFormats.test.ts` `canEncodeVideo` mock parity for `prores`
+  - [x] Add `getVideoColorSpaceMetadata` helper in `tests/helpers/e2e.ts` and assert colorimetry (`bt709` / `iec61966-2-1`, plus `color_range: 'pc'` on MP4/WebM) + zero `securitypolicyviolation` events in `web/tests/rendering-transparency.spec.ts`
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Update `docs/ARCHITECTURE.md` (`MediaBunnyEngine` colorimetry, `contentHint`, and `canEncodeVideo` alpha probing)
+  - [x] Audit and update `docs/SECURITY.md` (`script-src` without `blob:` + `worker-src 'self' blob:` for nested `ColorAlphaSplitter` worker)
+  - [x] Confirm `README.md`, `docs/ANALYTICS.md`, `web/src/components/SeoFallback.tsx`, `package.json`, and `mcp.json` require no changes for Plan 1
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] Verify state atomicity, zero stray diffs, and test fixture compliance
+  - [x] Run all verification checks cleanly (`check:fast`, `test:unit`, `test:web`, `test:visual`, `build`)
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent adversarial security review below (Web Studio CSP & metadata boundary) and resolve any `🔴`/`🟠` findings
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Fast Checks: `npm run check:fast`
-- [ ] Unit Tests: `npm run test:unit`
-- [ ] Web Studio E2E Tests: `npm run test:web -w web` (verifies MP4/WebM colorimetry including `color_range: 'pc'`, MOV `'nclc'` colorimetry, and zero `securitypolicyviolation` events during transparent WebM export)
-- [ ] Visual Tests: `npm run test:visual -w web`
-- [ ] Production Build & Pages CSP Check: `npm run build -w web`
+- [x] Fast Checks: `npm run check:fast`
+- [x] Unit Tests: `npm run test:unit`
+- [x] Web Studio E2E Tests: `npm run test:web -w web` (verifies MP4/WebM colorimetry including `color_range: 'pc'`, MOV `'nclc'` colorimetry, and zero `securitypolicyviolation` events during transparent WebM export)
+- [x] Visual Tests: `npm run test:visual -w web`
+- [x] Production Build & Pages CSP Check: `npm run build -w web`
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation and `git diff main` review._
+_Reviewed by: Senior Frontend & WebCodecs Engineer (`800c1333-f87f-4d6b-9f54-a9bae34c3a47`)_
+
+### 🎯 Scope & Diff Verification
+
+- All changes strictly match Plan 1 of `#329` (`MediaBunnyEngine.ts`, `layout.tsx`, `verify-pages-site.mjs`, `MediaBunnyEngine.test.ts`, `discoverFormats.test.ts`, `tests/helpers/e2e.ts`, `web/tests/rendering-transparency.spec.ts`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, and `specs/pending/329-webcodecs-colorimetry-csp.md`), with zero Plan 2–4 bleed, zero `Closes #329` / `Fixes #329` auto-close keywords, zero debug logs, and fixture-backed Playwright tests (`transparent-loop-test.svg`).
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- `MediaBunnyEngine.init()` guarantees `this.cancel()` cleanup if `setMetadataTags`, `CanvasSource`, `addVideoTrack`, or `output.start()` fails, and `fillMissingColorSpace()` preserves browser-populated fields (`??`) while safely handling frozen/read-only `colorSpace`, `decoderConfig`, and `meta` objects via shallow cloning inside `try/catch`.
+- Sequential `canEncodeVideo` probing preserves `getSupportedVideoCodecs()` order, short-circuits on the first supported codec, passes `latencyMode: 'quality'` when `isTransparent`, and falls back cleanly without `contentHint` on `false` or `TypeError` (while propagating non-`TypeError` errors in `init()`).
+- `web/src/app/layout.tsx` removes `blob:` from `script-src` while keeping `worker-src 'self' blob:` for `encoding.worker.ts` and Mediabunny's nested `ColorAlphaSplitter` worker; `web/scripts/verify-pages-site.mjs` enforces CSP directives individually; `tests/helpers/e2e.ts` uses `execFileSync` with argument arrays.
+
+### 📝 Documentation, Security & SEO Audit
+
+- `docs/ARCHITECTURE.md` and `docs/SECURITY.md` accurately reflect the implemented probing, colorimetry pinning, and tightened CSP directives; `README.md`, `layout.tsx` SEO/JSON-LD, `SeoFallback.tsx`, `docs/ANALYTICS.md`, `package.json`, `web/package.json`, and `mcp.json` require no edits for Plan 1.
+
+### 🔍 Findings
+
+- `🔴 Action Required`: None.
+- `🟡 Recommendation`: None.
+- `💡 Suggestion` (Incorporated): Added `cspDirectives.has('script-src')` / `worker-src` assertions in `verify-pages-site.mjs`, added unit tests in `MediaBunnyEngine.test.ts` for `canEncodeVideo` `false`-return fallback on the same codec and non-`TypeError` `CanvasSource` cleanup (`mockOutputCancel`), and ticked the completed spec-review parent checkbox.
+
+### 🚦 Verdict
+
+- `🟢 Ready for Human Review`
 
 ## 🛡️ Subagent Security Review
 
-_Pending implementation and adversarial Web Studio CSP/security review._
+_Reviewed by: External Adversarial Web Studio Security Auditor (`29fed34e-614c-4a9d-9362-9add59768291`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- **Main-Origin CSP (`web/src/app/layout.tsx`)**: Removing `blob:` from `script-src` (`'self' 'unsafe-inline'` in production; `'self' 'unsafe-inline' 'unsafe-eval'` in dev) introduces zero regressions for Next.js main-origin chunks, `encoding.worker.ts` (`'self'`), Mediabunny's nested `blob:` `ColorAlphaSplitter` worker (`worker-src 'self' blob:`), or `SvgRenderer`'s isolated iframe (`renderer.html`, `script-src 'nonce-...'`), while removing `blob:` script execution from the main origin. `docs/SECURITY.md` matches the implemented policy.
+- **Metadata & Codec Probing (`MediaBunnyEngine.ts`)**: `fillMissingColorSpace()` copies only four fixed `VideoColorSpaceInit` fields with nullish coalescing and nested `try/catch`, avoiding prototype pollution and frozen-object crashes; `Output.cancel()` / `Output.finalize()` clean up encoders and nested workers.
+- **E2E & Subprocess Helpers**: `getVideoColorSpaceMetadata()` invokes `ffprobeStatic.path` via `execFileSync` argument arrays, and `rendering-transparency.spec.ts` verifies zero `securitypolicyviolation` events and zero CSP console errors during transparent WebM export.
+
+### 🔍 Security Findings
+
+- **Web Studio (CSP, Worker & Metadata Boundaries)**:
+  - `🔴 Critical / High`: None.
+  - `🟠 Medium`: None.
+  - `🟡 Low / Hardening` (Incorporated): Updated `verify-pages-site.mjs` to enforce CSP Level 3 first-directive-wins precedence, lowercase directive tokens, and forbid `'unsafe-eval'` in production `script-src`; added `typeof decoderConfig !== 'object'` guard in `fillMissingColorSpace()` and extended the `init()` `try/catch` cleanup scope over `setMetadataTags()`.
+  - `💡 Defense-in-Depth`: Future pass may consider `"form-action 'none'"` in `layout.tsx` CSP and an optional `serve:static` runtime smoke test under production CSP.
+
+### 🚦 Security Verdict
+
+- `🟢 Approved`
 
 ## 📝 Change Log
 
 - _2026-12-22: Initial Plan 1 spec created from Issue #329 split plans._
+- _2026-12-22: Completed implementation, verification, Subagent PR Review (`800c1333-f87f-4d6b-9f54-a9bae34c3a47`), and Subagent Security Review (`29fed34e-614c-4a9d-9362-9add59768291`); transitioned to `🟡 To be reviewed`._

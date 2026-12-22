@@ -45,7 +45,7 @@ vi.mock('mediabunny', () => {
     getFirstEncodableVideoCodec: vi.fn(
       async (codecs: string[]) => codecs.find((c) => c !== 'prores') ?? null
     ),
-    canEncodeVideo: vi.fn().mockResolvedValue(true),
+    canEncodeVideo: vi.fn(async (codec: string) => codec !== 'prores'),
   };
 });
 

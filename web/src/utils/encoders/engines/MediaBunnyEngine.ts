@@ -37,6 +37,79 @@ function selectCandidateCodecs(
   return supported.filter((codec) => allowed.has(codec));
 }
 
+const DEFAULT_SRGB_COLOR_SPACE: VideoColorSpaceInit = {
+  primaries: 'bt709',
+  transfer: 'iec61966-2-1',
+  matrix: 'bt709',
+  fullRange: true,
+};
+
+function fillMissingColorSpace(
+  meta: EncodedVideoChunkMetadata | undefined
+): void {
+  const decoderConfig = meta?.decoderConfig;
+  if (!decoderConfig || typeof decoderConfig !== 'object') {
+    return;
+  }
+
+  const existing = decoderConfig.colorSpace;
+  if (
+    existing?.primaries != null &&
+    existing.transfer != null &&
+    existing.matrix != null &&
+    existing.fullRange != null
+  ) {
+    return;
+  }
+
+  const mergedColorSpace: VideoColorSpaceInit = {
+    primaries: existing?.primaries ?? DEFAULT_SRGB_COLOR_SPACE.primaries,
+    transfer: existing?.transfer ?? DEFAULT_SRGB_COLOR_SPACE.transfer,
+    matrix: existing?.matrix ?? DEFAULT_SRGB_COLOR_SPACE.matrix,
+    fullRange: existing?.fullRange ?? DEFAULT_SRGB_COLOR_SPACE.fullRange,
+  };
+
+  try {
+    decoderConfig.colorSpace = mergedColorSpace;
+  } catch {
+    try {
+      meta.decoderConfig = {
+        ...decoderConfig,
+        colorSpace: mergedColorSpace,
+      };
+    } catch {
+      // Ignore frozen or read-only metadata objects emitted by strict drivers
+    }
+  }
+}
+
+async function canEncodeCodec(
+  codec: Mediabunny.VideoCodec,
+  probeOptions: {
+    width: number;
+    height: number;
+    latencyMode?: 'quality';
+  }
+): Promise<{ supported: boolean; supportsContentHint: boolean }> {
+  try {
+    if (
+      await Mediabunny.canEncodeVideo(codec, {
+        ...probeOptions,
+        contentHint: 'detail',
+      })
+    ) {
+      return { supported: true, supportsContentHint: true };
+    }
+  } catch (err) {
+    if (!(err instanceof TypeError)) {
+      throw err;
+    }
+  }
+
+  const supported = await Mediabunny.canEncodeVideo(codec, probeOptions);
+  return { supported, supportsContentHint: false };
+}
+
 async function resolveEncodableCodec(
   config: MediaBunnyEngineConfig,
   resolution: { width: number; height: number },
@@ -44,6 +117,7 @@ async function resolveEncodableCodec(
 ): Promise<{
   outputFormat: Mediabunny.OutputFormat;
   videoCodec: Mediabunny.VideoCodec | null;
+  supportsContentHint: boolean;
 }> {
   const createOutputFormat = CONTAINER_OUTPUT_FACTORIES[config.container];
   const outputFormat = createOutputFormat();
@@ -53,13 +127,35 @@ async function resolveEncodableCodec(
     config.alphaCodecs
   );
   if (candidateCodecs.length === 0) {
-    return { outputFormat, videoCodec: null };
+    return {
+      outputFormat,
+      videoCodec: null,
+      supportsContentHint: false,
+    };
   }
-  const videoCodec = await Mediabunny.getFirstEncodableVideoCodec(
-    candidateCodecs,
-    resolution
-  );
-  return { outputFormat, videoCodec };
+
+  const probeOptions = {
+    width: resolution.width,
+    height: resolution.height,
+    ...(isTransparent ? { latencyMode: 'quality' as const } : {}),
+  };
+
+  for (const codec of candidateCodecs) {
+    const result = await canEncodeCodec(codec, probeOptions);
+    if (result.supported) {
+      return {
+        outputFormat,
+        videoCodec: codec,
+        supportsContentHint: result.supportsContentHint,
+      };
+    }
+  }
+
+  return {
+    outputFormat,
+    videoCodec: null,
+    supportsContentHint: false,
+  };
 }
 
 /**
@@ -97,11 +193,12 @@ export class MediaBunnyEngine implements VideoEncoder {
   constructor(private readonly config: MediaBunnyEngineConfig) {}
 
   async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
-    const { outputFormat, videoCodec } = await resolveEncodableCodec(
-      this.config,
-      { width: options.width, height: options.height },
-      options.isTransparent
-    );
+    const { outputFormat, videoCodec, supportsContentHint } =
+      await resolveEncodableCodec(
+        this.config,
+        { width: options.width, height: options.height },
+        options.isTransparent
+      );
 
     if (!videoCodec) {
       throw new Error(
@@ -120,25 +217,45 @@ export class MediaBunnyEngine implements VideoEncoder {
       target: this.target,
     });
 
-    const metadata: VideoMetadata = {};
-    if (options.metadata?.title?.trim()) {
-      metadata.title = options.metadata.title.trim();
-    }
-    metadata.comment = mergeMetadataComments(
-      options.metadata?.comment?.trim(),
-      pkg.version,
-      options.sourceLabel
-    );
-    this.output.setMetadataTags(metadata);
-
-    this.source = new Mediabunny.CanvasSource(canvas, {
+    const baseSourceOptions: Mediabunny.VideoEncodingConfig = {
       codec: videoCodec,
       bitrate: Mediabunny.QUALITY_HIGH,
       alpha: options.isTransparent ? 'keep' : 'discard',
-    });
-    this.output.addVideoTrack(this.source);
+      ...(options.isTransparent ? { latencyMode: 'quality' as const } : {}),
+      onEncodedPacket: (_packet, meta) => {
+        fillMissingColorSpace(meta);
+      },
+    };
 
     try {
+      const metadata: VideoMetadata = {};
+      if (options.metadata?.title?.trim()) {
+        metadata.title = options.metadata.title.trim();
+      }
+      metadata.comment = mergeMetadataComments(
+        options.metadata?.comment?.trim(),
+        pkg.version,
+        options.sourceLabel
+      );
+      this.output.setMetadataTags(metadata);
+
+      if (supportsContentHint) {
+        try {
+          this.source = new Mediabunny.CanvasSource(canvas, {
+            ...baseSourceOptions,
+            contentHint: 'detail',
+          });
+        } catch (err) {
+          if (!(err instanceof TypeError)) {
+            throw err;
+          }
+          this.source = new Mediabunny.CanvasSource(canvas, baseSourceOptions);
+        }
+      } else {
+        this.source = new Mediabunny.CanvasSource(canvas, baseSourceOptions);
+      }
+
+      this.output.addVideoTrack(this.source);
       await this.output.start();
     } catch (err) {
       this.cancel();

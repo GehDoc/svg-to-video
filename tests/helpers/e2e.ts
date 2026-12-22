@@ -250,3 +250,39 @@ export const hasAlphaStream = (filePath: string): boolean => {
   if (data['pix_fmt'] && data['pix_fmt'].includes('a')) return true;
   return false;
 };
+
+export interface VideoColorSpaceMetadata {
+  color_space?: string;
+  color_primaries?: string;
+  color_transfer?: string;
+  color_range?: string;
+}
+
+export const getVideoColorSpaceMetadata = (
+  filePath: string
+): VideoColorSpaceMetadata => {
+  const output = execFileSync(
+    ffprobeStatic.path,
+    [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=color_space,color_primaries,color_transfer,color_range',
+      '-of',
+      'default=noprint_wrappers=1:nokey=0',
+      filePath,
+    ],
+    { encoding: 'utf-8' }
+  );
+
+  const result: Record<string, string> = {};
+  output.split('\n').forEach((line) => {
+    const [key, value] = line.split('=');
+    if (key && value !== undefined) {
+      result[key.trim()] = value.trim();
+    }
+  });
+  return result;
+};
