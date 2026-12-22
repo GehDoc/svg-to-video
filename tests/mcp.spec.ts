@@ -132,7 +132,7 @@ describe('MCP Server Integration', () => {
     assert.strictEqual(typeof data.hasAnimation, 'boolean');
   });
 
-  test('should render SVG via render_svg_to_video tool with explicit outDir', async () => {
+  test('should render SVG via render_svg_to_video tool with explicit outDir and omit Base64', async () => {
     const result = await client.callTool({
       name: 'render_svg_to_video',
       arguments: {
@@ -146,6 +146,7 @@ describe('MCP Server Integration', () => {
 
     assert.strictEqual(result.isError, undefined);
     assert.ok(Array.isArray(result.content));
+    assert.strictEqual(result.content.length, 1);
     const contentText = result.content[0] as { type: string; text: string };
     assert.strictEqual(contentText.type, 'text');
 
@@ -153,25 +154,13 @@ describe('MCP Server Integration', () => {
     assert.strictEqual(data.success, true);
     assert.strictEqual(data.format, 'gif');
     assert.ok(fs.existsSync(data.outputFile));
-
-    const imageContent = result.content[1] as {
-      type: string;
-      data: string;
-      mimeType: string;
-    };
-    assert.strictEqual(imageContent.type, 'image');
-    assert.strictEqual(imageContent.mimeType, 'image/gif');
-    assert.ok(
-      typeof imageContent.data === 'string' && imageContent.data.length > 0
-    );
   });
 
-  test('should render transparent animated WebP via render_svg_to_video and default to webm when format is omitted', async () => {
+  test('should render transparent animated WebP via render_svg_to_video and default to webm with Base64 when outDir is omitted', async () => {
     const webpRes = await client.callTool({
       name: 'render_svg_to_video',
       arguments: {
         svgFilePath: exampleSvg,
-        outDir: outputDir,
         fps: 10,
         duration: 0.5,
         format: 'webp',
@@ -186,9 +175,7 @@ describe('MCP Server Integration', () => {
     );
     assert.strictEqual(webpData.success, true);
     assert.strictEqual(webpData.format, 'webp');
-    assert.ok(fs.existsSync(webpData.outputFile));
-    assert.strictEqual(hasAlphaStream(webpData.outputFile), true);
-    assert.strictEqual(getProbeMetadata(webpData.outputFile).loop, '1');
+    assert.strictEqual(webpData.outputFile, undefined);
 
     const webpImage = (
       webpRes.content as Array<{
@@ -199,6 +186,10 @@ describe('MCP Server Integration', () => {
     )[1];
     assert.strictEqual(webpImage.type, 'image');
     assert.strictEqual(webpImage.mimeType, 'image/webp');
+    const webpPath = path.join(outputDir, 'ephemeral-test.webp');
+    fs.writeFileSync(webpPath, Buffer.from(webpImage.data, 'base64'));
+    assert.strictEqual(hasAlphaStream(webpPath), true);
+    assert.strictEqual(getProbeMetadata(webpPath).loop, '1');
 
     const defaultRes = await client.callTool({
       name: 'render_svg_to_video',
@@ -213,6 +204,16 @@ describe('MCP Server Integration', () => {
       (defaultRes.content as Array<{ text: string }>)[0].text
     );
     assert.strictEqual(defaultData.format, 'webm');
+    assert.strictEqual(defaultData.outputFile, undefined);
+    const defaultResource = (
+      defaultRes.content as Array<{
+        type: string;
+        resource?: { mimeType: string; blob: string };
+      }>
+    )[1];
+    assert.strictEqual(defaultResource.type, 'resource');
+    assert.strictEqual(defaultResource.resource?.mimeType, 'video/webm');
+    assert.ok((defaultResource.resource?.blob.length ?? 0) > 0);
   });
 
   test('should accept quality, crf, and bitrate parameters in render_svg_to_video tool', async () => {

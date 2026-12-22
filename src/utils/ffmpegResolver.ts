@@ -42,7 +42,7 @@ export function getBundledFfmpeg(): string | null {
  */
 export function resolveFfmpegPath(
   explicitPath?: string,
-  logger?: Logger
+  logger?: Pick<Logger, 'info'>
 ): string {
   // 1. Explicit path or ENV
   const candidate =

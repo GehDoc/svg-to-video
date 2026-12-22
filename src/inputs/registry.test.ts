@@ -10,6 +10,7 @@ import {
   SvgCLIStrategy,
   type CLIRendererStrategy,
 } from './index.js';
+import { stripUntrustedSvgScripts } from './SvgCLIStrategy.js';
 
 describe('CLIInputStrategyRegistry', () => {
   it('registers default SvgCLIStrategy and LottieCLIStrategy', () => {
@@ -215,6 +216,110 @@ describe('CLIInputStrategyRegistry', () => {
       'continue',
       'continue',
     ]);
+  });
+
+  it('LottieCLIStrategy.captureFrame decodes direct PNG data URLs and validates PNG headers', async () => {
+    const strategy = new LottieCLIStrategy('lottie-json');
+    const validPng = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+    const validPage = {
+      evaluate: async () =>
+        `data:image/png;base64,${validPng.toString('base64')}`,
+    };
+    const captured = await strategy.captureFrame(validPage as never);
+    assert.deepStrictEqual(captured, validPng);
+
+    await assert.rejects(
+      () =>
+        strategy.captureFrame({
+          evaluate: async () => 'data:image/jpeg;base64,AAAA',
+        } as never),
+      /invalid PNG data/i
+    );
+
+    await assert.rejects(
+      () =>
+        strategy.captureFrame({
+          evaluate: async () =>
+            `data:image/png;base64,${Buffer.from('not-a-png').toString('base64')}`,
+        } as never),
+      /corrupt PNG bytes/i
+    );
+  });
+
+  it('SvgCLIStrategy registers request listener before setRequestInterception, injects CSP, and neutralizes case/foreignObject/SMIL/URI script vectors when stripScripts is enabled', async () => {
+    const strategy = new SvgCLIStrategy();
+    const callOrder: string[] = [];
+    let loadedContent = '';
+    const requestDecisions: string[] = [];
+    const handlers: Record<string, (req: unknown) => void> = {};
+    const mockPage = {
+      on: (event: string, cb: (req: unknown) => void) => {
+        callOrder.push(`on:${event}`);
+        handlers[event] = cb;
+      },
+      setRequestInterception: async (enabled: boolean) => {
+        callOrder.push(`setRequestInterception:${enabled}`);
+      },
+      setContent: async (content: string) => {
+        callOrder.push('setContent');
+        loadedContent = content;
+      },
+      evaluate: async (...args: unknown[]) => {
+        if (args.length === 1) return true;
+        return undefined;
+      },
+      addStyleTag: async () => {},
+    };
+
+    await strategy.setupPage(
+      mockPage as never,
+      {
+        formatId: 'svg',
+        data: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" onload="while(true){}"><SCRIPT>while(true){}</SCRIPT><foreignObject><iframe xmlns="http://www.w3.org/1999/xhtml" srcdoc="&lt;script&gt;while(true){}&lt;/script&gt;"></iframe></foreignObject><set attributeName="href" to="javascript:alert(1)"/><a href="&#9;&#10; javascript:alert(1)"><rect width="5" height="5"/></a></svg>',
+      },
+      { width: 100, height: 100, transparent: true, stripScripts: true }
+    );
+
+    const onIdx = callOrder.indexOf('on:request');
+    const interceptIdx = callOrder.indexOf('setRequestInterception:true');
+    assert.ok(onIdx >= 0 && interceptIdx > onIdx);
+    assert.match(loadedContent, /http-equiv="Content-Security-Policy"/i);
+    assert.match(loadedContent, /script-src 'none'/i);
+    assert.doesNotMatch(loadedContent, /<script/i);
+    assert.doesNotMatch(loadedContent, /<foreignObject/i);
+    assert.doesNotMatch(loadedContent, /<iframe/i);
+    assert.doesNotMatch(loadedContent, /onload=/i);
+    assert.doesNotMatch(loadedContent, /javascript:/i);
+
+    handlers.request({
+      isInterceptResolutionHandled: () => false,
+      url: () => 'data:image/svg+xml;base64,PHN2Zy8+',
+      continue: async () => requestDecisions.push('continue'),
+      abort: async (reason: string) => requestDecisions.push(`abort:${reason}`),
+    });
+    assert.deepStrictEqual(requestDecisions, ['abort:blockedbyclient']);
+
+    await assert.rejects(
+      () => stripUntrustedSvgScripts('<not-svg><script/></not-svg>'),
+      /Invalid SVG document/i
+    );
+  });
+
+  it('LottieCLIStrategy.seekFrame skips requestAnimationFrame only when directCapture is enabled', async () => {
+    const strategy = new LottieCLIStrategy('lottie-json');
+    let evalDirectCapture: boolean | undefined;
+    const mockPage = {
+      evaluate: async (fn: (ms: number) => Promise<void>, timeMs: number) => {
+        const fnSrc = fn.toString();
+        assert.strictEqual(timeMs, 100);
+        assert.match(fnSrc, /if\s*\(!state\.directCapture\)/);
+        evalDirectCapture = fnSrc.includes('requestAnimationFrame');
+      },
+    };
+    await strategy.seekFrame(mockPage as never, 100);
+    assert.strictEqual(evalDirectCapture, true);
   });
 
   it('detectCliInputProvider detects by extension first and falls back safely for unknown extensions', () => {

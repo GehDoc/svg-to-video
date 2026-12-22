@@ -1165,6 +1165,70 @@ describe('CLI Functionality', { concurrency: 1 }, () => {
         assert.ok(fs.existsSync(path.join(gifOutDir, 'lottie-dot.gif')));
       });
 
+      test('should preserve Lottie direct canvas transparency, translucent bgColor compositing, and --keep-frames PNGs', async () => {
+        const lottieFixture = getFixturePath('lottie-dot.json');
+        const transDir = path.join(outputDir, 'lottie-direct-trans');
+        const translucentBgDir = path.join(
+          outputDir,
+          'lottie-direct-translucent'
+        );
+
+        const [transRes, bgRes] = await Promise.all([
+          runCli([
+            lottieFixture,
+            '4',
+            transDir,
+            '-d',
+            '0.5',
+            '--format',
+            'apng',
+            '--transparent',
+            '--keep-frames',
+            '--force',
+          ]),
+          runCli([
+            lottieFixture,
+            '4',
+            translucentBgDir,
+            '-d',
+            '0.5',
+            '--format',
+            'apng',
+            '--bg-color',
+            '#ff000080',
+            '--force',
+          ]),
+        ]);
+
+        assert.strictEqual(transRes.status, 0, transRes.stderr);
+        const transFile = path.join(transDir, 'lottie-dot.apng');
+        assert.ok(fs.existsSync(transFile));
+        assert.strictEqual(hasAlphaStream(transFile), true);
+        const keptPngs = fs
+          .readdirSync(transDir)
+          .filter((f) => /^\d+\.png$/.test(f));
+        assert.strictEqual(keptPngs.length, 2);
+        const transCorner = getPixelRGBA(path.join(transDir, '1.png'), 5, 5);
+        assert.strictEqual(transCorner.a, 0);
+
+        assert.strictEqual(bgRes.status, 0, bgRes.stderr);
+        const bgFile = path.join(translucentBgDir, 'lottie-dot.apng');
+        assert.ok(fs.existsSync(bgFile));
+        const bgFrame = path.join(translucentBgDir, 'corner.png');
+        extractFrame(bgFile, bgFrame, 0);
+        const bgCorner = getPixelRGBA(bgFrame, 5, 5);
+        // Translucent #ff000080 over #ffffff composites to ~rgb(255, 127, 127)
+        assert.ok(
+          bgCorner.r > 245 &&
+            bgCorner.g > 110 &&
+            bgCorner.g < 145 &&
+            bgCorner.b > 110 &&
+            bgCorner.b < 145 &&
+            bgCorner.a === 255,
+          `Expected #ff000080 over #ffffff composite at corner, got rgba(${bgCorner.r},${bgCorner.g},${bgCorner.b},${bgCorner.a})`
+        );
+      });
+
       test('should render transparent MOV with ProRes 4444 alpha and opaque MOV with libx264 yuv420p', async () => {
         const { inputFile } = getIsolatedPaths(
           'mov-base',

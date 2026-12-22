@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import type { Page } from 'puppeteer';
+import { isValidHexColor } from '#shared/cssUtils.js';
 import { assertCanvasDimensions } from '#shared/dimensionUtils.js';
 import {
   parseAndValidateLottie,
@@ -11,6 +12,8 @@ import {
 import type { CLIRendererStrategy, CLISetupOptions } from './types.js';
 
 const require = createRequire(import.meta.url);
+const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
 
 function resolveLottiePlayerPath(): string {
   return require.resolve('lottie-web/build/player/lottie_light_canvas.min.js');
@@ -22,8 +25,16 @@ interface PageLottieState {
     isLoaded?: boolean;
     addEventListener?: (event: string, cb: (arg?: unknown) => void) => void;
   };
+  canvas: HTMLCanvasElement;
+  compositeCanvas: HTMLCanvasElement | null;
+  compositeCtx: CanvasRenderingContext2D | null;
   fr: number;
   totalFrames: number;
+  width: number;
+  height: number;
+  transparent: boolean;
+  bgColor?: string;
+  directCapture: boolean;
   lastError?: string | null;
 }
 
@@ -41,6 +52,11 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
       'CLI Lottie viewport',
       { requireInteger: true }
     );
+    if (options.bgColor !== undefined && !isValidHexColor(options.bgColor)) {
+      throw new Error(
+        `Invalid background color "${options.bgColor}" for Lottie strategy.`
+      );
+    }
 
     const rawJson = resolveLottieJsonData(source);
     let animationData: { fr: number; ip: number; op: number };
@@ -106,6 +122,7 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
         height: number;
         transparent: boolean;
         bgColor?: string;
+        directCapture: boolean;
       }) => {
         const bgValue = params.transparent
           ? 'transparent'
@@ -175,8 +192,16 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
         );
         const state: PageLottieState = {
           anim,
+          canvas,
+          compositeCanvas: null,
+          compositeCtx: null,
           fr: params.animationData.fr,
           totalFrames,
+          width: params.width,
+          height: params.height,
+          transparent: params.transparent,
+          bgColor: params.bgColor,
+          directCapture: params.directCapture,
           lastError: null,
         };
         for (const eventName of ['error', 'data_failed']) {
@@ -218,9 +243,11 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
         if (state.lastError) {
           throw new Error(state.lastError);
         }
-        await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => resolve())
-        );
+        if (!params.directCapture) {
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => resolve())
+          );
+        }
       },
       {
         animationData,
@@ -228,6 +255,7 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
         height: options.height,
         transparent: options.transparent,
         bgColor: options.bgColor,
+        directCapture: Boolean(options.directCapture),
       }
     );
   }
@@ -255,9 +283,75 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
       if (state.lastError) {
         throw new Error(state.lastError);
       }
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => resolve())
-      );
+      if (!state.directCapture) {
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve())
+        );
+      }
     }, timeMs);
+  }
+
+  async captureFrame(page: Page): Promise<Buffer> {
+    const dataUrl = await page.evaluate(() => {
+      const win = window as unknown as {
+        __lottiePlayerState?: PageLottieState;
+      };
+      const state = win.__lottiePlayerState;
+      if (!state) {
+        throw new Error('Lottie player state is not initialized.');
+      }
+      if (state.transparent) {
+        return state.canvas.toDataURL('image/png');
+      }
+
+      if (!state.compositeCanvas || !state.compositeCtx) {
+        const comp = document.createElement('canvas');
+        comp.width = state.width;
+        comp.height = state.height;
+        const ctx = comp.getContext('2d', { alpha: false });
+        if (!ctx) {
+          throw new Error(
+            'Could not initialize composite canvas context for Lottie.'
+          );
+        }
+        state.compositeCanvas = comp;
+        state.compositeCtx = ctx;
+      }
+
+      const ctx = state.compositeCtx;
+      // Match Chromium page.screenshot({ omitBackground: false }) compositing:
+      // opaque white base viewport, optional bgColor (supporting translucent hex), then Lottie canvas.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, state.width, state.height);
+      if (state.bgColor) {
+        ctx.fillStyle = state.bgColor;
+        ctx.fillRect(0, 0, state.width, state.height);
+      }
+      ctx.drawImage(state.canvas, 0, 0, state.width, state.height);
+      return state.compositeCanvas.toDataURL('image/png');
+    });
+
+    if (
+      typeof dataUrl !== 'string' ||
+      !dataUrl.startsWith(PNG_DATA_URL_PREFIX)
+    ) {
+      throw new Error(
+        'Lottie direct canvas capture returned invalid PNG data.'
+      );
+    }
+
+    const buffer = Buffer.from(
+      dataUrl.slice(PNG_DATA_URL_PREFIX.length),
+      'base64'
+    );
+    if (
+      buffer.byteLength < PNG_SIGNATURE.length ||
+      PNG_SIGNATURE.some((byte, idx) => buffer[idx] !== byte)
+    ) {
+      throw new Error(
+        'Lottie direct canvas capture produced corrupt PNG bytes.'
+      );
+    }
+    return buffer;
   }
 }

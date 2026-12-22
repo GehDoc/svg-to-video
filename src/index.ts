@@ -1,53 +1,14 @@
 #!/usr/bin/env node
-import fs from 'fs';
-import child_process from 'child_process';
-import { Writable } from 'stream';
-import type {
-  Page,
-  Browser,
-  LaunchOptions,
-  ScreenshotOptions,
-} from 'puppeteer';
 import { Command } from 'commander';
-import path from 'path';
 import { DEFAULT_MATTE_COLOR } from '#shared/canvasCompositing.js';
-import {
-  DEFAULT_FALLBACK_DIMENSIONS,
-  formatRequiresEvenDimensions,
-  resolveCliOutputDimensions,
-} from '#shared/dimensionUtils.js';
-import {
-  MAX_DIMENSION_PIXELS,
-  MAX_DURATION_SECONDS,
-  MAX_OUTPUT_PIXELS,
-  validateOptions,
-  validateTotalFrames,
-} from './utils/validateOptions.js';
-import { resolveDomParserForProvider } from './utils/domParser.js';
-import { resolveFfmpegPath } from './utils/ffmpegResolver.js';
-import {
-  inputFormatRegistry,
-  type InputData,
-  type InputProbeResult,
-  type InputSource,
-} from '#shared/inputFormats/index.js';
-import {
-  cliInputStrategyRegistry,
-  detectCliInputProvider,
-  type CLIRendererStrategy,
-} from './inputs/index.js';
 import { formatRegistry } from './formats/registry.js';
-import { CLIFormatContext, CLIFormatGenerator } from './formats/types.js';
 import { pkg } from './utils/packageInfo.js';
 import { Logger } from './utils/logger.js';
-import { trackEvent, flushAnalytics } from './utils/analytics.js';
-import { ConversionTracker } from '#shared/rendererTracking.js';
-
-const MAX_CLI_INPUT_BYTES = 64 * 1024 * 1024;
-const MAX_FFMPEG_STDERR_CHARS = 65_536;
-
-type FrameFileExtension = 'png';
-const frameFileExtension: FrameFileExtension = 'png';
+import { flushAnalytics } from './utils/analytics.js';
+import {
+  ConversionExecutionError,
+  renderAnimation,
+} from './core/renderPipeline.js';
 
 interface RunOptions {
   duration?: number;
@@ -69,20 +30,6 @@ interface RunOptions {
   quality?: number;
   loop?: number | boolean;
   noLoop?: boolean;
-}
-
-function writeFrameToStdin(stdin: Writable, buffer: Buffer): Promise<void> {
-  return new Promise((resolve, reject) => {
-    // The write() callback is always invoked once the data is accepted,
-    // regardless of backpressure — it is the only place we resolve/reject.
-    // The boolean return value of write() is only a flow-control hint and
-    // must not be used to gate resolution (doing so causes the promise to
-    // hang when canWrite is false but the callback fires before drain).
-    stdin.write(buffer, (err) => {
-      if (err) reject(err);
-      else resolve();
-    });
-  });
 }
 
 async function main(): Promise<void> {
@@ -199,9 +146,6 @@ Resources:
   await program.parseAsync(process.argv);
 }
 
-/**
- * main function to run the conversion process
- */
 async function run(
   inputPath: string,
   fps: number,
@@ -214,186 +158,23 @@ async function run(
     homepage: pkg.homepage,
   });
 
-  // Resolve format generator and output file extension via format registry
-  const { generator, format, extension } =
-    formatRegistry.resolveFormatAndExtension(options.format);
-
-  try {
-    validateOptions({ ...options, fps });
-  } catch (error) {
-    await logger.fatal(error instanceof Error ? error.message : String(error));
-    return;
-  }
-
-  if (!fs.existsSync(inputPath)) {
-    await logger.fatal(`Input file "${inputPath}" does not exist.`);
-    return;
-  }
-
-  const inputStats = fs.statSync(inputPath);
-  if (!inputStats.isFile()) {
-    await logger.fatal(`Input path "${inputPath}" is not a file.`);
-    return;
-  }
-  if (inputStats.size > MAX_CLI_INPUT_BYTES) {
-    await logger.fatal(
-      `Input file "${inputPath}" (${inputStats.size} bytes) exceeds maximum supported size (${MAX_CLI_INPUT_BYTES} bytes).`
-    );
-    return;
-  }
-
-  const rawBuffer = fs.readFileSync(inputPath);
-  const provider = detectCliInputProvider(inputPath, rawBuffer);
-  if (!provider) {
-    await logger.fatal(
-      `Unsupported input format for "${inputPath}". Supported extensions: ${inputFormatRegistry.getSupportedExtensions().join(', ')}.`
-    );
-    return;
-  }
-
-  const inputBasename = provider.getBaseName(inputPath);
-  const ext = extension.startsWith('.') ? extension : `.${extension}`;
-  const outputFileName = `${inputBasename}${ext}`;
-  const outputFullPath = path.join(outDir, outputFileName);
-
-  if (fs.existsSync(outputFullPath) && !options.force) {
-    await logger.fatal(
-      `Output file "${outputFullPath}" already exists. Use the --force (-f) flag to overwrite it.`
-    );
-    return;
-  }
-
-  const strategy = cliInputStrategyRegistry.get(provider.capability.id);
-  if (!strategy) {
-    await logger.fatal(
-      `No CLI renderer strategy registered for input format "${provider.capability.id}".`
-    );
-    return;
-  }
-
-  const inputData: InputData = provider.capability.isBinary
-    ? new Uint8Array(
-        rawBuffer.buffer,
-        rawBuffer.byteOffset,
-        rawBuffer.byteLength
-      )
-    : rawBuffer.toString('utf-8');
-
-  const domParser = await resolveDomParserForProvider(provider);
-  const validation = provider.validate(inputData, {
-    ...(domParser ? { domParser } : {}),
-  });
-  if (!validation.valid) {
-    await logger.fatal(validation.reason || 'Invalid input file.');
-    return;
-  }
-  for (const warning of validation.warnings ?? []) {
-    logger.warn(`⚠️ ${warning}`);
-  }
-
-  const probeResult = provider.probe(inputData, {
-    ...(domParser ? { domParser } : {}),
-  });
-  const source: InputSource = {
-    formatId: provider.capability.id,
-    data: inputData,
-    fileName: inputPath,
-  };
-
-  let duration = options.duration;
-  if (duration === undefined) {
-    logger.info('🔍 Duration not provided, attempting to auto-detect...');
-
-    duration =
-      probeResult.duration !== undefined && probeResult.duration > 0
-        ? probeResult.duration
-        : undefined;
-    if (duration === undefined) {
-      await logger.fatal(
-        'Could not detect duration. Please provide a duration using -d or --duration.'
-      );
-      return;
-    }
-    logger.info(`✅ Auto-detected duration: ${duration}s`);
-  }
-
-  trackEvent('file-load', {
-    inputFormat: provider.capability.id,
-    detectedDuration: probeResult.duration ?? 0,
-    hasAnimation: probeResult.hasAnimation,
-    aspectRatio: probeResult.aspectRatio,
-    isDimensionsDetected: probeResult.isDimensionsDetected,
-    width:
-      probeResult.width > 0
-        ? probeResult.width
-        : DEFAULT_FALLBACK_DIMENSIONS.width,
-    height:
-      probeResult.height > 0
-        ? probeResult.height
-        : DEFAULT_FALLBACK_DIMENSIONS.height,
-  });
-
-  const puppeteerArgs = (process.env.PUPPETEER_ARGS || '')
-    .split(' ')
-    .filter((arg) => arg.trim().length > 0);
-
-  if (!Number.isFinite(duration) || duration > MAX_DURATION_SECONDS) {
-    await logger.fatal(
-      `Duration (${duration}s) exceeds maximum supported limit (${MAX_DURATION_SECONDS}s).`
-    );
-    return;
-  }
-
-  let totalFrames: number;
-  try {
-    ({ totalFrames } = validateTotalFrames(fps, duration, options.hold));
-  } catch (error) {
-    await logger.fatal(error instanceof Error ? error.message : String(error));
-    return;
-  }
-  const padWidth = Math.floor(Math.log10(totalFrames)) + 1;
-
-  logger.info('🚀 Starting conversion:');
-  logger.info(`  Source:     ${inputPath}`);
-  logger.info(`  Target:     ${path.join(outDir, outputFileName)}`);
-
-  logger.info(
-    `  Settings:   ${duration}s @ ${fps}fps (Format: ${format}, Input: ${provider.capability.label}, Hold: ${options.hold}s, Resolution: ${options.resolution}, Scale: ${options.scale}x, Transparent: ${options.transparent}, BGColor: ${options.bgColor || 'default'}${options.bitrate ? `, Bitrate: ${options.bitrate}` : ''}${options.crf !== undefined ? `, CRF: ${options.crf}` : ''}${options.quality !== undefined ? `, Quality: ${options.quality}` : ''}${options.noLoop || options.loop === false ? ', Loop: disabled' : options.loop !== undefined ? `, Loop: ${options.loop}` : ''})`
-  );
-  if (puppeteerArgs.length > 0) {
-    logger.info(`  Puppeteer:  ${puppeteerArgs.join(' ')}`);
-  }
-  logger.info(`  Frames:     ${totalFrames} total`);
-  logger.info('---');
-
-  const tracker = new ConversionTracker(
-    {
-      format,
-      inputFormat: provider.capability.id,
-      isTransparent: options.transparent,
-      captureMethod: 'puppeteer',
-      fps,
-      videoDurationSec: duration,
-      resolutionPreset: options.resolution,
-      scale: options.scale,
-    },
-    trackEvent
-  );
-
-  let activeBrowser: Browser | null = null;
-  let activeFfmpeg: child_process.ChildProcess | null = null;
-
+  const controller = new AbortController();
   let isCancelled = false;
+  let renderPromise: Promise<unknown> | null = null;
+
   const handleSignal = async (signal: string) => {
     if (isCancelled) return;
     isCancelled = true;
     logger.info(`\n⚠️ Received ${signal}. Cancelling conversion...`);
-    tracker.cancel();
-    if (activeFfmpeg && !activeFfmpeg.killed) {
-      activeFfmpeg.kill('SIGKILL');
-    }
-    if (activeBrowser) {
-      await activeBrowser.close().catch(() => {});
+    controller.abort(new Error(`Conversion cancelled by ${signal}.`));
+    if (renderPromise) {
+      await Promise.race([
+        renderPromise.catch(() => {}),
+        new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 5000);
+          timer.unref();
+        }),
+      ]);
     }
     await flushAnalytics();
     process.exit(130);
@@ -406,399 +187,56 @@ async function run(
   process.once('SIGTERM', sigtermListener);
 
   try {
-    tracker.setStage('validation');
-    const { width, height } = calculateDimensions(
-      options.resolution,
-      probeResult,
-      options.scale,
-      format,
-      options.transparent,
-      logger
-    );
-
-    if (
-      !Number.isFinite(width) ||
-      !Number.isFinite(height) ||
-      width < 1 ||
-      height < 1 ||
-      width > MAX_DIMENSION_PIXELS ||
-      height > MAX_DIMENSION_PIXELS ||
-      width * height > MAX_OUTPUT_PIXELS
-    ) {
-      throw new Error(
-        `Resolved viewport dimensions ${width}x${height} exceed safe limits (${MAX_DIMENSION_PIXELS}px max side, ${MAX_OUTPUT_PIXELS} max pixels).`
-      );
-    }
-
-    tracker.updateDimensions({
-      width,
-      height,
-      isDimensionsDetected: probeResult.isDimensionsDetected,
-    });
-    logger.info(`  Viewport:   ${width}x${height}`);
-
-    tracker.start();
-
-    fs.mkdirSync(outDir, { recursive: true });
-
-    const ffmpegPath = resolveFfmpegPath(options.ffmpegPath, logger);
-
-    await renderAndEncodeFrames({
-      source,
-      strategy,
-      width,
-      height,
+    const activeRender = renderAnimation({
+      inputPath,
       fps,
-      totalFrames,
-      padWidth,
       outDir,
-      outputFileName,
-      ffmpegPath,
-      puppeteerArgs,
-      transparent: options.transparent,
-      bgColor: options.bgColor,
+      duration: options.duration,
       keepFrames: options.keepFrames,
       hold: options.hold,
+      force: options.force,
+      resolution: options.resolution,
+      scale: options.scale,
+      transparent: options.transparent,
+      bgColor: options.bgColor,
       metadata: options.metadata,
+      format: options.format,
+      ffmpegPath: options.ffmpegPath,
       bitrate: options.bitrate,
       crf: options.crf,
       quality: options.quality,
       loop: options.loop,
       noLoop: options.noLoop,
-      generator,
-      sourceLabel: provider.capability.label,
-      logger,
-      tracker,
-      onBrowserCreated: (b) => {
-        activeBrowser = b;
-      },
-      onFfmpegCreated: (f) => {
-        activeFfmpeg = f;
-      },
+      interfaceType: 'cli',
+      reporter: logger,
+      signal: controller.signal,
     });
+    renderPromise = activeRender;
+    const result = await activeRender;
 
-    tracker.success(totalFrames);
     await flushAnalytics();
-
-    logger.done(outputFullPath, {
-      duration,
-      fps,
-      format,
-      totalFrames,
-      resolution: options.resolution,
-      transparent: options.transparent,
+    logger.done(result.outputFile, {
+      duration: result.duration,
+      fps: result.fps,
+      format: result.format,
+      totalFrames: result.totalFrames,
+      resolution: result.resolution,
+      transparent: result.transparent,
     });
   } catch (error) {
     if (!isCancelled) {
-      const errorMsg = error instanceof Error ? error.message : String(error);
-      const telemetryError = errorMsg.startsWith('FFmpeg execution failed')
-        ? errorMsg.split(':')[0]
-        : errorMsg;
-      tracker.failed(telemetryError);
       await flushAnalytics();
-      await logger.fatal('Conversion failed', errorMsg);
+      if (error instanceof ConversionExecutionError) {
+        await logger.fatal('Conversion failed', error.message);
+      } else {
+        const errorMsg = error instanceof Error ? error.message : String(error);
+        await logger.fatal(errorMsg);
+      }
     }
   } finally {
     process.removeListener('SIGINT', sigintListener);
     process.removeListener('SIGTERM', sigtermListener);
   }
-}
-
-/**
- * Resolves output viewport dimensions based on preset, probed dimensions, scale, and codec even-dimension requirements.
- */
-function calculateDimensions(
-  resolutionPreset: string,
-  probeResult: Pick<
-    InputProbeResult,
-    'width' | 'height' | 'isDimensionsDetected'
-  >,
-  scaleFactor: number,
-  format: string,
-  transparent: boolean,
-  logger: Logger
-): { width: number; height: number } {
-  if (resolutionPreset === 'original' && !probeResult.isDimensionsDetected) {
-    logger.warn(
-      `⚠️ Warning: Could not detect input dimensions. Defaulting to ${DEFAULT_FALLBACK_DIMENSIONS.width}x${DEFAULT_FALLBACK_DIMENSIONS.height}.`
-    );
-  }
-
-  const requireEven = formatRequiresEvenDimensions(format, transparent);
-  const { width, height, adjustedForCodec } = resolveCliOutputDimensions({
-    resolutionPreset,
-    origWidth: probeResult.width,
-    origHeight: probeResult.height,
-    scaleFactor,
-    requireEven,
-  });
-
-  if (adjustedForCodec) {
-    logger.info(
-      `ℹ️ Adjusted output dimensions to ${width}x${height} for ${format} yuv420p compatibility.`
-    );
-  }
-
-  return { width, height };
-}
-
-/**
- * Launches Puppeteer browser with support for explicit executable path and system Chrome fallback.
- */
-async function launchBrowser(
-  puppeteerArgs: string[],
-  logger: Logger
-): Promise<Browser> {
-  const { default: puppeteer } = await import('puppeteer');
-  const launchOptions: LaunchOptions = {
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', ...puppeteerArgs],
-  };
-
-  if (process.env.PUPPETEER_EXECUTABLE_PATH) {
-    launchOptions.executablePath = process.env.PUPPETEER_EXECUTABLE_PATH;
-  }
-
-  try {
-    return await puppeteer.launch(launchOptions);
-  } catch (initialError) {
-    if (launchOptions.executablePath) {
-      throw initialError;
-    }
-    logger.info('🔍 Bundled Chrome not found, attempting system Chrome...');
-    try {
-      return await puppeteer.launch({ ...launchOptions, channel: 'chrome' });
-    } catch {
-      throw initialError;
-    }
-  }
-}
-
-/**
- * Render frames with Puppeteer and stream PNG buffers into FFmpeg stdin.
- */
-async function renderAndEncodeFrames(params: {
-  source: InputSource;
-  strategy: CLIRendererStrategy;
-  width: number;
-  height: number;
-  fps: number;
-  totalFrames: number;
-  padWidth: number;
-  outDir: string;
-  outputFileName: string;
-  ffmpegPath: string;
-  puppeteerArgs: string[];
-  transparent: boolean;
-  bgColor?: string;
-  keepFrames: boolean;
-  hold: number;
-  metadata?: string[];
-  bitrate?: string;
-  crf?: number;
-  quality?: number;
-  loop?: number | boolean;
-  noLoop?: boolean;
-  generator: CLIFormatGenerator;
-  sourceLabel: string;
-  logger: Logger;
-  tracker: ConversionTracker;
-  onBrowserCreated: (browser: Browser) => void;
-  onFfmpegCreated: (ffmpeg: child_process.ChildProcess) => void;
-}): Promise<void> {
-  const { width, height } = params;
-
-  const formatOptions: CLIFormatContext = {
-    outputFileName: params.outputFileName,
-    fps: params.fps,
-    padWidth: params.padWidth,
-    hold: params.hold || 0,
-    outDir: params.outDir,
-    transparent: !!params.transparent,
-    bgColor: params.bgColor,
-    metadata: params.metadata,
-    inputPattern: 'pipe:0',
-    pkgVersion: pkg.version,
-    bitrate: params.bitrate,
-    crf: params.crf,
-    quality: params.quality,
-    loop: params.loop,
-    noLoop: params.noLoop,
-    sourceLabel: params.sourceLabel,
-    width,
-    height,
-    totalFrames: params.totalFrames,
-  };
-
-  for (const warning of params.generator.getWarnings?.(formatOptions) ?? []) {
-    params.logger.warn(`⚠️ ${warning}`);
-  }
-
-  let browser: Browser | null = null;
-  let activeFfmpegProcess: child_process.ChildProcess | null = null;
-  let ffmpegExitPromise: Promise<{
-    code: number | null;
-    signal: NodeJS.Signals | null;
-  }> | null = null;
-  let hasFailed = false;
-
-  try {
-    params.logger.info('🚀 Preparing Puppeteer browser...');
-    params.tracker.setStage('renderer-load');
-    browser = await launchBrowser(params.puppeteerArgs, params.logger);
-    params.onBrowserCreated(browser);
-
-    const page: Page = await browser.newPage();
-    await page.setViewport({ width, height });
-
-    await params.strategy.setupPage(page, params.source, {
-      width,
-      height,
-      transparent: params.transparent,
-      bgColor: params.bgColor,
-    });
-
-    params.tracker.setStage('encoder-init');
-    const args = params.generator.buildFfmpegArgs(formatOptions);
-
-    params.logger.info('📦 Encoding output with FFmpeg...');
-    const ffmpegProcess = child_process.spawn(params.ffmpegPath, args, {
-      stdio: ['pipe', 'ignore', 'pipe'],
-    });
-    activeFfmpegProcess = ffmpegProcess;
-    params.onFfmpegCreated(ffmpegProcess);
-
-    // Prevent unhandled EPIPE exception if FFmpeg exits before or during writes
-    ffmpegProcess.stdin.on('error', (err: NodeJS.ErrnoException) => {
-      if (err.code !== 'EPIPE' && err.code !== 'ERR_STREAM_DESTROYED') {
-        params.logger.error('FFmpeg stdin error:', err);
-      }
-    });
-
-    let ffmpegStderr = '';
-    ffmpegProcess.stderr.on('data', (chunk) => {
-      ffmpegStderr += chunk.toString();
-      if (ffmpegStderr.length > MAX_FFMPEG_STDERR_CHARS) {
-        ffmpegStderr = ffmpegStderr.slice(-MAX_FFMPEG_STDERR_CHARS);
-      }
-    });
-
-    // Track the FFmpeg exit promise separately so we can always await it in the
-    // finally block — preventing dangling rejected promises if the frame loop
-    // throws before we reach the explicit await below.
-    ffmpegExitPromise = new Promise<{
-      code: number | null;
-      signal: NodeJS.Signals | null;
-    }>((resolve, reject) => {
-      ffmpegProcess.on('error', (err) => reject(err));
-      ffmpegProcess.on('close', (code, signal) => resolve({ code, signal }));
-    });
-    ffmpegExitPromise.catch(() => {});
-
-    const screenshotOptions: ScreenshotOptions = {
-      omitBackground: params.transparent,
-      optimizeForSpeed: true,
-    };
-
-    const progressInterval = Math.max(1, Math.floor(params.totalFrames * 0.05));
-
-    params.logger.info('📸 Rendering frames with Puppeteer...');
-    for (let frame = 1; frame <= params.totalFrames; ++frame) {
-      if (
-        frame === 1 ||
-        frame === params.totalFrames ||
-        frame % progressInterval === 0
-      ) {
-        params.logger.writeProgress(
-          `\r📸 Rendering frame ${frame}/${params.totalFrames}`
-        );
-      }
-      const timeMs = ((frame - 1) / params.fps) * 1000;
-      params.tracker.setStage('seek', frame);
-      await params.strategy.seekFrame(page, timeMs);
-
-      params.tracker.setStage('capture', frame);
-      const frameBuffer = (await page.screenshot(screenshotOptions)) as Buffer;
-
-      if (params.keepFrames) {
-        const filename = path.join(
-          params.outDir,
-          getFrameFilename(frame, params.padWidth)
-        );
-        fs.writeFileSync(filename, frameBuffer);
-      }
-
-      try {
-        params.tracker.setStage('ffmpeg', frame);
-        await writeFrameToStdin(ffmpegProcess.stdin, frameBuffer);
-      } catch (writeError) {
-        // If writing to stdin failed (e.g. EPIPE), await FFmpeg to capture its real exit code and stderr
-        const { code } = await ffmpegExitPromise;
-        if (code !== 0 && code !== null) {
-          throw new Error(
-            `FFmpeg execution failed (exit code ${code}): ${ffmpegStderr.trim()}`,
-            { cause: writeError }
-          );
-        }
-        throw writeError;
-      }
-    }
-    params.logger.info('');
-
-    params.tracker.setStage('finalize');
-    ffmpegProcess.stdin.end();
-
-    const { code } = await ffmpegExitPromise;
-    if (code !== 0) {
-      throw new Error(
-        `FFmpeg execution failed (exit code ${code}): ${ffmpegStderr.trim()}`
-      );
-    }
-
-    const outputFullPath = path.join(params.outDir, params.outputFileName);
-    if (params.generator.postProcess) {
-      params.generator.postProcess(outputFullPath, formatOptions);
-    }
-  } catch (error) {
-    hasFailed = true;
-    // On conversion failure, terminate FFmpeg immediately rather than letting it produce a corrupt/partial file
-    if (activeFfmpegProcess && !activeFfmpegProcess.killed) {
-      activeFfmpegProcess.kill('SIGKILL');
-    }
-    throw error;
-  } finally {
-    // End stdin cleanly only if not already failed or destroyed
-    if (
-      activeFfmpegProcess?.stdin &&
-      !hasFailed &&
-      !activeFfmpegProcess.stdin.destroyed &&
-      !activeFfmpegProcess.stdin.writableEnded
-    ) {
-      params.tracker.setStage('finalize');
-      activeFfmpegProcess.stdin.end();
-    }
-    await ffmpegExitPromise?.catch(() => {});
-    if (hasFailed) {
-      // Unlink partial output only after FFmpeg has exited so open file handles are closed cross-platform
-      const outputFullPath = path.join(params.outDir, params.outputFileName);
-      if (fs.existsSync(outputFullPath)) {
-        try {
-          fs.unlinkSync(outputFullPath);
-        } catch {
-          // ignore unlink error during error handling
-        }
-      }
-    }
-    await browser?.close().catch(() => {});
-  }
-}
-
-/**
- * Generates a padded filename for a given frame number.
- */
-function getFrameFilename(frame: number, padWidth: number): string {
-  const prefix = ('' + frame).padStart(padWidth, '0');
-  return `${prefix}.${frameFileExtension}`;
 }
 
 main().catch(async (err) => {
