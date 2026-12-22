@@ -8,6 +8,7 @@ import { registerFormats } from './discoverFormats';
 import { formatRegistry } from './encoders/Registry';
 import {
   formatAlphaUnsupportedError,
+  resolveVideoQuality,
   type EncoderOptions,
   type VideoEncoder,
 } from './encoders/types';
@@ -77,6 +78,7 @@ export class WorkerEncodingSession implements EncodingSession {
     if (this.disposed) {
       throw new Error('Encoding session has been disposed');
     }
+    const quality = resolveVideoQuality(options.quality);
 
     const worker = this.workerFactory();
     this.worker = worker;
@@ -135,7 +137,7 @@ export class WorkerEncodingSession implements EncodingSession {
 
     try {
       const res = await this.sendRequest(
-        (id) => ({ id, type: 'INIT', options }),
+        (id) => ({ id, type: 'INIT', options: { ...options, quality } }),
         'INIT_OK'
       );
       this._needsColorKeying = res.needsColorKeying;
@@ -336,6 +338,7 @@ export class MainThreadEncodingSession implements EncodingSession {
     assertCanvasDimensions(options.width, options.height, 'Encoding canvas', {
       requireInteger: true,
     });
+    const quality = resolveVideoQuality(options.quality);
 
     registerFormats();
     const format = formatRegistry.getFormat(options.format);
@@ -368,7 +371,7 @@ export class MainThreadEncodingSession implements EncodingSession {
     this.ctx = ctx;
 
     try {
-      await encoder.init(options, canvas);
+      await encoder.init({ ...options, quality }, canvas);
     } catch (err) {
       this.cleanup(true);
       throw err;

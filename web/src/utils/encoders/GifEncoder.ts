@@ -6,6 +6,8 @@ import {
   BaseFormat,
   EncoderCanvas,
   EncoderCanvasContext,
+  resolveVideoQuality,
+  type VideoQualityPreset,
 } from './types';
 import { injectGifMetadata as sharedInjectGifMetadata } from '@shared/gifMetadataInjector';
 import pkg from '../../../../package.json';
@@ -96,6 +98,12 @@ export function applyBayerPalette(
 
 export const MAX_GIF_BUFFER_BYTES = 256 * 1024 * 1024;
 export const MAX_GIF_FRAME_CENTISECONDS = 65535;
+const GIF_MAX_COLORS_MAP: Record<VideoQualityPreset, number> = {
+  low: 64,
+  medium: 128,
+  high: 256,
+  'very-high': 256,
+};
 
 export class GifEncoder implements VideoEncoder {
   private options: EncoderOptions | null = null;
@@ -107,6 +115,7 @@ export class GifEncoder implements VideoEncoder {
   private emittedCentiseconds = 0;
 
   async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
+    resolveVideoQuality(options.quality);
     assertCanvasDimensions(options.width, options.height, 'GIF canvas', {
       requireInteger: true,
     });
@@ -135,7 +144,8 @@ export class GifEncoder implements VideoEncoder {
       throw new Error(`Invalid GIF frame duration: ${durationMs}`);
     }
 
-    const { width, height, isTransparent, loop } = this.options;
+    const { width, height, isTransparent, loop, quality } = this.options;
+    const maxColors = GIF_MAX_COLORS_MAP[resolveVideoQuality(quality)];
     const imageData = this.ctx.getImageData(0, 0, width, height);
     const data = imageData.data;
     const pixelCount = width * height;
@@ -177,7 +187,7 @@ export class GifEncoder implements VideoEncoder {
           }
         }
 
-        const opaquePalette = quantize(opaquePixels, 255, {
+        const opaquePalette = quantize(opaquePixels, Math.min(maxColors, 255), {
           format: 'rgb565',
         });
         palette = [[0, 0, 0, 0], ...opaquePalette];
@@ -191,7 +201,7 @@ export class GifEncoder implements VideoEncoder {
         data.byteOffset === 0 && data.byteLength === data.buffer.byteLength
           ? data
           : data.slice();
-      palette = quantize(exactRgba, 256, { format: 'rgb565' });
+      palette = quantize(exactRgba, maxColors, { format: 'rgb565' });
       index = applyBayerPalette(
         data,
         width,

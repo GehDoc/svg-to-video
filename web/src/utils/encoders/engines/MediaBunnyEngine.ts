@@ -1,5 +1,11 @@
 import * as Mediabunny from 'mediabunny';
-import type { VideoEncoder, EncoderOptions, EncoderCanvas } from '../types';
+import {
+  resolveVideoQuality,
+  type VideoEncoder,
+  type EncoderOptions,
+  type EncoderCanvas,
+  type VideoQualityPreset,
+} from '../types';
 import { mergeMetadataComments } from '@shared/metadata';
 import type { VideoMetadata } from '@shared/metadata';
 import pkg from '../../../../../package.json';
@@ -13,6 +19,13 @@ export interface MediaBunnyEngineConfig {
   /** Container codecs safe for alpha muxing; defaults to all container codecs when omitted. */
   readonly alphaCodecs?: readonly MediaBunnyCodec[];
 }
+
+const DEFAULT_SRGB_BT709_COLOR_SPACE: VideoColorSpaceInit = {
+  primaries: 'bt709',
+  transfer: 'iec61966-2-1',
+  matrix: 'bt709',
+  fullRange: true,
+};
 
 const CONTAINER_OUTPUT_FACTORIES: Record<
   MediaBunnyContainer,
@@ -37,13 +50,94 @@ function selectCandidateCodecs(
   return supported.filter((codec) => allowed.has(codec));
 }
 
+/**
+ * Fills only missing/null colorimetry fields on WebCodecs decoder metadata so
+ * container muxers write explicit colorimetry without overwriting populated
+ * encoder values (e.g., if a browser/hardware encoder selected BT.601).
+ */
+export function pinMissingDecoderColorSpace(
+  meta: EncodedVideoChunkMetadata | undefined
+): void {
+  if (!meta?.decoderConfig) return;
+  const existing = meta.decoderConfig.colorSpace;
+  if (
+    existing &&
+    existing.primaries != null &&
+    existing.transfer != null &&
+    existing.matrix != null &&
+    existing.fullRange != null
+  ) {
+    return;
+  }
+
+  const completed: VideoColorSpaceInit = {
+    primaries: existing?.primaries ?? DEFAULT_SRGB_BT709_COLOR_SPACE.primaries,
+    transfer: existing?.transfer ?? DEFAULT_SRGB_BT709_COLOR_SPACE.transfer,
+    matrix: existing?.matrix ?? DEFAULT_SRGB_BT709_COLOR_SPACE.matrix,
+    fullRange: existing?.fullRange ?? DEFAULT_SRGB_BT709_COLOR_SPACE.fullRange,
+  };
+
+  try {
+    meta.decoderConfig.colorSpace = completed;
+  } catch {
+    // Some WebCodecs implementations freeze decoderConfig; clone defensively if possible.
+    try {
+      meta.decoderConfig = {
+        ...meta.decoderConfig,
+        colorSpace: completed,
+      };
+    } catch {
+      // Ignore if meta itself is non-writable
+    }
+  }
+}
+
+async function probeCodecSupport(
+  codec: Mediabunny.VideoCodec,
+  resolution: { width: number; height: number },
+  quality: Mediabunny.Quality,
+  isTransparent: boolean
+): Promise<{ supported: boolean; supportsContentHint: boolean }> {
+  const baseProbeOptions = {
+    width: resolution.width,
+    height: resolution.height,
+    quality,
+    ...(isTransparent ? { latencyMode: 'quality' as const } : {}),
+  };
+
+  try {
+    if (
+      await Mediabunny.canEncodeVideo(codec, {
+        ...baseProbeOptions,
+        contentHint: 'detail',
+      })
+    ) {
+      return { supported: true, supportsContentHint: true };
+    }
+  } catch {
+    // Fall back to probing without contentHint if rejected by the browser
+  }
+
+  try {
+    if (await Mediabunny.canEncodeVideo(codec, baseProbeOptions)) {
+      return { supported: true, supportsContentHint: false };
+    }
+  } catch {
+    return { supported: false, supportsContentHint: false };
+  }
+
+  return { supported: false, supportsContentHint: false };
+}
+
 async function resolveEncodableCodec(
   config: MediaBunnyEngineConfig,
   resolution: { width: number; height: number },
-  isTransparent: boolean
+  isTransparent: boolean,
+  qualityPreset: VideoQualityPreset = 'high'
 ): Promise<{
   outputFormat: Mediabunny.OutputFormat;
   videoCodec: Mediabunny.VideoCodec | null;
+  supportsContentHint: boolean;
 }> {
   const createOutputFormat = CONTAINER_OUTPUT_FACTORIES[config.container];
   const outputFormat = createOutputFormat();
@@ -53,13 +147,31 @@ async function resolveEncodableCodec(
     config.alphaCodecs
   );
   if (candidateCodecs.length === 0) {
-    return { outputFormat, videoCodec: null };
+    return {
+      outputFormat,
+      videoCodec: null,
+      supportsContentHint: false,
+    };
   }
-  const videoCodec = await Mediabunny.getFirstEncodableVideoCodec(
-    candidateCodecs,
-    resolution
-  );
-  return { outputFormat, videoCodec };
+
+  const quality = new Mediabunny.Quality(qualityPreset);
+  for (const codec of candidateCodecs) {
+    const { supported, supportsContentHint } = await probeCodecSupport(
+      codec,
+      resolution,
+      quality,
+      isTransparent
+    );
+    if (supported) {
+      return { outputFormat, videoCodec: codec, supportsContentHint };
+    }
+  }
+
+  return {
+    outputFormat,
+    videoCodec: null,
+    supportsContentHint: false,
+  };
 }
 
 /**
@@ -69,13 +181,15 @@ async function resolveEncodableCodec(
 export async function canEncodeWithMediaBunny(
   config: MediaBunnyEngineConfig,
   resolution: { width: number; height: number },
-  isTransparent = false
+  isTransparent = false,
+  qualityPreset: VideoQualityPreset = 'high'
 ): Promise<boolean> {
   try {
     const { videoCodec } = await resolveEncodableCodec(
       config,
       resolution,
-      isTransparent
+      isTransparent,
+      qualityPreset
     );
     return !!videoCodec;
   } catch {
@@ -97,11 +211,14 @@ export class MediaBunnyEngine implements VideoEncoder {
   constructor(private readonly config: MediaBunnyEngineConfig) {}
 
   async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
-    const { outputFormat, videoCodec } = await resolveEncodableCodec(
-      this.config,
-      { width: options.width, height: options.height },
-      options.isTransparent
-    );
+    const qualityPreset = resolveVideoQuality(options.quality);
+    const { outputFormat, videoCodec, supportsContentHint } =
+      await resolveEncodableCodec(
+        this.config,
+        { width: options.width, height: options.height },
+        options.isTransparent,
+        qualityPreset
+      );
 
     if (!videoCodec) {
       throw new Error(
@@ -133,8 +250,12 @@ export class MediaBunnyEngine implements VideoEncoder {
 
     this.source = new Mediabunny.CanvasSource(canvas, {
       codec: videoCodec,
-      bitrate: Mediabunny.QUALITY_HIGH,
+      quality: new Mediabunny.Quality(qualityPreset),
       alpha: options.isTransparent ? 'keep' : 'discard',
+      ...(supportsContentHint ? { contentHint: 'detail' } : {}),
+      onEncodedPacket: (_packet, meta) => {
+        pinMissingDecoderColorSpace(meta);
+      },
     });
     this.output.addVideoTrack(this.source);
 

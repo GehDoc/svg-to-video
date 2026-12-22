@@ -253,4 +253,38 @@ describe('WebpEncoder & WebpFormat', () => {
     ).toBe(false);
     expect(MAX_WEBP_BUFFER_BYTES).toBe(256 * 1024 * 1024);
   });
+
+  it('maps quality presets to WebP blob quality values', async () => {
+    const mockFrameBytes = makeMockWebpBlobBytes(16, 16, false);
+    const convertToBlob = vi
+      .fn()
+      .mockResolvedValue(new Blob([mockFrameBytes], { type: 'image/webp' }));
+    const mockCanvas = {
+      getContext: vi.fn().mockReturnValue({}),
+      convertToBlob,
+    } as unknown as OffscreenCanvas;
+
+    const encoder = new WebpEncoder();
+    await encoder.init(
+      {
+        width: 16,
+        height: 16,
+        fps: 10,
+        duration: 0.1,
+        isTransparent: false,
+        mimeType: 'image/webp',
+        format: 'webp',
+        quality: 'low',
+        sourceLabel: 'SVG',
+      },
+      mockCanvas
+    );
+    await encoder.addFrame(0, 100);
+    await encoder.finalize();
+
+    expect(convertToBlob).toHaveBeenCalledWith({
+      type: 'image/webp',
+      quality: 0.6,
+    });
+  });
 });

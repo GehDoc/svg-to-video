@@ -676,3 +676,38 @@ test('ConfigPanel displays non-blocking sourceWarnings in Source section without
   expect(notice.closest('#studio-source')).not.toBeNull();
   expect(screen.getByRole('button', { name: /Export WEBM/i })).toBeEnabled();
 });
+
+test('ConfigPanel renders Quality selector across all formats including apng and emits changes', async () => {
+  const onQualityChange = vi.fn();
+  await act(async () => {
+    render(
+      <ConfigPanel
+        {...defaultProps}
+        inputSource={SVG_SOURCE}
+        format="apng"
+        quality="high"
+        onQualityChange={onQualityChange}
+        discoveredFormats={[
+          {
+            id: 'apng',
+            label: 'aPNG',
+            extension: '.png',
+            mimeType: 'image/png',
+            supportsAlpha: true,
+            supportsMetadata: true,
+            supportsLoop: true,
+            needsColorKeying: false,
+            isSupported: true,
+          },
+        ]}
+      />
+    );
+  });
+
+  const qualitySelect = screen.getByLabelText(/Quality/i) as HTMLSelectElement;
+  expect(qualitySelect).toBeEnabled();
+  expect(qualitySelect.value).toBe('high');
+
+  fireEvent.change(qualitySelect, { target: { value: 'low' } });
+  expect(onQualityChange).toHaveBeenCalledWith('low');
+});

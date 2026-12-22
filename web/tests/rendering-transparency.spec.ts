@@ -6,6 +6,7 @@ import {
   getFixturePath,
   getPixelRGBA,
   getFrameCount,
+  getProbeMetadata,
   ensureOutputDir,
 } from '../../tests/helpers/e2e.js';
 import {
@@ -31,6 +32,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
 
     const download = await exportStudioVideo(page, svgPath, {
       format: 'mp4',
+      quality: 'medium',
       isTransparent: false,
       backgroundColor: TEST_BG_COLOR,
       duration: TEST_DURATION,
@@ -42,6 +44,11 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
 
     const outputPath = getTestOutputPath(testInfo, suggestedName);
     await download.saveAs(outputPath);
+    const meta = getProbeMetadata(outputPath);
+    expect(meta.color_space).toBe('bt709');
+    expect(meta.color_primaries).toBe('bt709');
+    expect(meta.color_transfer).toBe('iec61966-2-1');
+    expect(meta.color_range).toBe('pc');
     const framePath = getTestOutputPath(testInfo, 'frame.png');
     extractFrame(outputPath, framePath);
     const pixel = getPixelRGBA(framePath, 10, 10);
@@ -55,6 +62,18 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
   test('should successfully render an SVG into a WebM with transparency', async ({
     page,
   }, testInfo) => {
+    const cspViolations: string[] = [];
+    await page.addInitScript(() => {
+      document.addEventListener('securitypolicyviolation', (event) => {
+        const list =
+          (window as unknown as { __cspViolations?: string[] })
+            .__cspViolations ?? [];
+        list.push(`${event.violatedDirective}:${event.blockedURI}`);
+        (window as unknown as { __cspViolations?: string[] }).__cspViolations =
+          list;
+      });
+    });
+
     await gotoIsolated(page);
 
     const svgPath = getFixturePath('transparent-loop-test.svg');
@@ -66,6 +85,14 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
       fps: TEST_FPS,
     });
 
+    const violations = await page.evaluate(
+      () =>
+        (window as unknown as { __cspViolations?: string[] }).__cspViolations ??
+        []
+    );
+    cspViolations.push(...violations);
+    expect(cspViolations).toEqual([]);
+
     const suggestedName = download.suggestedFilename();
     expect(suggestedName).toBe('transparent-loop-test.webm');
 
@@ -76,6 +103,11 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
     extractFrame(outputPath, framePath);
     expect(isPixelTransparent(framePath, 10, 10)).toBe(true);
     expect(hasAlphaStream(outputPath)).toBe(true);
+    const meta = getProbeMetadata(outputPath);
+    expect(meta.color_space).toBe('bt709');
+    expect(meta.color_primaries).toBe('bt709');
+    expect(meta.color_transfer).toBe('iec61966-2-1');
+    expect(meta.color_range).toBe('pc');
   });
 
   test('should successfully render an SVG into a WebM (opaque with background backfilling)', async ({

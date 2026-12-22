@@ -6,6 +6,8 @@ import {
   BaseFormat,
   EncoderCanvas,
   EncoderCanvasContext,
+  resolveVideoQuality,
+  type VideoQualityPreset,
 } from './types';
 import {
   injectApngMetadata as sharedInjectApngMetadata,
@@ -16,6 +18,12 @@ import pkg from '../../../../package.json';
 export const MAX_APNG_BUFFER_BYTES = 256 * 1024 * 1024;
 export const MAX_APNG_FRAME_DELAY_MS = 65535;
 export const MAX_APNG_SINGLE_STEP_DURATION_MS = 3_600_000;
+const APNG_CNUM_MAP: Record<VideoQualityPreset, number> = {
+  low: 64,
+  medium: 256,
+  high: 0,
+  'very-high': 0,
+};
 
 export interface EncoderFrame {
   data: Uint8Array<ArrayBuffer>; // RGBA
@@ -33,6 +41,7 @@ export class ApngEncoder implements VideoEncoder {
   private holdFrameCaptured = false;
 
   async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
+    resolveVideoQuality(options.quality);
     assertCanvasDimensions(options.width, options.height, 'aPNG canvas', {
       requireInteger: true,
     });
@@ -184,8 +193,9 @@ export class ApngEncoder implements VideoEncoder {
     if (!this.options) throw new Error('Encoder not initialized');
     if (this.frames.length === 0) throw new Error('No frames added');
 
-    const { width, height, mimeType, metadata, loop, sourceLabel } =
+    const { width, height, mimeType, metadata, loop, sourceLabel, quality } =
       this.options;
+    const cnum = APNG_CNUM_MAP[resolveVideoQuality(quality)];
 
     let buffer: Uint8Array<ArrayBuffer>;
     try {
@@ -193,7 +203,9 @@ export class ApngEncoder implements VideoEncoder {
       const delays = this.frames.map((f) => f.delay);
 
       // UPNG.encode expects an array of ArrayBuffers (one per frame)
-      buffer = new Uint8Array(UPNG.encode(buffers, width, height, 0, delays));
+      buffer = new Uint8Array(
+        UPNG.encode(buffers, width, height, cnum, delays)
+      );
     } finally {
       this.frames = [];
       this.canvas = null;

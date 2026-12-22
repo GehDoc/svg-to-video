@@ -64,4 +64,19 @@ describe('useStudioState', () => {
 
     expect(result.current.state.config.preset).toBe('720p');
   });
+
+  it('defaults quality to high and resets it atomically via resetStudio', () => {
+    const { result } = renderHook(() => useStudioState());
+    expect(result.current.state.config.quality).toBe('high');
+
+    act(() => {
+      result.current.updateConfig({ quality: 'low' });
+    });
+    expect(result.current.state.config.quality).toBe('low');
+
+    act(() => {
+      result.current.resetStudio();
+    });
+    expect(result.current.state.config.quality).toBe('high');
+  });
 });

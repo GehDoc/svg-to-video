@@ -1,6 +1,10 @@
 import type { ResolutionPreset } from '../hooks/useRenderer';
 import type { VideoMetadata } from '../../../shared/metadata';
 import type { InputSource } from '@shared/inputFormats';
+import {
+  DEFAULT_VIDEO_QUALITY,
+  type VideoQualityPreset,
+} from '../utils/encoders/types';
 
 export interface StudioConfig {
   duration: number;
@@ -14,6 +18,7 @@ export interface StudioConfig {
   captureMethod: 'optimal' | 'high-fidelity';
   metadata: VideoMetadata;
   loop: boolean;
+  quality: VideoQualityPreset;
 }
 
 export const DEFAULT_STUDIO_CONFIG: Readonly<StudioConfig> = Object.freeze({
@@ -27,6 +32,7 @@ export const DEFAULT_STUDIO_CONFIG: Readonly<StudioConfig> = Object.freeze({
   isTransparent: false,
   captureMethod: 'high-fidelity',
   loop: true,
+  quality: DEFAULT_VIDEO_QUALITY,
   metadata: Object.freeze({
     title: '',
     comment: '',

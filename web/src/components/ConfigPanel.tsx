@@ -27,6 +27,11 @@ import {
 } from '../utils/inputFiles';
 import { Button } from './Button/Button';
 import { FormatSelector } from './FormatSelector/FormatSelector';
+import {
+  DEFAULT_VIDEO_QUALITY,
+  isVideoQualityPreset,
+  type VideoQualityPreset,
+} from '../utils/encoders/types';
 import { FaLayerGroup, FaTimes } from 'react-icons/fa';
 import { StickyHeader } from './StickyHeader/StickyHeader';
 import './ConfigPanel.scss';
@@ -74,6 +79,8 @@ interface ConfigPanelProps {
   onMetadataChange: (m: VideoMetadata) => void;
   loop?: boolean;
   onLoopChange?: (loop: boolean) => void;
+  quality?: VideoQualityPreset;
+  onQualityChange?: (quality: VideoQualityPreset) => void;
   detectedDuration?: number;
   onOpenSamples?: () => void;
   onClearSvg?: () => void;
@@ -117,6 +124,8 @@ export const ConfigPanel = ({
   onMetadataChange,
   loop = true,
   onLoopChange,
+  quality = DEFAULT_VIDEO_QUALITY,
+  onQualityChange,
   detectedDuration,
   onOpenSamples,
   onClearSvg,
@@ -361,6 +370,25 @@ export const ConfigPanel = ({
             onChange={handleFormatChange}
             disabled={isOptionsDisabled}
           />
+
+          <div className="input-group">
+            <label htmlFor="quality">Quality</label>
+            <select
+              id="quality"
+              value={quality}
+              onChange={(e: ChangeEvent<HTMLSelectElement>) => {
+                if (isVideoQualityPreset(e.target.value)) {
+                  onQualityChange?.(e.target.value);
+                }
+              }}
+              disabled={isOptionsDisabled}
+            >
+              <option value="low">Low (Smallest file)</option>
+              <option value="medium">Medium</option>
+              <option value="high">High (Recommended)</option>
+              <option value="very-high">Very High</option>
+            </select>
+          </div>
 
           <div className="input-group">
             <div className="checkbox-wrapper">

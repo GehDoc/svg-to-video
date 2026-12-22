@@ -355,4 +355,39 @@ describe('ApngEncoder', () => {
     );
     await expect(encoder.finalize()).rejects.toThrow('Encoder not initialized');
   });
+
+  it('passes quality preset cnum quantization parameter to UPNG.encode', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 10;
+    canvas.height = 10;
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData: vi.fn().mockReturnValue({
+        data: new Uint8ClampedArray(10 * 10 * 4),
+      }),
+    });
+
+    await encoder.init({ ...mockOptions, quality: 'low' }, canvas);
+    await encoder.addFrame(0, 100);
+    await encoder.finalize();
+
+    expect(UPNG.encode).toHaveBeenLastCalledWith(
+      expect.any(Array),
+      10,
+      10,
+      64,
+      [100]
+    );
+
+    await encoder.init({ ...mockOptions, quality: 'medium' }, canvas);
+    await encoder.addFrame(0, 100);
+    await encoder.finalize();
+
+    expect(UPNG.encode).toHaveBeenLastCalledWith(
+      expect.any(Array),
+      10,
+      10,
+      256,
+      [100]
+    );
+  });
 });

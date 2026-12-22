@@ -3,6 +3,8 @@ import {
   EncoderCanvas,
   EncoderOptions,
   VideoEncoder,
+  resolveVideoQuality,
+  type VideoQualityPreset,
 } from './types';
 import {
   extractWebpFramePayload,
@@ -14,6 +16,12 @@ import pkg from '../../../../package.json';
 
 export const MAX_WEBP_BUFFER_BYTES = 256 * 1024 * 1024;
 const DEFAULT_WEBP_QUALITY = 0.9;
+const WEBP_QUALITY_MAP: Record<VideoQualityPreset, number> = {
+  low: 0.6,
+  medium: 0.75,
+  high: 0.9,
+  'very-high': 0.98,
+};
 
 let cachedWebpSupportPromise: Promise<boolean> | null = null;
 
@@ -107,6 +115,7 @@ export class WebpEncoder implements VideoEncoder {
   private emittedMs = 0;
 
   async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
+    resolveVideoQuality(options.quality);
     if (
       !Number.isInteger(options.width) ||
       !Number.isInteger(options.height) ||
@@ -141,9 +150,10 @@ export class WebpEncoder implements VideoEncoder {
       throw new Error(`Invalid WebP frame duration: ${durationMs}`);
     }
 
+    const qualityPreset = resolveVideoQuality(this.options.quality);
     const blob = await encodeCanvasToWebpBlob(
       this.canvas,
-      DEFAULT_WEBP_QUALITY
+      WEBP_QUALITY_MAP[qualityPreset]
     );
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const extracted = extractWebpFramePayload(bytes);

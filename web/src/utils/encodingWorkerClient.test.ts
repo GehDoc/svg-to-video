@@ -137,7 +137,10 @@ describe('encodingWorkerClient & worker protocol', () => {
         type: 'INIT_OK',
         needsColorKeying: true,
       });
-      expect(mockEncoder.init).toHaveBeenCalledWith(baseOptions, lastCanvas);
+      expect(mockEncoder.init).toHaveBeenCalledWith(
+        { ...baseOptions, quality: 'high' },
+        lastCanvas
+      );
 
       const frameBitmap = { close: vi.fn() } as unknown as ImageBitmap;
       await handler({

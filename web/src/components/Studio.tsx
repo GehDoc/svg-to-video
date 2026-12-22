@@ -77,6 +77,7 @@ export const Studio = () => {
     captureMethod,
     metadata,
     loop,
+    quality,
   } = config;
 
   const { render, cancel, clearError, state } = useRenderer(rendererRef);
@@ -189,6 +190,7 @@ export const Studio = () => {
       hold,
       metadata,
       loop,
+      quality,
     };
     try {
       const url = await render(inputSource, settings);
@@ -215,6 +217,7 @@ export const Studio = () => {
     render,
     metadata,
     loop,
+    quality,
     setRenderResult,
   ]);
 
@@ -492,6 +495,8 @@ export const Studio = () => {
               onMetadataChange={(m) => updateConfig({ metadata: m })}
               loop={loop}
               onLoopChange={(l) => updateConfig({ loop: l })}
+              quality={quality}
+              onQualityChange={(q) => updateConfig({ quality: q })}
               detectedDuration={source.detectedDuration}
               onOpenSamples={() => handleOpenSamples('config-source')}
               onClearSvg={() => handleHome('config-source')}

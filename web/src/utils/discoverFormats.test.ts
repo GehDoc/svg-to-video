@@ -42,10 +42,13 @@ vi.mock('mediabunny', () => {
         return 'video/quicktime';
       }
     },
+    Quality: class {
+      constructor(public readonly level: unknown) {}
+    },
     getFirstEncodableVideoCodec: vi.fn(
       async (codecs: string[]) => codecs.find((c) => c !== 'prores') ?? null
     ),
-    canEncodeVideo: vi.fn().mockResolvedValue(true),
+    canEncodeVideo: vi.fn(async (codec: string) => codec !== 'prores'),
   };
 });
 

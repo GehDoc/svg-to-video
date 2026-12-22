@@ -427,7 +427,7 @@ describe('GifEncoder', () => {
   });
 
   it('enforces MAX_GIF_BUFFER_BYTES and cancels encoder on overflow', async () => {
-    vi.mocked(gifenc.GIFEncoder).mockImplementation(() => ({
+    vi.mocked(gifenc.GIFEncoder).mockImplementationOnce(() => ({
       writeFrame: vi.fn(),
       finish: vi.fn(),
       buffer: new ArrayBuffer(0),
@@ -450,6 +450,42 @@ describe('GifEncoder', () => {
       )
     );
     await expect(encoder.finalize()).rejects.toThrow('Encoder not initialized');
+  });
+
+  it('maps quality presets to quantize color counts while clamping transparent palettes to 255', async () => {
+    vi.mocked(gifenc.quantize).mockReturnValue([[255, 0, 0, 255]]);
+    const frameData = new Uint8ClampedArray(10 * 10 * 4).fill(255);
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData: vi.fn().mockReturnValue({ data: frameData }),
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = 10;
+    canvas.height = 10;
+
+    await encoder.init(
+      { ...mockOptions, isTransparent: false, quality: 'low' },
+      canvas
+    );
+    await encoder.addFrame(0, 100);
+    await encoder.finalize();
+    expect(gifenc.quantize).toHaveBeenCalledWith(
+      expect.any(Uint8ClampedArray),
+      64,
+      { format: 'rgb565' }
+    );
+
+    vi.mocked(gifenc.quantize).mockClear();
+    await encoder.init(
+      { ...mockOptions, quality: 'very-high', isTransparent: true },
+      canvas
+    );
+    await encoder.addFrame(0, 100);
+    await encoder.finalize();
+    expect(gifenc.quantize).toHaveBeenCalledWith(
+      expect.any(Uint8ClampedArray),
+      255,
+      { format: 'rgb565' }
+    );
   });
 });
 

@@ -8,6 +8,7 @@ import { registerFormats } from '../utils/discoverFormats';
 import { formatRegistry } from '../utils/encoders/Registry';
 import {
   formatAlphaUnsupportedError,
+  resolveVideoQuality,
   type VideoEncoder,
 } from '../utils/encoders/types';
 import type {
@@ -106,6 +107,7 @@ export function createEncodingWorkerHandler(
             'Encoding canvas',
             { requireInteger: true }
           );
+          const quality = resolveVideoQuality(msg.options.quality);
 
           const format = formatRegistry.getFormat(msg.options.format);
           if (!format) {
@@ -139,7 +141,7 @@ export function createEncodingWorkerHandler(
           state.canvas = canvas;
           state.ctx = ctx;
 
-          await encoder.init(msg.options, canvas);
+          await encoder.init({ ...msg.options, quality }, canvas);
 
           state.backgroundColor =
             !msg.options.isTransparent || encoder.needsColorKeying
