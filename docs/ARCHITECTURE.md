@@ -168,7 +168,7 @@ Just as `shared/formatCapabilities.ts` serves as the single source of truth for 
 - **Capability Flags**: Input providers declare format capabilities (`isBinary`, `supportsCaptureMethod`, `defaultTelemetryCaptureMethod`, `supportsLivePreview`, `hasNativeFps`). `supportsCaptureMethod` indicates whether the Web Studio exposes the DOM/canvas **Bake & Clean** capture mode selector (`optimal` SVG-inlining vs `high-fidelity` foreignObject): set `true` for SVG and `false` for direct-canvas formats such as Lottie or Rive, which report `defaultTelemetryCaptureMethod` (default `'canvas'`) in `ConversionTracker` telemetry instead of SVG-specific capture modes.
 - **Default Registry**: `inputFormatRegistry` pre-registers `SvgInputProvider` (`id: 'svg'`), `LottieInputProvider` (`id: 'lottie-json'`), `DotLottieInputProvider` (`id: 'dotlottie'`, `.lottie` ZIP v1/v2 containers), and `TgsInputProvider` (`id: 'tgs'`, `.tgs` gzipped Lottie). When `contentSample` is present (e.g., inline MCP input or magic-byte sniffing), `InputFormatRegistry.detect()` disambiguates Lottie JSON, dotLottie ZIP, and TGS GZIP containers using `canHandle(meta)`, while `shared/inputFormats/lottieContainer.ts` enforces bounded `fflate` streaming decompression (`Gunzip` / `Unzip`), POSIX traversal rejection, safe raster image inlining (`.svg` blocked), and `LottieInputProvider` SSRF/expression guardrails.
 - **CLI & Web Rendering Strategies**:
-  - **CLI (`src/inputs/`)**: `CLIInputStrategyRegistry` resolves `CLIRendererStrategy` implementations (`SvgCLIStrategy` and parameterized `LottieCLIStrategy` registered for `'lottie-json'`, `'dotlottie'`, and `'tgs'`, unpacking archives via `resolveLottieJsonData()` onto offline `lottie_light_canvas` + Puppeteer `setRequestInterception(true)`) by `provider.capability.id`, isolating Puppeteer page setup and frame seeking from FFmpeg piping and `shouldKey` color-keying in `src/index.ts`.
+  - **CLI (`src/inputs/`)**: `CLIInputStrategyRegistry` resolves `CLIRendererStrategy` implementations (`SvgCLIStrategy` and parameterized `LottieCLIStrategy` registered for `'lottie-json'`, `'dotlottie'`, and `'tgs'`, unpacking archives via `resolveLottieJsonData()` onto offline `lottie_light_canvas` + Puppeteer `setRequestInterception(true)`) by `provider.capability.id`, isolating Puppeteer page setup, frame seeking, and optional direct `<canvas>` PNG extraction (`LottieCLIStrategy.captureFrame()` via `canvas.toDataURL('image/png')`, skipping compositor `requestAnimationFrame` waits and compositing `#ffffff` + `bgColor` onto `#lottie-composite-canvas` when opaque) from FFmpeg piping and `shouldKey` color-keying in `src/core/renderPipeline.ts`.
   - **Web Studio (`web/src/inputs/`, `RendererMonitor`, & Pure TS Engines)**: Keeping `@shared/inputFormats` free of React/JSX for Node CLI/MCP distribution, `web/src/inputs/` (`WebInputAdapter` & `webInputRegistry`) mirrors `src/inputs/` by registering `'svg'`, `'lottie-json'`, `'dotlottie'`, and `'tgs'` adapters (`SvgRenderer`/`SvgEngine`, `LottieRenderer`/`LottieEngine` unpacking containers cleanly via `resolveLottieJsonData()` onto `lottie_light_canvas` emitting unmatted RGBA `ImageBitmap`s). `RendererMonitor` owns the shared monitor shell (`.monitor-viewport`, `.monitor-surface` responsive desktop/mobile sizing, `--monitor-*` variables) without format `if/else` trees, while `useViewportPreview` bridges each engine to `AnimationRendererHandle` with binary-safe `WeakMap` cache keys. SVG's Bake & Clean algorithm stays isolated inside `SvgEngine`/`renderer.ts` and is gated in `ConfigPanel` via `supportsCaptureMethod`.
 
 ## 🎥 Extending Output Formats and Transparency Support
@@ -293,7 +293,7 @@ The `svg-to-video` CI/CD pipeline is designed for high-performance and reliable 
 
 ## 🤖 Model Context Protocol (MCP) & Agent Skill Architecture
 
-The MCP implementation (`src/mcp.ts`) bridges AI coding assistants (Claude Desktop, Cursor, Antigravity, AutoGPT) with the rendering engine.
+The MCP implementation (`src/mcp.ts`) bridges AI coding assistants (Claude Desktop, Cursor, Antigravity, AutoGPT) with the shared rendering pipeline (`src/core/renderPipeline.ts`).
 
 ### Architecture
 
@@ -303,15 +303,16 @@ The MCP implementation (`src/mcp.ts`) bridges AI coding assistants (Claude Deskt
        ▼
 [ src/mcp.ts (MCP Server) ]
    ├── inspect_svg_animation ──> [ inputFormatRegistry (shared) ]
-   └── render_svg_to_video ────> [ src/index.ts CLI (--json --force) ]
-                                        │
+   └── render_svg_to_video ────> [ src/core/renderPipeline.ts + McpBrowserPool ]
+                                        │  (browser.createBrowserContext() per render)
                                         ▼
                                 [ Puppeteer + FFmpeg ] ──> Output (.mp4/.gif/.webm)
 ```
 
 1. **Stdio Transport**: The MCP server listens over `stdio` using `@modelcontextprotocol/sdk`.
-2. **Machine Isolation**: When `render_svg_to_video` is invoked, the MCP server calls `src/index.ts` with `--json` and `--force` flags (`--json` automatically enables quiet mode in `Logger`). `--json` suppresses interactive progress logs so JSON results never corrupt the `stdio` RPC stream, while `--force` ensures repeated agent invocations or iterations targeting the same `outDir` overwrite existing output files cleanly instead of failing on the CLI's collision guard.
-3. **Containerized Entrypoint**: Docker environments execute the MCP server in a fully configured container with Chrome, FFmpeg, and multi-language fonts pre-installed.
+2. **In-Process Pipeline & Warm Browser Pooling (`src/core/browserPool.ts`)**: `render_svg_to_video` invokes the daemon-safe `renderAnimation()` pipeline directly (zero `stdout` writes, zero `process.exit`, explicit `interfaceType: 'mcp'`, `AbortSignal` timeout propagation, and `clearLottieValidationCache()` cleanup) backed by `McpBrowserPool`. The pool launches headless Chromium lazily on first render, isolates each request inside an ephemeral incognito `browser.createBrowserContext()`, bounds active concurrency (`MCP_MAX_CONCURRENT_RENDERS`, clamped `1..4`) and queue depth (`MCP_MAX_QUEUED_RENDERS`, `0..32`), recycles browsers after `50` renders, `120s` idle TTL, or poisoned errors, and hooks `server.onclose` / signals for clean shutdown.
+3. **Media Payload Delivery**: When `outDir` is passed in local mode, `render_svg_to_video` persists the output file on disk and returns JSON metadata (`outputFile`, format, duration, warnings) without redundant Base64 encoding. When `outDir` is omitted (ephemeral local mode) or `MCP_HOSTED=true`, it returns Base64 media in-band (`image` or `resource`) via a purged temp directory.
+4. **Containerized Entrypoint**: Docker environments execute the MCP server in a fully configured container with Chrome, FFmpeg, and multi-language fonts pre-installed.
 
 ## 📦 CLI Build Engine & Resilient Browser Launcher
 
@@ -384,9 +385,12 @@ The CLI format generators implement rate-control strategies suited to each outpu
    - **Row-Based Multithreading**: Passes `-row-mt 1` to `libvpx-vp9` (leaving FFmpeg's thread count automatic and preserving default compression quality without hardcoding `-cpu-used`) so VP9 encoding scales dynamically with host CPU cores.
    - **Constant Quality Mode**: When `--crf <val>` is supplied without bitrate, FFmpeg requires `-crf <val> -b:v 0` to uncap bitrate and enable true constant quality.
    - **Target Bitrate / Constrained Quality**: When `--bitrate` is specified, `-b:v <rate>` is set. If both are passed, VP9 runs in standard Constrained Quality (CQ) mode.
-3. **GIF Quantization**:
+3. **Web Studio Quality Presets & Colorimetry (`MediaBunnyEngine`, `WebpEncoder`, `GifEncoder`, `ApngEncoder`)**:
+   - `StudioConfig` / `EncoderOptions` accept `VideoQualityPreset` (`'low' | 'medium' | 'high' | 'very-high'`, default `'high'`), mapped uniformly across `MediaBunnyEngine` (`new Mediabunny.Quality(preset)`), `WebpEncoder` (`0.6 / 0.75 / 0.9 / 0.98`), `GifEncoder` (`64 / 128 / 256 / 256` colors, clamped to `255` when transparent), and `ApngEncoder` (`UPNG.encode` `cnum`: `64 / 256 / 0 / 0`).
+   - `MediaBunnyEngine` probes codecs via `canEncodeVideo` (`latencyMode: 'quality'` when transparent and `contentHint: 'detail'` with fallback) and fills only missing/null `decoderConfig.colorSpace` fields via `onEncodedPacket` (`{ primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'bt709', fullRange: true }`) without overwriting populated encoder values.
+4. **GIF Quantization**:
    - When `--quality <1-100>` is provided, `GifFormatGenerator` maps it to palette size: `Math.max(16, Math.min(256, Math.round((quality / 100) * 256)))`, passing `:max_colors=${colors}` to `palettegen`. This works alongside 8x8 Bayer ordered dithering (`paletteuse=dither=bayer:bayer_scale=3`) to prevent frame crawling.
-4. **aPNG Lossless Deflate**:
-   - Maps `--quality <1-100>` to zlib `-compression_level` (`1-9`).
-5. **Format Permissiveness**:
+5. **aPNG Lossless / Quantized Deflate**:
+   - CLI maps `--quality <1-100>` to zlib `-compression_level` (`1-9`); Web Studio `ApngEncoder` maps `'low' | 'medium' | 'high' | 'very-high'` to `UPNG.encode` `cnum` (`64 | 256 | 0 | 0`).
+6. **Format Permissiveness**:
    - Inapplicable parameters (e.g. `--quality` on MP4 or `--crf` on GIF) are safely ignored by individual format generators without causing FFmpeg errors.

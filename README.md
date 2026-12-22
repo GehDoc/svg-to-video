@@ -30,7 +30,7 @@ A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`
 
 ### ⚙️ Granular Control & Ergonomics
 
-- **Granular Quality & Rate Control**: Fine-tune output file size and visual fidelity with custom target bitrates (`--bitrate`), Constant Rate Factor (`--crf 0-63`), and quality percentages (`--quality 1-100`) across video (WebM, MP4, MKV, MOV) and animated formats (WebP lossy/lossless, GIF color quantization, aPNG compression).
+- **Granular Quality & Rate Control**: Fine-tune output file size and visual fidelity with Web Studio quality presets (**Low**, **Medium**, **High**, **Very High**) or CLI target bitrates (`--bitrate`), Constant Rate Factor (`--crf 0-63`), and quality percentages (`--quality 1-100`) across video (WebM, MP4, MKV, MOV) and animated formats (WebP, GIF, aPNG).
 - **Configurable Animation Looping**: Full control over animation playback loops for animated formats (WebP, aPNG, GIF) and live preview—toggle infinite looping or single-play export across Web Studio, CLI (`--loop <count>`, `--no-loop`), and MCP integrations.
 - **Copy to Clipboard**: Instant export to **Base64 Data URL**—copy your video and embed it directly into your HTML, CSS, or JS code without manual downloads. Perfect for rapid prototyping and developers.
 - **Metadata Injection**: Support for custom titles and comments across video (WebM, MP4, MKV, MOV) and animated image (WebP XMP, aPNG, GIF) formats.

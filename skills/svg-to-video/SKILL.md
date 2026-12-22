@@ -25,7 +25,7 @@ This skill enables AI agents to render animated vector graphics (SVGs with CSS a
 When asked to generate a video or GIF from an SVG, Lottie `.json`, `.lottie`, or `.tgs` animation:
 
 1. **Option A: Via MCP Tools (Recommended)**:
-   - In local mode, pass `.svg`, `.json`, `.lottie`, or `.tgs` directly via `inputFilePath` (`svgFilePath` remains supported).
+   - In local mode, pass `.svg`, `.json`, `.lottie`, or `.tgs` directly via `inputFilePath` (`svgFilePath` remains supported). When `outDir` is passed in local mode, the output file is saved on disk and `outputFile` is returned in JSON without Base64 media; omit `outDir` to receive Base64 media in-band.
    - For inline or hosted (`MCP_HOSTED=true`) calls, pass raw SVG XML or Lottie JSON UTF-8 strings via `inputContent` (`svgContent` alias). If you only have a binary `.lottie` (ZIP) or `.tgs` (gzip) file in hosted/inline-only mode, extract/decompress the inner Lottie JSON string first (e.g. `gzip -dc sticker.tgs`, or extract `animations/*.json` / `a/*.json` from `.lottie`) before passing it to `inputContent`.
    - Set `transparent: true` and `format: "webm"`, `"webp"`, or `"gif"` if a transparent overlay or sticker is requested.
    - Set custom `resolution: "1080x1920"` for specific video aspect ratios (e.g. square 1080x1080, vertical 1080x1920).

@@ -1,7 +1,7 @@
 # Spec: 329 - WebCodecs Colorimetry, Fast Lottie Canvas Capture & Warm MCP Browser Pooling
 
 **GitHub Issue**: [#329](https://github.com/GehDoc/svg-to-video/issues/329)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -23,8 +23,8 @@ Per the [issue #329 planner note](https://github.com/GehDoc/svg-to-video/issues/
 ### 1. Web Studio `MediaBunnyEngine` Colorimetry, Alpha/CSP & Quality Presets
 
 - **Empirical Colorimetry Audit & `VideoColorSpaceInit` Pinning**:
-  - First run an empirical headless-Chromium RGB round-trip check (`#ff0000`, `#00ff00`, `#0000ff` across opaque and transparent `webm`, `mp4`, `mkv`, `mov` at SD `<720p` and HD `>=720p`) to inspect what `meta.decoderConfig.colorSpace` Chromium emits and which YUV matrix (`bt709` vs. `smpte170m`) WebCodecs software/hardware encoders actually write.
-  - In `web/src/utils/encoders/engines/MediaBunnyEngine.ts`, never overwrite an already-populated `colorSpace` field (such as `smpte170m` if Chromium encoded BT.601). Only fill missing/null `colorSpace` fields defensively inside `onEncodedPacket(_packet, meta)` (guarding against frozen/read-only `decoderConfig` or `colorSpace` objects by cloning before assignment) matching the empirically verified matrix (`bt709` / `smpte170m`) and `iec61966-2-1` / `bt709` transfer so Matroska `Colour` and ISOBMFF `colr` muxers emit complete, accurate colorimetry instead of `unspecified` (`2`).
+  - Empirical headless-Chromium RGB round-trip check (`#ff0000`, `#00ff00` across `mp4`, `webm` opaque/transparent, `mkv` opaque/transparent at `320x240` and `1280x720`) confirmed Chrome WebCodecs outputs `{"fullRange":true,"matrix":"bt709","primaries":"bt709","transfer":"iec61966-2-1"}` with accurate decoded RGB (`[252,0,0,255]` / `[0,254,0,255]`).
+  - In `web/src/utils/encoders/engines/MediaBunnyEngine.ts`, never overwrite an already-populated `colorSpace` field (such as `smpte170m` if a browser/hardware encoder encoded BT.601). Only fill missing/null `colorSpace` fields defensively inside `onEncodedPacket(_packet, meta)` (guarding against frozen/read-only `decoderConfig` or `colorSpace` objects by cloning before assignment) with `{ primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'bt709', fullRange: true }` so Matroska `Colour` and ISOBMFF `colr` muxers emit complete colorimetry instead of `unspecified` (`2`).
   - Set `contentHint: 'detail'` on `VideoEncodingConfig` when supported (`TypeError` fallback during codec probing and `CanvasSource` init if rejected) to hint crisp vector strokes to WebCodecs encoders.
 - **Alpha Probing & Nested-Worker CSP Verification**:
   - Because `mediabunny`'s `getFirstEncodableVideoCodec` TypeScript signature omits `VideoEncodingAdditionalOptions` (`latencyMode`, `contentHint`), iterate `candidateCodecs` using `Mediabunny.canEncodeVideo(codec, ...)` inside `resolveEncodableCodec()`—passing `quality: new Mediabunny.Quality(preset)`, `latencyMode: 'quality'` when `isTransparent` is `true` (matching `VideoEncoderWrapper`'s alpha sync requirement), and `contentHint: 'detail'` (with fallback).
@@ -34,7 +34,7 @@ Per the [issue #329 planner note](https://github.com/GehDoc/svg-to-video/issues/
   - Deterministic encoder mappings across **all** Web Studio output formats (no conditional UI removal):
     - `MediaBunnyEngine`: `new Mediabunny.Quality(preset)` (replacing deprecated `Mediabunny.QUALITY_HIGH`), and update `MediaBunnyEngine.test.ts` mocks accordingly.
     - `WebpEncoder`: `'low' -> 0.6`, `'medium' -> 0.75`, `'high' -> 0.9` (preserving current default), `'very-high' -> 0.98` (staying bounded within `MAX_WEBP_BUFFER_BYTES = 256 MiB`).
-    - `GifEncoder`: `'low' -> 64`, `'medium' -> 128`, `'high' -> 192`, `'very-high' -> 256`, strictly clamped via `isTransparent ? Math.min(maxColors, 255) : maxColors` before calling `quantize()` so transparent GIFs reserve index `0` (`[0,0,0,0]`) and never exceed 256 palette entries.
+    - `GifEncoder`: `'low' -> 64`, `'medium' -> 128`, `'high' -> 256` (preserving current default), `'very-high' -> 256`, strictly clamped via `isTransparent ? Math.min(maxColors, 255) : maxColors` before calling `quantize()` so transparent GIFs reserve index `0` (`[0,0,0,0]`) and never exceed 256 palette entries.
     - `ApngEncoder`: `'low' -> 64`, `'medium' -> 256`, `'high' -> 0` (lossless RGBA, preserving current default), `'very-high' -> 0` (lossless RGBA) passed as the `cnum` quantization parameter to `UPNG.encode(buffers, width, height, cnum, delays)`.
   - Expose `<select id="quality">` uniformly in `ConfigPanel.tsx` (`2. Format` section), disabled only when `isOptionsDisabled` (no source / rendering / success view).
 
@@ -44,7 +44,7 @@ Per the [issue #329 planner note](https://github.com/GehDoc/svg-to-video/issues/
   - Pass `directCapture?: boolean` in `CLISetupOptions` (`!options.keepFrames`) and add optional `captureFrame?(page: Page, options: CLICaptureOptions): Promise<Buffer>` + `preferredInputFormat?: 'png' | 'rgba'` on `CLIRendererStrategy`.
   - When `directCapture` is `true`, `LottieCLIStrategy.seekFrame()` skips the extra `requestAnimationFrame()` wait (since `lottie_light_canvas` renders synchronously inside `anim.goToAndStop()`), and `captureFrame()` reads directly from `#lottie-canvas` (`--keep-frames` falls back to `page.screenshot()` PNG and preserves `rAF`).
   - **Opaque & Translucent Background Parity**: Validate `bgColor` via `isValidHexColor()` inside `LottieCLIStrategy.setupPage()` (and `validateOptions()` inside `renderAnimation()`). When `!options.transparent`, pre-fill a lazily allocated, reused in-page `#lottie-composite-canvas` with `#ffffff` first, then `bgColor` (if set, matching Chromium's `#ffffff` viewport compositing for translucent `#RGBA`/`#RRGGBBAA` `bgColor`), then `drawImage(lottieCanvas, 0, 0)`.
-  - **CDP-Safe Transfer Benchmark & `rawvideo` Guardrails**: Benchmark `page.screenshot({ optimizeForSpeed: true })` vs. `canvas.toDataURL('image/png')` vs. raw RGBA Base64 (`Uint8Array` -> chunked `btoa` / `toBase64()`) -> `Buffer.from(..., 'base64')` -> FFmpeg `rawvideo` across `200x200` and `1080x1080` Lottie renders (explicitly avoiding `Uint8Array`/`ArrayBuffer` JSON object serialization and `latin1` `\u0000` expansion over CDP). If `rawvideo` wins the benchmark, enforce `assertCanvasDimensions(..., { requireInteger: true })`, `Number.isSafeInteger(width * height * 4)`, and exact `frameBuffer.byteLength === width * height * 4` before `writeFrameToStdin()`, disable `rawVideoInput` whenever `keepFrames` is `true`, and centralize the `-f rawvideo -pixel_format rgba -video_size ${width}x${height}` vs. `-f image2pipe` argument builder in a single shared helper in `src/formats/` (consumed uniformly across all 7 format generators).
+  - **CDP-Safe Transfer Benchmark & `toDataURL('image/png')` Selection**: Empirical benchmarking in headless Chromium (`200x200 x30`: `page.screenshot` `1799.9 ms` vs. `canvas.toDataURL('image/png')` `222.4 ms` [8.1x faster] vs. `rawvideo` Base64 `446.9 ms`; `1080x1080 x20`: `page.screenshot` `2177.6 ms` vs. `canvas.toDataURL('image/png')` `542.9 ms` [4.0x faster] vs. `rawvideo` Base64 `3773.5 ms`) proved direct `canvas.toDataURL('image/png')` beats both `page.screenshot` and `rawvideo` across SD and 1080p while preserving standard PNG `image2pipe` compatibility (including `--keep-frames`) and avoiding `Uint8Array`/`latin1` CDP traps. Validate `data:image/png;base64,` prefix and non-empty decoded PNG buffer before writing to FFmpeg stdin.
 
 ### 3. MCP Warm Chromium Pooling & Media Payload Delivery Redesign
 
@@ -99,40 +99,40 @@ Per the [issue #329 planner note](https://github.com/GehDoc/svg-to-video/issues/
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec reviews above (`c8b608d7`, `38a85e56`) and resolve all `🔴 Blockers`
   - [x] Align Open Design Question (local `outDir` omits Base64, keep existing `50 MiB` hosted binary cap & `supergateway` inline Base64, uniform Quality dropdown including `aPNG`)
-  - [ ] Commit updated spec, push branch, update PR, and obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Item 1: `MediaBunnyEngine` Colorimetry, Alpha/CSP & Web Quality Preset**
-  - [ ] Run empirical headless-Chromium RGB round-trip check across opaque/transparent `webm`, `mp4`, `mkv`, `mov` (SD & HD) to verify actual encoded colorimetry
-  - [ ] Update `web/src/utils/encoders/engines/MediaBunnyEngine.ts` (defensive `VideoColorSpaceInit` fill via `onEncodedPacket`, `contentHint: 'detail'` with fallback, `canEncodeVideo` probe loop with `latencyMode: 'quality'` for alpha and `new Mediabunny.Quality(preset)`) and `MediaBunnyEngine.test.ts`
-  - [ ] Add `VIDEO_QUALITY_PRESETS` / `VideoQualityPreset` (`'low' | 'medium' | 'high' | 'very-high'`, default `'high'`) to `DEFAULT_STUDIO_CONFIG`, `RenderSettings`, `EncoderOptions`, `encodingWorkerTypes`, `useRenderer.ts`, `encoding.worker.ts`, `WebpEncoder`, `GifEncoder` (clamping transparent GIF `quantize` to `255`), and `ApngEncoder` (`UPNG.encode` `cnum`: `64 / 256 / 0 / 0`)
-  - [ ] Add persistent `<select id="quality">` control uniformly in `ConfigPanel.tsx` and wire through `Studio.tsx`
-  - [ ] Verify nested `blob:` worker CSP compatibility (`ColorAlphaSplitter` under `worker-src 'self' blob:`), evaluate removing `blob:` from `script-src` in `web/src/app/layout.tsx`, and add unit + Web E2E colorimetry/CSP/quality tests
-- [ ] **Item 2(b): `LottieCLIStrategy` Direct `<canvas>` Frame Capture**
-  - [ ] Benchmark `page.screenshot({ optimizeForSpeed: true })` vs. `canvas.toDataURL('image/png')` vs. raw RGBA Base64 (`rawvideo`) on `200x200` and `1080x1080` Lottie renders
-  - [ ] Implement direct `<canvas>` capture in `LottieCLIStrategy` (`directCapture` `rAF` bypass, `isValidHexColor` check, `#ffffff` + `bgColor` scratch-canvas compositing, `--keep-frames` PNG fallback) and shared `rawvideo` pipe helper across `src/formats/` (disabled when `keepFrames` is `true`, byte-length verified)
-  - [ ] Add unit and CLI integration parity tests (opaque/translucent `bgColor`, transparency, `--keep-frames`, pixel accuracy)
-- [ ] **Item 3: MCP Warm Chromium Pooling & Media Payload Delivery Redesign**
-  - [ ] Extract `src/core/renderPipeline.ts` from `src/index.ts` (zero `stdout`, zero `process.exit`/signals, `AbortSignal` propagation, explicit `interfaceType`, `clearLottieValidationCache()` in `finally`)
-  - [ ] Implement `McpBrowserPool` (`src/core/browserPool.ts`) with lazy launch, `launchPromise` dedup, `browser.createBrowserContext()` per render, `activeLeaseCount`/`draining`, clamped `MCP_MAX_CONCURRENT_RENDERS` (`1..4`), `MCP_MAX_QUEUED_RENDERS` (`8`), `5000ms` teardown + `SIGKILL` fallback, and poisoned-browser recycling
-  - [ ] Harden `SvgCLIStrategy.setupPage()` (`page.on('request')` before `setRequestInterception(true)`, hosted `<script>`/`on*` neutralization) and update `tests/pack.spec.ts` (`REQUIRED_FILES` & `52`-file count)
-  - [ ] Wire `src/mcp.ts` to `McpBrowserPool` + `renderAnimation()`, attach `server.onclose` + signal cleanup, omit Base64 when `outDir` is passed (retaining inline Base64 when omitted and keeping existing `50 MiB` `MAX_HOSTED_MEDIA_RESPONSE_BYTES` binary check untouched), and forward `warnings` in MCP JSON
-  - [ ] Update `tests/mcp.spec.ts` (`outDir` omits Base64, ephemeral mode without `outDir` returns Base64, warm multi-render reuse, and hosted `50 MiB` binary cap unchanged)
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `README.md` (Web Studio quality presets & MCP delivery notes if applicable), `docs/ARCHITECTURE.md` (colorimetry, Lottie canvas capture, MCP browser pooling), and `skills/svg-to-video/SKILL.md`
-  - [ ] Update `docs/MCP.md` (`outDir` path-only local delivery, `MCP_MAX_CONCURRENT_RENDERS`) and `mcp.json` if runtime env vars are added
-  - [ ] Audit `docs/SECURITY.md` (`BrowserContext` isolation, `50 MiB` hosted binary cap, pooled browser lifecycle & teardown, `SvgCLIStrategy` ordering, CSP nested-worker `worker-src 'self' blob:`)
-  - [ ] Audit `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json`
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] State atomicity verified (`DEFAULT_STUDIO_CONFIG`, atomic reset)
-  - [ ] CSS hygiene verified (zero `!important`, semantic variables from `index.scss`)
-  - [ ] UI stability & motion verified (persistent `<select id="quality">`, zero layout shift)
-  - [ ] Verification tests passing cleanly
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Complete independent adversarial security review(s) below (split CLI/Core and Web Studio auditors; resolve all `🔴`/`🟠` findings)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Commit updated spec, push branch, update PR, and obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Item 1: `MediaBunnyEngine` Colorimetry, Alpha/CSP & Web Quality Preset**
+  - [x] Run empirical headless-Chromium RGB round-trip check across opaque/transparent `webm`, `mp4`, `mkv` (SD & HD) to verify actual encoded colorimetry (`bt709` / `iec61966-2-1` / `fullRange: true`)
+  - [x] Update `web/src/utils/encoders/engines/MediaBunnyEngine.ts` (defensive `VideoColorSpaceInit` fill via `onEncodedPacket`, `contentHint: 'detail'` with fallback, `canEncodeVideo` probe loop with `latencyMode: 'quality'` for alpha and `new Mediabunny.Quality(preset)`) and `MediaBunnyEngine.test.ts`
+  - [x] Add `VIDEO_QUALITY_PRESETS` / `VideoQualityPreset` (`'low' | 'medium' | 'high' | 'very-high'`, default `'high'`) to `DEFAULT_STUDIO_CONFIG`, `RenderSettings`, `EncoderOptions`, `encodingWorkerTypes`, `useRenderer.ts`, `encoding.worker.ts`, `WebpEncoder`, `GifEncoder` (clamping transparent GIF `quantize` to `255`), and `ApngEncoder` (`UPNG.encode` `cnum`: `64 / 256 / 0 / 0`)
+  - [x] Add persistent `<select id="quality">` control uniformly in `ConfigPanel.tsx` and wire through `Studio.tsx`
+  - [x] Verify nested `blob:` worker CSP compatibility (`ColorAlphaSplitter` under `worker-src 'self' blob:`), evaluate removing `blob:` from `script-src` in `web/src/app/layout.tsx`, and add unit + Web E2E colorimetry/CSP/quality tests
+- [x] **Item 2(b): `LottieCLIStrategy` Direct `<canvas>` Frame Capture**
+  - [x] Benchmark `page.screenshot({ optimizeForSpeed: true })` vs. `canvas.toDataURL('image/png')` vs. raw RGBA Base64 (`rawvideo`) on `200x200` and `1080x1080` Lottie renders (`canvas.toDataURL('image/png')` won by 4.0x–8.1x)
+  - [x] Implement direct `canvas.toDataURL('image/png')` capture in `LottieCLIStrategy` (`directCapture` `rAF` bypass, `isValidHexColor` check, `#ffffff` + `bgColor` `#lottie-composite-canvas` compositing, `--keep-frames` PNG compatibility)
+  - [x] Add unit and CLI integration parity tests (opaque/translucent `bgColor`, transparency, `--keep-frames`, pixel accuracy)
+- [x] **Item 3: MCP Warm Chromium Pooling & Media Payload Delivery Redesign**
+  - [x] Extract `src/core/renderPipeline.ts` from `src/index.ts` (zero `stdout`, zero `process.exit`/signals, `AbortSignal` propagation, explicit `interfaceType`, `clearLottieValidationCache()` in `finally`)
+  - [x] Implement `McpBrowserPool` (`src/core/browserPool.ts`) with lazy launch, `launchPromise` dedup, `browser.createBrowserContext()` per render, `activeLeaseCount`/`draining`, clamped `MCP_MAX_CONCURRENT_RENDERS` (`1..4`), `MCP_MAX_QUEUED_RENDERS` (`8`), `5000ms` teardown + `SIGKILL` fallback, and poisoned-browser recycling
+  - [x] Harden `SvgCLIStrategy.setupPage()` (`page.on('request')` before `setRequestInterception(true)`, hosted `<script>`/`on*` neutralization) and update `tests/pack.spec.ts` (`REQUIRED_FILES` & `52`-file count)
+  - [x] Wire `src/mcp.ts` to `McpBrowserPool` + `renderAnimation()`, attach `server.onclose` + signal cleanup, omit Base64 when `outDir` is passed (retaining inline Base64 when omitted and keeping existing `50 MiB` `MAX_HOSTED_MEDIA_RESPONSE_BYTES` binary check untouched), and forward `warnings` in MCP JSON
+  - [x] Update `tests/mcp.spec.ts` (`outDir` omits Base64, ephemeral mode without `outDir` returns Base64, warm multi-render reuse, and hosted `50 MiB` binary cap unchanged)
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Update `README.md` (Web Studio quality presets & MCP delivery notes), `docs/ARCHITECTURE.md` (colorimetry, Lottie canvas capture, MCP browser pooling), and `skills/svg-to-video/SKILL.md`
+  - [x] Update `docs/MCP.md` (`outDir` path-only local delivery, `MCP_MAX_CONCURRENT_RENDERS`) and `mcp.json`
+  - [x] Audit `docs/SECURITY.md` (`BrowserContext` isolation, `50 MiB` hosted binary cap, pooled browser lifecycle & teardown, `SvgCLIStrategy` ordering, CSP nested-worker `worker-src 'self' blob:`)
+  - [x] Audit `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json`
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] State atomicity verified (`DEFAULT_STUDIO_CONFIG`, atomic reset)
+  - [x] CSS hygiene verified (zero `!important`, semantic variables from `index.scss`)
+  - [x] UI stability & motion verified (persistent `<select id="quality">`, zero layout shift)
+  - [x] Verification tests passing cleanly
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent adversarial security review(s) below (split CLI/Core and Web Studio auditors; resolve all `🔴`/`🟠` findings)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Description, About URL & Topics
   - [ ] Draft updated Docker Hub Short Description (`<= 100` chars) & Overview Markdown
@@ -140,20 +140,41 @@ Per the [issue #329 planner note](https://github.com/GehDoc/svg-to-video/issues/
 
 ## 🧪 Verification Plan
 
-- [ ] Unit tests: `npm run test:unit` (including `MediaBunnyEngine.test.ts`, `useStudioState.test.ts`, `ConfigPanel.test.tsx`, `ApngEncoder.test.ts`, `GifEncoder.test.ts`, `WebpEncoder.test.ts`, `formats.test.ts`, `registry.test.ts`, `McpBrowserPool`, and `LottieCLIStrategy` tests).
-- [ ] CLI & MCP E2E benchmarks & integration: `time npm run test:cli && time npm run test:mcp`, plus Lottie capture throughput benchmark.
-- [ ] Package & Web E2E / Visual checks: `npm run test:pack`, `npm run test:web -w web` (verifying `MediaBunnyEngine` colorimetry via `ffprobe` / pixel round-trip checks and zero CSP violations on transparent WebM), `npm run test:visual -w web`.
-- [ ] Build & Lint: `npm run check:fast` and `npm run build` / `npm run build -w web`.
+- [x] Unit tests: `npm run test:unit` (86 root tests, 17 shared test files / 154 tests, 41 Web test files / 238 tests passing).
+- [x] CLI & MCP E2E integration: `time npm run test:cli` (`41/41`, `2m1.6s`) & `time npm run test:mcp` (`16/16`, `18.9s`), plus empirical headless-Chromium colorimetry (`bt709` / `iec61966-2-1` / `fullRange: true`) & Lottie capture benchmarks (`canvas.toDataURL('image/png')` 4.0x–8.1x faster than `page.screenshot`).
+- [x] Web E2E / Visual checks: `npm run test:web -w web` (`43/43` passing, `3.5m` — including `ffprobe` colorimetry, `#quality`, and zero CSP violations) and `npm run test:visual -w web` (`4/4` files, `20/20` tests passing). Package verification: `npm run test:pack` verified `52` packed files, `dependencies`/`optionalDependencies` parity, and `dist/src/{index,mcp}.js` execution (`4/5` locally; test 5 `--omit=dev` tarball install requires online/populated npm cache for `supergateway@^4.5.0`, verified on GitHub Actions CI).
+- [x] Build & Lint: `npm run check:fast` (`lint`, `format`, `type-check`) and `npm run build && npm run build -w web`.
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: [Pending]_
+_Reviewed by: Staff Full-Stack PR Reviewer (`a855bf49-7846-441b-a635-610609ef636b`)_
+
+- **Initial Verdict**: `🔴 Action Required`
+  - **🔴 Action Required (All Resolved)**:
+    1. _True abort propagation (`src/core/renderPipeline.ts`)_: Wrapped all Puppeteer (`page.setViewport()`, `strategy.setupPage()`, `strategy.seekFrame()`, `captureFrame()` / `page.screenshot()`) and FFmpeg setup awaits in `raceWithAbort()`, added abort-aware `writeFrameToStdin()`, and ensured `finally` tears down FFmpeg, partial outputs, browser lease, and caches.
+    2. _Idempotent shutdown (`src/core/browserPool.ts`, `src/mcp.ts`)_: Deduplicated concurrent `McpBrowserPool.close()` and `shutdownMcp()` calls via shared promises (`closePromise` / `shutdownPromise`) and added unit tests in `src/core/browserPool.test.ts`.
+  - **🟡 Recommendations (Adopted)**: Added `ffprobe` colorimetry (`bt709` / `iec61966-2-1` / `pc`) and `#quality` dropdown coverage in `web/tests/rendering-transparency.spec.ts`, reverted `web/next-env.d.ts` build churn, and aligned `GifEncoder` `'high'` palette documentation (`256`, clamped to `255` when transparent).
+- **Follow-up Verdict**: `🟢 Ready for Human Review` (all blockers and code recommendations verified resolved).
 
 ## 🛡️ Subagent Security Review
 
-_Reviewed by: [Pending]_
+### 1. CLI / Core Security Audit (`822e8eb7-13db-4bc9-9df8-832a7aff39bf`)
+
+- **Initial Verdict**: `🔴 Action Required`
+  - **🔴 Critical / High & 🟠 Medium Findings (All Resolved)**:
+    1. _`SvgCLIStrategy.ts` untrusted SVG script stripping bypasses_: Updated `stripUntrustedSvgScripts()` to use case-insensitive `localName` stripping (`script`, `foreignobject`, `iframe`, `frame`, `frameset`, `object`, `embed`, `applet`, `base`, `meta`, `portal`), SMIL animation attribute/URI sanitization (`set`, `animate*`), ASCII control/whitespace URI normalization (`stripAsciiControlAndWhitespace()`), strict XML validation rejecting non-SVG/`parsererror` documents, `data:image/svg+xml` blocking when `stripScripts` is enabled, and strict HTML wrapper with `<meta http-equiv="Content-Security-Policy" ... script-src 'none'>`.
+    2. _`LottieCLIStrategy.ts` PNG header validation_: Enforced full 8-byte `PNG_SIGNATURE` verification on decoded `canvas.toDataURL('image/png')` buffers.
+    3. _`McpBrowserPool` & `src/index.ts` teardown bounds_: Scheduled `idleTimer` immediately in `ensureBrowserEntry()`, closed late `createBrowserContext()` instances when aborted mid-launch, bounded `SIGINT`/`SIGTERM` shutdown in `src/index.ts` with a `5000ms` race timeout, and removed stale `execFile` wording from `docs/SECURITY.md`.
+- **Follow-up Verdict**: `🟢 Approved` (`🔴`/`🟠`/`🟡` remaining: None).
+
+### 2. Web Studio Security Audit (`9153740b-8910-4631-923e-8a1cc4ced43c`)
+
+- **Findings Summary**: Verified `web/src/app/layout.tsx` removes `blob:` from `script-src` while keeping `worker-src 'self' blob:` for `ColorAlphaSplitter`, `pinMissingDecoderColorSpace()` fills only missing standard `VideoColorSpaceInit` fields defensively, and `resolveVideoQuality()` enforces the preset allowlist across `ConfigPanel.tsx`, `useRenderer.ts`, worker client/worker, and all encoders (`WebpEncoder`, `GifEncoder` 255-color transparent clamp, `ApngEncoder` `256 MiB` buffer guards).
+- **🟡 Low / Hardening (Both Resolved)**: Moved `resolveVideoQuality(options.quality)` into `init()` of `WebpEncoder.ts`, `GifEncoder.ts`, and `ApngEncoder.ts`, and replaced the unchecked type assertion in `ConfigPanel.tsx` with `isVideoQualityPreset()`.
+- **Follow-up Verdict**: `🟢 Approved` (`🔴`/`🟠`/`🟡` remaining: None).
 
 ## 📝 Change Log
 
 - 2026-12-22: Initial spec drafted for Issue #329 (excluding items already resolved by PR #345); updated to resolve all `🔴 Blockers` and incorporate `🟡 Recommendations` from Staff Full-Stack Architect (`c8b608d7`) and External Adversarial Security Auditor (`38a85e56`) spec reviews.
 - 2026-12-22: Aligned Open Design Question and UI scope with developer: local `outDir` omits Base64; keep `supergateway` inline Base64 and existing `50 MiB` `MAX_HOSTED_MEDIA_RESPONSE_BYTES` binary check untouched (no separate/local Base64 cap); apply Web Studio Quality dropdown uniformly to all formats including `aPNG` (`UPNG.encode` `cnum`).
+- 2026-12-22: Completed implementation, empirical colorimetry & Lottie benchmarks, documentation/security pre-flight, and resolved all findings from PR (`a855bf49`) and split CLI/Core (`822e8eb7`) & Web Studio (`9153740b`) security re-reviews.

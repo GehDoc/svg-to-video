@@ -62,6 +62,20 @@
           "description": "Custom file path to an FFmpeg binary executable (overrides system PATH).",
           "isRequired": false,
           "format": "filepath"
+        },
+        {
+          "name": "MCP_MAX_CONCURRENT_RENDERS",
+          "description": "Maximum concurrent warm Chromium BrowserContext renders (1-4).",
+          "default": "1",
+          "isRequired": false,
+          "format": "number"
+        },
+        {
+          "name": "MCP_MAX_QUEUED_RENDERS",
+          "description": "Maximum queued render_svg_to_video requests waiting on the pool semaphore (0-32).",
+          "default": "8",
+          "isRequired": false,
+          "format": "number"
         }
       ],
       "transport": {
@@ -122,6 +136,20 @@
           "description": "Custom file path to an FFmpeg binary executable (overrides system PATH).",
           "isRequired": false,
           "format": "filepath"
+        },
+        {
+          "name": "MCP_MAX_CONCURRENT_RENDERS",
+          "description": "Maximum concurrent warm Chromium BrowserContext renders (1-4).",
+          "default": "1",
+          "isRequired": false,
+          "format": "number"
+        },
+        {
+          "name": "MCP_MAX_QUEUED_RENDERS",
+          "description": "Maximum queued render_svg_to_video requests waiting on the pool semaphore (0-32).",
+          "default": "8",
+          "isRequired": false,
+          "format": "number"
         }
       ],
       "transport": {
