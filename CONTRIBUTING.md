@@ -99,13 +99,13 @@ To prevent breaking changes, the project uses **Husky** and **lint-staged** to e
 - **Pre-commit Hook**: The `.husky/pre-commit` hook automatically executes `npm run type-check` (checking root TypeScript and web workspace) alongside linting and formatting. Commits will fail if `tsc` detects any errors.
 - **Manual Verification**: Run `npm run check:fast` to validate types, linting, and formatting locally before staging files.
 
-### 🤖 Starting with an AI Agent (Recommended)
+### 🤖 Starting with an AI Agent (Maintainers & Collaborators)
 
-To initiate a new feature or fix using an AI agent (such as Antigravity, Claude, or Cursor):
+To initiate a new feature or architectural change using an AI agent (such as Antigravity, Claude, or Cursor):
 
 > _"Read AGENTS.md and start a plan for GitHub Issue #XX"_
 
-All development—whether guided by AI agents or executed manually by human contributors—follows the unified [Spec-Driven Development (SDD) Protocol](#spec-driven-development-protocol).
+Larger features and architectural changes follow the [Spec-Driven Development (SDD) Protocol](#spec-driven-development-protocol), while small, self-contained fixes can use the [External Contributors & Small-Change Fast Path](#external-contributor-fast-path).
 
 ### 📦 Dependency Management (Vitest & Storybook)
 
@@ -422,14 +422,31 @@ The Web Studio uses cookie-less [Umami Analytics](https://umami.is/) for privacy
 <a id="spec-driven-development-protocol"></a>
 <a id="-spec-driven-development-protocol"></a>
 
+### 🧭 Choosing Your Contribution Path (Fast Path vs. SDD)
+
+<a id="external-contributor-fast-path"></a>
+
+To keep small contributions frictionless while protecting architectural quality on larger work, pick the path that matches your change:
+
+| Change Scope                                                                                                                                                                         | Required Process                                                | What You Do                                                                                                                  |
+| :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------- |
+| **Small Fixes & Hardening (Fast Path)**: Isolated bug fixes, CI/workflow checks, test additions, or docs/typo fixes that do **not** alter public contracts, formats, or dependencies | **Direct Fork PR** (no `specs/pending/` file needed)            | Open or reference an issue (optional for typos), branch from `main`, run `npm run check:fast`, and open a PR against `main`. |
+| **Features, Architecture & Contract Changes**: New capabilities, input/output formats, CLI/MCP schema changes, UI redesigns, security/sandbox changes, or dependency updates         | **Spec-Driven Development (SDD)** (`specs/pending/` spec first) | Draft a spec from `specs/template.md` in `specs/pending/`, open an initial spec PR (or discuss in the issue) before coding.  |
+
+> [!NOTE]
+> **External Contributors vs. Maintainer / Project-Agent Steps**:
+> You do **not** need internal AI subagent tooling (`Subagent Spec Review`, `Subagent PR Review`, `Subagent Security Review` / `Conversation ID`s) or publish access to contribute. External contributors only complete the engineering changes, relevant tests/`npm run check:fast`, and (for SDD features) the **Objective**, **Technical Strategy**, **Task List**, and **Verification Plan** sections of the spec. Maintainers and project agents handle subagent reviews, version bumps, `specs/completed/` archival, release notes, and external surface syncs (GitHub metadata, Docker Hub, HuggingFace Space). When filling out `.github/pull_request_template.md`, mark `Spec File` (for fast-path PRs) and maintainer-only fields as `N/A`.
+
+### 🔄 Full SDD Lifecycle (Significant Features & Internal Workflows)
+
 All significant modifications, refactoring tasks, or new features follow this flow:
 
-1. **Create Branch**: `feat/description`, `fix/description`, or `docs/description` (or `feat/XX-description` / `fix/XX-description` if linked to GitHub issue `#XX`).
-2. **Draft Spec**: Copy `specs/template.md` to `specs/pending/[name].md`. Detail the objective, technical strategy, task checkboxes, and verification plan (`🟠 Pending`).
-3. **Subagent Spec Review (Independent Spawned Subagent)**: Before presenting the spec to the human developer for kickoff, spawn an independent, fresh-context, read-only review subagent (matched to target components: Node.js/CLI/MCP, Frontend/WebCodecs, Full-Stack/Shared Contracts, or DevEx/CI) — never self-review inline — to critique the plan for architectural mandates, memory/resource safety, security, and blindspots. Record findings, persona, conversation ID, and verdict in `## 🕵️ Subagent Spec Review`, then commit the initial spec, push to origin, and open a Pull Request via `gh pr create`.
+1. **Create Branch**: `feat/description`, `fix/description`, `docs/description`, `ci/description`, or `chore/description` (or `<type>/XX-description` if linked to GitHub issue `#XX`). External contributors work from a fork of `main`.
+2. **Draft Spec**: Copy `specs/template.md` to `specs/pending/[name].md`. Detail the objective, technical strategy, task checkboxes, and verification plan (`🟠 Pending`). External contributors may leave the `Subagent * Review` placeholders empty.
+3. **Subagent Spec Review & Spec PR**: Maintainers/project agents run an independent subagent review (`## 🕵️ Subagent Spec Review` — matching Node.js/CLI/MCP, Frontend/WebCodecs, Full-Stack/Shared Contracts, or DevEx/CI) before kickoff. Commit the initial spec, push, and open a Pull Request (via GitHub UI from a fork or `gh pr create`) for alignment.
 4. **Kickoff**: Upon explicit alignment/confirmation ("yes", "go", "approved"), change status to `🔵 In Progress` and implement changes incrementally, ticking off `[x]` checkboxes in the spec as tasks are verified.
 5. **Documentation, Security & SEO Audit**: Systematically audit and update all public surfaces per the [SEO & Metadata Audit Checklist](#-seo--metadata-audit-checklist).
-6. **Subagent PR & Security Reviews and Handover (Independent Spawned Subagents)**: Before requesting human code review:
+6. **Subagent PR & Security Reviews and Handover (Maintainers / Project Agents)**: Before requesting human code review:
    - Spawn an independent, fresh-context, read-only PR review subagent on `git diff main` to audit scope alignment, memory/resource lifecycles, CSS hygiene, debug logs, and test completeness (`## 🕵️ Subagent PR Review`).
    - Whenever changes touch untrusted input formats, archives, file uploads, previews/samples, players/renderers, CSP, CLI limits, subprocesses, or MCP sandboxing, spawn independent, fresh-context, read-only adversarial security reviewer(s) — split by **CLI/Core** and **Web Studio** when both surfaces change — to audit trust boundaries, DoS/OOM caps, CSS/DOM/SSRF vectors, and `docs/SECURITY.md` claims (`## 🛡️ Subagent Security Review`), resolving all `🔴 Critical / High` and `🟠 Medium` findings before handover.
    - Mark the spec status `🟡 To be reviewed` (keep the file in `specs/pending/`), commit, push the branch, and update the Pull Request description with verification evidence and both PR & Security review verdicts.
@@ -470,13 +487,16 @@ Follow Conventional Commits: `<type>(<scope>): <purpose-driven title>`
 | `feat`     | New user-facing capability or format support.                       | `feat(cli): add animated GIF and aPNG export support`                   |
 | `fix`      | Bug fix or correction of unexpected behavior.                       | `fix(renderer): resolve WebCodecs frame drops during high-FPS captures` |
 | `docs`     | Documentation, SEO, or specification updates.                       | `docs(analytics): document Umami telemetry schema and domain helpers`   |
+| `ci`       | GitHub Actions workflows, CI checks, or Pages pipeline hardening.   | `ci(pages): validate generated demo video outputs with ffprobe`         |
 | `refactor` | Code structural changes without altering user-facing functionality. | `refactor(encoders): streamline WebM muxer initialization`              |
 | `test`     | Adding or updating test suites and baseline visual snapshots.       | `test(e2e): add alpha channel transparency assertions`                  |
 | `chore`    | Maintenance tasks, dependency updates, or build pipeline tweaks.    | `chore(deps): update Vitest and Storybook override dependencies`        |
 
-### 💻 GitHub CLI PR Creation & Review Reply Workflow
+### 💻 Opening Pull Requests & Review Replies
 
-Create Pull Requests directly from the command line (aligned with `.github/pull_request_template.md`), and update the PR body with `gh pr edit` when handing over for review (`🟡 To be reviewed`):
+External contributors can fork the repository, push a branch (`<type>/...`), verify locally with `npm run check:fast`, and open a Pull Request via the GitHub Web UI (marking `Spec File`—if using the fast path—and `Subagent * Review` / `Proposed Release Notes` as `N/A` in `.github/pull_request_template.md`).
+
+Maintainers and project agents create Pull Requests directly from the command line (aligned with `.github/pull_request_template.md`), and update the PR body with `gh pr edit` when handing over for review (`🟡 To be reviewed`):
 
 ```bash
 gh pr create \
