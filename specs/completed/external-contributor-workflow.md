@@ -1,7 +1,7 @@
 # Spec: External Contributor Workflow & SDD Scope Clarification
 
 **GitHub Issue**: _None (follow-up from [Issue #348](https://github.com/GehDoc/svg-to-video/issues/348))_
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -70,3 +70,4 @@ _Reviewed by: Documentation Specialist (`84227158-34bd-4ce9-91dd-7115f07aff60`)_
 - _2026-12-23: Initial spec drafted following triage of Issue #348._
 - _2026-12-23: Addressed `DocumentationSpecialist` (`84227158-34bd-4ce9-91dd-7115f07aff60`) review findings (`GEMINI.md`, `AGENTS.md`, `CONTRIBUTING.md`) and marked `🟡 To be reviewed`._
 - _2026-12-23: Added inline external-contributor guidance comment to `specs/template.md` per maintainer approval._
+- _2026-12-23: Approved, bumped version to `0.49.13`, and archived spec to `specs/completed/external-contributor-workflow.md`._
