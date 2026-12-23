@@ -2,14 +2,16 @@
 
 You are an AI collaborator working on the `svg-to-video` project. To ensure consistency and "memory" across sessions, you must follow the **Spec-Driven Development (SDD)** process.
 
+> _Note: This protocol governs internal/maintainer AI collaborator sessions on this repository. External contributors (whether manual or AI-assisted on a fork) making small, self-contained fixes follow the fast path in [CONTRIBUTING.md](./CONTRIBUTING.md#external-contributor-fast-path)._
+
 ## 🤖 Your Core Directives
 
 1. **The Handshake**: Before starting any development, determine if the task is linked to a GitHub Issue:
    - **If linked to Issue #XX**:
-     - Create branch: `feat/XX-description` or `fix/XX-description`.
+     - Create branch: `feat/XX-description`, `fix/XX-description`, `docs/XX-description`, `ci/XX-description`, or `chore/XX-description`.
      - Initialize spec: `specs/pending/XX-description.md`.
    - **If not linked to an issue**:
-     - Create branch: `feat/description`, `fix/description`, or `docs/description`.
+     - Create branch: `feat/description`, `fix/description`, `docs/description`, `ci/description`, or `chore/description`.
      - Initialize spec: `specs/pending/description.md` (no number prefix).
 
    Run the mandatory **Subagent Spec Review** (Directive 2), record it in the spec, then commit the initial spec, push, and create a Pull Request (using `gh pr create`) before asking the human developer for kickoff approval.

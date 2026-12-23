@@ -1,6 +1,8 @@
+<!-- External contributors: if this is a small fix/CI/docs change under the fast path in CONTRIBUTING.md, set Spec File to N/A and leave the Subagent Review & Proposed Release Notes sections as N/A (maintainers/project agents handle those). -->
+
 ## 🎯 Objective & Spec Link
 
-- **Spec File**: `specs/pending/[spec-file-name].md`
+- **Spec File**: `specs/pending/[spec-file-name].md` (or `N/A` for fast-path small fixes)
 - **GitHub Issue**: Fixes #[IssueNumber] (or N/A)
 
 <!-- 1-2 sentence purpose-driven summary explaining the value delivered by this PR. -->
@@ -17,18 +19,22 @@
 
 ## 🕵️ Subagent PR Review Verdict
 
-- **Reviewer Persona**: [e.g., Senior Node.js & Systems Engineer / Senior Frontend & WebCodecs Engineer / Staff Full-Stack Architect / Principal DevEx Engineer]
-- **Conversation ID**: `[subagent-conversation-id]`
-- **Verdict**: 🟢 Ready for Human Review
+<!-- Maintainer / project-agent section: external contributors may leave as N/A. -->
+
+- **Reviewer Persona**: N/A (or `[Senior Node.js & Systems Engineer / Senior Frontend & WebCodecs Engineer / Staff Full-Stack Architect / Principal DevEx Engineer]`)
+- **Conversation ID**: `N/A`
+- **Verdict**: N/A
 - **Summary**:
 
 ---
 
 ## 🛡️ Subagent Security Review Verdict
 
-- **Auditor Persona(s)**: [e.g., External CLI & Core Security Auditor + External Web Studio Security Auditor (or N/A for pure docs/chore)]
-- **Conversation ID(s)**: `[security-subagent-conversation-id(s)]`
-- **Verdict**: 🟢 Approved
+<!-- Maintainer / project-agent section: external contributors may leave as N/A. -->
+
+- **Auditor Persona(s)**: N/A (or `[External CLI & Core Security Auditor + External Web Studio Security Auditor]`)
+- **Conversation ID(s)**: `N/A`
+- **Verdict**: N/A
 - **Summary**:
 
 ---
@@ -43,6 +49,8 @@
 ---
 
 ## 📝 Proposed Release Notes (For PR Comment upon Approval)
+
+<!-- Maintainer / project-agent section: external contributors may leave as N/A. -->
 
 ```markdown
 ## 🚀 Release vX.Y.Z
