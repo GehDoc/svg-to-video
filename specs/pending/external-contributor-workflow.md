@@ -5,11 +5,11 @@
 
 ## 🎯 Objective
 
-Clarify when Spec-Driven Development (SDD) is required versus when small fixes can go directly to a Pull Request, and clearly separate maintainer/AI-agent responsibilities (subagent reviews, version bumps, spec archival, and external surface sync) from external contributor expectations across `CONTRIBUTING.md`, `.github/pull_request_template.md`, `README.md`, `AGENTS.md`, and `GEMINI.md`.
+Clarify when Spec-Driven Development (SDD) is required versus when small fixes can go directly to a Pull Request, and clearly separate maintainer/AI-agent responsibilities (subagent reviews, version bumps, spec archival, and external surface sync) from external contributor expectations across `CONTRIBUTING.md`, `.github/pull_request_template.md`, `specs/template.md`, `README.md`, `AGENTS.md`, and `GEMINI.md`.
 
 ## 🛠 Technical Strategy
 
-- **Core Surfaces**: Repository contributor documentation and GitHub PR template (`CONTRIBUTING.md`, `.github/pull_request_template.md`, `README.md`, `AGENTS.md`, `GEMINI.md`).
+- **Core Surfaces**: Repository contributor documentation, PR template, and spec template (`CONTRIBUTING.md`, `.github/pull_request_template.md`, `specs/template.md`, `README.md`, `AGENTS.md`, `GEMINI.md`).
 - **Architecture & Process Design**:
   1. **Two-Tier Contribution Threshold in `CONTRIBUTING.md`**:
      - Define an explicit **Small Fixes & Hardening (Fast Path)** for isolated bug fixes, CI/workflow tweaks, test coverage additions, and documentation fixes that do not alter public contracts (`shared/`, CLI flags, MCP schemas), rendering/sanitization architecture, output formats, or dependencies. These can proceed directly via a fork PR referencing the issue (no `specs/pending/` file required).
@@ -20,7 +20,7 @@ Clarify when Spec-Driven Development (SDD) is required versus when small fixes c
   3. **Conventional Commit & Branch Parity**:
      - Add `ci` to the Conventional Commits PR title table and `ci/` / `chore/` to branch prefixes, and document the standard fork-based PR workflow alongside maintainer `gh pr create` usage.
   4. **PR Template & Entry-Point Alignment**:
-     - Add brief HTML guidance comments in `.github/pull_request_template.md` indicating `N/A` is acceptable for `Spec File` (when using the fast path) and for `Subagent PR Review Verdict`, `Subagent Security Review Verdict`, and `Proposed Release Notes`.
+     - Add brief HTML guidance comments in `.github/pull_request_template.md` indicating `N/A` is acceptable for `Spec File` (when using the fast path) and for `Subagent PR Review Verdict`, `Subagent Security Review Verdict`, and `Proposed Release Notes`, plus a matching guidance comment at the top of `specs/template.md` for external SDD authors.
      - Align `README.md` (`## 🤝 Contributing`), `CONTRIBUTING.md` (`Starting with an AI Agent`), `AGENTS.md`, and `GEMINI.md` so they do not imply every 5-line fix by an external contributor requires a full SDD spec PR, while keeping strict internal AI-collaborator SDD mandates intact.
 
 ## 🕵️ Subagent Spec Review
@@ -34,7 +34,7 @@ _Skipped inline spec-only PR roundtrip per user directive to draft and implement
   - [x] Draft specification in `specs/pending/external-contributor-workflow.md`
 - [x] **Contribution Process & Template Updates**
   - [x] Update `CONTRIBUTING.md` (fast-path vs. SDD threshold, contributor vs. maintainer responsibilities, `ci` type/branch guidance, fork workflow, PR template `N/A` guidance)
-  - [x] Update `.github/pull_request_template.md` (non-blocking `N/A` guidance for external contributors while keeping maintainer sections intact)
+  - [x] Update `.github/pull_request_template.md` and `specs/template.md` (non-blocking `N/A` guidance for external contributors while keeping template sections intact)
   - [x] Update `README.md` (`## 🤝 Contributing`), `AGENTS.md`, and `GEMINI.md` (cross-reference external contributor fast path without relaxing internal AI-collaborator SDD rules)
 - [x] **Verification & Documentation Specialist Review**
   - [x] Verify formatting and links across modified Markdown files (`prettier --check`)
@@ -69,3 +69,4 @@ _Reviewed by: Documentation Specialist (`84227158-34bd-4ce9-91dd-7115f07aff60`)_
 
 - _2026-12-23: Initial spec drafted following triage of Issue #348._
 - _2026-12-23: Addressed `DocumentationSpecialist` (`84227158-34bd-4ce9-91dd-7115f07aff60`) review findings (`GEMINI.md`, `AGENTS.md`, `CONTRIBUTING.md`) and marked `🟡 To be reviewed`._
+- _2026-12-23: Added inline external-contributor guidance comment to `specs/template.md` per maintainer approval._
