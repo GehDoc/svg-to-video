@@ -210,7 +210,8 @@ jobs:
             web/demo-assets/demo.webp
             web/demo-assets/demo.gif
             web/demo-assets/demo.webm
-          if-no-files-found: warn
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Create 7-day rollback artifact
         if: github.ref == 'refs/heads/main'
