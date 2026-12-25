@@ -5,15 +5,15 @@
 
 ## 🎯 Objective
 
-Expose a uniform, persistent Quality preset selector (`'low' | 'medium' | 'high' | 'very-high'`, defaulting to `'high'`) in the Web Studio across all output formats (WebCodecs video formats via Mediabunny, Animated WebP, GIF, and aPNG) with deterministic encoder mappings and strict boundary validation.
+Expose a uniform, persistent Quality preset selector (`'low' | 'medium' | 'high' | 'very-high'`, defaulting to `'high'`) in the Web Studio across all output formats (WebCodecs video formats via Mediabunny, Animated WebP, GIF, and aPNG) with aligned, strictly monotonic quality scales across every format, clear per-format documentation on the application page (`#formats`), and a dedicated spotlight step in the automated demo video.
 
 ## 🛠 Technical Strategy
 
-- **Core Technologies**: React 19, TypeScript, Mediabunny (`new Mediabunny.Quality(quality)`), HTML5 Canvas / `OffscreenCanvas` (`convertToBlob` / `toBlob`), `gifenc` (`quantize`), `upng-js` (`UPNG.encode`), Dedicated Web Worker (`encoding.worker.ts`).
-- **Architecture**: Serverless Web Studio UI (`ConfigPanel`, `Studio`), reducer-based studio state (`useStudioState`), rendering pipeline (`useRenderer`), worker/main-thread encoding sessions (`encodingWorkerClient.ts`, `encoding.worker.ts`), and encoder adapters (`MediaBunnyEngine`, `WebpEncoder`, `GifEncoder`, `ApngEncoder`).
-- **Key Dependencies**: `mediabunny`, `gifenc`, `upng-js`.
+- **Core Technologies**: React 19, TypeScript, Mediabunny (`new Mediabunny.Quality(quality)`), HTML5 Canvas / `OffscreenCanvas` (`convertToBlob` / `toBlob`), `gifenc` (`quantize`), `upng-js` (`UPNG.encode`), Dedicated Web Worker (`encoding.worker.ts`), Unified/Remark (`generate-seo-data.ts`), Playwright + Driver.js (`demo.spec.ts`).
+- **Architecture**: Serverless Web Studio UI (`ConfigPanel`, `Studio`, `SeoContent`), reducer-based studio state (`useStudioState`), rendering pipeline (`useRenderer`), worker/main-thread encoding sessions (`encodingWorkerClient.ts`, `encoding.worker.ts`), encoder adapters (`MediaBunnyEngine`, `WebpEncoder`, `GifEncoder`, `ApngEncoder`), and build-time SEO/format comparison catalog (`docs/data/formats.json` → `web/scripts/generate-seo-data.ts`).
+- **Key Dependencies**: `mediabunny`, `gifenc`, `upng-js`, `driver.js`.
 - **Scope Boundary (Plan 2 Only)**:
-  - Strictly covers Plan 2 of `#329`: Web Studio uniform quality preset dropdown (`VIDEO_QUALITY_PRESETS`) and deterministic encoder mappings.
+  - Strictly covers Plan 2 of `#329`: Web Studio uniform quality preset dropdown (`VIDEO_QUALITY_PRESETS`), aligned deterministic encoder mappings, `#formats` comparison table explanation on the application page, and the `#quality` spotlight step in `web/tests/demo.spec.ts`.
   - Does **not** alter CLI/MCP quality flags, `shared/formatCapabilities.ts`, `ConversionTracker` / analytics schemas, or warm MCP browser pooling.
   - PR links `Part of #329` (must **not** use `Closes #329` or `Fixes #329`).
 - **State Architecture & Source of Truth**:
@@ -26,7 +26,7 @@ Expose a uniform, persistent Quality preset selector (`'low' | 'medium' | 'high'
     - Add optional `quality?: VideoQualityPreset` on `EncoderOptions` (`web/src/utils/encoders/types.ts`) and `RenderSettings` (`web/src/hooks/useRenderer.ts`) so existing internal callers/tests remain backwards-compatible while normalizing unconditionally at runtime.
   - Studio config & atomic reset:
     - Add `quality: VideoQualityPreset` to `StudioConfig` (`web/src/types/studio.ts`) and `quality: DEFAULT_VIDEO_QUALITY_PRESET` (`'high'`) to immutable `DEFAULT_STUDIO_CONFIG`.
-    - `RESET_STUDIO` in `web/src/hooks/useStudioState.ts` resets `config` atomically via `{ ...DEFAULT_STUDIO_CONFIG }`, and `UPDATE_CONFIG` normalizes `action.patch.quality` with `resolveVideoQuality` when `'quality' in action.patch`.
+    - `RESET_STUDIO` in `web/src/hooks/useStudioState.ts` resets `config` atomically via `{ ...DEFAULT_STUDIO_CONFIG }`. `UPDATE_CONFIG` normalizes whenever `'quality' in action.patch` (`...('quality' in action.patch ? { quality: resolveVideoQuality(action.patch.quality) } : {})`) so dispatching `{ quality: undefined }` can never erase `state.config.quality`.
     - `Studio.tsx` passes `quality={quality}` and `onQualityChange={(q) => updateConfig({ quality: resolveVideoQuality(q) })}` to `ConfigPanel`, and includes `quality` in `RenderSettings` passed to `render()`.
 - **Boundary Enforcement**:
   - `resolveVideoQuality()` / `isVideoQualityPreset()` is enforced at **every** trust and message boundary without mutating caller input objects:
@@ -35,98 +35,107 @@ Expose a uniform, persistent Quality preset selector (`'low' | 'medium' | 'high'
     3. `encodingWorkerClient.ts`: both `WorkerEncodingSession.init()` and `MainThreadEncodingSession.init()` pass normalized `{ ...options, quality: resolveVideoQuality(options.quality) }` prior to dispatching `INIT` / invoking `encoder.init()` (without mutating the caller's `options` object).
     4. `encoding.worker.ts`: `INIT` message handler normalizes `msg.options.quality` via `{ ...msg.options, quality: resolveVideoQuality(msg.options.quality) }` before calling `encoder.init()`.
     5. Each encoder's `init()`: calls `resolveVideoQuality(options.quality)` independently so direct encoder callers cannot bypass normalization, caching resolved encoder parameters for the session and resetting them on `finalize()`/`cancel()`.
-- **Deterministic Encoder Mappings**:
+- **Aligned Deterministic Encoder Mappings (Strictly Monotonic Across All Formats)**:
+  - Intentional breaking alignment so **every** preset (`low < medium < high < very-high`) maps to a distinct, progressively higher quality level across every single format (no duplicate `'high'`/`'very-high'` plateau):
   - **`MediaBunnyEngine` (`web/src/utils/encoders/engines/MediaBunnyEngine.ts`)**:
-    - Replaces deprecated `Mediabunny.QUALITY_HIGH` and deprecated `VideoEncodingConfig.bitrate` with `quality: new Mediabunny.Quality(resolveVideoQuality(options.quality))` in `CanvasSource` options (`mp4`, `webm`, `mkv`, `mov`).
+    - Replaces deprecated `Mediabunny.QUALITY_HIGH` and deprecated `VideoEncodingConfig.bitrate` with `quality: new Mediabunny.Quality(resolveVideoQuality(options.quality))` in `CanvasSource` options (`mp4`, `webm`, `mkv`, `mov`), matching Mediabunny's `0.25` (`low`) / `0.50` (`medium`) / `0.75` (`high`) / `1.00` (`very-high`) perceptual scale.
   - **`WebpEncoder` (`web/src/utils/encoders/WebpEncoder.ts`)**:
     - Maps presets to WebP canvas encoder quality factors:
-      - `'low'` → `0.6`
+      - `'low'` → `0.60`
       - `'medium'` → `0.75`
-      - `'high'` → `0.9` (matches prior `DEFAULT_WEBP_QUALITY`)
+      - `'high'` → `0.90`
       - `'very-high'` → `0.98`
     - Resolves `webpQuality` in `init()` and resets on `finalize()`/`cancel()`. Remains bounded by `MAX_WEBP_BUFFER_BYTES` (`256 MiB`) and `MAX_WEBP_DIMENSION`.
   - **`GifEncoder` (`web/src/utils/encoders/GifEncoder.ts`)**:
     - Maps presets to target palette size:
-      - `'low'` → `64`
-      - `'medium'` → `128`
-      - `'high'` → `256` (matches prior default)
-      - `'very-high'` → `256`
+      - `'low'` → `64` colors
+      - `'medium'` → `128` colors
+      - `'high'` → `192` colors _(aligned default; distinct from `very-high`)_
+      - `'very-high'` → `256` colors _(maximum GIF89a palette)_
     - When `isTransparent` is `true`, strictly clamps `Math.min(maxColors, 255)` before calling `quantize(opaquePixels, ..., { format: 'rgb565' })` so reserved index `0` (`[0, 0, 0, 0]`) never causes palette overflow beyond 256 entries. When `isTransparent` is `false`, passes `maxColors` directly to `quantize()`.
   - **`ApngEncoder` (`web/src/utils/encoders/ApngEncoder.ts`)**:
-    - Maps presets to `UPNG.encode` `cnum` color-count argument (`0` = lossless RGBA, matching prior default):
-      - `'low'` → `64`
-      - `'medium'` → `256`
-      - `'high'` → `0` (lossless RGBA)
-      - `'very-high'` → `0` (lossless RGBA)
-    - Passes `cnum` as the 4th argument to `UPNG.encode(buffers, width, height, cnum, delays)`.
-- **UI, Interaction & Motion Budget**:
-  - Add a persistent `<select id="quality">` inside `2. Format` in `web/src/components/ConfigPanel.tsx` that applies uniformly across **all** output formats (no conditional hiding or format-specific disabling for `aPNG`, `GIF`, `WebP`, or WebCodecs formats), disabled only when `isOptionsDisabled`.
-  - Keep `ConfigPanelProps` backwards-compatible (`quality?: VideoQualityPreset` defaulting to `DEFAULT_VIDEO_QUALITY_PRESET`, `onQualityChange?: (q: VideoQualityPreset) => void`) while explicitly passing them in `Studio.tsx`, `ConfigPanel.test.tsx`, and `ConfigPanel.stories.tsx`.
-  - Option labels clearly describe each preset (`Low`, `Medium`, `High (Default)`, `Very High`).
-  - Layout stability: persistent control in `ConfigPanel` (zero conditional unmounting / CLS).
-  - Motion & CSS hygiene: zero inline styles, zero `!important`, zero hover transform/bounce effects; rely on existing semantic `.input-group` styles from `ConfigPanel.scss` and `index.scss`.
+    - Maps presets to `UPNG.encode` `cnum` color-count argument (`0` = lossless 32-bit RGBA; `> 0` = quantized indexed `PLTE` + `tRNS` palette):
+      - `'low'` → `64` colors
+      - `'medium'` → `128` colors
+      - `'high'` → `256` colors _(aligned default; crisp 8-bit indexed palette, distinct from `very-high`)_
+      - `'very-high'` → `0` _(lossless 32-bit RGBA without color quantization)_
+    - Passes resolved `cnum` as the 4th argument to `UPNG.encode(buffers, width, height, cnum, delays)`.
+- **UI, Application-Page Format Documentation & Demo Video**:
+  - **Studio Control (`web/src/components/ConfigPanel.tsx`)**:
+    - Place a persistent `<select id="quality">` immediately below `<FormatSelector>` inside `2. Format` (above `#loop-animation`, `#resolution`, and `.grid-3`), applying uniformly across **all** output formats and disabled only when `isOptionsDisabled`.
+    - Keep `ConfigPanelProps` backwards-compatible (`quality?: VideoQualityPreset` defaulting to `DEFAULT_VIDEO_QUALITY_PRESET`, `onQualityChange?: (q: VideoQualityPreset) => void`) while explicitly passing them in `Studio.tsx`, `ConfigPanel.test.tsx`, and `ConfigPanel.stories.tsx`.
+    - Option labels clearly describe each preset (`Low`, `Medium`, `High (Default)`, `Very High`), with a static `.hint-text.hint-text--info` helper line noting that `High (Default)` balances quality and size while `Very High` uses maximum palette/lossless aPNG or peak bitrate.
+    - Layout stability: persistent control and static helper text in `ConfigPanel` (zero conditional unmounting / CLS).
+    - Motion & CSS hygiene: zero inline styles, zero `!important`, zero hover transform/bounce effects; rely on existing semantic `.input-group` styles from `ConfigPanel.scss` and `index.scss`.
+  - **Application Page Format Explanation (`docs/data/formats.json`, `web/scripts/generate-seo-data.ts`, `web/src/components/SeoContent.tsx`)**:
+    - Add `qualityLevels: string` to `FormatComparisonItem` (`docs/data/formats.json`, validated by `isFormatComparisonArray` in `web/scripts/generate-seo-data.ts` and covered in `generate-seo-data.test.ts`).
+    - Render a `Quality Presets` column in the `#formats` `.format-table` in `web/src/components/SeoContent.tsx` **before** `Details` (`Format` | `Codec / Standard` | `Alpha Transparency` | `Quality Presets` | `Best Used For` | `Details`) so `Details` retains `td:last-child { color: var(--text-muted); }` styling, explaining the exact per-format meaning of `Low / Medium / High / Very High` (WebCodecs `0.25 / 0.50 / 0.75 / 1.00` bitrate scale; WebP `0.60 / 0.75 / 0.90 / 0.98`; aPNG `64 / 128 / 256 colors / Lossless RGBA`; GIF `64 / 128 / 192 / 256 colors`, max `255` opaque with transparency).
+    - Update `aPNG`'s `description` in `docs/data/formats.json` so it accurately reflects quantized palette (`Low`–`High`) and lossless 24-bit/8-bit RGBA (`Very High`).
+    - Preserve `.studio-scroll-cue` visibility within the `1280x720` fold (`LandingView.tsx` remains compact).
+  - **Automated Demo Video (`web/tests/demo.spec.ts`)**:
+    - Add a Driver.js spotlight step on `#quality` immediately after `#format` (before `#duration`) setting `#quality` to a lower level (`'medium'`) to demonstrate quality selection smoothly top-to-bottom.
+    - Rename `#fps` spotlight title from `'Adjust quality'` to `'Set frame rate'` so `#quality` and `#fps` steps are distinct and unambiguous.
 - **Security & Trust Boundaries**:
   - Untrusted UI/worker message inputs are coerced via strict allowlist (`isVideoQualityPreset` / `resolveVideoQuality`) before reaching WebCodecs, `convertToBlob`/`toBlob`, `gifenc.quantize`, or `UPNG.encode`.
+  - `isFormatComparisonArray` in `web/scripts/generate-seo-data.ts` enforces non-empty string validation on `qualityLevels` at build time.
   - Existing canvas dimension caps (`assertCanvasDimensions`), palette index bounds (`Math.min(maxColors, 255)` on transparent GIFs), and memory caps (`MAX_WEBP_BUFFER_BYTES`, `MAX_GIF_BUFFER_BYTES`, `MAX_APNG_BUFFER_BYTES` = `256 MiB`) are preserved unconditionally across all presets including `'very-high'`.
 
 ## 🕵️ Subagent Spec Review
 
-_Reviewed by: Senior Frontend & WebCodecs Engineer (`104cd1df-ed38-4ac4-9507-3d507c5cfc7a`)_
+_Reviewed by: Senior Frontend & WebCodecs Engineer (`46da88ab-9388-4e47-bf44-3ea0fe3ef0e1`, following earlier review `104cd1df-ed38-4ac4-9507-3d507c5cfc7a`)_
 
 ### 🎯 Architecture & Strategy Assessment
 
-- **Scope Discipline**: Strictly scoped to Plan 2 (`Part of #329`): uniform `VIDEO_QUALITY_PRESETS` selector across WebCodecs (`mp4`, `webm`, `mkv`, `mov`) and animated image (`webp`, `gif`, `apng`) formats, with no CLI/MCP, `shared/formatCapabilities.ts`, or `ConversionTracker`/analytics schema creep.
-- **State Atomicity & Single Source of Truth**: Centralizing `VIDEO_QUALITY_PRESETS`, `VideoQualityPreset`, `DEFAULT_VIDEO_QUALITY_PRESET`, `isVideoQualityPreset`, and `resolveVideoQuality` in `web/src/utils/encoders/types.ts`, storing `quality` in `StudioConfig`/`DEFAULT_STUDIO_CONFIG`, and resetting atomically via `RESET_STUDIO` ensures clean state management.
-- **Boundary Validation**: Enforcing allowlist coercion across UI, `useRenderer`, worker/main-thread sessions, worker `INIT`, and individual encoder `init()` prevents unvalidated values from reaching encoders.
-- **Encoder Contracts & Memory Bounds**: `WebpEncoder` (`0.6`/`0.75`/`0.9`/`0.98`), `GifEncoder` (`64`/`128`/`256`/`256` with `Math.min(maxColors, 255)` transparency clamp), and `ApngEncoder` (`64`/`256`/`0`/`0` passed to `UPNG.encode`, preserving `tRNS`/quantization bounds) all retain `256 MiB` buffer limits.
-- **UI Stability & Selector Compatibility**: Persistent `<select id="quality">` inside `2. Format` using existing `.input-group` styles introduces zero CLS, zero inline styles/`!important`, and preserves `.config-section:nth-of-type(4)` selectors used by `web/tests/demo.spec.ts`.
+- **Aligned Monotonic Scales**: Eliminating the `'high'`/`'very-high'` plateau across GIF (`64/128/192/256`) and aPNG (`64/128/256/0`) ensures every preset corresponds to a distinct, progressively higher quality level across all 7 formats while preserving `256 MiB` buffer and palette bounds.
+- **Mediabunny & UPNG Verification**: Verified `new Mediabunny.Quality(...)` with `VideoEncodingConfig.quality` replaces deprecated `bitrate` / `QUALITY_HIGH`, and verified `UPNG.encode(..., 256, ...)` produces valid indexed `ctype: 3` (`PLTE` + `tRNS`) APNGs compatible with `injectApngMetadata` and `setApngNumPlays`.
+- **Visual Snapshot & Layout Safety**: Confirmed `vitest.visual.config.ts` snapshots only `SvgRenderer.spec.tsx`, `LandingView` fold height (`1280x720`) is unaffected by `.config-content` scrolling, and `.config-section:nth-of-type(4)` in `demo.spec.ts` remains intact.
 
 ### 🔍 Identified Blindspots & Recommendations
 
 - **🔴 Blockers**: _None._
-- **🟡 Recommendations** _(all addressed in the spec above)_:
-  1. Use Mediabunny's non-deprecated `quality` property (`quality: new Mediabunny.Quality(...)`) in `MediaBunnyEngine.ts` instead of deprecated `VideoEncodingConfig.bitrate`.
-  2. Update `MediaBunnyEngine.test.ts` mocks to expose a mock `Quality` class instead of `QUALITY_HIGH: 1` (and verify `discoverFormats.test.ts` compatibility).
-  3. Keep `ConfigPanelProps` `quality`/`onQualityChange` backwards-compatible (optional with `DEFAULT_VIDEO_QUALITY_PRESET` default) while updating `Studio.tsx`, `ConfigPanel.test.tsx`, and `ConfigPanel.stories.tsx` explicitly.
-  4. Test real `UPNG.encode` quantized APNG output (`'low'`/`'medium'` with `loop: false` + `metadata`), exact `WebpEncoder` quality numbers on both `convertToBlob` and `toBlob`, and non-mutating worker/main-thread `options.quality` coercion in `encodingWorkerClient.test.ts`.
-  5. Include `web/public/llms.txt` in the Documentation, Security & SEO Pre-Flight checklist per `AGENTS.md` Directive 6.
+- **🟡 Recommendations** _(all integrated into the spec above)_:
+  1. Update existing unit tests affected by aligned defaults and worker normalization (`GifEncoder.test.ts` lines 136/200 expecting `192` for default/`'high'` and `255`/`256` for `'very-high'`; `MediaBunnyEngine.test.ts` mock `Quality` class; `encodingWorkerClient.test.ts` line 119 expecting `{ ...baseOptions, quality: 'high' }`; `generate-seo-data.test.ts` `sampleFormats` including `qualityLevels`).
+  2. Harden `UPDATE_CONFIG` in `useStudioState.ts` whenever `'quality' in action.patch` (even when `action.patch.quality === undefined`).
+  3. Place `<select id="quality">` directly below `<FormatSelector>` in `ConfigPanel.tsx` so `demo.spec.ts` scrolls smoothly top-to-bottom (`#format` → `#quality` → `#duration` → `#fps`) and verify `npm run test:demo -w web`.
+  4. Insert `Quality Presets` **before** `Details` in `SeoContent.tsx` `#formats` `.format-table` so `td:last-child` continues styling `Details`.
+  5. Test real-`UPNG.encode` quantized (`64`/`128`/`256`, `ctype === 3`) and lossless (`0`, `ctype === 6`) APNG roundtrips, add `quality?: VideoQualityPreset` to `RenderOptions` in `web/tests/helpers/web-e2e.ts`, and audit `docs/FAQ.md` (`Q: How do I control output video quality and file size?`) alongside `README.md`.
 - **💡 Suggestions**:
-  1. Transparent GIF color tables (`Math.min(maxColors, 255)`) pad `65`/`129` entries to `128`/`256` slots in `gifenc`; completely valid and overflow-safe (`Math.min(maxColors, 255)` retained for simplicity).
-  2. Defense-in-depth: bind `value={resolveVideoQuality(quality)}` on `<select id="quality">`, normalize `action.patch.quality` in `studioReducer` (`UPDATE_CONFIG`), and guard `isVideoQualityPreset` with `typeof value === 'string'` (incorporated in spec).
-  3. Cache resolved encoder quality in `init()` and clear in `finalize()`/`cancel()` (incorporated in spec).
-  4. Add `#quality` label visibility assertion to `web/tests/smoke.spec.ts` alongside `web/tests/rendering-transparency.spec.ts` (incorporated in spec).
+  1. Assert quality persistence across format/source switches and reset on `Clear File` / Header Home in `Studio.spec.tsx`.
+  2. Include static helper text under `#quality` explaining `High (Default)` vs `Very High` with zero CLS (incorporated in spec).
 
 ### 🚦 Verdict
 
-- **🟡 Approved with Recommendations** — All 5 recommendations and applicable defense-in-depth suggestions have been integrated into this spec prior to kickoff approval.
+- **🟡 Approved with Recommendations** — All 5 recommendations and suggestions have been integrated into this spec prior to kickoff approval.
 
 ## ✅ Task List
 
 - [ ] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Commit initial spec, push branch `feat/329-web-quality-presets`, and open PR (`Part of #329`)
+  - [ ] Commit updated spec, push branch `feat/329-web-quality-presets`, and update PR (`Part of #329`)
   - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
 - [ ] **Core Contracts & State Management**
   - [ ] Define `VIDEO_QUALITY_PRESETS`, `VideoQualityPreset`, `DEFAULT_VIDEO_QUALITY_PRESET`, `isVideoQualityPreset`, `resolveVideoQuality`, and `EncoderOptions.quality` in `web/src/utils/encoders/types.ts`
-  - [ ] Add `quality` to `StudioConfig` & `DEFAULT_STUDIO_CONFIG` (`web/src/types/studio.ts`) and verify atomic reset + `UPDATE_CONFIG` normalization in `useStudioState.ts`
+  - [ ] Add `quality` to `StudioConfig` & `DEFAULT_STUDIO_CONFIG` (`web/src/types/studio.ts`) and verify atomic reset + `'quality' in action.patch` normalization in `useStudioState.ts`
   - [ ] Wire `quality` through `RenderSettings` in `useRenderer.ts` and `Studio.tsx`
   - [ ] Enforce non-mutating `resolveVideoQuality()` normalization at worker & main-thread boundaries (`encodingWorkerClient.ts`, `encoding.worker.ts`)
-- [ ] **Encoder Implementations**
+- [ ] **Encoder Implementations (Aligned Monotonic Scales)**
   - [ ] Update `MediaBunnyEngine.ts` to use `quality: new Mediabunny.Quality(resolveVideoQuality(options.quality))`
-  - [ ] Update `WebpEncoder.ts` with deterministic preset mapping (`0.6` / `0.75` / `0.9` / `0.98`) cached on `init()`
-  - [ ] Update `GifEncoder.ts` with deterministic preset mapping (`64` / `128` / `256` / `256`) cached on `init()` and transparent `Math.min(maxColors, 255)` clamp
-  - [ ] Update `ApngEncoder.ts` with deterministic `cnum` mapping (`64` / `256` / `0` / `0`) passed to `UPNG.encode`
-- [ ] **UI & Styling Integration**
-  - [ ] Add persistent uniform `<select id="quality">` control in `web/src/components/ConfigPanel.tsx` (`2. Format` section)
+  - [ ] Update `WebpEncoder.ts` with deterministic preset mapping (`0.60` / `0.75` / `0.90` / `0.98`) cached on `init()`
+  - [ ] Update `GifEncoder.ts` with aligned preset mapping (`64` / `128` / `192` / `256`) cached on `init()` and transparent `Math.min(maxColors, 255)` clamp
+  - [ ] Update `ApngEncoder.ts` with aligned `cnum` mapping (`64` / `128` / `256` / `0`) cached on `init()` and passed to `UPNG.encode`
+- [ ] **UI, Format Table Documentation & Demo Video**
+  - [ ] Add persistent uniform `<select id="quality">` control directly below `<FormatSelector>` in `web/src/components/ConfigPanel.tsx` (`2. Format` section) with static helper text
   - [ ] Update `web/src/components/ConfigPanel.stories.tsx` args/stories explicitly
+  - [ ] Add `qualityLevels` per format to `docs/data/formats.json`, `web/scripts/generate-seo-data.ts`, and render the `Quality Presets` column before `Details` in `web/src/components/SeoContent.tsx` (`#formats`)
+  - [ ] Add `#quality` spotlight step selecting `'medium'` in `web/tests/demo.spec.ts` and rename `#fps` title to `'Set frame rate'`
   - [ ] Verify layout stability, CSS hygiene (zero `!important`, no inline styles), and motion constraints
 - [ ] **Tests & E2E Coverage**
-  - [ ] Update/add unit tests in `MediaBunnyEngine.test.ts`, `WebpEncoder.test.ts`, `GifEncoder.test.ts`, `ApngEncoder.test.ts`, `discoverFormats.test.ts`, `encodingWorkerClient.test.ts`, `useStudioState.test.ts`, and `ConfigPanel.test.tsx`
+  - [ ] Update/add unit tests in `MediaBunnyEngine.test.ts`, `WebpEncoder.test.ts`, `GifEncoder.test.ts`, `ApngEncoder.test.ts`, `discoverFormats.test.ts`, `encodingWorkerClient.test.ts`, `useStudioState.test.ts`, `ConfigPanel.test.tsx`, `Studio.spec.tsx`, `SeoContent.test.tsx`, and `generate-seo-data.test.ts`
   - [ ] Add `#quality` Web E2E test coverage in `web/tests/helpers/web-e2e.ts`, `web/tests/smoke.spec.ts`, and `web/tests/rendering-transparency.spec.ts`
 - [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `README.md` (Web Studio quick-start / capabilities if applicable) and `docs/ARCHITECTURE.md` (Web Studio quality preset mapping & encoder details)
+  - [ ] Update `README.md`, `docs/FAQ.md`, and `docs/ARCHITECTURE.md` (Web Studio aligned quality preset mappings, `#formats` documentation, & encoder details)
   - [ ] Audit `docs/SECURITY.md` (preset allowlist coercion & buffer/palette bounds)
-  - [ ] Audit `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `docs/FAQ.md`, `package.json`
+  - [ ] Audit `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `package.json`
 - [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
   - [ ] State atomicity verified (single source of truth, atomic reset, no loose duplicate setters)
   - [ ] CSS hygiene verified (zero `!important`, semantic variables from `index.scss`)
@@ -142,8 +151,9 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`104cd1df-ed38-4ac4-9507-3d5
 - [ ] Fast checks: `npm run check:fast`
 - [ ] Unit tests: `npm run test:unit`
 - [ ] Web Studio E2E & Visual tests: `npm run test:web -w web && npm run test:visual -w web`
+- [ ] Demo video script check: `npm run test:demo -w web`
 - [ ] Web Studio production build: `npm run build -w web`
-- [ ] Visual & Interaction Inspection: Verify `#quality` dropdown remains enabled across all output formats (WebM, MP4, MKV, MOV, WebP, GIF, aPNG) when a source is loaded, resets to `'high'` on Clear File / `RESET_STUDIO`, and preserves ConfigPanel layout without shifts.
+- [ ] Visual & Interaction Inspection: Verify `#quality` dropdown remains enabled across all output formats (WebM, MP4, MKV, MOV, WebP, GIF, aPNG) when a source is loaded, resets to `'high'` on Clear File / `RESET_STUDIO`, `#formats` table clearly explains quality presets per format, and ConfigPanel/LandingView layouts remain stable.
 
 ## 🕵️ Subagent PR Review
 
@@ -157,3 +167,5 @@ _Pending implementation._
 
 - _2026-12-25: Initial spec created for Issue #329 Plan 2 on branch `feat/329-web-quality-presets`._
 - _2026-12-25: Incorporated Senior Frontend & WebCodecs Engineer spec review recommendations (`Mediabunny.Quality` via `quality` config field, non-mutating worker boundary normalization, `ConfigPanelProps` backwards compatibility, real `UPNG.encode` quantized APNG & `WebpEncoder` test assertions, `web/public/llms.txt` pre-flight check)._
+- _2026-12-25: Aligned quality scales strictly across all formats (`GifEncoder`: `64/128/192/256`; `ApngEncoder`: `64/128/256/0` lossless at `very-high`), added per-format `Quality Presets` column in `#formats` (`docs/data/formats.json`, `generate-seo-data.ts`, `SeoContent.tsx`), and added `#quality` demo video step in `web/tests/demo.spec.ts`._
+- _2026-12-25: Incorporated second Senior Frontend & WebCodecs Engineer review (`46da88ab-9388-4e47-bf44-3ea0fe3ef0e1`) covering existing test updates, `UPDATE_CONFIG` `{ quality: undefined }` hardening, `#quality` placement, `#formats` column ordering, `demo.spec.ts` scroll smoothness, and `docs/FAQ.md` audit._
