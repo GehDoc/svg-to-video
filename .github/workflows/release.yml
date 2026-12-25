@@ -88,16 +88,38 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: |
             gehdoc/svg-to-video:latest
             gehdoc/svg-to-video:${{ steps.meta.outputs.tag }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=docker-multiarch
+          cache-to: type=gha,mode=max,scope=docker-multiarch
+
+  verify-docker-arm64:
+    name: Smoke Test Docker Image (ARM64)
+    needs: publish-docker
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Verify ARM64 Image, Entrypoints & Render Pipeline
+        run: |
+          TAG="${GITHUB_REF#refs/tags/v}"
+          IMAGE="gehdoc/svg-to-video:${TAG}"
+          TMP_DIR=$(mktemp -d)
+          trap 'rm -rf "$TMP_DIR"' EXIT
+
+          docker pull --platform linux/arm64 "$IMAGE"
+          docker run --rm --platform linux/arm64 "$IMAGE" --version
+          docker run --rm --platform linux/arm64 -i "$IMAGE" mcp:stdio < /dev/null
+          docker run --rm --platform linux/arm64 --entrypoint sh "$IMAGE" -c "test -r /app/THIRD_PARTY_NOTICES.md && test -r /app/THIRD_PARTY_GPL-3.0.txt"
+
+          printf '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="red"/></svg>' > "$TMP_DIR/smoke.svg"
+          docker run --rm --platform linux/arm64 --user "$(id -u):$(id -g)" --shm-size=2gb -v "$TMP_DIR:/data" "$IMAGE" /data/smoke.svg 1 /data/out --format mp4 -d 1
+          test -s "$TMP_DIR/out/smoke.mp4"
 
   publish-mcp:
     name: Publish to MCP Registry (modelcontext.io)
-    needs: [publish-npm, publish-docker]
+    needs: [publish-npm, publish-docker, verify-docker-arm64]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
