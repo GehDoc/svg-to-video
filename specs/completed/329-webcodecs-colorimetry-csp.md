@@ -1,7 +1,7 @@
 # Spec: 329 - WebCodecs Colorimetry, contentHint & CSP Alignment
 
 **GitHub Issue**: [Part of #329](https://github.com/GehDoc/svg-to-video/issues/329)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -174,3 +174,4 @@ _Reviewed by: External Adversarial Web Studio Security Auditor (`29fed34e-614c-4
 
 - _2026-12-22: Initial Plan 1 spec created from Issue #329 split plans._
 - _2026-12-22: Completed implementation, verification, Subagent PR Review (`800c1333-f87f-4d6b-9f54-a9bae34c3a47`), and Subagent Security Review (`29fed34e-614c-4a9d-9362-9add59768291`); transitioned to `🟡 To be reviewed`._
+- _2026-12-25: Addressed PR review comment (`7c0de3d`), merged `main`, received approval, bumped version to `0.49.15`, and archived spec to `specs/completed/`._
