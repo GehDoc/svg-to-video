@@ -252,10 +252,10 @@ export const hasAlphaStream = (filePath: string): boolean => {
 };
 
 export interface VideoColorSpaceMetadata {
-  color_space?: string;
-  color_primaries?: string;
-  color_transfer?: string;
-  color_range?: string;
+  color_space: string;
+  color_primaries: string;
+  color_transfer: string;
+  color_range: string;
 }
 
 export const getVideoColorSpaceMetadata = (
@@ -284,5 +284,18 @@ export const getVideoColorSpaceMetadata = (
       result[key.trim()] = value.trim();
     }
   });
-  return result;
+
+  const { color_space, color_primaries, color_transfer, color_range } = result;
+  if (!color_space || !color_primaries || !color_transfer || !color_range) {
+    throw new Error(
+      `Missing ffprobe video colorimetry fields for "${filePath}": ${output.trim() || '(empty output)'}`
+    );
+  }
+
+  return {
+    color_space,
+    color_primaries,
+    color_transfer,
+    color_range,
+  };
 };
