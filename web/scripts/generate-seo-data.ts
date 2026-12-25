@@ -41,6 +41,7 @@ export interface FormatComparisonItem {
   format: string;
   codec: string;
   transparency: string;
+  qualityLevels: string;
   bestFor: string;
   description: string;
 }
@@ -414,6 +415,7 @@ export function isFormatComparisonArray(
       !isStr(item.format) ||
       !isStr(item.codec) ||
       !isStr(item.transparency) ||
+      !isStr(item.qualityLevels) ||
       !isStr(item.bestFor) ||
       !isStr(item.description)
     ) {

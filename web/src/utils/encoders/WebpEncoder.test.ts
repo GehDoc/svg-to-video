@@ -3,9 +3,11 @@ import {
   WebpEncoder,
   WebpFormat,
   MAX_WEBP_BUFFER_BYTES,
+  WEBP_QUALITY_MAP,
   resetWebpSupportCache,
 } from './WebpEncoder';
 import { parseWebpInfo, MAX_WEBP_DIMENSION } from '@shared/webpMuxer';
+import type { EncoderOptions } from './types';
 
 function makeMockWebpBlobBytes(
   width = 16,
@@ -116,13 +118,14 @@ describe('WebpEncoder & WebpFormat', () => {
 
   it('encodes frames via OffscreenCanvas.convertToBlob, eliminates duration drift, and injects XMP metadata', async () => {
     const mockFrameBytes = makeMockWebpBlobBytes(32, 32, true);
+    const convertToBlob = vi
+      .fn()
+      .mockImplementation(
+        async () => new Blob([mockFrameBytes], { type: 'image/webp' })
+      );
     const mockCanvas = {
       getContext: vi.fn().mockReturnValue({}),
-      convertToBlob: vi
-        .fn()
-        .mockImplementation(
-          async () => new Blob([mockFrameBytes], { type: 'image/webp' })
-        ),
+      convertToBlob,
     } as unknown as OffscreenCanvas;
 
     const encoder = new WebpEncoder();
@@ -147,6 +150,11 @@ describe('WebpEncoder & WebpFormat', () => {
     await encoder.addFrame(16.67, 1000 / 60);
     await encoder.addFrame(33.33, 1000 / 60);
 
+    expect(convertToBlob).toHaveBeenCalledWith({
+      type: 'image/webp',
+      quality: 0.9,
+    });
+
     const blob = await encoder.finalize();
     expect(blob.type).toBe('image/webp');
 
@@ -164,39 +172,77 @@ describe('WebpEncoder & WebpFormat', () => {
     );
   });
 
-  it('supports HTMLCanvasElement.toBlob fallback on main thread', async () => {
+  it('supports HTMLCanvasElement.toBlob fallback on main thread and maps quality presets', async () => {
     const mockFrameBytes = makeMockWebpBlobBytes(16, 16, true);
+    const toBlob = vi.fn((cb: (b: Blob | null) => void) =>
+      cb(new Blob([mockFrameBytes], { type: 'image/webp' }))
+    );
     const mockHtmlCanvas = {
       getContext: vi.fn().mockReturnValue({}),
-      toBlob: vi.fn((cb: (b: Blob | null) => void) =>
-        cb(new Blob([mockFrameBytes], { type: 'image/webp' }))
-      ),
+      toBlob,
     } as unknown as HTMLCanvasElement;
 
     const encoder = new WebpEncoder();
+    for (const preset of ['low', 'medium', 'high', 'very-high'] as const) {
+      toBlob.mockClear();
+      await encoder.init(
+        {
+          width: 16,
+          height: 16,
+          fps: 10,
+          duration: 0.2,
+          isTransparent: true,
+          mimeType: 'image/webp',
+          format: 'webp',
+          loop: true,
+          quality: preset,
+          sourceLabel: 'Lottie JSON',
+        },
+        mockHtmlCanvas
+      );
+
+      await encoder.addFrame(0, 100);
+      expect(toBlob).toHaveBeenCalledWith(
+        expect.any(Function),
+        'image/webp',
+        WEBP_QUALITY_MAP[preset]
+      );
+      const blob = await encoder.finalize();
+      const info = parseWebpInfo(new Uint8Array(await blob.arrayBuffer()));
+      expect(info.frameCount).toBe(1);
+      expect(info.loopCount).toBe(0);
+      expect(info.xmpComment).toContain(
+        'Converted from Lottie JSON by svg-to-video'
+      );
+    }
+
+    // Invalid quality falls back to default 0.9
+    const convertToBlob = vi
+      .fn()
+      .mockResolvedValue(new Blob([mockFrameBytes], { type: 'image/webp' }));
     await encoder.init(
       {
         width: 16,
         height: 16,
         fps: 10,
-        duration: 0.2,
-        isTransparent: true,
+        duration: 0.1,
+        isTransparent: false,
         mimeType: 'image/webp',
         format: 'webp',
-        loop: true,
-        sourceLabel: 'Lottie JSON',
+        quality: 'invalid' as unknown as EncoderOptions['quality'],
+        sourceLabel: 'SVG',
       },
-      mockHtmlCanvas
+      {
+        getContext: vi.fn().mockReturnValue({}),
+        convertToBlob,
+      } as unknown as OffscreenCanvas
     );
-
     await encoder.addFrame(0, 100);
-    const blob = await encoder.finalize();
-    const info = parseWebpInfo(new Uint8Array(await blob.arrayBuffer()));
-    expect(info.frameCount).toBe(1);
-    expect(info.loopCount).toBe(0);
-    expect(info.xmpComment).toContain(
-      'Converted from Lottie JSON by svg-to-video'
-    );
+    expect(convertToBlob).toHaveBeenCalledWith({
+      type: 'image/webp',
+      quality: 0.9,
+    });
+    encoder.cancel();
   });
 
   it('fails fast if convertToBlob returns non-WebP MIME type', async () => {

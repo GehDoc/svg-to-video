@@ -3,6 +3,7 @@
     "format": "WebM",
     "codec": "VP9 / AV1",
     "transparency": "Yes (Full Alpha Channel)",
+    "qualityLevels": "WebCodecs bitrate scale: Low (0.25) / Medium (0.50) / High (0.75) / Very High (1.00)",
     "bestFor": "Default web export, overlays, OBS streaming, transparent video backgrounds",
     "description": "Modern open web format with native 8-bit alpha transparency and high compression efficiency."
   },
@@ -10,6 +11,7 @@
     "format": "MP4",
     "codec": "H.264 / AAC",
     "transparency": "No (Opaque)",
+    "qualityLevels": "WebCodecs bitrate scale: Low (0.25) / Medium (0.50) / High (0.75) / Very High (1.00)",
     "bestFor": "Universal legacy playback, social media, video editors (Premiere, Final Cut)",
     "description": "Standard opaque video container compatible with virtually all devices and video players."
   },
@@ -17,27 +19,31 @@
     "format": "WebP",
     "codec": "VP8 / VP8L (Animated)",
     "transparency": "Yes (Full Alpha Channel)",
+    "qualityLevels": "Lossy frame factor: Low (0.60) / Medium (0.75) / High (0.90) / Very High (0.98)",
     "bestFor": "Lightweight web animations, stickers, transparent UI assets, modern browsers",
-    "description": "Animated WebP supporting full 8-bit alpha transparency, custom loop counts, and compact lossless or lossy frames."
+    "description": "Animated WebP supporting full 8-bit alpha transparency, custom loop counts, and compact lossy compression."
   },
   {
     "format": "aPNG",
     "codec": "RGBA PNG",
     "transparency": "Yes (Full Alpha Channel)",
+    "qualityLevels": "Palette / RGBA: Low (64 colors) / Medium (128 colors) / High (256 colors) / Very High (Lossless RGBA)",
     "bestFor": "Documentation, GitHub READMEs, high-color animations, crisp text rendering",
-    "description": "Animated PNG with 24-bit color depth and full 8-bit alpha blending without color quantization."
+    "description": "Animated PNG with indexed palette compression for Low–High presets and full 24-bit color + 8-bit alpha lossless RGBA at Very High."
   },
   {
     "format": "GIF",
     "codec": "GIF89a",
     "transparency": "Yes (Indexed 1-bit)",
+    "qualityLevels": "Palette size: Low (64) / Medium (128) / High (192) / Very High (256 colors; max 255 opaque with alpha)",
     "bestFor": "Slack, Discord, legacy documentation, universal messaging apps",
-    "description": "Standard animated GIF with palette quantization and optional transparent color index."
+    "description": "Standard animated GIF with 8x8 Bayer ordered dithering, palette quantization, and optional transparent color index."
   },
   {
     "format": "MKV",
     "codec": "VP9 / H.264",
     "transparency": "Yes (Full Alpha Channel)",
+    "qualityLevels": "WebCodecs bitrate scale: Low (0.25) / Medium (0.50) / High (0.75) / Very High (1.00)",
     "bestFor": "Flexible post-production workflows, desktop players, archival containers",
     "description": "Open Matroska multimedia container supporting high-quality video streams and full alpha-channel transparency."
   },
@@ -45,6 +51,7 @@
     "format": "MOV",
     "codec": "H.264 / VP9 (Web) • ProRes 4444 (CLI)",
     "transparency": "CLI / MCP Only (ProRes 4444)",
+    "qualityLevels": "WebCodecs bitrate scale: Low (0.25) / Medium (0.50) / High (0.75) / Very High (1.00)",
     "bestFor": "macOS / Apple ecosystem, QuickTime, ProRes/NLE editing pipelines (CLI alpha)",
     "description": "QuickTime container tailored for creative suites. Web Studio exports opaque MOV via WebCodecs; CLI and MCP support Apple ProRes 4444 alpha transparency."
   }

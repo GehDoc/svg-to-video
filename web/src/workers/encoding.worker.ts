@@ -8,6 +8,7 @@ import { registerFormats } from '../utils/discoverFormats';
 import { formatRegistry } from '../utils/encoders/Registry';
 import {
   formatAlphaUnsupportedError,
+  resolveVideoQuality,
   type VideoEncoder,
 } from '../utils/encoders/types';
 import type {
@@ -100,33 +101,40 @@ export function createEncodingWorkerHandler(
           cleanupState(state, true);
           registerFormats();
 
+          const normalizedOptions = {
+            ...msg.options,
+            quality: resolveVideoQuality(msg.options.quality),
+          };
+
           assertCanvasDimensions(
-            msg.options.width,
-            msg.options.height,
+            normalizedOptions.width,
+            normalizedOptions.height,
             'Encoding canvas',
             { requireInteger: true }
           );
 
-          const format = formatRegistry.getFormat(msg.options.format);
+          const format = formatRegistry.getFormat(normalizedOptions.format);
           if (!format) {
-            throw new Error(`Unsupported format: ${msg.options.format}`);
+            throw new Error(`Unsupported format: ${normalizedOptions.format}`);
           }
           if (
-            msg.options.isTransparent &&
+            normalizedOptions.isTransparent &&
             !(await format.isAlphaSupported({
-              width: msg.options.width,
-              height: msg.options.height,
+              width: normalizedOptions.width,
+              height: normalizedOptions.height,
             }))
           ) {
-            throw new Error(formatAlphaUnsupportedError(msg.options.format));
+            throw new Error(
+              formatAlphaUnsupportedError(normalizedOptions.format)
+            );
           }
 
           const canvas = new OffscreenCanvas(
-            msg.options.width,
-            msg.options.height
+            normalizedOptions.width,
+            normalizedOptions.height
           );
           const ctx = canvas.getContext('2d', {
-            alpha: msg.options.isTransparent,
+            alpha: normalizedOptions.isTransparent,
           });
           if (!ctx) {
             canvas.width = 0;
@@ -139,14 +147,14 @@ export function createEncodingWorkerHandler(
           state.canvas = canvas;
           state.ctx = ctx;
 
-          await encoder.init(msg.options, canvas);
+          await encoder.init(normalizedOptions, canvas);
 
           state.backgroundColor =
-            !msg.options.isTransparent || encoder.needsColorKeying
-              ? msg.options.backgroundColor
+            !normalizedOptions.isTransparent || encoder.needsColorKeying
+              ? normalizedOptions.backgroundColor
               : undefined;
           state.shouldColorKey = Boolean(
-            msg.options.isTransparent && encoder.needsColorKeying
+            normalizedOptions.isTransparent && encoder.needsColorKeying
           );
 
           postMessage({

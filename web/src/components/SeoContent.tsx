@@ -118,6 +118,7 @@ export const SeoContent = () => {
                   <th>Format</th>
                   <th>Codec / Standard</th>
                   <th>Alpha Transparency</th>
+                  <th>Quality Presets</th>
                   <th>Best Used For</th>
                   <th>Details</th>
                 </tr>
@@ -146,6 +147,7 @@ export const SeoContent = () => {
                         {item.transparency}
                       </span>
                     </td>
+                    <td>{item.qualityLevels}</td>
                     <td>{item.bestFor}</td>
                     <td>{item.description}</td>
                   </tr>

@@ -2,7 +2,9 @@ import {
   BaseFormat,
   EncoderCanvas,
   EncoderOptions,
+  resolveVideoQuality,
   VideoEncoder,
+  type VideoQualityPreset,
 } from './types';
 import {
   extractWebpFramePayload,
@@ -13,7 +15,13 @@ import {
 import pkg from '../../../../package.json';
 
 export const MAX_WEBP_BUFFER_BYTES = 256 * 1024 * 1024;
-const DEFAULT_WEBP_QUALITY = 0.9;
+export const WEBP_QUALITY_MAP: Record<VideoQualityPreset, number> = {
+  low: 0.6,
+  medium: 0.75,
+  high: 0.9,
+  'very-high': 0.98,
+};
+const DEFAULT_WEBP_QUALITY = WEBP_QUALITY_MAP.high;
 
 let cachedWebpSupportPromise: Promise<boolean> | null = null;
 
@@ -105,6 +113,7 @@ export class WebpEncoder implements VideoEncoder {
   private totalPayloadBytes = 0;
   private targetMs = 0;
   private emittedMs = 0;
+  private qualityFactor = DEFAULT_WEBP_QUALITY;
 
   async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
     if (
@@ -133,6 +142,7 @@ export class WebpEncoder implements VideoEncoder {
     this.totalPayloadBytes = 0;
     this.targetMs = 0;
     this.emittedMs = 0;
+    this.qualityFactor = WEBP_QUALITY_MAP[resolveVideoQuality(options.quality)];
   }
 
   async addFrame(_timestampMs: number, durationMs: number): Promise<void> {
@@ -141,10 +151,7 @@ export class WebpEncoder implements VideoEncoder {
       throw new Error(`Invalid WebP frame duration: ${durationMs}`);
     }
 
-    const blob = await encodeCanvasToWebpBlob(
-      this.canvas,
-      DEFAULT_WEBP_QUALITY
-    );
+    const blob = await encodeCanvasToWebpBlob(this.canvas, this.qualityFactor);
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const extracted = extractWebpFramePayload(bytes);
 
@@ -205,6 +212,7 @@ export class WebpEncoder implements VideoEncoder {
     this.canvas = null;
     this.options = null;
     this.totalPayloadBytes = 0;
+    this.qualityFactor = DEFAULT_WEBP_QUALITY;
 
     let buffer: Uint8Array<ArrayBuffer>;
     try {
@@ -236,6 +244,7 @@ export class WebpEncoder implements VideoEncoder {
     this.totalPayloadBytes = 0;
     this.targetMs = 0;
     this.emittedMs = 0;
+    this.qualityFactor = DEFAULT_WEBP_QUALITY;
   }
 
   get needsColorKeying(): boolean {

@@ -1,6 +1,30 @@
 import type { VideoMetadata } from '../../../../shared/metadata';
 import { getFormatCapability } from '@shared/formatCapabilities';
 
+export const VIDEO_QUALITY_PRESETS = [
+  'low',
+  'medium',
+  'high',
+  'very-high',
+] as const;
+
+export type VideoQualityPreset = (typeof VIDEO_QUALITY_PRESETS)[number];
+
+export const DEFAULT_VIDEO_QUALITY_PRESET: VideoQualityPreset = 'high';
+
+export function isVideoQualityPreset(
+  value: unknown
+): value is VideoQualityPreset {
+  return (
+    typeof value === 'string' &&
+    (VIDEO_QUALITY_PRESETS as readonly string[]).includes(value)
+  );
+}
+
+export function resolveVideoQuality(value: unknown): VideoQualityPreset {
+  return isVideoQualityPreset(value) ? value : DEFAULT_VIDEO_QUALITY_PRESET;
+}
+
 export interface EncoderOptions {
   width: number;
   height: number;
@@ -12,6 +36,7 @@ export interface EncoderOptions {
   mimeType: string;
   format: string;
   loop?: boolean;
+  quality?: VideoQualityPreset;
   sourceLabel: string;
 }
 

@@ -17,6 +17,7 @@ import {
 } from '@shared/dimensionUtils';
 import { isOpaqueHexColor } from '@shared/cssUtils';
 import { getMimeTypeById } from '../utils/discoverFormats';
+import { resolveVideoQuality } from '../utils/encoders/types';
 import { getMaxInputBytesForProvider } from '../utils/inputFiles';
 import {
   clearLottieValidationCache,
@@ -73,6 +74,7 @@ export const Studio = () => {
     scale,
     backgroundColor,
     format,
+    quality,
     isTransparent,
     captureMethod,
     metadata,
@@ -184,6 +186,7 @@ export const Studio = () => {
       scale,
       backgroundColor,
       format,
+      quality,
       isTransparent,
       captureMethod,
       hold,
@@ -209,6 +212,7 @@ export const Studio = () => {
     scale,
     backgroundColor,
     format,
+    quality,
     isTransparent,
     captureMethod,
     hold,
@@ -476,6 +480,10 @@ export const Studio = () => {
               }
               format={format}
               onFormatChange={(f) => updateConfig({ format: f })}
+              quality={quality}
+              onQualityChange={(q) =>
+                updateConfig({ quality: resolveVideoQuality(q) })
+              }
               isTransparent={isTransparent}
               onIsTransparentChange={(t) => updateConfig({ isTransparent: t })}
               captureMethod={captureMethod}

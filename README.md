@@ -30,7 +30,7 @@ A high-fidelity tool to transform animated SVGs (CSS & SMIL) and Lottie (`.json`
 
 ### ⚙️ Granular Control & Ergonomics
 
-- **Granular Quality & Rate Control**: Fine-tune output file size and visual fidelity with custom target bitrates (`--bitrate`), Constant Rate Factor (`--crf 0-63`), and quality percentages (`--quality 1-100`) across video (WebM, MP4, MKV, MOV) and animated formats (WebP lossy/lossless, GIF color quantization, aPNG compression).
+- **Granular Quality & Rate Control**: Fine-tune output file size and visual fidelity with the **Web Studio** uniform **Quality** preset selector (`Low`, `Medium`, `High`, `Very High`) across every format, or custom target bitrates (`--bitrate`), Constant Rate Factor (`--crf 0-63`), and quality percentages (`--quality 1-100`) in the CLI/MCP across video (WebM, MP4, MKV, MOV) and animated formats (WebP lossy/lossless, GIF color quantization, aPNG palette/lossless compression).
 - **Configurable Animation Looping**: Full control over animation playback loops for animated formats (WebP, aPNG, GIF) and live preview—toggle infinite looping or single-play export across Web Studio, CLI (`--loop <count>`, `--no-loop`), and MCP integrations.
 - **Copy to Clipboard**: Instant export to **Base64 Data URL**—copy your video and embed it directly into your HTML, CSS, or JS code without manual downloads. Perfect for rapid prototyping and developers.
 - **Metadata Injection**: Support for custom titles and comments across video (WebM, MP4, MKV, MOV) and animated image (WebP XMP, aPNG, GIF) formats.
@@ -75,7 +75,7 @@ Explore our **[Visual Gallery (Storybook)](https://gehdoc.github.io/svg-to-video
 1. Open the [Web Studio](https://gehdoc.github.io/svg-to-video/?utm_source=readme&utm_medium=docs).
 2. Drag and drop your `.svg`, `.json` (Lottie), `.lottie` (dotLottie), or `.tgs` (Telegram sticker) file, or test the engine instantly with 1-click built-in samples.
 3. Review auto-detected dimensions, duration, and (for Lottie) native FPS, adjusting settings as needed.
-4. Select your format, toggle **Transparent Background** if needed, and ensure **High-Fidelity Capture** (for SVGs) is enabled for best results.
+4. Select your format and **Quality** preset (`Low`, `Medium`, `High`, or `Very High`), toggle **Transparent Background** if needed, and ensure **High-Fidelity Capture** (for SVGs) is enabled for best results.
 5. Click **Export**.
 
 <!-- seo:web-studio-quickstart:end -->

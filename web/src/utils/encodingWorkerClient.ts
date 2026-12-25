@@ -8,6 +8,7 @@ import { registerFormats } from './discoverFormats';
 import { formatRegistry } from './encoders/Registry';
 import {
   formatAlphaUnsupportedError,
+  resolveVideoQuality,
   type EncoderOptions,
   type VideoEncoder,
 } from './encoders/types';
@@ -133,9 +134,14 @@ export class WorkerEncodingSession implements EncodingSession {
       };
     });
 
+    const normalizedOptions: EncoderOptions = {
+      ...options,
+      quality: resolveVideoQuality(options.quality),
+    };
+
     try {
       const res = await this.sendRequest(
-        (id) => ({ id, type: 'INIT', options }),
+        (id) => ({ id, type: 'INIT', options: normalizedOptions }),
         'INIT_OK'
       );
       this._needsColorKeying = res.needsColorKeying;
@@ -333,30 +339,42 @@ export class MainThreadEncodingSession implements EncodingSession {
       throw new Error('Encoding session has been disposed');
     }
 
-    assertCanvasDimensions(options.width, options.height, 'Encoding canvas', {
-      requireInteger: true,
-    });
+    const normalizedOptions: EncoderOptions = {
+      ...options,
+      quality: resolveVideoQuality(options.quality),
+    };
+
+    assertCanvasDimensions(
+      normalizedOptions.width,
+      normalizedOptions.height,
+      'Encoding canvas',
+      {
+        requireInteger: true,
+      }
+    );
 
     registerFormats();
-    const format = formatRegistry.getFormat(options.format);
+    const format = formatRegistry.getFormat(normalizedOptions.format);
     if (!format) {
-      throw new Error(`Format "${options.format}" is not supported.`);
+      throw new Error(`Format "${normalizedOptions.format}" is not supported.`);
     }
     if (
-      options.isTransparent &&
+      normalizedOptions.isTransparent &&
       !(await format.isAlphaSupported({
-        width: options.width,
-        height: options.height,
+        width: normalizedOptions.width,
+        height: normalizedOptions.height,
       }))
     ) {
-      throw new Error(formatAlphaUnsupportedError(options.format));
+      throw new Error(formatAlphaUnsupportedError(normalizedOptions.format));
     }
 
     const encoder = format.createEncoder();
     const canvas = document.createElement('canvas');
-    canvas.width = options.width;
-    canvas.height = options.height;
-    const ctx = canvas.getContext('2d', { alpha: options.isTransparent });
+    canvas.width = normalizedOptions.width;
+    canvas.height = normalizedOptions.height;
+    const ctx = canvas.getContext('2d', {
+      alpha: normalizedOptions.isTransparent,
+    });
     if (!ctx) {
       canvas.width = 0;
       canvas.height = 0;
@@ -368,18 +386,18 @@ export class MainThreadEncodingSession implements EncodingSession {
     this.ctx = ctx;
 
     try {
-      await encoder.init(options, canvas);
+      await encoder.init(normalizedOptions, canvas);
     } catch (err) {
       this.cleanup(true);
       throw err;
     }
 
     this.backgroundColor =
-      !options.isTransparent || encoder.needsColorKeying
-        ? options.backgroundColor
+      !normalizedOptions.isTransparent || encoder.needsColorKeying
+        ? normalizedOptions.backgroundColor
         : undefined;
     this.shouldColorKey = Boolean(
-      options.isTransparent && encoder.needsColorKeying
+      normalizedOptions.isTransparent && encoder.needsColorKeying
     );
 
     return { needsColorKeying: Boolean(encoder.needsColorKeying) };

@@ -28,6 +28,8 @@ const sampleFormats = [
     format: 'MP4',
     codec: 'H.264 / AAC',
     transparency: 'No (Opaque)',
+    qualityLevels:
+      'WebCodecs bitrate scale: Low (0.25) / Medium (0.50) / High (0.75) / Very High (1.00)',
     bestFor: 'Web playback',
     description: 'Baseline MP4.',
   },
@@ -35,6 +37,8 @@ const sampleFormats = [
     format: 'MKV',
     codec: 'VP9',
     transparency: 'Yes (Full Alpha Channel)',
+    qualityLevels:
+      'WebCodecs bitrate scale: Low (0.25) / Medium (0.50) / High (0.75) / Very High (1.00)',
     bestFor: 'Lossless archival',
     description: 'Matroska container.',
   },
@@ -233,6 +237,9 @@ describe('generate-seo-data AST extraction and schema validation', () => {
 
     expect(isFormatComparisonArray(sampleFormats)).toBe(true);
     expect(
+      isFormatComparisonArray([{ ...sampleFormats[0], qualityLevels: '' }])
+    ).toBe(false);
+    expect(
       isFormatComparisonArray([{ ...sampleFormats[0], format: 'AVI' }])
     ).toBe(false);
     expect(isFormatComparisonArray([sampleFormats[0], sampleFormats[0]])).toBe(
@@ -277,6 +284,9 @@ describe('repository contract and idempotent file generation', () => {
       expect(firstRun.data.mcpSection.configSnippet).toContain('svg-to-video');
       expect(firstRun.data.mcpPlaygroundsSection.playgrounds).toHaveLength(2);
       expect(firstRun.data.formatComparisons.length).toBe(7);
+      for (const item of firstRun.data.formatComparisons) {
+        expect(item.qualityLevels.length).toBeGreaterThan(10);
+      }
       expect(firstRun.data.faqCategories.length).toBeGreaterThanOrEqual(2);
 
       for (const feat of firstRun.data.features) {

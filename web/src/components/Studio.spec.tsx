@@ -424,3 +424,61 @@ test('Studio surfaces LottieInputProvider validation warnings in Capture notices
 
   expect(screen.getByRole('button', { name: /Export WEBM/i })).toBeEnabled();
 });
+
+test('Studio persists selected quality across format switches and resets to high on Clear File', async () => {
+  render(
+    <Providers queryClient={createHermeticQueryClient()}>
+      <Studio />
+    </Providers>
+  );
+
+  const input = screen.getByLabelText(
+    /Drop SVG or Lottie here or click to upload/i
+  );
+  const svgFile = new File(['<svg><rect /></svg>'], 'anim.svg', {
+    type: 'image/svg+xml',
+  });
+  fireEvent.change(input, { target: { files: [svgFile] } });
+
+  await waitFor(() => {
+    expect(screen.getByTestId('mock-svg-renderer')).toBeInTheDocument();
+  });
+
+  const qualitySelect = screen.getByLabelText(/^Quality$/i, {
+    selector: 'select',
+  }) as HTMLSelectElement;
+  expect(qualitySelect.value).toBe('high');
+
+  fireEvent.change(qualitySelect, { target: { value: 'low' } });
+  expect(qualitySelect.value).toBe('low');
+
+  // Switch format -> quality persists
+  const formatSelect = screen.getByLabelText(/^Output Format$/i, {
+    selector: 'select',
+  }) as HTMLSelectElement;
+  fireEvent.change(formatSelect, { target: { value: 'apng' } });
+  expect(qualitySelect.value).toBe('low');
+
+  // Load new source -> quality persists
+  const nextFile = new File(['<svg><circle /></svg>'], 'next.svg', {
+    type: 'image/svg+xml',
+  });
+  fireEvent.change(input, { target: { files: [nextFile] } });
+  await waitFor(() => {
+    expect(screen.getByTestId('mock-svg-renderer')).toHaveTextContent(
+      '<svg><circle /></svg>'
+    );
+  });
+  expect(qualitySelect.value).toBe('low');
+
+  // Clear File -> resets quality atomically to high
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: /clear active animation and return to home screen/i,
+    })
+  );
+  await waitFor(() => {
+    expect(qualitySelect).toBeDisabled();
+  });
+  expect(qualitySelect.value).toBe('high');
+});

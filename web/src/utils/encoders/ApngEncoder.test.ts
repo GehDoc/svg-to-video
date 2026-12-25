@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   ApngEncoder,
+  APNG_COLOR_COUNT_MAP,
   MAX_APNG_BUFFER_BYTES,
   MAX_APNG_FRAME_DELAY_MS,
   injectApngMetadata,
   setApngNumPlays,
 } from './ApngEncoder';
+import type { EncoderOptions } from './types';
 import UPNG from 'upng-js';
 
 const mockPngHeader = new Uint8Array([
@@ -354,5 +356,94 @@ describe('ApngEncoder', () => {
       /256 MiB limit/
     );
     await expect(encoder.finalize()).rejects.toThrow('Encoder not initialized');
+  });
+
+  it('passes aligned cnum values to UPNG.encode and roundtrips quantized & lossless APNGs', async () => {
+    const mockGetImageData = vi.fn().mockReturnValue({
+      data: new Uint8ClampedArray(10 * 10 * 4).fill(255),
+    });
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData: mockGetImageData,
+    });
+    const canvas = document.createElement('canvas');
+
+    for (const preset of ['low', 'medium', 'high', 'very-high'] as const) {
+      vi.mocked(UPNG.encode).mockClear();
+      await encoder.init({ ...mockOptions, quality: preset }, canvas);
+      await encoder.addFrame(0, 100);
+      await encoder.finalize();
+      expect(UPNG.encode).toHaveBeenCalledWith(
+        expect.any(Array),
+        10,
+        10,
+        APNG_COLOR_COUNT_MAP[preset],
+        [100]
+      );
+    }
+
+    // Invalid quality falls back to high (256)
+    vi.mocked(UPNG.encode).mockClear();
+    await encoder.init(
+      {
+        ...mockOptions,
+        quality: 'invalid' as unknown as EncoderOptions['quality'],
+      },
+      canvas
+    );
+    await encoder.addFrame(0, 100);
+    await encoder.finalize();
+    expect(UPNG.encode).toHaveBeenCalledWith(
+      expect.any(Array),
+      10,
+      10,
+      256,
+      [100]
+    );
+
+    // Real UPNG roundtrip for quantized (low/medium/high -> ctype 3) and lossless (very-high -> ctype 6)
+    const actualUpng = (await vi.importActual('upng-js')) as
+      typeof import('upng-js') | { default: typeof import('upng-js') };
+    const realUpng = 'default' in actualUpng ? actualUpng.default : actualUpng;
+    const gradientPx = new Uint8ClampedArray(24 * 24 * 4);
+    for (let i = 0; i < gradientPx.length; i += 4) {
+      const idx = i / 4;
+      gradientPx[i] = (idx * 5) & 255;
+      gradientPx[i + 1] = (idx * 11) & 255;
+      gradientPx[i + 2] = (idx * 17) & 255;
+      gradientPx[i + 3] = idx % 3 === 0 ? 128 : 255;
+    }
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData: vi.fn().mockReturnValue({ data: gradientPx }),
+    });
+
+    for (const [preset, expectedCtype] of [
+      ['low', 3],
+      ['medium', 3],
+      ['high', 3],
+      ['very-high', 6],
+    ] as const) {
+      vi.mocked(UPNG.encode).mockImplementationOnce((...args) =>
+        realUpng.encode(...args)
+      );
+      await encoder.init(
+        {
+          ...mockOptions,
+          width: 24,
+          height: 24,
+          loop: false,
+          quality: preset,
+          metadata: { title: 'Preset Test', comment: 'Roundtrip' },
+        },
+        canvas
+      );
+      await encoder.addFrame(0, 100);
+      await encoder.addFrame(100, 100);
+      const blob = await encoder.finalize();
+      const decoded = realUpng.decode(await blob.arrayBuffer());
+      expect(decoded.ctype).toBe(expectedCtype);
+      expect(decoded.tabs.acTL?.num_plays).toBe(1);
+      expect(decoded.tabs.tEXt?.Title).toBe('Preset Test');
+      expect(decoded.tabs.tEXt?.Description).toContain('Roundtrip');
+    }
   });
 });

@@ -6,6 +6,8 @@ import {
   BaseFormat,
   EncoderCanvas,
   EncoderCanvasContext,
+  resolveVideoQuality,
+  type VideoQualityPreset,
 } from './types';
 import {
   injectApngMetadata as sharedInjectApngMetadata,
@@ -16,6 +18,12 @@ import pkg from '../../../../package.json';
 export const MAX_APNG_BUFFER_BYTES = 256 * 1024 * 1024;
 export const MAX_APNG_FRAME_DELAY_MS = 65535;
 export const MAX_APNG_SINGLE_STEP_DURATION_MS = 3_600_000;
+export const APNG_COLOR_COUNT_MAP: Record<VideoQualityPreset, number> = {
+  low: 64,
+  medium: 128,
+  high: 256,
+  'very-high': 0,
+};
 
 export interface EncoderFrame {
   data: Uint8Array<ArrayBuffer>; // RGBA
@@ -31,6 +39,7 @@ export class ApngEncoder implements VideoEncoder {
   private targetMs = 0;
   private emittedMs = 0;
   private holdFrameCaptured = false;
+  private colorCount = APNG_COLOR_COUNT_MAP.high;
 
   async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
     assertCanvasDimensions(options.width, options.height, 'aPNG canvas', {
@@ -50,6 +59,8 @@ export class ApngEncoder implements VideoEncoder {
     this.targetMs = 0;
     this.emittedMs = 0;
     this.holdFrameCaptured = false;
+    this.colorCount =
+      APNG_COLOR_COUNT_MAP[resolveVideoQuality(options.quality)];
   }
 
   private computeAccumulatedDelayMs(durationMs: number): number {
@@ -186,6 +197,7 @@ export class ApngEncoder implements VideoEncoder {
 
     const { width, height, mimeType, metadata, loop, sourceLabel } =
       this.options;
+    const colorCount = this.colorCount;
 
     let buffer: Uint8Array<ArrayBuffer>;
     try {
@@ -193,7 +205,9 @@ export class ApngEncoder implements VideoEncoder {
       const delays = this.frames.map((f) => f.delay);
 
       // UPNG.encode expects an array of ArrayBuffers (one per frame)
-      buffer = new Uint8Array(UPNG.encode(buffers, width, height, 0, delays));
+      buffer = new Uint8Array(
+        UPNG.encode(buffers, width, height, colorCount, delays)
+      );
     } finally {
       this.frames = [];
       this.canvas = null;
@@ -203,6 +217,7 @@ export class ApngEncoder implements VideoEncoder {
       this.targetMs = 0;
       this.emittedMs = 0;
       this.holdFrameCaptured = false;
+      this.colorCount = APNG_COLOR_COUNT_MAP.high;
     }
 
     if (loop === false) {
@@ -225,6 +240,7 @@ export class ApngEncoder implements VideoEncoder {
     this.targetMs = 0;
     this.emittedMs = 0;
     this.holdFrameCaptured = false;
+    this.colorCount = APNG_COLOR_COUNT_MAP.high;
   }
 
   get needsColorKeying(): boolean {

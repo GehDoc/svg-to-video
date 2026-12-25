@@ -50,6 +50,8 @@ const defaultProps = {
   onBackgroundColorChange: vi.fn(),
   format: 'webm' as const,
   onFormatChange: vi.fn(),
+  quality: 'high' as const,
+  onQualityChange: vi.fn(),
   isTransparent: false,
   onIsTransparentChange: vi.fn(),
   captureMethod: 'optimal' as const,
@@ -675,4 +677,59 @@ test('ConfigPanel displays non-blocking sourceWarnings in Source section without
   expect(notice).toHaveTextContent('tableValues');
   expect(notice.closest('#studio-source')).not.toBeNull();
   expect(screen.getByRole('button', { name: /Export WEBM/i })).toBeEnabled();
+});
+
+test('ConfigPanel renders uniform Quality selector enabled across all formats and validates changes', async () => {
+  const onQualityChange = vi.fn();
+
+  for (const formatId of ['webm', 'mp4', 'webp', 'gif', 'apng']) {
+    cleanup();
+    onQualityChange.mockClear();
+    await act(async () => {
+      render(
+        <ConfigPanel
+          {...defaultProps}
+          inputSource={SVG_SOURCE}
+          format={formatId}
+          quality="high"
+          onQualityChange={onQualityChange}
+          discoveredFormats={[
+            {
+              id: formatId,
+              label: formatId.toUpperCase(),
+              extension: `.${formatId}`,
+              mimeType: 'application/octet-stream',
+              supportsAlpha: formatId !== 'mp4',
+              supportsMetadata: formatId !== 'gif',
+              supportsLoop: ['webp', 'gif', 'apng'].includes(formatId),
+              needsColorKeying: formatId === 'gif',
+              isSupported: true,
+            },
+          ]}
+        />
+      );
+    });
+
+    const qualitySelect = screen.getByLabelText(
+      /^Quality$/i
+    ) as HTMLSelectElement;
+    expect(qualitySelect).toBeEnabled();
+    expect(qualitySelect.value).toBe('high');
+    expect(Array.from(qualitySelect.options).map((o) => o.value)).toEqual([
+      'low',
+      'medium',
+      'high',
+      'very-high',
+    ]);
+
+    fireEvent.change(qualitySelect, { target: { value: 'very-high' } });
+    expect(onQualityChange).toHaveBeenCalledWith('very-high');
+  }
+
+  // Disabled when no source is loaded
+  cleanup();
+  await act(async () => {
+    render(<ConfigPanel {...defaultProps} inputSource={null} />);
+  });
+  expect(screen.getByLabelText(/^Quality$/i)).toBeDisabled();
 });

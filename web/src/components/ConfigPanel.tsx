@@ -15,6 +15,12 @@ import {
   type DiscoveredVideoFormat,
   getFormatById,
 } from '../utils/discoverFormats';
+import {
+  DEFAULT_VIDEO_QUALITY_PRESET,
+  isVideoQualityPreset,
+  resolveVideoQuality,
+  type VideoQualityPreset,
+} from '../utils/encoders/types';
 import { Dropzone } from './Dropzone';
 import type { VideoMetadata } from '../../../shared/metadata';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
@@ -54,6 +60,8 @@ interface ConfigPanelProps {
   onBackgroundColorChange: (c: string) => void;
   format: string;
   onFormatChange: (f: string) => void;
+  quality?: VideoQualityPreset;
+  onQualityChange?: (q: VideoQualityPreset) => void;
   isTransparent: boolean;
   onIsTransparentChange: (t: boolean) => void;
   captureMethod: 'optimal' | 'high-fidelity';
@@ -101,6 +109,8 @@ export const ConfigPanel = ({
   onBackgroundColorChange,
   format,
   onFormatChange,
+  quality = DEFAULT_VIDEO_QUALITY_PRESET,
+  onQualityChange,
   isTransparent,
   onIsTransparentChange,
   captureMethod,
@@ -361,6 +371,33 @@ export const ConfigPanel = ({
             onChange={handleFormatChange}
             disabled={isOptionsDisabled}
           />
+
+          <div className="input-group">
+            <label htmlFor="quality">Quality</label>
+            <select
+              id="quality"
+              value={resolveVideoQuality(quality)}
+              onChange={(e: ChangeEvent<HTMLSelectElement>) => {
+                const nextQuality = e.target.value;
+                if (isVideoQualityPreset(nextQuality)) {
+                  onQualityChange?.(nextQuality);
+                }
+              }}
+              disabled={isOptionsDisabled}
+            >
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High (Default)</option>
+              <option value="very-high">Very High</option>
+            </select>
+            <p
+              className="hint-text hint-text--info"
+              aria-disabled={isOptionsDisabled}
+            >
+              High (Default) balances visual fidelity and file size; Very High
+              uses maximum palette/lossless aPNG or peak bitrate.
+            </p>
+          </div>
 
           <div className="input-group">
             <div className="checkbox-wrapper">
