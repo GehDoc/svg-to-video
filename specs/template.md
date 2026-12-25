@@ -1,3 +1,5 @@
+<!-- Small fixes, CI/test tweaks, and doc updates skip this template (see CONTRIBUTING.md#external-contributor-fast-path). For SDD features, external contributors only fill Objective, Technical Strategy, Task List, and Verification Plan; maintainers/project agents handle Subagent Reviews and Post-Release External Surfaces Sync. -->
+
 # Spec: [ID] - [Feature Name]
 
 **GitHub Issue**: [#IssueNumber](https://github.com/GehDoc/svg-to-video/issues/IssueNumber)

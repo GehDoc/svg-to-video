@@ -204,7 +204,7 @@ Common questions about privacy, how frame scrubbing works, CI/CD automation, and
 
 ## 🤝 Contributing
 
-Contributions are welcome! This project follows a **Spec-Driven Development (SDD)** workflow to ensure clear requirements and high quality. Please open an issue or pull request.
+Contributions are welcome! Small bug fixes, CI hardening, and documentation tweaks can go straight to a Pull Request, while larger features follow our **Spec-Driven Development (SDD)** workflow—see [CONTRIBUTING.md](./CONTRIBUTING.md#external-contributor-fast-path) for details. Please open an issue or pull request.
 
 Check out our [Active Roadmap](./specs/pending/) to see what we're working on next.
 
