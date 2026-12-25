@@ -22,8 +22,8 @@ const basePath = isProd ? '/svg-to-video' : '';
 const cspContent = [
   "default-src 'self'",
   isProd
-    ? "script-src 'self' 'unsafe-inline' blob:"
-    : "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:",
+    ? "script-src 'self' 'unsafe-inline'"
+    : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
