@@ -191,6 +191,16 @@ describe('generate-seo-data AST extraction and schema validation', () => {
     expect(features[0].descriptionHtml).toContain('<a href="./docs/CLI.md">');
     expect(features[0].descriptionHtml).not.toMatch(/<\/?p>/i);
 
+    const externalSample = parseFaq(
+      `## Links\n\n### Q: Docs?\n\nSee [repo](https://github.com/GehDoc/svg-to-video) and [local](./docs/CLI.md).\n`
+    );
+    expect(externalSample.faq[0].answerHtml).toContain(
+      '<a href="https://github.com/GehDoc/svg-to-video" target="_blank" rel="noopener noreferrer">repo</a>'
+    );
+    expect(externalSample.faq[0].answerHtml).toContain(
+      '<a href="./docs/CLI.md">local</a>'
+    );
+
     const steps = parseQuickStart(
       extractDelimitedBlock(sampleReadme, 'web-studio-quickstart')
     );

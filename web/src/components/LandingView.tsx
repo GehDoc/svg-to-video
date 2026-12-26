@@ -4,6 +4,7 @@ import {
   type FormatId,
 } from '../../../shared/formatCapabilities';
 import { SAMPLES, type SamplePreset } from '../utils/samples';
+import { STUDIO_SCROLL_CUE_SECTIONS } from '../utils/constants';
 import { Carousel } from './Carousel/Carousel';
 import { SampleCard } from './SampleCard';
 import './LandingView.scss';
@@ -85,8 +86,8 @@ export const LandingView = ({ onSelectSample }: LandingViewProps) => {
               <div className="highlight-text">
                 <h4>Alpha Channel Transparency</h4>
                 <p>
-                  Full 8-bit alpha support for WebM, MKV, WebP, and aPNG, plus
-                  indexed GIF transparency (transparent MOV via CLI/MCP).
+                  Full 8-bit alpha for WebM, MKV, WebP, and aPNG, plus indexed
+                  GIF transparency (ProRes 4444 MOV via CLI/MCP).
                 </p>
               </div>
             </div>
@@ -120,10 +121,11 @@ export const LandingView = ({ onSelectSample }: LandingViewProps) => {
           className="studio-scroll-cue__links"
           aria-label="Quick documentation links"
         >
-          <a href="#how-to-convert">How to Convert &darr;</a>
-          <a href="#formats">Formats &amp; Specs &darr;</a>
-          <a href="#automation">CLI, Docker &amp; MCP &darr;</a>
-          <a href="#faq">FAQ &darr;</a>
+          {STUDIO_SCROLL_CUE_SECTIONS.map((section) => (
+            <a key={section.href} href={section.href}>
+              {section.label} <span aria-hidden="true">&darr;</span>
+            </a>
+          ))}
         </nav>
       </div>
     </div>

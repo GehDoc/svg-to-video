@@ -9,16 +9,13 @@
   height: 100%;
 
   @media (max-width: $mobile-breakpoint) {
-    width: 100%;
-    height: auto;
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-    overflow: visible;
+    display: contents;
   }
 }
 
 .config-content {
   flex: 1;
+  background: var(--panel);
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-behavior: smooth;
@@ -349,6 +346,31 @@
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  box-shadow: none;
+  transition: box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+
+  @media (max-width: $mobile-breakpoint) {
+    position: sticky;
+    top: var(--header-height, 48px);
+    bottom: 0;
+    z-index: 25;
+    padding: 0.65rem 1rem max(0.65rem, env(safe-area-inset-bottom));
+    gap: 0.45rem;
+    border-bottom: 1px solid var(--border);
+
+    .btn--primary {
+      padding: 0.7rem 1rem;
+      font-size: 0.95rem;
+    }
+
+    &.is-stuck {
+      box-shadow: var(--sticky-shadow);
+    }
+  }
+
+  @media (max-width: $mobile-breakpoint) and (max-height: 500px) {
+    position: static;
+  }
 }
 
 .validation-error {
@@ -360,4 +382,9 @@
   border-radius: 4px;
   border: 1px solid rgba(239, 68, 68, 0.2);
   line-height: 1.4;
+
+  @media (max-width: $mobile-breakpoint) {
+    max-height: 4.5rem;
+    overflow-y: auto;
+  }
 }

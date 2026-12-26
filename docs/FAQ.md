@@ -12,25 +12,35 @@ The engine mounts your SVG in an isolated offscreen canvas, programmatically pau
 
 ### Q: Are duration and frame rate (FPS) detected automatically?
 
-Yes. For CSS and SMIL SVGs, the tool estimates total animation duration and intrinsic dimensions automatically. For Lottie (`.json`), dotLottie (`.lottie`), and Telegram sticker (`.tgs`) files, it also reads the composition's embedded frame rate (`fr`) and pre-fills the Studio FPS control (clamped cleanly for browser export) and MCP `inspect_svg_animation` `nativeFps` field.
+Yes. For CSS and SMIL SVGs, the engine estimates total animation duration and intrinsic dimensions automatically.
+
+For Lottie (`.json`), dotLottie (`.lottie`), and Telegram stickers (`.tgs`), it also reads the embedded frame rate (`fr`) to pre-fill the Studio FPS control (clamped for browser export) and the MCP `inspect_svg_animation` `nativeFps` field.
 
 ### Q: How does the Web Studio render high-quality, flicker-free GIFs without a server?
 
-Most browser-based GIF tools either snap colors coarsely (causing color banding) or use error diffusion dithering (which produces moving, noisy speckles across frames). The Web Studio features an in-browser encoder with custom 8x8 Bayer ordered dithering and 16-bit `rgb565` palette quantization. This disperses narrow color transitions smoothly without temporal fluttering, delivering FFmpeg-grade GIF quality directly inside your browser.
+Most browser-based GIF tools snap colors coarsely (causing banding) or use error-diffusion dithering (creating moving speckles across frames).
+
+The Web Studio uses an in-browser encoder with 8x8 Bayer ordered dithering and 16-bit `rgb565` palette quantization, producing smooth color transitions without temporal shimmer.
 
 ### Q: How do I preserve transparent backgrounds in exported videos?
 
-In the **Web Studio**, select **WebM**, **MKV**, **WebP**, **aPNG**, or **GIF** as your output format, check the "Transparent Background" toggle, and ensure your source animation does not cover the viewport with an opaque background shape. For transparent **MOV** (`ProRes 4444`), use the **CLI** or **MCP** server.
+In **Web Studio**, choose **WebM**, **MKV**, **WebP**, **aPNG**, or **GIF**, enable **Transparent Background**, and ensure your source file has no opaque full-canvas background shape.
+
+Need transparent **MOV** (`ProRes 4444`)? Use the **CLI** or **MCP** server.
 
 ### Q: How do I disable looping for animated WebPs, GIFs, or aPNGs?
 
-In the **Web Studio**, uncheck the **Loop Animation** toggle under the Output Format selector (enabled for animated formats like WebP, GIF, and aPNG; disabled for video formats). In the **CLI**, use `--no-loop` (or `--loop 1` / `--loop -1`). In the **MCP** server, set `"loop": false` or `"loop": 1`.
+Looping controls apply to animated image formats (**WebP**, **GIF**, and **aPNG**):
+
+**Web Studio:** Uncheck **Loop Animation** under Output Format. · **CLI:** Pass `--no-loop` (or `--loop 1` / `--loop -1`). · **MCP:** Set `"loop": false` or `"loop": 1`.
 
 ## CLI, Docker & MCP Automation
 
 ### Q: Can I automate conversions in CI/CD pipelines or AI agents?
 
-Yes! You can use the official CLI tool (`npx -y -p @gehdoc/svg-to-video svg-to-video`), the Docker image (`gehdoc/svg-to-video`), or connect to the Model Context Protocol (MCP) server for Claude Desktop, Cursor, and Antigravity.
+Yes! Automate conversions with our [CLI documentation](https://github.com/GehDoc/svg-to-video/blob/main/docs/CLI.md) ([npm package](https://www.npmjs.com/package/@gehdoc/svg-to-video)), the [Docker Hub image](https://hub.docker.com/r/gehdoc/svg-to-video), or the [Model Context Protocol (MCP) guide](https://github.com/GehDoc/svg-to-video/blob/main/docs/MCP.md) for Claude Desktop, Cursor, and Antigravity.
+
+You can also test MCP conversions directly in your browser on [HuggingFace Spaces](https://huggingface.co/spaces/GehDoc/svg-to-video-mcp) or [Glama.ai](https://glama.ai/mcp/servers/GehDoc/svg-to-video).
 
 ### Q: Do I need to manually install FFmpeg to use the CLI?
 
@@ -38,4 +48,8 @@ No. The CLI automatically uses system FFmpeg if present on your `$PATH`, or fall
 
 ### Q: How do I control output video quality and file size?
 
-In the **Web Studio**, use the **Quality** selector (`Low`, `Medium`, `High`, `Very High`)—available uniformly across every export format—to balance file size and fidelity (WebCodecs bitrate scaling for WebM/MP4/MKV/MOV, `0.60`–`0.98` lossy factors for WebP, `64`–`256` palette colors for GIF, and `64`/`128`/`256` quantized colors or lossless RGBA at `Very High` for aPNG). In the **CLI** and **MCP** tools, you can fine-tune output size and fidelity using `--bitrate <rate>` (e.g. `5M`, `2000k`), Constant Rate Factor `--crf <0-63>` (e.g. `18` for near-lossless, `20` by default, `28` for compact), or `--quality <1-100>` for animated WebP (`85` default lossy, `100` lossless RGBA), GIF (color palette quantization), and aPNG (zlib compression).
+**Web Studio:** Pick a uniform **Quality** preset (`Low`, `Medium`, `High`, or `Very High`) for any format—scaling WebCodecs bitrates for video, lossy factors (`0.60–0.98`) for WebP, palette colors (`64–256`) for GIF, and quantized colors (`64/128/256`) or lossless RGBA (`Very High`) for aPNG.
+
+**CLI & MCP (Video):** Tune target bitrate with `--bitrate <rate>` (e.g. `5M`, `2000k`) or Constant Rate Factor with `--crf <0-63>` (`20` default, `18` near-lossless, `28` compact).
+
+**CLI & MCP (Animated Images):** Pass `--quality <1-100>` to control WebP compression (`85` lossy default, `100` lossless RGBA), GIF palette quantization, and aPNG zlib compression.

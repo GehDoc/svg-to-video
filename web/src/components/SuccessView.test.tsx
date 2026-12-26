@@ -59,6 +59,12 @@ test('SuccessView renders MP4 success state correctly', () => {
   expect(screen.getByText(/Render Complete/i)).toBeInTheDocument();
   expect(screen.getByText(/test.mp4/i)).toBeInTheDocument();
   expect(screen.getByTestId('video-preview')).toBeInTheDocument();
+  expect(document.querySelector('.success-support .star-button')).toHaveClass(
+    'is-celebrating'
+  );
+  expect(
+    document.querySelector('.success-support .success-sponsor-btn')
+  ).toHaveClass('is-celebrating');
 });
 
 test('SuccessView video preview respects loop setting', () => {

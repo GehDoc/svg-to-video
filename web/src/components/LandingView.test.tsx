@@ -27,7 +27,7 @@ test('LandingView renders welcome prompt, sample cards, and trust badges', () =>
   expect(screen.getByText(/Orbit Rings/i)).toBeInTheDocument();
   expect(screen.getByText(/100% Local & Private/i)).toBeInTheDocument();
   expect(screen.getByText(/Alpha Channel Transparency/i)).toBeInTheDocument();
-  expect(screen.getByText(/transparent MOV via CLI\/MCP/i)).toBeInTheDocument();
+  expect(screen.getByText(/ProRes 4444 MOV via CLI\/MCP/i)).toBeInTheDocument();
   expect(screen.getByText(/QuickTime \/ H\.264/i)).toBeInTheDocument();
   expect(
     screen.getByText(/More guides, format specs & automation below/i)
@@ -35,12 +35,8 @@ test('LandingView renders welcome prompt, sample cards, and trust badges', () =>
   expect(
     screen.getByRole('link', { name: /how to convert/i })
   ).toBeInTheDocument();
-  expect(
-    screen.getByRole('link', { name: /formats & specs/i })
-  ).toBeInTheDocument();
-  expect(
-    screen.getByRole('link', { name: /cli, docker & mcp/i })
-  ).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /formats/i })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /cli & mcp/i })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /faq/i })).toBeInTheDocument();
 });
 

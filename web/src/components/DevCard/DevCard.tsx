@@ -3,6 +3,7 @@ import { FaCheck, FaCopy } from 'react-icons/fa';
 import Prism from 'prismjs';
 import 'prismjs/components/prism-bash';
 import 'prismjs/components/prism-json';
+import { HorizontalScroller } from '../HorizontalScroller/HorizontalScroller';
 import './DevCard.scss';
 
 export interface DevCardTab {
@@ -100,24 +101,31 @@ export const DevCard = ({
     <div className="dev-card">
       <div className="dev-card-header">
         {tabs && tabs.length > 0 ? (
-          <div className="dev-card-tabs" role="tablist">
-            {tabs.map((tab) => {
-              const isSelected = tab.id === activeTab?.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  className={`dev-tab-btn ${isSelected ? 'is-active' : ''}`}
-                  onClick={() => handleTabClick(tab.id)}
-                >
-                  {tab.icon}
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <HorizontalScroller
+            variant="tabs"
+            prevLabel="Scroll tabs left"
+            nextLabel="Scroll tabs right"
+            contentKey={tabs.map((tab) => `${tab.id}:${tab.label}`).join('|')}
+          >
+            <div className="dev-card-tabs" role="tablist">
+              {tabs.map((tab) => {
+                const isSelected = tab.id === activeTab?.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    className={`dev-tab-btn ${isSelected ? 'is-active' : ''}`}
+                    onClick={() => handleTabClick(tab.id)}
+                  >
+                    {tab.icon}
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </HorizontalScroller>
         ) : (
           <div className="dev-title">
             {icon}

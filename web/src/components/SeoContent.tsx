@@ -16,6 +16,7 @@ import pkg from '../../package.json';
 import { ECOSYSTEM_LINKS } from '../utils/constants';
 import { trackEvent } from '../utils/analytics';
 import { DevCard } from './DevCard/DevCard';
+import { FormatComparisonTable } from './FormatComparisonTable/FormatComparisonTable';
 import { StickyHeader } from './StickyHeader/StickyHeader';
 import { StarButton } from './StarButton';
 import './SeoContent.scss';
@@ -23,12 +24,50 @@ import './SeoContent.scss';
 export const SeoContent = () => {
   const [isPromptCopied, setIsPromptCopied] = useState(false);
   const promptTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     return () => {
       if (promptTimeoutRef.current) {
         clearTimeout(promptTimeoutRef.current);
       }
+    };
+  }, []);
+
+  useEffect(() => {
+    const containerEl = containerRef.current;
+    if (typeof window === 'undefined' || !containerEl) return;
+
+    const blocks = Array.from(
+      containerEl.querySelectorAll<HTMLElement>('.seo-block')
+    );
+
+    const syncBlockHeaderHeights = () => {
+      blocks.forEach((block) => {
+        const headerEl = block.querySelector<HTMLElement>('.block-header');
+        if (!headerEl) return;
+        const height = headerEl.getBoundingClientRect().height;
+        if (height > 0) {
+          block.style.setProperty('--block-header-height', `${height}px`);
+        }
+      });
+    };
+
+    syncBlockHeaderHeights();
+    window.addEventListener('resize', syncBlockHeaderHeights);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(syncBlockHeaderHeights);
+      blocks.forEach((block) => {
+        const headerEl = block.querySelector<HTMLElement>('.block-header');
+        if (headerEl) observer?.observe(headerEl);
+      });
+    }
+
+    return () => {
+      window.removeEventListener('resize', syncBlockHeaderHeights);
+      observer?.disconnect();
     };
   }, []);
 
@@ -51,7 +90,7 @@ export const SeoContent = () => {
       className="seo-content"
       aria-label="Comprehensive Documentation and Format Guide"
     >
-      <div className="seo-container">
+      <div ref={containerRef} className="seo-container">
         {/* Key Features Grid */}
         <section
           id="why-svg-to-video"
@@ -111,50 +150,7 @@ export const SeoContent = () => {
               Supported Output Formats &amp; Specifications
             </h2>
           </StickyHeader>
-          <div className="table-responsive">
-            <table className="format-table">
-              <thead>
-                <tr>
-                  <th>Format</th>
-                  <th>Codec / Standard</th>
-                  <th>Alpha Transparency</th>
-                  <th>Quality Presets</th>
-                  <th>Best Used For</th>
-                  <th>Details</th>
-                </tr>
-              </thead>
-              <tbody>
-                {seoData.formatComparisons.map((item) => (
-                  <tr key={item.format}>
-                    <td>
-                      <span
-                        className={`format-badge format-${item.format.toLowerCase()}`}
-                      >
-                        {item.format}
-                      </span>
-                    </td>
-                    <td>
-                      <code>{item.codec}</code>
-                    </td>
-                    <td>
-                      <span
-                        className={
-                          item.transparency.startsWith('Yes')
-                            ? 'status-yes'
-                            : 'status-no'
-                        }
-                      >
-                        {item.transparency}
-                      </span>
-                    </td>
-                    <td>{item.qualityLevels}</td>
-                    <td>{item.bestFor}</td>
-                    <td>{item.description}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <FormatComparisonTable items={seoData.formatComparisons} />
         </section>
 
         {/* CLI & MCP Developer Integration */}
@@ -224,7 +220,7 @@ export const SeoContent = () => {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  View full CLI reference (all flags &amp; options) &rarr;
+                  View full CLI reference (all flags &amp; options)
                 </a>
               </div>
             </div>
@@ -301,7 +297,7 @@ export const SeoContent = () => {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  View full MCP setup &amp; schema guide &rarr;
+                  View full MCP setup &amp; schema guide
                 </a>
               </div>
             </div>
@@ -344,7 +340,7 @@ export const SeoContent = () => {
                         rel="noopener noreferrer"
                         className="playground-card__link"
                       >
-                        Open {item.name} &rarr;
+                        Open {item.name}
                       </a>
                     </div>
                   ))}
@@ -448,7 +444,7 @@ export const SeoContent = () => {
                     trackEvent('click-sponsor', { location: 'seo-content' });
                   }}
                 >
-                  <FaHeart className="icon-heart" /> Sponsor me on GitHub ↗
+                  <FaHeart className="icon-heart" /> Sponsor me on GitHub
                 </a>
               </div>
             </div>

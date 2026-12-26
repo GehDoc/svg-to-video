@@ -677,7 +677,7 @@ export const ConfigPanel = ({
         </section>
       </div>
 
-      <div className="render-actions">
+      <StickyHeader as="div" className="render-actions">
         {validationError && (
           <p className="validation-error" role="alert">
             {validationError}
@@ -692,7 +692,7 @@ export const ConfigPanel = ({
             ? 'Processing...'
             : `Export ${format.toUpperCase()}`}
         </Button>
-      </div>
+      </StickyHeader>
     </aside>
   );
 };

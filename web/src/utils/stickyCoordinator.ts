@@ -232,16 +232,25 @@ class StickyCoordinator {
         topOffset = parseFloat(style.top) || 0;
       }
 
-      const boundaryEl =
+      let boundaryEl =
         entry.options?.boundaryRef?.current || entry.headerEl.parentElement;
+      while (
+        boundaryEl &&
+        window.getComputedStyle(boundaryEl).display === 'contents'
+      ) {
+        boundaryEl = boundaryEl.parentElement;
+      }
       if (!boundaryEl) continue;
 
       const boundaryTop = containerTop + topOffset;
       const rect = boundaryEl.getBoundingClientRect();
-      const headerHeight = entry.headerEl.getBoundingClientRect().height || 35;
+      const headerRect = entry.headerEl.getBoundingClientRect();
+      const headerHeight = headerRect.height || 35;
       const minBottom = boundaryTop + Math.max(20, headerHeight * 0.7);
+      const isAtTop = headerRect.top <= boundaryTop + 2;
 
-      const nextStuck = rect.top <= boundaryTop - 2 && rect.bottom > minBottom;
+      const nextStuck =
+        isAtTop && rect.top <= boundaryTop - 2 && rect.bottom > minBottom;
 
       if (entry.isStuck !== nextStuck) {
         entry.isStuck = nextStuck;
