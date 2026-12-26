@@ -1,4 +1,5 @@
 import { formatRegistry } from '../formats/registry.js';
+import { isMcpHostedEnv } from './mcpConfig.js';
 import { isOpaqueHexColor, isValidHexColor } from '#shared/cssUtils.js';
 import {
   MAX_CANVAS_DIMENSION,
@@ -32,6 +33,7 @@ export interface ValidateOptionsParams {
   quality?: number;
   loop?: number | boolean;
   noLoop?: boolean;
+  allowScripts?: boolean;
 }
 
 export function validateTotalFrames(
@@ -188,5 +190,18 @@ export function validateOptions(options: ValidateOptionsParams): void {
         `Translucent background color "${options.bgColor}" cannot be used with transparent format "${resolvedFormat}". Expected an opaque hex RGB color (e.g., #ffffff).`
       );
     }
+  }
+
+  if (
+    options.allowScripts !== undefined &&
+    typeof options.allowScripts !== 'boolean'
+  ) {
+    throw new Error('allowScripts must be a boolean.');
+  }
+
+  if (options.allowScripts && isMcpHostedEnv()) {
+    throw new Error(
+      '--allow-scripts is forbidden when MCP_HOSTED security sandboxing is enabled.'
+    );
   }
 }

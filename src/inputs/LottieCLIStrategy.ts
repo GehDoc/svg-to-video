@@ -2,12 +2,14 @@ import { createRequire } from 'node:module';
 import type { Page } from 'puppeteer';
 import { assertCanvasDimensions } from '#shared/dimensionUtils.js';
 import {
-  parseAndValidateLottie,
-  resolveLottieJsonData,
-  SAFE_FONT_DATA_URI_RE,
-  SAFE_RASTER_DATA_URI_RE,
+  computeClampedLottieFrame,
+  extractLottieRuntimeError,
+  parseAndPrepareLottieAnimationData,
   type InputSource,
+  type LottieAnimationDataPayload,
 } from '#shared/inputFormats/index.js';
+import { buildSvgSandboxCsp } from '#shared/svgSecurity.js';
+import { attachStrictPageRequestFilter } from './requestInterception.js';
 import type { CLIRendererStrategy, CLISetupOptions } from './types.js';
 
 const require = createRequire(import.meta.url);
@@ -28,6 +30,11 @@ interface PageLottieState {
 }
 
 export class LottieCLIStrategy implements CLIRendererStrategy {
+  private readonly pageMeta = new WeakMap<
+    Page,
+    { fr: number; totalFrames: number }
+  >();
+
   constructor(readonly formatId: string = 'lottie-json') {}
 
   async setupPage(
@@ -42,48 +49,31 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
       { requireInteger: true }
     );
 
-    const rawJson = resolveLottieJsonData(source);
-    let animationData: { fr: number; ip: number; op: number };
-    if (source.formatId === 'lottie-json') {
-      const { parsed, result } = parseAndValidateLottie(rawJson);
-      if (!result.valid || !parsed) {
-        throw new Error(result.reason || 'Invalid Lottie JSON.');
-      }
-      animationData = parsed as unknown as {
-        fr: number;
-        ip: number;
-        op: number;
-      };
-    } else {
-      animationData = JSON.parse(rawJson) as {
-        fr: number;
-        ip: number;
-        op: number;
-      };
-    }
-
-    // Block all external network/file requests inside headless Chromium before loading content
-    page.on('request', (request) => {
-      if (request.isInterceptResolutionHandled()) return;
-      const url = request.url();
-      if (
-        url === 'about:blank' ||
-        SAFE_RASTER_DATA_URI_RE.test(url) ||
-        SAFE_FONT_DATA_URI_RE.test(url)
-      ) {
-        void request.continue();
-      } else {
-        void request.abort('blockedbyclient');
-      }
+    const animationData = parseAndPrepareLottieAnimationData(source);
+    const totalFrames = Math.max(0, animationData.op - animationData.ip);
+    this.pageMeta.set(page, {
+      fr: animationData.fr,
+      totalFrames,
     });
-    await page.setRequestInterception(true);
+
+    // Register request filter before enabling interception and abort post-load navigations
+    const { markShellLoaded } = await attachStrictPageRequestFilter(page, {
+      allowSvgDataUri: false,
+    });
+
+    const cspContent = buildSvgSandboxCsp({
+      allowScripts: true,
+      allowBlobImages: false,
+    });
 
     await page.setContent(
       `<!DOCTYPE html>
 <html>
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; img-src data:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none';" />
+    <meta http-equiv="Content-Security-Policy" content="${cspContent}" />
+    <meta http-equiv="x-dns-prefetch-control" content="off" />
+    <meta name="referrer" content="no-referrer" />
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: 100%; height: 100%; overflow: hidden; }
@@ -96,12 +86,16 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
 </html>`,
       { waitUntil: 'domcontentloaded' }
     );
+    markShellLoaded();
 
     await page.addScriptTag({ path: resolveLottiePlayerPath() });
+    await page.addScriptTag({
+      content: `window.__extractLottieRuntimeError = ${extractLottieRuntimeError.toString()};`,
+    });
 
     await page.evaluate(
       async (params: {
-        animationData: { fr: number; ip: number; op: number };
+        animationData: LottieAnimationDataPayload;
         width: number;
         height: number;
         transparent: boolean;
@@ -148,6 +142,7 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
               ) => void;
             };
           };
+          __extractLottieRuntimeError?: (eventData: unknown) => string;
           __lottiePlayerState?: PageLottieState;
         };
 
@@ -181,18 +176,9 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
         };
         for (const eventName of ['error', 'data_failed']) {
           anim.addEventListener?.(eventName, (eventData: unknown) => {
-            const nativeError =
-              eventData &&
-              typeof eventData === 'object' &&
-              'nativeError' in eventData
-                ? (eventData as { nativeError?: unknown }).nativeError
-                : eventData;
-            state.lastError =
-              nativeError instanceof Error
-                ? nativeError.message
-                : typeof nativeError === 'string' && nativeError
-                  ? nativeError
-                  : 'Lottie animation failed to render.';
+            state.lastError = win.__extractLottieRuntimeError
+              ? win.__extractLottieRuntimeError(eventData)
+              : 'Lottie animation failed to render.';
           });
         }
 
@@ -233,31 +219,39 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
   }
 
   async seekFrame(page: Page, timeMs: number): Promise<void> {
-    await page.evaluate(async (targetTimeMs: number) => {
-      const win = window as unknown as {
-        __lottiePlayerState?: PageLottieState;
-      };
-      const state = win.__lottiePlayerState;
-      if (!state) {
-        throw new Error('Lottie player state is not initialized.');
-      }
+    const meta = this.pageMeta.get(page);
+    const targetFrame = meta
+      ? computeClampedLottieFrame(timeMs, meta.fr, meta.totalFrames)
+      : undefined;
 
-      const rawFrame = (targetTimeMs / 1000) * state.fr;
-      const clampedFrame =
-        state.totalFrames > 0
-          ? Math.min(
-              Math.max(0, state.totalFrames - 1e-4),
-              Math.max(0, rawFrame)
-            )
-          : 0;
+    await page.evaluate(
+      async (params: { clampedFrame?: number; timeMs: number }) => {
+        const win = window as unknown as {
+          __lottiePlayerState?: PageLottieState;
+        };
+        const state = win.__lottiePlayerState;
+        if (!state) {
+          throw new Error('Lottie player state is not initialized.');
+        }
 
-      state.anim.goToAndStop(clampedFrame, true);
-      if (state.lastError) {
-        throw new Error(state.lastError);
-      }
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => resolve())
-      );
-    }, timeMs);
+        const clampedFrame =
+          params.clampedFrame ??
+          (state.totalFrames > 0
+            ? Math.min(
+                Math.max(0, state.totalFrames - 1e-4),
+                Math.max(0, (params.timeMs / 1000) * state.fr)
+              )
+            : 0);
+
+        state.anim.goToAndStop(clampedFrame, true);
+        if (state.lastError) {
+          throw new Error(state.lastError);
+        }
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve())
+        );
+      },
+      { clampedFrame: targetFrame, timeMs }
+    );
   }
 }

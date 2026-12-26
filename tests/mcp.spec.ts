@@ -224,6 +224,11 @@ describe('MCP Server Integration', () => {
     assert.ok('inputFilePath' in renderProps);
     assert.ok('svgFilePath' in renderProps);
     assert.ok('outDir' in renderProps);
+    assert.ok('allowScripts' in renderProps);
+    assert.strictEqual(
+      (renderProps.allowScripts as { default?: boolean }).default,
+      false
+    );
     assert.ok('inputContent' in renderProps);
     assert.ok('svgContent' in renderProps);
     assert.ok('bitrate' in renderProps);
@@ -503,6 +508,26 @@ describe('MCP Server Integration', () => {
       'mp4'
     );
   });
+
+  test('should support local allowScripts: true on render_svg_to_video', async () => {
+    const scriptSvg = readTextFixture('svg-script-optin.svg');
+    const { payload } = await assertInBandRender(
+      client,
+      {
+        inputContent: scriptSvg,
+        fps: 10,
+        duration: 0.2,
+        format: 'apng',
+        allowScripts: true,
+      },
+      {
+        format: 'apng',
+        mimeType: 'image/png',
+        blockType: 'image',
+      }
+    );
+    assert.ok(payload.length > 0);
+  });
 });
 
 describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
@@ -550,6 +575,7 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
     assert.strictEqual('inputFilePath' in renderProps, false);
     assert.strictEqual('svgFilePath' in renderProps, false);
     assert.strictEqual('outDir' in renderProps, false);
+    assert.strictEqual('allowScripts' in renderProps, false);
     assert.ok('inputContent' in renderProps);
     assert.ok('svgContent' in renderProps);
 
@@ -581,7 +607,7 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
     );
   });
 
-  test('render_svg_to_video should reject custom outDir when MCP_HOSTED=true', async () => {
+  test('render_svg_to_video should reject custom outDir and allowScripts when MCP_HOSTED=true', async () => {
     for (const blockedOutDir of [outputDir, '', '   ']) {
       await assertToolError(
         hostedClient,
@@ -589,6 +615,51 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
         { svgContent: '<svg></svg>', outDir: blockedOutDir },
         /forbidden when MCP_HOSTED/i
       );
+    }
+
+    for (const blockedAllowScripts of [true, false]) {
+      await assertToolError(
+        hostedClient,
+        'render_svg_to_video',
+        { svgContent: '<svg></svg>', allowScripts: blockedAllowScripts },
+        /forbidden when MCP_HOSTED/i
+      );
+    }
+  });
+
+  test('render_svg_to_video should omit and reject allowScripts when --hosted flag is passed', async () => {
+    const scriptSvg = readTextFixture('svg-script-optin.svg');
+    const hostedFlagTransport = new StdioClientTransport({
+      command: process.execPath,
+      args: [tsxCliPath, 'src/mcp.ts', '--hosted'],
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+      },
+    });
+    const hostedFlagClient = new Client(
+      { name: 'test-hosted-flag-client', version: '1.0.0' },
+      { capabilities: {} }
+    );
+    await hostedFlagClient.connect(hostedFlagTransport);
+    try {
+      const tools = await hostedFlagClient.listTools();
+      const renderTool = tools.tools.find(
+        (t) => t.name === 'render_svg_to_video'
+      );
+      const renderProps =
+        (renderTool?.inputSchema as { properties?: Record<string, unknown> })
+          ?.properties || {};
+      assert.strictEqual('allowScripts' in renderProps, false);
+
+      await assertToolError(
+        hostedFlagClient,
+        'render_svg_to_video',
+        { inputContent: scriptSvg, allowScripts: true },
+        /forbidden when MCP_HOSTED/i
+      );
+    } finally {
+      await hostedFlagClient.close();
     }
   });
 

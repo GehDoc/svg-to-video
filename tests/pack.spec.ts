@@ -25,15 +25,18 @@ const REQUIRED_FILES = [
   'dist/src/inputs/index.js',
   'dist/src/inputs/registry.js',
   'dist/src/inputs/LottieCLIStrategy.js',
+  'dist/src/inputs/requestInterception.js',
   'dist/src/inputs/SvgCLIStrategy.js',
   'dist/src/inputs/types.js',
   'dist/shared/canvasCompositing.js',
   'dist/shared/cssUtils.js',
   'dist/shared/dimensionUtils.js',
   'dist/shared/formatCapabilities.js',
+  'dist/shared/svgSecurity.js',
   'dist/shared/webpMuxer.js',
   'dist/shared/inputFormats/index.js',
   'dist/shared/inputFormats/lottieContainer.js',
+  'dist/shared/inputFormats/lottiePlayerUtils.js',
   'dist/shared/inputFormats/registry.js',
   'dist/shared/inputFormats/types.js',
   'dist/shared/inputFormats/providers/DotLottieInputProvider.js',
@@ -253,8 +256,8 @@ describe('npm pack & compiled dist smoke verification', () => {
     // 3. Assert exact match against expected file count
     assert.strictEqual(
       shippedPaths.length,
-      51,
-      `Expected exactly 51 files in npm package, found ${shippedPaths.length}: ${JSON.stringify(shippedPaths)}`
+      54,
+      `Expected exactly 54 files in npm package, found ${shippedPaths.length}: ${JSON.stringify(shippedPaths)}`
     );
   });
 

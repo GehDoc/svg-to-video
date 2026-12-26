@@ -1,7 +1,7 @@
 # Spec: 324 - Mutualize SVG/Lottie Security Core, Harden CLI SVG CSP, and Add Local Script Opt-In
 
 **GitHub Issue**: [Part of #324](https://github.com/GehDoc/svg-to-video/issues/324)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -100,47 +100,85 @@ _Reviewed by: Staff Full-Stack & Security Architect (`490b03c1-8150-4fdf-b368-0f
 
 - [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Shared Security & Lottie Core (`shared/`)**
-  - [ ] Create `shared/svgSecurity.ts` (`SAFE_SVG_DATA_URI_RE`, `buildSvgSandboxCsp`, self-contained `mountSanitizedSvg` returning `boolean`)
-  - [ ] Create `shared/svgSecurity.test.ts` covering CSP directives, nonce/allowScripts conflict & validation, inert sanitization (`allowScripts: false` vs `true`), DOCTYPE/meta-refresh/SMIL/URI stripping, and `false` return on missing `<svg>`
-  - [ ] Create `shared/inputFormats/lottiePlayerUtils.ts` (`parseAndPrepareLottieAnimationData` returning fresh unshared object, `computeClampedLottieFrame`, `extractLottieRuntimeError`), re-export from `shared/inputFormats/index.ts`, and test in `shared/inputFormats/lottiePlayerUtils.test.ts`
-- [ ] **Web Studio Reuse (`web/src/`)**
-  - [ ] Update `web/src/components/SvgRenderer/renderer.html` (`RENDERER_CSP_PLACEHOLDER`), `SvgEngine.ts`, `renderer.ts`, and `SvgEngine.test.ts` (`invokeRendererScript` + `isolateFn(mountSanitizedSvg)` + CSP assertions)
-  - [ ] Update `web/src/components/LottieRenderer/LottieEngine.ts` (sync parse before `enqueueOp`) and `web/src/inputs/LottieSamplePreview.tsx` to use `lottiePlayerUtils`
-- [ ] **CLI Strategies, Request Filter & `--allow-scripts` (`src/`)**
-  - [ ] Create `src/inputs/requestInterception.ts` (`attachStrictPageRequestFilter` with `markShellLoaded()` latch, `isNavigationRequest?.()`, and `resourceType?.()` checks)
-  - [ ] Update `src/inputs/types.ts`, `src/inputs/SvgCLIStrategy.ts`, and `src/inputs/LottieCLIStrategy.ts` to use the shared filter, `buildSvgSandboxCsp`, `mountSanitizedSvg`, and `lottiePlayerUtils` (`WeakMap<Page, ...>`)
-  - [ ] Add `--allow-scripts` option in `src/index.ts` & `src/utils/validateOptions.ts` (blocking if `MCP_HOSTED=true`/`1`)
-  - [ ] Add local-only `allowScripts` schema & handler in `src/mcp.ts` (hidden & rejected when `isHosted`, propagating `MCP_HOSTED: 'true'` when `--hosted` is active)
-- [ ] **Tests, Fixtures & Documentation**
-  - [ ] Update `src/inputs/registry.test.ts` (shared request filter with explicit `resourceType`/`isNavigationRequest` mocks, `SvgCLIStrategy` CSP + `allowScripts` false/true + `MCP_HOSTED` rejection, `LottieCLIStrategy` parity)
-  - [ ] Add SVG test fixtures in `tests/fixtures/` (infinite-JS-loop + meta-refresh + DOCTYPE, and a deterministic script-animated SVG for `--allow-scripts` opt-in verification)
-  - [ ] Add CLI E2E tests in `tests/cli.spec.ts` (default strict blocking vs `--allow-scripts` opt-in, CSS/SMIL & `data:` `@font-face` preservation) and MCP integration tests in `tests/mcp.spec.ts` (hosted schema omission & rejection vs local `allowScripts: true`)
-  - [ ] Update `docs/CLI.md`, `docs/MCP.md`, and `docs/SECURITY.md`
-  - [ ] Verify `npm run check:fast`, `npm run test:unit`, `npm run test:cli`, `npm run test:mcp`, `npm run test:web -w web`, `npm run build`, and `npm run build -w web`
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Complete independent adversarial security reviews below (split **CLI/Core** and **Web Studio** auditors since both surfaces change) and resolve all `🔴`/`🟠` findings
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Shared Security & Lottie Core (`shared/`)**
+  - [x] Create `shared/svgSecurity.ts` (`SAFE_SVG_DATA_URI_RE`, `buildSvgSandboxCsp`, self-contained `mountSanitizedSvg` returning `boolean`)
+  - [x] Create `shared/svgSecurity.test.ts` covering CSP directives, nonce/allowScripts conflict & validation, inert sanitization (`allowScripts: false` vs `true`), DOCTYPE/meta-refresh/SMIL/URI stripping, and `false` return on missing `<svg>`
+  - [x] Create `shared/inputFormats/lottiePlayerUtils.ts` (`parseAndPrepareLottieAnimationData` returning fresh unshared object, `computeClampedLottieFrame`, `extractLottieRuntimeError`), re-export from `shared/inputFormats/index.ts`, and test in `shared/inputFormats/lottiePlayerUtils.test.ts`
+- [x] **Web Studio Reuse (`web/src/`)**
+  - [x] Update `web/src/components/SvgRenderer/renderer.html` (`RENDERER_CSP_PLACEHOLDER`), `SvgEngine.ts`, `renderer.ts`, and `SvgEngine.test.ts` (`invokeRendererScript` + `isolateFn(mountSanitizedSvg)` + CSP assertions)
+  - [x] Update `web/src/components/LottieRenderer/LottieEngine.ts` (sync parse before `enqueueOp`) and `web/src/inputs/LottieSamplePreview.tsx` to use `lottiePlayerUtils`
+- [x] **CLI Strategies, Request Filter & `--allow-scripts` (`src/`)**
+  - [x] Create `src/inputs/requestInterception.ts` (`attachStrictPageRequestFilter` with `markShellLoaded()` latch, `isNavigationRequest?.()`, and `resourceType?.()` checks)
+  - [x] Update `src/inputs/types.ts`, `src/inputs/SvgCLIStrategy.ts`, and `src/inputs/LottieCLIStrategy.ts` to use the shared filter, `buildSvgSandboxCsp`, `mountSanitizedSvg`, and `lottiePlayerUtils` (`WeakMap<Page, ...>`)
+  - [x] Add `--allow-scripts` option in `src/index.ts` & `src/utils/validateOptions.ts` (blocking if `MCP_HOSTED=true`/`1`)
+  - [x] Add local-only `allowScripts` schema & handler in `src/mcp.ts` (hidden & rejected when `isHosted`, propagating `MCP_HOSTED: 'true'` when `--hosted` is active)
+- [x] **Tests, Fixtures & Documentation**
+  - [x] Update `src/inputs/registry.test.ts` (shared request filter with explicit `resourceType`/`isNavigationRequest` mocks, `SvgCLIStrategy` CSP + `allowScripts` false/true + `MCP_HOSTED` rejection, `LottieCLIStrategy` parity)
+  - [x] Add SVG test fixtures in `tests/fixtures/` (infinite-JS-loop + meta-refresh + DOCTYPE, and a deterministic script-animated SVG for `--allow-scripts` opt-in verification)
+  - [x] Add CLI E2E tests in `tests/cli.spec.ts` (default strict blocking vs `--allow-scripts` opt-in, CSS/SMIL & `data:` `@font-face` preservation) and MCP integration tests in `tests/mcp.spec.ts` (hosted schema omission & rejection vs local `allowScripts: true`)
+  - [x] Update `docs/CLI.md`, `docs/MCP.md`, and `docs/SECURITY.md`
+  - [x] Verify `npm run check:fast`, `npm run test:unit`, `npm run test:cli`, `npm run test:mcp`, `npm run test:web -w web`, `npm run build`, and `npm run build -w web`
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent adversarial security reviews below (split **CLI/Core** and **Web Studio** auditors since both surfaces change) and resolve all `🔴`/`🟠` findings
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Unit tests: `npm run test:unit` (`shared/svgSecurity.test.ts`, `shared/inputFormats/lottiePlayerUtils.test.ts`, `src/inputs/registry.test.ts`, `web/src/components/SvgRenderer/SvgEngine.test.ts`, `LottieRenderer.test.tsx`)
-- [ ] CLI & MCP integration tests: `npm run test:cli` and `npm run test:mcp`
-- [ ] Web Studio verification: `npm run test:web -w web`
-- [ ] Fast checks & builds: `npm run check:fast`, `npm run build`, and `npm run build -w web`
+- [x] Unit tests: `npm run test:unit` (`shared/svgSecurity.test.ts`, `shared/inputFormats/lottiePlayerUtils.test.ts`, `src/inputs/registry.test.ts`, `web/src/components/SvgRenderer/SvgEngine.test.ts`, `LottieRenderer.test.tsx`)
+- [x] CLI & MCP integration tests: `npm run test:cli` and `npm run test:mcp`
+- [x] Web Studio verification: `npm run test:web -w web`
+- [x] Fast checks & builds: `eslint src shared tests` + `npm run lint -w web`, `prettier --check`, `npm run type-check`, `npm run build`, and `npm run build -w web`
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation._
+_Reviewed by: Staff Full-Stack Architect PR Reviewer (`7fc781b2-348f-450b-95a9-10c9a570b26f`)_
+
+### 🎯 Scope & Diff Verification
+
+- All changes match PR 1 scope (`Part of #324`): `shared/svgSecurity.ts`, `shared/inputFormats/lottiePlayerUtils.ts`, `src/inputs/requestInterception.ts`, `SvgCLIStrategy.ts`, `LottieCLIStrategy.ts`, `src/index.ts`, `src/utils/validateOptions.ts`, `src/utils/mcpConfig.ts`, `src/mcp.ts`, `web/src/components/SvgRenderer/*`, `LottieEngine.ts`, `LottieSamplePreview.tsx`, `tests/{fixtures,cli,mcp,pack}.spec.ts`, and `docs/{ARCHITECTURE,CLI,MCP,SECURITY}.md`. Out-of-scope PR 2 / PR 3 work remains untouched.
+- Zero debug logs or stray edits; `tests/pack.spec.ts` `REQUIRED_FILES` and `54`-file count match compiled runtime artifacts (`dist/shared/svgSecurity.js`, `dist/shared/inputFormats/lottiePlayerUtils.js`, `dist/src/inputs/requestInterception.js`).
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- `mountSanitizedSvg` and `extractLottieRuntimeError` are `.toString()` self-contained under `'use strict';` with zero `tsx` `__name` helpers; `getRendererScript` matches `buildScriptInvocation` 12-arg arity.
+- `parseAndPrepareLottieAnimationData` returns fresh unshared objects for `lottie-web` mutation safety and enforces `maxPayloadBytes` across JSON and container formats; `LottieCLIStrategy` uses `WeakMap<Page, ...>`; `SvgEngine` preserves `blob:` URL revocation and `ImageBitmap.close()`.
+
+### 📝 Documentation, Security & SEO Audit
+
+- `docs/CLI.md`, `docs/MCP.md`, `docs/SECURITY.md`, and `docs/ARCHITECTURE.md` accurately reflect the shared security layer, local-only `allowScripts` boundary, and current Puppeteer/MCP timeout scope.
+
+### 🔍 Findings
+
+- Initial `🔴 Action Required` items (multi-line inline SVG fixtures in `shared/svgSecurity.test.ts` and premature Puppeteer-timeout claim in `docs/SECURITY.md`) and `🟡 Recommendations` (`validateOptions.test.ts` `allowScripts` tests, `@fixtures/svg-csp-hardening.svg?raw` in `SvgEngine.test.ts`, `docs/ARCHITECTURE.md` sync, and early `clearTimeout` in `SvgCLIStrategy.ts`) were all resolved and confirmed on re-review (`🟢 Ready for Human Review`, zero remaining findings).
+
+### 🚦 Verdict
+
+- **🟢 Ready for Human Review** (`7fc781b2-348f-450b-95a9-10c9a570b26f`)
 
 ## 🛡️ Subagent Security Review
 
-_Pending implementation._
+_Reviewed by: External CLI and Core Security Auditor (`18839e9a-0fdc-470a-803e-a5e2ae709def`) + External Web Studio Security Auditor (`4919a337-fe08-452d-8e97-d90073e2582d`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- **CLI / MCP / Core (`18839e9a-0fdc-470a-803e-a5e2ae709def`)**: Verified `mountSanitizedSvg`, `buildSvgSandboxCsp`, `attachStrictPageRequestFilter` + `markShellLoaded()` post-load navigation blocking, SMIL/URI/DOCTYPE/meta-refresh isolation, WebRTC/`ws://`/`wss://`/DNS-prefetch protections, and `MCP_HOSTED` / `--hosted` schema omission, runtime rejection, and child env propagation (`allowScripts` cannot be smuggled in hosted mode).
+- **Web Studio (`4919a337-fe08-452d-8e97-d90073e2582d`)**: Verified `<iframe sandbox="allow-scripts">` opaque-origin isolation, per-mount 128-bit `'nonce-...'` CSP via `buildSvgSandboxCsp` (`allowScripts: false`), inert `mountSanitizedSvg` adoption in `renderer.ts`, strict `postMessage` origin/source checks, and `lottie_light_canvas` + single-pass `parseAndPrepareLottieAnimationData` isolation.
+
+### 🔍 Security Findings
+
+- **CLI / MCP / Core**: `🔴 Critical / High`: None. `🟠 Medium`: None. `🟡 Low / Hardening` & `💡 Defense-in-Depth` addressed: added `typeof scriptNonce !== 'string'` guard in `buildSvgSandboxCsp`, `isMcpHostedEnv()` case/whitespace normalization in `src/utils/mcpConfig.ts`, explicit `typeof request.resourceType === 'function'` check in `requestInterception.ts`, and clarified Puppeteer/MCP timeout scope in `docs/SECURITY.md` (with `--no-sandbox` gating, MCP env allowlist, and per-frame Puppeteer timeouts tracked in PR 2 of `#324`; WebRTC UDP blocking under local `--allow-scripts` and `LottieCLIStrategy` nonce migration noted as optional future hardening).
+- **Web Studio (Import, Previews, Player)**: `🔴 Critical / High`: None. `🟠 Medium`: None. `🟡 Low / Hardening` & `💡 Defense-in-Depth` addressed: added `<template>` stripping and `data:text/xml`, `data:application/xml`, `data:text/ecmascript`, `data:application/x-javascript` blocking in `mountSanitizedSvg`, failed closed in `SvgEngine.generateCspNonce()` when `crypto.getRandomValues` is unavailable, and enforced `maxPayloadBytes` for container formats in `parseAndPrepareLottieAnimationData`.
+
+### 🚦 Security Verdict
+
+- **CLI / MCP / Core**: **🟡 Approved with Hardening** (`18839e9a-0fdc-470a-803e-a5e2ae709def`, minor hardening applied)
+- **Web Studio**: **🟢 Approved** (`4919a337-fe08-452d-8e97-d90073e2582d`, hardening applied)
 
 ## 📝 Change Log
 
 - _2026-12-26: Initial spec created for PR 1 of #324 (`Part of #324`)._
 - _2026-12-26: Revised spec to address Subagent Spec Review blocker & recommendations (inert `createHTMLDocument` parsing/sanitization, `<meta>`/`<base>`/frame stripping, post-load navigation latch, `resourceType()` checks, and post-styling font/image settle)._
 - _2026-12-26: Expanded spec to mutualize SVG security (`shared/svgSecurity.ts`) and Lottie helpers (`shared/inputFormats/lottiePlayerUtils.ts`) across Web Studio and CLI/MCP, add shared CLI request interception (`src/inputs/requestInterception.ts`), and add opt-in `--allow-scripts` (CLI) / local-only `allowScripts` (MCP). Incorporated full-stack review recommendations (`490b03c1-8150-4fdf-b368-0ffaac937ed4`)._
+- _2026-12-26: Implemented PR 1, verified unit/CLI/MCP/Web E2E suites, resolved all Subagent PR Review (`7fc781b2-348f-450b-95a9-10c9a570b26f`) and Security Review (`18839e9a-0fdc-470a-803e-a5e2ae709def`, `4919a337-fe08-452d-8e97-d90073e2582d`) findings, and transitioned to `🟡 To be reviewed`._

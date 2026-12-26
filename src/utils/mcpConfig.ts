@@ -1,6 +1,16 @@
 export const DEFAULT_HOSTED_MEDIA_RESPONSE_BYTES = 50 * 1024 * 1024;
 
 /**
+ * Returns `true` when `MCP_HOSTED` is enabled (`true` or `1`, case- and whitespace-insensitive).
+ */
+export function isMcpHostedEnv(
+  rawValue: string | undefined = process.env.MCP_HOSTED
+): boolean {
+  const normalized = rawValue?.trim().toLowerCase();
+  return normalized === 'true' || normalized === '1';
+}
+
+/**
  * Resolves the hosted inline media response byte cap from `MCP_HOSTED_MAX_RESPONSE_BYTES`.
  *
  * - `undefined` or blank string: defaults to `DEFAULT_HOSTED_MEDIA_RESPONSE_BYTES` (50 MiB).

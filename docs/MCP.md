@@ -101,7 +101,7 @@ To test a local checkout of the repository as an MCP server:
 ### 🔒 Security, Telemetry & Privacy
 
 - **Stdio & SSE Transports**: The MCP server supports standard `stdio` (preferred for local shells and agents via `npx` or `node` for lightweight, zero-port execution) or containerized HTTP/SSE mode via `supergateway` (preferred for Docker to prevent stdio stream corruption, accessible at `http://localhost:8080/sse`).
-- **Hosted Sandboxing (`MCP_HOSTED=true` / `--hosted`)**: Enforces path traversal security by omitting local filesystem parameters (`inputFilePath`, `svgFilePath`, and `outDir`) from tool schemas and rejecting any local path arguments in multi-tenant or web environments, ensuring Base64 media delivery. Activated via `MCP_HOSTED=true` environment variable or `--hosted` CLI flag. For details, see **[docs/SECURITY.md](./SECURITY.md)**.
+- **Hosted Sandboxing (`MCP_HOSTED=true` / `--hosted`)**: Enforces path traversal and script-execution security by omitting local filesystem parameters (`inputFilePath`, `svgFilePath`, `outDir`) and `allowScripts` from tool schemas and rejecting any local path or script-opt-in arguments in multi-tenant or web environments, ensuring Base64 media delivery. Activated via `MCP_HOSTED=true` environment variable or `--hosted` CLI flag. For details, see **[docs/SECURITY.md](./SECURITY.md)**.
 - **Anonymous Telemetry**: Standard usage events (`file-load`, `conversion-start`, `conversion-success`) are reported anonymously to Umami for feature improvement without collecting file contents or PII. To opt out, set `DO_NOT_TRACK=1` in your environment. See **[docs/ANALYTICS.md](./ANALYTICS.md)** for full event schemas and opt-out details.
 
 ### 🌿 Environment Variables
@@ -144,6 +144,7 @@ Converts raw SVG or Lottie JSON UTF-8 content (or a local `.svg`, `.json`, `.lot
 | `crf`           | `number`            | `20` (opaque `libx264`: mp4/mkv/mov) | Constant Rate Factor (`0`-`63`) for video formats (e.g., `18`-`28`).                                                                                                                                                                                                     |
 | `quality`       | `number`            | `85` (webp), `100` (gif)             | Quality/compression level (`1`-`100`) for animated exports (`webp` lossy 1-99 or lossless RGBA at 100, `gif` palette max colors 16-256, `apng` zlib compression 1-9).                                                                                                    |
 | `loop`          | `number \| boolean` | `0` (infinite)                       | Number of times to loop animated formats (`webp`, `gif`, `apng`), or `false` to disable looping. `0` = infinite, `1` or `-1` / `false` = play once, `N` = loop N times.                                                                                                  |
+| `allowScripts`  | `boolean`           | `false`                              | Local mode only (omitted and rejected when `MCP_HOSTED` is active): allow inline `<script>` and `on*` event handlers inside SVG inputs during rendering.                                                                                                                 |
 
 ### 2. `inspect_svg_animation`
 
