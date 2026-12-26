@@ -1,7 +1,7 @@
 # Spec: Web Studio Documentation, Presentation & Navigation Polish
 
 **GitHub Issue**: None
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -195,3 +195,7 @@ _Reviewed by: Senior Frontend UI/UX & Accessibility Designer-Engineer (`99ac6607
 ### 🚦 UI/UX Verdict
 
 - 🟢 Approved (re-inspected on recaptured desktop & mobile screenshots; all `🔴` and `🟡` items verified fixed)
+
+## 📝 Change Log
+
+- _2026-12-26: PR #356 approved by developer; fixed carousel snap-to-zero horizontal padding, bumped version to `0.52.0`, and archived spec to `specs/completed/web-studio-docs-ux.md`._
