@@ -1,7 +1,7 @@
 # Spec: 329 - Web Studio Uniform Quality Presets
 
 **GitHub Issue**: [#329](https://github.com/GehDoc/svg-to-video/issues/329) (Part of #329 — Plan 2)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -216,3 +216,4 @@ _Reviewed by: External Adversarial Security Auditor — Web Studio (`cdaceab5-39
 - _2026-12-25: Implemented Plan 2, verified all unit, visual, E2E, demo, and build checks, recorded Subagent PR (`af79cba3-65f5-4cce-b170-664feddbc301`) and Security (`cdaceab5-3985-4011-8692-3781e7509319`) reviews, and marked spec `🟡 To be reviewed`._
 - _2026-12-26: Addressed GitHub PR #353 review feedback: made `ConfigPanelProps.quality`/`onQualityChange` and `RenderSettings.quality` required, created shared JS fixture builders in `web/src/test/fixtures.ts` (guarded in `web/eslint.config.js`), made `ConfigPanel.test.tsx` format-agnostic using synthetic capability profiles, DRYed up `Studio.spec.tsx` and encoder/renderer tests, and documented JS fixture factories in `CONTRIBUTING.md`._
 - _2026-12-26: Fixed main-page documentation coherence findings at their sources: clarified CLI/MCP aPNG zlib compression vs Web Studio palette/lossless presets and Bayer dithering/loop preview wording in `README.md` (and removed redundant `#-web-studio`/`#-cli--docker-tool` heading links from `Multi-Surface Flexibility`), updated `docs/data/formats.json` (`WebCodecs perceptual scale`, removed non-existent `/ AAC` on MP4, clarified MOV/WebP descriptions), added Web Studio Quality presets to `web/src/app/layout.tsx` JSON-LD `featureList`, updated `LandingView.tsx` client-side encoder wording, linked analytics policy in `SeoContent.tsx`, and added `Animated WebP` CLI tab label in `web/scripts/generate-seo-data.ts`._
+- _2026-12-26: Received PR approval, bumped version to `0.50.0`, and archived spec to `specs/completed/`._
