@@ -26,10 +26,10 @@ const sampleHero = {
 const sampleFormats = [
   {
     format: 'MP4',
-    codec: 'H.264 / AAC',
+    codec: 'H.264',
     transparency: 'No (Opaque)',
     qualityLevels:
-      'WebCodecs bitrate scale: Low (0.25) / Medium (0.50) / High (0.75) / Very High (1.00)',
+      'WebCodecs perceptual scale: Low (0.25) / Medium (0.50) / High (0.75) / Very High (1.00)',
     bestFor: 'Web playback',
     description: 'Baseline MP4.',
   },
@@ -38,7 +38,7 @@ const sampleFormats = [
     codec: 'VP9',
     transparency: 'Yes (Full Alpha Channel)',
     qualityLevels:
-      'WebCodecs bitrate scale: Low (0.25) / Medium (0.50) / High (0.75) / Very High (1.00)',
+      'WebCodecs perceptual scale: Low (0.25) / Medium (0.50) / High (0.75) / Very High (1.00)',
     bestFor: 'Lossless archival',
     description: 'Matroska container.',
   },
@@ -70,6 +70,7 @@ const sampleReadme = `
 ### 🎨 Visual Fidelity
   * **Transparent Backgrounds**: Export alpha with **WebM**, **aPNG**, and [GIF docs](./docs/CLI.md).
   - **Vector Speed** : Works with \`WebCodecs\`.
+  - **Multi-Surface Flexibility**: Use [Web Studio](#-web-studio) or [CLI tool](#-cli--docker-tool).
 <!-- seo:why:end -->
 
 ## 🌐 Studio
@@ -93,6 +94,9 @@ Requires Node.js.
 \`\`\`bash
 # Node.js (Lottie .json / .lottie / .tgs with auto-detected duration)
 npx -y -p @gehdoc/svg-to-video svg-to-video animation.lottie 30 ./out --format gif
+
+# Node.js (animated WebP with transparency & play-once / no loop)
+npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out --format webp
 
 # Docker (zero local dependencies)
 docker run --rm gehdoc/svg-to-video /data/input.svg 60 /data/out
@@ -182,11 +186,15 @@ describe('generate-seo-data AST extraction and schema validation', () => {
     const features = parseWhySection(
       extractDelimitedBlock(sampleReadme, 'why')
     );
-    expect(features).toHaveLength(2);
+    expect(features).toHaveLength(3);
     expect(features[0].title).toBe('Transparent Backgrounds');
     expect(features[0].descriptionHtml).toContain('<strong>WebM</strong>');
     expect(features[0].descriptionHtml).toContain('<a href="./docs/CLI.md">');
     expect(features[0].descriptionHtml).not.toMatch(/<\/?p>/i);
+    expect(features[2].descriptionHtml).toContain('<a href="#studio">');
+    expect(features[2].descriptionHtml).toContain('<a href="#automation">');
+    expect(features[2].descriptionHtml).not.toContain('#-web-studio');
+    expect(features[2].descriptionHtml).not.toContain('#-cli--docker-tool');
 
     const steps = parseQuickStart(
       extractDelimitedBlock(sampleReadme, 'web-studio-quickstart')
@@ -205,9 +213,10 @@ describe('generate-seo-data AST extraction and schema validation', () => {
     const cli = parseCliSection(extractDelimitedBlock(sampleReadme, 'cli'));
     expect(cli.descriptionHtml).toContain('<p>Automate conversions');
     expect(cli.prerequisitesHtml).toContain('<p>Requires Node.js.</p>');
-    expect(cli.commands).toHaveLength(2);
+    expect(cli.commands).toHaveLength(3);
     expect(cli.commands[0].label).toBe('dotLottie (.lottie)');
-    expect(cli.commands[1].label).toBe('Docker (Zero Deps)');
+    expect(cli.commands[1].label).toBe('Animated WebP');
+    expect(cli.commands[2].label).toBe('Docker (Zero Deps)');
 
     const mcp = parseMcpSection(extractDelimitedBlock(sampleReadme, 'mcp'));
     expect(mcp.descriptionHtml).toContain('<p>Connect via MCP:</p>');
@@ -281,6 +290,13 @@ describe('repository contract and idempotent file generation', () => {
       expect(firstRun.data.cliSection.commands.length).toBeGreaterThanOrEqual(
         5
       );
+      for (const cmd of firstRun.data.cliSection.commands) {
+        expect(cmd.label).not.toMatch(/^Node\.js \(/);
+      }
+      for (const feat of firstRun.data.features) {
+        expect(feat.descriptionHtml).not.toContain('#-web-studio');
+        expect(feat.descriptionHtml).not.toContain('#-cli--docker-tool');
+      }
       expect(firstRun.data.mcpSection.configSnippet).toContain('svg-to-video');
       expect(firstRun.data.mcpPlaygroundsSection.playgrounds).toHaveLength(2);
       expect(firstRun.data.formatComparisons.length).toBe(7);
