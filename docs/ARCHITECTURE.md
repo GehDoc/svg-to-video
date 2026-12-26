@@ -309,9 +309,12 @@ The MCP implementation (`src/mcp.ts`) bridges AI coding assistants (Claude Deskt
                                 [ Puppeteer + FFmpeg ] ──> Output (.mp4/.gif/.webm)
 ```
 
-1. **Stdio Transport**: The MCP server listens over `stdio` using `@modelcontextprotocol/sdk`.
-2. **Machine Isolation**: When `render_svg_to_video` is invoked, the MCP server calls `src/index.ts` with `--json` and `--force` flags (`--json` automatically enables quiet mode in `Logger`). `--json` suppresses interactive progress logs so JSON results never corrupt the `stdio` RPC stream, while `--force` ensures repeated agent invocations or iterations targeting the same `outDir` overwrite existing output files cleanly instead of failing on the CLI's collision guard.
-3. **Containerized Entrypoint**: Docker environments execute the MCP server in a fully configured container with Chrome, FFmpeg, and multi-language fonts pre-installed.
+1. **Stdio Transport**: The MCP server listens over `stdio` using `@modelcontextprotocol/sdk` (or HTTP/SSE via `supergateway` in container deployments).
+2. **Isolated Subprocess Execution (`execFile`)**: When `render_svg_to_video` is invoked, `src/mcp.ts` spawns an isolated per-render CLI subprocess (`src/index.ts` / `dist/src/index.js`) with `--json`, `--force`, and an explicit `180s` `SIGKILL` timeout (preserving full browser/process isolation across requests without sharing a warm Chromium browser pool). `--json` suppresses interactive progress logs so stdout stays clean JSON validated by `isLoggerJsonOutput`, while `--force` overwrites existing outputs cleanly in `outDir`.
+3. **Media Delivery Modes**:
+   - **Local `outDir` (Path-Only)**: When `outDir` is provided in local mode (`!isHosted`), `src/mcp.ts` skips `fs.readFileSync` and Base64 encoding completely, returning only JSON metadata with the persisted `outputFile` path.
+   - **Ephemeral / Hosted In-Band Base64**: When `outDir` is omitted (or `MCP_HOSTED=true`), `src/mcp.ts` purges the ephemeral temp directory in `finally`, omits `outputFile`, and returns Base64 `image` or `resource` (`urn:svg-to-video:media`) blocks (enforcing `MCP_HOSTED_MAX_RESPONSE_BYTES`, defaulting to `50 MiB` and configurable via `src/utils/mcpConfig.ts` with `0` to disable, in hosted mode).
+4. **Containerized Entrypoint**: Docker environments execute the MCP server in a fully configured container with Chrome, FFmpeg, and multi-language fonts pre-installed.
 
 ## 📦 CLI Build Engine & Resilient Browser Launcher
 

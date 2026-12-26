@@ -1,7 +1,7 @@
 # Spec: 329 - MCP Local outDir Path-Only Delivery
 
 **GitHub Issue**: [Closes #329](https://github.com/GehDoc/svg-to-video/issues/329)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -17,7 +17,7 @@ Eliminate redundant Base64 file reading, buffer allocation, and JSON-RPC payload
     - Path-only JSON metadata delivery in `src/mcp.ts` when `outDir` is provided in local mode (skipping `fs.readFileSync`, `.toString('base64')`, and `image` / `resource` content blocks while retaining `outputFile` and all rendered metadata fields).
     - Upfront validation of `outDir` in local mode (rejecting empty/whitespace strings, NUL bytes, and existing non-directory paths before temp-dir creation or CLI subprocess spawning) and explicit `fs.existsSync` / `isFile()` guard on `generatedFilePath`.
     - Conditional `render_svg_to_video` tool description (`isHosted` vs local) and updated `outDir` parameter description in `src/mcp.ts`.
-    - Configurable hosted binary response cap via `MCP_HOSTED_MAX_RESPONSE_BYTES` (`DEFAULT_HOSTED_MEDIA_RESPONSE_BYTES = 50 * 1024 * 1024` when unset/empty, non-negative safe integer in bytes, `0` to disable the cap) implemented in a pure helper (`src/utils/mcpConfig.ts`) with unit tests (`src/utils/mcpConfig.test.ts`), wired into `src/mcp.ts`, and declared in `mcp.json`.
+    - Configurable hosted binary response cap via `MCP_HOSTED_MAX_RESPONSE_BYTES` (`DEFAULT_HOSTED_MEDIA_RESPONSE_BYTES = 50 * 1024 * 1024` when unset/empty, non-negative safe integer in bytes, `0` to disable the cap) implemented in a pure helper (`src/utils/mcpConfig.ts`) with unit tests (`src/utils/mcpConfig.test.ts`), wired into `src/mcp.ts`, tracked in `tests/pack.spec.ts` (`dist/src/utils/mcpConfig.js`, 51 shipped files), and declared in `mcp.json`.
     - Updated and expanded integration assertions in `tests/mcp.spec.ts` covering local `outDir` path-only delivery (`inputFilePath` and `inputContent`), invalid `outDir` rejection, ephemeral `outDir`-omitted Base64 delivery (for both video `resource` and fast-format `image` MIME types), `MCP_HOSTED=true` Base64 delivery, and `MCP_HOSTED_MAX_RESPONSE_BYTES` enforcement/override (`100` bytes rejection and `0` disable).
     - Synchronized documentation updates (`README.md`, `docs/ARCHITECTURE.md`, `docs/MCP.md`, `docs/SECURITY.md`, `skills/svg-to-video/SKILL.md`, `mcp.json`), preserving `README.md` `<!-- seo:mcp:start/end -->` AST structure for `web/scripts/generate-seo-data.ts`.
   - **Explicitly Out of Scope / No-Go**:
@@ -107,30 +107,30 @@ _Reviewed by: Senior Node.js & Systems Engineer (`0d21683b-b49d-49a2-990a-eae7ed
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Core MCP Delivery Logic & Config (`src/utils/mcpConfig.ts`, `src/mcp.ts`)**
-  - [ ] Implement `DEFAULT_HOSTED_MEDIA_RESPONSE_BYTES` and `resolveHostedMaxResponseBytes()` in `src/utils/mcpConfig.ts` with unit tests in `src/utils/mcpConfig.test.ts`
-  - [ ] Make `render_svg_to_video` delivery description conditional on `isHosted` and update `outDir` description in `ListToolsRequestSchema`
-  - [ ] Reject empty/whitespace, NUL-byte, and existing non-directory `outDir` strings upfront (after `isHosted` check, before temp-dir/subprocess setup) and consolidate `isExplicitOutDir` narrowing
-  - [ ] Guard `fs.existsSync(generatedFilePath)` and `outputStats.isFile()`, then skip `fs.readFileSync`, Base64 encoding, and `image`/`resource` blocks when `isExplicitOutDir` is `true` while preserving `outputFile` and all rendered metadata fields
-  - [ ] Preserve isolated per-render `execFileAsync` CLI subprocess execution, ephemeral `outDir`-omitted Base64 delivery, and enforce `MCP_HOSTED_MAX_RESPONSE_BYTES` (default `50 MiB`, `0` to disable) in hosted mode
-- [ ] **Integration Tests (`tests/mcp.spec.ts`)**
-  - [ ] Update explicit `outDir` tests to assert `content.length === 1`, `path.dirname`, `size > 0`, and valid `data.outputFile` on disk
-  - [ ] Add `inputContent` + isolated `outDir` local test verifying path-only delivery and `tempWorkDir` isolation
-  - [ ] Verify ephemeral `outDir`-omitted Base64 delivery for both video (`resource`) and fast-format image (`apng` -> `image`) with `outputFile === undefined`
-  - [ ] Verify empty/whitespace/non-directory `outDir` validation errors, `MCP_HOSTED=true` `content.length === 2` / `outputFile === undefined` / `video/mp4` invariants, `MCP_HOSTED_MAX_RESPONSE_BYTES` (`100` rejection, `0` disable, and `'invalid'` startup fail-fast), and `mcp.json` env contract
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `mcp.json`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `skills/svg-to-video/SKILL.md`, and audit `README.md`
-  - [ ] Confirm `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json`, and `web/package.json` require no changes for Plan 4
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] Verify isolated subprocess architecture (no warm browser pooling), zero stray diffs, and test fixture compliance
-  - [ ] Run all verification checks cleanly (`check:fast`, `test:unit`, `test:mcp`, `test:pack`)
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Complete independent adversarial security review below (CLI/MCP surface) and resolve any `🔴`/`🟠` findings
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Core MCP Delivery Logic & Config (`src/utils/mcpConfig.ts`, `src/mcp.ts`)**
+  - [x] Implement `DEFAULT_HOSTED_MEDIA_RESPONSE_BYTES` and `resolveHostedMaxResponseBytes()` in `src/utils/mcpConfig.ts` with unit tests in `src/utils/mcpConfig.test.ts` (and update `tests/pack.spec.ts` for `dist/src/utils/mcpConfig.js`)
+  - [x] Make `render_svg_to_video` delivery description conditional on `isHosted` and update `outDir` description in `ListToolsRequestSchema`
+  - [x] Reject empty/whitespace, NUL-byte, and existing non-directory `outDir` strings upfront (after `isHosted` check, before temp-dir/subprocess setup) and consolidate `isExplicitOutDir` narrowing
+  - [x] Guard output file existence (`statIfExists(generatedFilePath)` / `outputStats.isFile()`), enforce `buffer.constants.MAX_STRING_LENGTH` pre-read bounds, and skip `fs.readFileSync`, Base64 encoding, and `image`/`resource` blocks when `isExplicitOutDir` is `true` while preserving `outputFile` and all rendered metadata fields
+  - [x] Preserve isolated per-render `execFileAsync` CLI subprocess execution, ephemeral `outDir`-omitted Base64 delivery, and enforce `MCP_HOSTED_MAX_RESPONSE_BYTES` (default `50 MiB`, `0` to disable) in hosted mode
+- [x] **Integration Tests (`tests/mcp.spec.ts`)**
+  - [x] Update explicit `outDir` tests to assert `content.length === 1`, `path.dirname`, `size > 0`, and valid `data.outputFile` on disk
+  - [x] Add `inputContent` + isolated `outDir` local test verifying path-only delivery and `tempWorkDir` isolation
+  - [x] Verify ephemeral `outDir`-omitted Base64 delivery for both video (`resource`) and fast-format image (`apng` -> `image`) with `outputFile === undefined`
+  - [x] Verify empty/whitespace/NUL/non-directory `outDir` validation errors, `MCP_HOSTED=true` `content.length === 2` / `outputFile === undefined` / `video/mp4` invariants (plus hosted empty/whitespace `outDir` rejection and conditional description check), `MCP_HOSTED_MAX_RESPONSE_BYTES` (`100` rejection, `0` disable, and `'invalid'` startup fail-fast), and `mcp.json` env contract
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Update `mcp.json`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `skills/svg-to-video/SKILL.md`, and audit `README.md`
+  - [x] Confirm `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json`, and `web/package.json` require no changes for Plan 4
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] Verify isolated subprocess architecture (no warm browser pooling), zero stray diffs, and test fixture compliance
+  - [x] Run all verification checks cleanly (`eslint`, `prettier`, `type-check`, `test:unit`, `generate-seo-data.test.ts`, `build`, `test:mcp`; `test:pack` 4/5 locally due to offline `--prefer-offline` `supergateway@^4.5.0` cache miss, to be verified in CI)
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent adversarial security review below (CLI/MCP surface) and resolve any `🔴`/`🟠` findings (plus all `🟡 Low / Hardening` and `💡` items incorporated and re-verified)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Description, About URL & Topics (propose 1-for-1 topic swaps if at 20-topic cap)
   - [ ] Draft updated Docker Hub Short Description (`<= 100` chars) & Overview Markdown
@@ -138,52 +138,64 @@ _Reviewed by: Senior Node.js & Systems Engineer (`0d21683b-b49d-49a2-990a-eae7ed
 
 ## 🧪 Verification Plan
 
-- [ ] Fast Checks: `npm run check:fast`
-- [ ] Unit Tests: `npm run test:unit`
-- [ ] MCP Integration Tests: `time npm run test:mcp`
-- [ ] Package Snapshot & Runtime Deps Check: `npm run test:pack`
+- [x] Fast Checks: Scoped `eslint --max-warnings=0` on touched/new TS files, `npm run lint -w web`, `prettier`, `npm run type-check`, and `vitest run --dir web scripts/generate-seo-data.test.ts` (8/8) (`eslint .` skips cleanly in CI without sibling `.worktrees/`)
+- [x] Unit Tests: `npm run test:unit` (including `src/utils/mcpConfig.test.ts` 4/4)
+- [x] MCP Integration Tests: `time npm run test:mcp` (18/18 passed in `28.2s`)
+- [ ] Package Snapshot & Runtime Deps Check: `npm run test:pack` (4/5 passed locally — 51 shipped files, dependency check, CLI & MCP dist smoke checks; `--omit=dev` tarball install skipped offline due to local npm cache missing `supergateway@^4.5.0` — verify via CI `npm-package` job)
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: [Pending PR Review]_
+_Reviewed by: Senior Node.js & Systems Engineer (`bd72de26-e573-448d-989f-70078c5d3d81`)_
 
 ### 🎯 Scope & Diff Verification
 
-- [Pending]
+- Strictly matches Plan 4 of `#329` (`src/mcp.ts`, `src/utils/mcpConfig.ts`, `src/utils/mcpConfig.test.ts`, `tests/mcp.spec.ts`, `tests/pack.spec.ts`, `mcp.json`, `README.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `skills/svg-to-video/SKILL.md`, and `specs/pending/329-mcp-outdir-delivery.md`), with zero Plan 1–3 bleed, zero warm browser pooling, and zero debug logs or stray diffs.
 
 ### 🛡️ Runtime Safety, Memory & Security
 
-- [Pending]
+- `src/utils/mcpConfig.ts` is dependency-free and enforces `/^\d+$/` + `Number.isSafeInteger()` with fail-fast startup validation in `src/mcp.ts`.
+- `src/mcp.ts` preserves `execFileAsync` (`180s` `SIGKILL` timeout, `maxBuffer: 10 MiB`, `isLoggerJsonOutput`), unconditional `tempWorkDir` cleanup in `finally`, `isExplicitOutDir` Base64 omission, and `MCP_HOSTED` sandboxing.
+- `tests/mcp.spec.ts` adheres to `CONTRIBUTING.md` frame-budget and fixture standards (`readTextFixture` / `getFixturePath`, zero multi-line inline payloads) and `tests/pack.spec.ts` tracks `dist/src/utils/mcpConfig.js` (`51` shipped files).
 
 ### 📝 Documentation, Security & SEO Audit
 
-- [Pending]
+- `README.md` places the delivery note outside `<!-- seo:mcp:start/end -->` (verified by `web/scripts/generate-seo-data.test.ts` 8/8); `docs/MCP.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `skills/svg-to-video/SKILL.md`, and `mcp.json` are aligned.
 
 ### 🔍 Findings
 
-- [Pending]
+- `🔴 Action Required`: None.
+- `🟡 Recommendation`: None.
+- `💡 Suggestion` (Incorporated): Added NUL-byte `outDir` rejection and conditional `renderTool.description` assertions to `tests/mcp.spec.ts`.
 
 ### 🚦 Verdict
 
-- [Pending]
+- `🟢 Ready for Human Review`
 
 ## 🛡️ Subagent Security Review
 
-_Reviewed by: [Pending Security Review]_
+_Reviewed by: External CLI & MCP Security Auditor (`8e6e3e79-a095-4480-b389-565a302205e8`)_
 
 ### 🧭 Trust Boundary & Surface Assessment
 
-- [Pending]
+- **Local vs. Hosted Isolation (`src/mcp.ts`)**: `MCP_HOSTED=true` omits `inputFilePath`, `svgFilePath`, and `outDir` from tool schemas, rejects any request supplying them with `trackSecurityRejection()`, and keeps `isExplicitOutDir` unreachable in hosted mode. Local `outDir` rejects empty/whitespace strings, NUL bytes, and existing non-directory paths upfront before `tempWorkDir` or subprocess creation.
+- **Configurable Cap & Payload Bounds (`src/utils/mcpConfig.ts`, `src/mcp.ts`)**: `resolveHostedMaxResponseBytes()` prevents silent cap disabling on invalid strings, while `statIfExists()` + `buffer.constants.MAX_STRING_LENGTH` pre-read bounds protect inline Base64 responses.
+- **Subprocess, Cleanup & `docs/SECURITY.md` Parity**: `execFileAsync` argument arrays, `SIGKILL` timeout, `isLoggerJsonOutput`, `finally` `tempWorkDir` purge, and all claims/defaults in `docs/SECURITY.md` match the implementation.
 
 ### 🔍 Security Findings
 
-- **CLI / MCP / Core**: [Pending]
+- **CLI / MCP / Core**:
+  - `🔴 Critical / High`: None.
+  - `🟠 Medium`: None.
+  - `🟡 Low / Hardening` (Incorporated): Added proactive pre-read `buffer.constants.MAX_STRING_LENGTH` guard, ordered `isHosted` path/dir rejection ahead of type validation so non-string probes still log `trackSecurityRejection()`, consolidated `statIfExists()` (`fs.statSync` inside `try/catch`) with hosted missing-file path redaction, and resolved `targetInputPath`/`renderOutDir` via `path.resolve()` before passing to `cliArgs`.
+  - `💡 Defense-in-Depth` (Incorporated): Added `MCP_HOSTED=true` regression assertions for `outDir: ''` and `outDir: '   '` in `tests/mcp.spec.ts`.
 
 ### 🚦 Security Verdict
 
-- [Pending]
+- `🟡 Approved with Hardening` (all `🟡 Low / Hardening` and `💡` items incorporated and re-verified).
 
 ## 📝 Change Log
 
 - _2026-12-25: Initial spec drafted for Issue #329 Plan 4 (MCP local `outDir` path-only delivery)._
 - _2026-12-25: Updated spec strategy to make the hosted binary response cap configurable via `MCP_HOSTED_MAX_RESPONSE_BYTES` (default `50 MiB`, `0` to disable)._
+- _2026-12-25: Kickoff approved (`🟠 Pending` ➔ `🔵 In Progress`)._
+- _2026-12-25: Implementation, hardening, documentation/manifest sync, verification, and subagent PR/security reviews completed (`🔵 In Progress` ➔ `🟡 To be reviewed`)._

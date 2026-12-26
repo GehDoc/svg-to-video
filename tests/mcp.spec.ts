@@ -2,7 +2,9 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import {
@@ -13,10 +15,36 @@ import {
   readTextFixture,
 } from './helpers/e2e.js';
 
+const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
 const tsxCliPath = require.resolve('tsx/cli');
 const outputDir = path.resolve(OUTPUT_DIR_RELATIVE, 'mcp');
 const exampleSvg = path.resolve('examples/example.svg');
+
+async function withMcpClient(
+  envOverrides: Record<string, string>,
+  run: (client: Client) => Promise<void>
+): Promise<void> {
+  const clientTransport = new StdioClientTransport({
+    command: process.execPath,
+    args: [tsxCliPath, 'src/mcp.ts'],
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      ...envOverrides,
+    },
+  });
+  const mcpClient = new Client(
+    { name: 'test-isolated-client', version: '1.0.0' },
+    { capabilities: {} }
+  );
+  await mcpClient.connect(clientTransport);
+  try {
+    await run(mcpClient);
+  } finally {
+    await mcpClient.close();
+  }
+}
 
 describe('MCP Server Integration', () => {
   let client: Client;
@@ -68,6 +96,8 @@ describe('MCP Server Integration', () => {
       (t) => t.name === 'render_svg_to_video'
     );
     assert.ok(renderTool);
+    assert.match(renderTool.description ?? '', /outDir/i);
+    assert.match(renderTool.description ?? '', /outputFile/);
     const renderProps =
       (renderTool.inputSchema as { properties?: Record<string, unknown> })
         .properties || {};
@@ -132,12 +162,13 @@ describe('MCP Server Integration', () => {
     assert.strictEqual(typeof data.hasAnimation, 'boolean');
   });
 
-  test('should render SVG via render_svg_to_video tool with explicit outDir', async () => {
+  test('should render SVG via render_svg_to_video tool with explicit outDir (path-only metadata, no Base64)', async () => {
+    const explicitOutDir = path.join(outputDir, 'explicit-gif');
     const result = await client.callTool({
       name: 'render_svg_to_video',
       arguments: {
         svgFilePath: exampleSvg,
-        outDir: outputDir,
+        outDir: explicitOutDir,
         fps: 10,
         duration: 0.5,
         format: 'gif',
@@ -146,24 +177,54 @@ describe('MCP Server Integration', () => {
 
     assert.strictEqual(result.isError, undefined);
     assert.ok(Array.isArray(result.content));
+    assert.strictEqual(result.content.length, 1);
     const contentText = result.content[0] as { type: string; text: string };
     assert.strictEqual(contentText.type, 'text');
 
     const data = JSON.parse(contentText.text);
     assert.strictEqual(data.success, true);
     assert.strictEqual(data.format, 'gif');
-    assert.ok(fs.existsSync(data.outputFile));
-
-    const imageContent = result.content[1] as {
-      type: string;
-      data: string;
-      mimeType: string;
-    };
-    assert.strictEqual(imageContent.type, 'image');
-    assert.strictEqual(imageContent.mimeType, 'image/gif');
-    assert.ok(
-      typeof imageContent.data === 'string' && imageContent.data.length > 0
+    assert.strictEqual(typeof data.outputFile, 'string');
+    assert.strictEqual(
+      path.dirname(path.resolve(data.outputFile)),
+      path.resolve(explicitOutDir)
     );
+    assert.ok(fs.existsSync(data.outputFile));
+    assert.ok(fs.statSync(data.outputFile).size > 0);
+    assert.strictEqual(typeof data.duration, 'number');
+    assert.strictEqual(typeof data.fps, 'number');
+    assert.strictEqual(typeof data.totalFrames, 'number');
+    assert.strictEqual(typeof data.resolution, 'string');
+    assert.strictEqual(typeof data.transparent, 'boolean');
+  });
+
+  test('should render inline inputContent to explicit outDir with path-only delivery', async () => {
+    const inlineOutDir = path.join(outputDir, 'inline-outdir');
+    const result = await client.callTool({
+      name: 'render_svg_to_video',
+      arguments: {
+        inputContent: readTextFixture('lottie-dot.json'),
+        outDir: inlineOutDir,
+        fps: 10,
+        duration: 0.2,
+        format: 'mp4',
+      },
+    });
+
+    assert.strictEqual(result.isError, undefined);
+    assert.ok(Array.isArray(result.content));
+    assert.strictEqual(result.content.length, 1);
+    const data = JSON.parse(
+      (result.content as Array<{ text: string }>)[0].text
+    );
+    assert.strictEqual(data.success, true);
+    assert.strictEqual(data.format, 'mp4');
+    assert.strictEqual(
+      path.dirname(path.resolve(data.outputFile)),
+      path.resolve(inlineOutDir)
+    );
+    assert.ok(fs.existsSync(data.outputFile));
+    assert.ok(fs.statSync(data.outputFile).size > 0);
   });
 
   test('should render transparent animated WebP via render_svg_to_video and default to webm when format is omitted', async () => {
@@ -181,6 +242,8 @@ describe('MCP Server Integration', () => {
     });
 
     assert.strictEqual(webpRes.isError, undefined);
+    assert.ok(Array.isArray(webpRes.content));
+    assert.strictEqual(webpRes.content.length, 1);
     const webpData = JSON.parse(
       (webpRes.content as Array<{ text: string }>)[0].text
     );
@@ -189,16 +252,6 @@ describe('MCP Server Integration', () => {
     assert.ok(fs.existsSync(webpData.outputFile));
     assert.strictEqual(hasAlphaStream(webpData.outputFile), true);
     assert.strictEqual(getProbeMetadata(webpData.outputFile).loop, '1');
-
-    const webpImage = (
-      webpRes.content as Array<{
-        type: string;
-        data: string;
-        mimeType: string;
-      }>
-    )[1];
-    assert.strictEqual(webpImage.type, 'image');
-    assert.strictEqual(webpImage.mimeType, 'image/webp');
 
     const defaultRes = await client.callTool({
       name: 'render_svg_to_video',
@@ -209,10 +262,21 @@ describe('MCP Server Integration', () => {
       },
     });
     assert.strictEqual(defaultRes.isError, undefined);
+    assert.ok(Array.isArray(defaultRes.content));
+    assert.strictEqual(defaultRes.content.length, 2);
     const defaultData = JSON.parse(
       (defaultRes.content as Array<{ text: string }>)[0].text
     );
     assert.strictEqual(defaultData.format, 'webm');
+    assert.strictEqual(defaultData.outputFile, undefined);
+    const defaultResource = (
+      defaultRes.content as Array<{
+        type: string;
+        resource?: { mimeType: string };
+      }>
+    )[1];
+    assert.strictEqual(defaultResource.type, 'resource');
+    assert.strictEqual(defaultResource.resource?.mimeType, 'video/webm');
   });
 
   test('should accept quality, crf, and bitrate parameters in render_svg_to_video tool', async () => {
@@ -231,6 +295,7 @@ describe('MCP Server Integration', () => {
 
     assert.strictEqual(result.isError, undefined);
     assert.ok(Array.isArray(result.content));
+    assert.strictEqual(result.content.length, 1);
     const contentText = result.content[0] as { type: string; text: string };
     const data = JSON.parse(contentText.text);
     assert.strictEqual(data.success, true);
@@ -253,6 +318,7 @@ describe('MCP Server Integration', () => {
 
     assert.strictEqual(result.isError, undefined);
     assert.ok(Array.isArray(result.content));
+    assert.strictEqual(result.content.length, 1);
     const contentText = result.content[0] as { type: string; text: string };
     const data = JSON.parse(contentText.text);
     assert.strictEqual(data.success, true);
@@ -260,7 +326,7 @@ describe('MCP Server Integration', () => {
     assert.ok(fs.existsSync(data.outputFile));
   });
 
-  test('should render SVG via render_svg_to_video tool in ephemeral mode when outDir is omitted', async () => {
+  test('should render video and image outputs in ephemeral Base64 mode when outDir is omitted', async () => {
     const rawSvg = fs.readFileSync(exampleSvg, 'utf-8');
     const result = await client.callTool({
       name: 'render_svg_to_video',
@@ -274,6 +340,7 @@ describe('MCP Server Integration', () => {
 
     assert.strictEqual(result.isError, undefined);
     assert.ok(Array.isArray(result.content));
+    assert.strictEqual(result.content.length, 2);
 
     const contentText = result.content[0] as { type: string; text: string };
     assert.strictEqual(contentText.type, 'text');
@@ -294,6 +361,39 @@ describe('MCP Server Integration', () => {
       typeof resourceContent.resource.blob === 'string' &&
         resourceContent.resource.blob.length > 0
     );
+
+    // Fast-format image Base64 branch (aPNG, 2 frames)
+    const imageRes = await client.callTool({
+      name: 'render_svg_to_video',
+      arguments: {
+        inputContent: readTextFixture('lottie-dot.json'),
+        fps: 10,
+        duration: 0.2,
+        format: 'apng',
+      },
+    });
+    assert.strictEqual(imageRes.isError, undefined);
+    assert.ok(Array.isArray(imageRes.content));
+    assert.strictEqual(imageRes.content.length, 2);
+    const imageMeta = JSON.parse(
+      (imageRes.content as Array<{ text: string }>)[0].text
+    );
+    assert.strictEqual(imageMeta.success, true);
+    assert.strictEqual(imageMeta.format, 'apng');
+    assert.strictEqual(imageMeta.outputFile, undefined);
+    const imageBlock = imageRes.content[1] as {
+      type: string;
+      data: string;
+      mimeType: string;
+    };
+    assert.strictEqual(imageBlock.type, 'image');
+    assert.strictEqual(imageBlock.mimeType, 'image/png');
+    const decodedPng = Buffer.from(imageBlock.data, 'base64');
+    assert.ok(decodedPng.length > 8);
+    assert.deepStrictEqual(
+      [...decodedPng.subarray(0, 8)],
+      [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+    );
   });
 
   test('should render SVG via render_svg_to_video tool with custom resolution dimensions', async () => {
@@ -311,6 +411,7 @@ describe('MCP Server Integration', () => {
 
     assert.strictEqual(result.isError, undefined);
     assert.ok(Array.isArray(result.content));
+    assert.strictEqual(result.content.length, 1);
     const contentText = result.content[0] as { type: string; text: string };
     assert.strictEqual(contentText.type, 'text');
 
@@ -324,7 +425,40 @@ describe('MCP Server Integration', () => {
     assert.strictEqual(probe.height, '1080');
   });
 
-  test('should return actionable execution error message on invalid parameters', async () => {
+  test('should return actionable execution error message on invalid parameters and invalid outDir', async () => {
+    for (const invalidOutDir of ['', '   ', 'bad\0dir']) {
+      const emptyOutDirResult = await client.callTool({
+        name: 'render_svg_to_video',
+        arguments: {
+          svgFilePath: exampleSvg,
+          outDir: invalidOutDir,
+          fps: 10,
+          duration: 0.2,
+          format: 'apng',
+        },
+      });
+      assert.strictEqual(emptyOutDirResult.isError, true);
+      assert.match(
+        (emptyOutDirResult.content as Array<{ text: string }>)[0].text,
+        /outDir must be a valid non-empty directory path/
+      );
+    }
+
+    const fileAsOutDirResult = await client.callTool({
+      name: 'render_svg_to_video',
+      arguments: {
+        svgFilePath: exampleSvg,
+        outDir: exampleSvg,
+        fps: 10,
+        duration: 0.2,
+        format: 'apng',
+      },
+    });
+    assert.strictEqual(fileAsOutDirResult.isError, true);
+    assert.match(
+      (fileAsOutDirResult.content as Array<{ text: string }>)[0].text,
+      /outDir must reference a directory, not an existing file/
+    );
     const result = await client.callTool({
       name: 'render_svg_to_video',
       arguments: {
@@ -415,6 +549,8 @@ describe('MCP Server Integration', () => {
       },
     });
     assert.strictEqual(renderRes.isError, undefined);
+    assert.ok(Array.isArray(renderRes.content));
+    assert.strictEqual(renderRes.content.length, 1);
     const renderData = JSON.parse(
       (renderRes.content as Array<{ text: string }>)[0].text
     );
@@ -458,6 +594,10 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
       (t) => t.name === 'render_svg_to_video'
     );
     assert.ok(renderTool);
+    assert.strictEqual(
+      (renderTool.description ?? '').includes('outDir'),
+      false
+    );
     const renderProps =
       (renderTool.inputSchema as { properties?: Record<string, unknown> })
         .properties || {};
@@ -503,14 +643,20 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
   });
 
   test('render_svg_to_video should reject custom outDir when MCP_HOSTED=true', async () => {
-    const resultOutDir = await hostedClient.callTool({
-      name: 'render_svg_to_video',
-      arguments: {
-        svgContent: '<svg></svg>',
-        outDir: outputDir,
-      },
-    });
-    assert.strictEqual(resultOutDir.isError, true);
+    for (const blockedOutDir of [outputDir, '', '   ']) {
+      const resultOutDir = await hostedClient.callTool({
+        name: 'render_svg_to_video',
+        arguments: {
+          svgContent: '<svg></svg>',
+          outDir: blockedOutDir,
+        },
+      });
+      assert.strictEqual(resultOutDir.isError, true);
+      assert.match(
+        (resultOutDir.content as Array<{ text: string }>)[0].text,
+        /forbidden when MCP_HOSTED/i
+      );
+    }
   });
 
   test('inspect_svg_animation should accept svgContent when MCP_HOSTED=true', async () => {
@@ -552,6 +698,24 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
       },
     });
     assert.strictEqual(renderRes.isError, undefined);
+    assert.ok(Array.isArray(renderRes.content));
+    assert.strictEqual(renderRes.content.length, 2);
+    const renderData = JSON.parse(
+      (renderRes.content as Array<{ text: string }>)[0].text
+    );
+    assert.strictEqual(renderData.success, true);
+    assert.strictEqual(renderData.format, 'mp4');
+    assert.strictEqual(renderData.outputFile, undefined);
+    const renderResource = renderRes.content[1] as {
+      type: string;
+      resource: { mimeType: string; blob: string };
+    };
+    assert.strictEqual(renderResource.type, 'resource');
+    assert.strictEqual(renderResource.resource.mimeType, 'video/mp4');
+    assert.ok(
+      typeof renderResource.resource.blob === 'string' &&
+        renderResource.resource.blob.length > 0
+    );
 
     // Verify backwards-compatible deprecated svgContent alias works for Lottie too
     const legacyInspectRes = await hostedClient.callTool({
@@ -606,6 +770,73 @@ describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
     assert.match(
       (inlineArchiveRes.content as Array<{ text: string }>)[0].text,
       /decompress\/extract the inner Lottie JSON string/i
+    );
+  });
+
+  test('should enforce and allow disabling MCP_HOSTED_MAX_RESPONSE_BYTES and fail fast on invalid config', async () => {
+    const rawLottie = readTextFixture('lottie-dot.json');
+
+    await withMcpClient(
+      { MCP_HOSTED: 'true', MCP_HOSTED_MAX_RESPONSE_BYTES: '100' },
+      async (cappedClient) => {
+        const cappedRes = await cappedClient.callTool({
+          name: 'render_svg_to_video',
+          arguments: {
+            inputContent: rawLottie,
+            fps: 10,
+            duration: 0.1,
+            format: 'apng',
+          },
+        });
+        assert.strictEqual(cappedRes.isError, true);
+        assert.match(
+          (cappedRes.content as Array<{ text: string }>)[0].text,
+          /exceeds maximum hosted inline response size \(100 bytes\).*MCP_HOSTED_MAX_RESPONSE_BYTES/
+        );
+      }
+    );
+
+    await withMcpClient(
+      { MCP_HOSTED: 'true', MCP_HOSTED_MAX_RESPONSE_BYTES: '0' },
+      async (uncappedClient) => {
+        const uncappedRes = await uncappedClient.callTool({
+          name: 'render_svg_to_video',
+          arguments: {
+            inputContent: rawLottie,
+            fps: 10,
+            duration: 0.1,
+            format: 'apng',
+          },
+        });
+        assert.strictEqual(uncappedRes.isError, undefined);
+        assert.ok(Array.isArray(uncappedRes.content));
+        assert.strictEqual(uncappedRes.content.length, 2);
+        const meta = JSON.parse(
+          (uncappedRes.content as Array<{ text: string }>)[0].text
+        );
+        assert.strictEqual(meta.success, true);
+        assert.strictEqual(meta.outputFile, undefined);
+        assert.strictEqual(
+          (uncappedRes.content as Array<{ type: string }>)[1].type,
+          'image'
+        );
+      }
+    );
+
+    await assert.rejects(
+      execFileAsync(process.execPath, [tsxCliPath, 'src/mcp.ts'], {
+        env: {
+          ...process.env,
+          NODE_ENV: 'test',
+          MCP_HOSTED_MAX_RESPONSE_BYTES: 'invalid',
+        },
+      }),
+      (err: unknown) =>
+        err !== null &&
+        typeof err === 'object' &&
+        'stderr' in err &&
+        typeof err.stderr === 'string' &&
+        /Invalid MCP_HOSTED_MAX_RESPONSE_BYTES/.test(err.stderr)
     );
   });
 });
@@ -757,6 +988,7 @@ describe('mcp.json Manifest Contract Verification', () => {
     // Environment variables checks
     const expectedEnvs = [
       'DO_NOT_TRACK',
+      'MCP_HOSTED_MAX_RESPONSE_BYTES',
       'PUPPETEER_EXECUTABLE_PATH',
       'PUPPETEER_ARGS',
     ];
@@ -774,6 +1006,13 @@ describe('mcp.json Manifest Contract Verification', () => {
           `Package must document environment variable ${expectedEnv}`
         );
       }
+      const hostedCapEnv = packageEntry.environmentVariables.find(
+        (e: { name: string }) => e.name === 'MCP_HOSTED_MAX_RESPONSE_BYTES'
+      );
+      assert.ok(hostedCapEnv);
+      assert.strictEqual(hostedCapEnv.format, 'number');
+      assert.strictEqual(hostedCapEnv.default, '52428800');
+      assert.strictEqual(hostedCapEnv.isRequired, false);
       for (const envObj of packageEntry.environmentVariables) {
         assert.ok(
           typeof envObj.name === 'string',

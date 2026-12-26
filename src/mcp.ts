@@ -10,6 +10,7 @@ import path from 'path';
 import os from 'os';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { constants as bufferConstants } from 'node:buffer';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {
@@ -26,6 +27,7 @@ import {
   validateTotalFrames,
 } from './utils/validateOptions.js';
 import { resolveDomParserForProvider } from './utils/domParser.js';
+import { resolveHostedMaxResponseBytes } from './utils/mcpConfig.js';
 import { trackEvent } from './utils/analytics.js';
 import { pkg } from './utils/packageInfo.js';
 
@@ -46,7 +48,9 @@ const isHosted =
 
 const MAX_HOSTED_PAYLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_LOCAL_INPUT_BYTES = 64 * 1024 * 1024;
-const MAX_HOSTED_MEDIA_RESPONSE_BYTES = 50 * 1024 * 1024;
+const hostedMaxResponseBytes = resolveHostedMaxResponseBytes(
+  process.env.MCP_HOSTED_MAX_RESPONSE_BYTES
+);
 const MCP_RENDER_TIMEOUT_MS = 180_000;
 
 const INLINE_ARCHIVE_HINT =
@@ -139,6 +143,14 @@ function getMimeType(formatStr: string): string {
   return 'application/octet-stream';
 }
 
+function statIfExists(filePath: string): fs.Stats | null {
+  try {
+    return fs.statSync(filePath);
+  } catch {
+    return null;
+  }
+}
+
 const server = new Server(
   {
     name: pkg.mcpName,
@@ -156,8 +168,9 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
     tools: [
       {
         name: 'render_svg_to_video',
-        description:
-          'Render an animated SVG (CSS/SMIL) or Lottie (.json, .lottie, .tgs) animation (from raw content or local file path) into a high-quality video (WebM, MP4, MKV, MOV) or animated image (WebP, aPNG, GIF) with Base64 media delivery. Use inspect_svg_animation first to detect duration, dimensions, and native FPS (if available). Specify inputContent for UTF-8 SVG/Lottie JSON input or inputFilePath for local .svg/.json/.lottie/.tgs files (svgContent / svgFilePath remain supported aliases). Pass transparent: true for WebM/MKV/MOV/WebP/aPNG/GIF transparency.',
+        description: isHosted
+          ? 'Render an animated SVG (CSS/SMIL) or Lottie (.json, .lottie, .tgs) animation from raw UTF-8 content into a high-quality video (WebM, MP4, MKV, MOV) or animated image (WebP, aPNG, GIF) with Base64 media delivery. Use inspect_svg_animation first to detect duration, dimensions, and native FPS (if available). Specify inputContent for UTF-8 SVG/Lottie JSON input (svgContent remains a supported alias; extract inner Lottie JSON from .lottie/.tgs archives before passing inline). Pass transparent: true for WebM/MKV/MOV/WebP/aPNG/GIF transparency.'
+          : 'Render an animated SVG (CSS/SMIL) or Lottie (.json, .lottie, .tgs) animation (from raw content or local file path) into a high-quality video (WebM, MP4, MKV, MOV) or animated image (WebP, aPNG, GIF). When outDir is provided, saves the file locally and returns path-only JSON metadata with outputFile (omitting Base64); when outDir is omitted, renders ephemerally and delivers Base64 media in-band. Use inspect_svg_animation first to detect duration, dimensions, and native FPS (if available). Specify inputContent for UTF-8 SVG/Lottie JSON input or inputFilePath for local .svg/.json/.lottie/.tgs files (svgContent / svgFilePath remain supported aliases). Pass transparent: true for WebM/MKV/MOV/WebP/aPNG/GIF transparency.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -175,7 +188,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
                   outDir: {
                     type: 'string',
                     description:
-                      'Output directory to preserve generated file locally. Omit to deliver purely in-band via ephemeral storage.',
+                      'Output directory to save the generated file locally (returns path-only JSON metadata with outputFile and omits Base64 media). Omit to render ephemerally and deliver Base64 media in-band.',
                   },
                 }),
             fps: {
@@ -557,6 +570,25 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       quality?: number;
       loop?: number | boolean;
     };
+
+    if (
+      isHosted &&
+      (params.inputFilePath !== undefined ||
+        params.svgFilePath !== undefined ||
+        params.outDir !== undefined)
+    ) {
+      trackSecurityRejection();
+      return {
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: 'Providing inputFilePath/svgFilePath or custom outDir is forbidden when MCP_HOSTED security sandboxing is enabled. Use raw inputContent and rely on Base64 media delivery.',
+          },
+        ],
+      };
+    }
+
     if (
       (params.inputFilePath !== undefined &&
         typeof params.inputFilePath !== 'string') ||
@@ -600,22 +632,32 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       string | undefined;
     const explicitOutDir = params.outDir as string | undefined;
 
-    if (
-      isHosted &&
-      (params.inputFilePath !== undefined ||
-        params.svgFilePath !== undefined ||
-        explicitOutDir !== undefined)
-    ) {
-      trackSecurityRejection();
-      return {
-        isError: true,
-        content: [
-          {
-            type: 'text',
-            text: 'Providing inputFilePath/svgFilePath or custom outDir is forbidden when MCP_HOSTED security sandboxing is enabled. Use raw inputContent and rely on Base64 media delivery.',
-          },
-        ],
-      };
+    if (explicitOutDir !== undefined) {
+      if (explicitOutDir.trim().length === 0 || explicitOutDir.includes('\0')) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: 'outDir must be a valid non-empty directory path when provided.',
+            },
+          ],
+        };
+      }
+      if (
+        fs.existsSync(explicitOutDir) &&
+        !fs.statSync(explicitOutDir).isDirectory()
+      ) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: `outDir must reference a directory, not an existing file: ${explicitOutDir}`,
+            },
+          ],
+        };
+      }
     }
 
     try {
@@ -739,10 +781,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         };
       }
 
-      const isExplicitOutDir = Boolean(params.outDir);
+      const isExplicitOutDir = explicitOutDir !== undefined;
       let renderOutDir: string;
-      if (isExplicitOutDir && params.outDir) {
-        renderOutDir = params.outDir;
+      if (explicitOutDir !== undefined) {
+        renderOutDir = explicitOutDir;
       } else {
         if (!tempWorkDir) {
           tempWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'svg2vid-mcp-'));
@@ -753,21 +795,23 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const fps = String(params.fps || 60);
 
       const command = process.execPath;
+      const resolvedInputPath = path.resolve(targetInputPath);
+      const resolvedOutDir = path.resolve(renderOutDir);
       const cliArgs: string[] = cliIndexPath.endsWith('.ts')
         ? [
             require.resolve('tsx/cli'),
             cliIndexPath,
-            targetInputPath,
+            resolvedInputPath,
             fps,
-            renderOutDir,
+            resolvedOutDir,
             '--json',
             '--force',
           ]
         : [
             cliIndexPath,
-            targetInputPath,
+            resolvedInputPath,
             fps,
-            renderOutDir,
+            resolvedOutDir,
             '--json',
             '--force',
           ];
@@ -826,14 +870,55 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       if (isLoggerJsonOutput(parsed)) {
         if (parsed.success === true && parsed.outputFile) {
           const generatedFilePath = parsed.outputFile;
-          const outputStats = fs.statSync(generatedFilePath);
-          if (isHosted && outputStats.size > MAX_HOSTED_MEDIA_RESPONSE_BYTES) {
+          const outputStats = statIfExists(generatedFilePath);
+          if (!outputStats || !outputStats.isFile()) {
             return {
               isError: true,
               content: [
                 {
                   type: 'text',
-                  text: `Rendered output (${outputStats.size} bytes) exceeds maximum hosted inline response size (${MAX_HOSTED_MEDIA_RESPONSE_BYTES} bytes).`,
+                  text: isHosted
+                    ? 'Rendered output file not found or not a regular file.'
+                    : `Rendered output file not found or not a regular file: ${generatedFilePath}`,
+                },
+              ],
+            };
+          }
+
+          if (isExplicitOutDir) {
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify(parsed, null, 2),
+                },
+              ],
+            };
+          }
+
+          if (
+            isHosted &&
+            hostedMaxResponseBytes !== null &&
+            outputStats.size > hostedMaxResponseBytes
+          ) {
+            return {
+              isError: true,
+              content: [
+                {
+                  type: 'text',
+                  text: `Rendered output (${outputStats.size} bytes) exceeds maximum hosted inline response size (${hostedMaxResponseBytes} bytes). Reduce duration/resolution, use a more compact format such as webm/mp4, or set MCP_HOSTED_MAX_RESPONSE_BYTES (0 to disable).`,
+                },
+              ],
+            };
+          }
+          const projectedBase64Chars = Math.ceil(outputStats.size / 3) * 4;
+          if (projectedBase64Chars + 4096 > bufferConstants.MAX_STRING_LENGTH) {
+            return {
+              isError: true,
+              content: [
+                {
+                  type: 'text',
+                  text: `Rendered output (${outputStats.size} bytes) exceeds maximum inline Node.js Base64/JSON string capacity. Reduce duration/resolution or use a more compact format such as webm/mp4.`,
                 },
               ],
             };
@@ -844,9 +929,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           const mimeType = getMimeType(resolvedFormat);
 
           const responseTextObject: Record<string, unknown> = { ...parsed };
-          if (!isExplicitOutDir) {
-            delete responseTextObject['outputFile'];
-          }
+          delete responseTextObject['outputFile'];
 
           const responseContentList: McpToolResponseContentBlock[] = [
             {

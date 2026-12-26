@@ -147,6 +147,8 @@ Connect `svg-to-video` to AI Assistants (Claude Desktop, Cursor, Antigravity, Au
 
 <!-- seo:mcp:end -->
 
+> **Delivery Modes**: In local mode, passing `outDir` to `render_svg_to_video` writes the rendered asset to disk and returns path-only JSON metadata (`outputFile`) without Base64 bloat; omitting `outDir` (or running with `MCP_HOSTED=true`) delivers Base64 media in-band.
+
 <!-- seo:playgrounds:start -->
 
 ### 🪐 Interactive MCP Playgrounds
