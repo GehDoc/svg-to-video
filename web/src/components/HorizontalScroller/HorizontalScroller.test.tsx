@@ -8,7 +8,11 @@ afterEach(cleanup);
 
 test('HorizontalScroller renders persistent disabled arrow buttons when content fits without overflow', () => {
   render(
-    <HorizontalScroller prevLabel="Scroll prev" nextLabel="Scroll next">
+    <HorizontalScroller
+      ariaLabel="Short scroller"
+      prevLabel="Scroll prev"
+      nextLabel="Scroll next"
+    >
       <div>Short content</div>
     </HorizontalScroller>
   );
@@ -20,7 +24,11 @@ test('HorizontalScroller renders persistent disabled arrow buttons when content 
 
 test('HorizontalScroller enables directional arrows based on scroll boundaries', () => {
   const { container } = render(
-    <HorizontalScroller prevLabel="Scroll prev" nextLabel="Scroll next">
+    <HorizontalScroller
+      ariaLabel="Wide scroller"
+      prevLabel="Scroll prev"
+      nextLabel="Scroll next"
+    >
       <div>Wide content</div>
     </HorizontalScroller>
   );

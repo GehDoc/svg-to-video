@@ -102,7 +102,8 @@ export const DevCard = ({
       <div className="dev-card-header">
         {tabs && tabs.length > 0 ? (
           <HorizontalScroller
-            variant="tabs"
+            className="dev-card-scroller"
+            ariaLabel="CLI command examples"
             prevLabel="Scroll tabs left"
             nextLabel="Scroll tabs right"
             contentKey={tabs.map((tab) => `${tab.id}:${tab.label}`).join('|')}

@@ -29,7 +29,13 @@ describe('BackToTopButton', () => {
   });
 
   it('remains hidden below threshold and becomes visible past scroll threshold', () => {
-    const { container } = render(<BackToTopButton thresholdPx={400} />);
+    const { container } = render(
+      <BackToTopButton
+        href="#top"
+        label="Back to top"
+        revealWhen={{ scrollY: 400 }}
+      />
+    );
     const link = container.querySelector('.back-to-top-btn')!;
 
     expect(link).toHaveAttribute('href', '#top');
@@ -60,7 +66,13 @@ describe('BackToTopButton', () => {
       configurable: true,
     });
 
-    render(<BackToTopButton thresholdPx={400} />);
+    render(
+      <BackToTopButton
+        href="#top"
+        label="Back to top"
+        revealWhen={{ scrollY: 400 }}
+      />
+    );
     const link = screen.getByRole('link', { name: /Back to top/i });
     expect(link).toHaveClass('is-visible');
   });
@@ -96,7 +108,14 @@ describe('BackToTopButton', () => {
     });
 
     try {
-      const { unmount } = render(<BackToTopButton thresholdPx={400} />);
+      const { unmount } = render(
+        <BackToTopButton
+          href="#top"
+          label="Back to top"
+          revealWhen={{ scrollY: 400 }}
+          footerId="site-footer"
+        />
+      );
       const link = screen.getByRole('link', { name: /Back to top/i });
       expect(observeMock).toHaveBeenCalledWith(footer);
       link.focus();
@@ -150,7 +169,13 @@ describe('BackToTopButton', () => {
     });
 
     try {
-      const { container } = render(<BackToTopButton />);
+      const { container } = render(
+        <BackToTopButton
+          href="#top"
+          label="Back to top"
+          revealWhen={{ elementId: 'why-title' }}
+        />
+      );
       const link = container.querySelector('.back-to-top-btn')!;
       expect(link).not.toHaveClass('is-visible');
 

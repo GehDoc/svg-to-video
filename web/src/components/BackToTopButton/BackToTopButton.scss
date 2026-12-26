@@ -1,4 +1,5 @@
 @use '../../styles/breakpoints' as *;
+@use '../../styles/mixins' as *;
 
 .back-to-top-btn {
   position: fixed;
@@ -39,10 +40,7 @@
     color: var(--primary-text);
   }
 
-  &:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 2px;
-  }
+  @include focus-ring;
 
   @media (max-width: $mobile-breakpoint) {
     right: 1rem;

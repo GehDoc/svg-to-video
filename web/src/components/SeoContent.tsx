@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, type ReactNode } from 'react';
 import {
   FaTerminal,
   FaRobot,
@@ -13,61 +13,144 @@ import {
 } from 'react-icons/fa';
 import seoData from '../generated/seoDocumentation.json';
 import pkg from '../../package.json';
-import { ECOSYSTEM_LINKS } from '../utils/constants';
+import {
+  ECOSYSTEM_LINKS,
+  STUDIO_SECTIONS,
+  type StudioSectionMeta,
+} from '../utils/constants';
 import { trackEvent } from '../utils/analytics';
 import { DevCard } from './DevCard/DevCard';
-import { FormatComparisonTable } from './FormatComparisonTable/FormatComparisonTable';
+import {
+  StickyScrollTable,
+  type StickyScrollTableColumn,
+} from './StickyScrollTable/StickyScrollTable';
 import { StickyHeader } from './StickyHeader/StickyHeader';
 import { StarButton } from './StarButton';
 import './SeoContent.scss';
 
+type FormatComparisonItem = (typeof seoData.formatComparisons)[number];
+
+const FORMAT_TABLE_COLUMNS: readonly StickyScrollTableColumn<FormatComparisonItem>[] =
+  [
+    {
+      key: 'format',
+      header: 'Format',
+      renderCell: (item) => (
+        <span className={`format-badge format-${item.format.toLowerCase()}`}>
+          {item.format}
+        </span>
+      ),
+    },
+    {
+      key: 'codec',
+      header: 'Codec / Standard',
+      renderCell: (item) => <code>{item.codec}</code>,
+    },
+    {
+      key: 'transparency',
+      header: 'Alpha Transparency',
+      renderCell: (item) => (
+        <span
+          className={
+            item.transparency.startsWith('Yes') ? 'status-yes' : 'status-no'
+          }
+        >
+          {item.transparency}
+        </span>
+      ),
+    },
+    {
+      key: 'qualityLevels',
+      header: 'Quality Presets',
+      renderCell: (item) => item.qualityLevels,
+    },
+    {
+      key: 'bestFor',
+      header: 'Best Used For',
+      renderCell: (item) => item.bestFor,
+    },
+    {
+      key: 'description',
+      header: 'Details',
+      cellClassName: 'format-table-details-col',
+      renderCell: (item) => item.description,
+    },
+  ];
+
+interface SeoSectionProps {
+  section: StudioSectionMeta;
+  icon: ReactNode;
+  title: ReactNode;
+  className?: string;
+  beforeHeader?: ReactNode;
+  children: ReactNode;
+}
+
+/** Sticky section wrapper that measures its h2 header height into `--block-header-height` for nested sticky bars. */
+const SeoSection = ({
+  section,
+  icon,
+  title,
+  className = '',
+  beforeHeader,
+  children,
+}: SeoSectionProps) => {
+  const sectionRef = useRef<HTMLElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const sectionEl = sectionRef.current;
+    const headerEl = headerRef.current;
+    if (typeof window === 'undefined' || !sectionEl || !headerEl) return;
+
+    const syncHeight = () => {
+      const height = headerEl.getBoundingClientRect().height;
+      if (height > 0) {
+        sectionEl.style.setProperty('--block-header-height', `${height}px`);
+      }
+    };
+
+    syncHeight();
+    window.addEventListener('resize', syncHeight);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(syncHeight);
+      observer.observe(headerEl);
+    }
+
+    return () => {
+      window.removeEventListener('resize', syncHeight);
+      observer?.disconnect();
+    };
+  }, []);
+
+  return (
+    <section
+      ref={sectionRef}
+      id={section.id}
+      className={`seo-block ${className}`.trim()}
+      aria-labelledby={section.titleId}
+    >
+      {beforeHeader}
+      <StickyHeader ref={headerRef} className="block-header">
+        {icon}
+        <h2 id={section.titleId}>{title}</h2>
+      </StickyHeader>
+      {children}
+    </section>
+  );
+};
+
 export const SeoContent = () => {
   const [isPromptCopied, setIsPromptCopied] = useState(false);
   const promptTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     return () => {
       if (promptTimeoutRef.current) {
         clearTimeout(promptTimeoutRef.current);
       }
-    };
-  }, []);
-
-  useEffect(() => {
-    const containerEl = containerRef.current;
-    if (typeof window === 'undefined' || !containerEl) return;
-
-    const blocks = Array.from(
-      containerEl.querySelectorAll<HTMLElement>('.seo-block')
-    );
-
-    const syncBlockHeaderHeights = () => {
-      blocks.forEach((block) => {
-        const headerEl = block.querySelector<HTMLElement>('.block-header');
-        if (!headerEl) return;
-        const height = headerEl.getBoundingClientRect().height;
-        if (height > 0) {
-          block.style.setProperty('--block-header-height', `${height}px`);
-        }
-      });
-    };
-
-    syncBlockHeaderHeights();
-    window.addEventListener('resize', syncBlockHeaderHeights);
-
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(syncBlockHeaderHeights);
-      blocks.forEach((block) => {
-        const headerEl = block.querySelector<HTMLElement>('.block-header');
-        if (headerEl) observer?.observe(headerEl);
-      });
-    }
-
-    return () => {
-      window.removeEventListener('resize', syncBlockHeaderHeights);
-      observer?.disconnect();
     };
   }, []);
 
@@ -90,17 +173,13 @@ export const SeoContent = () => {
       className="seo-content"
       aria-label="Comprehensive Documentation and Format Guide"
     >
-      <div ref={containerRef} className="seo-container">
+      <div className="seo-container">
         {/* Key Features Grid */}
-        <section
-          id="why-svg-to-video"
-          className="seo-block"
-          aria-labelledby="why-title"
+        <SeoSection
+          section={STUDIO_SECTIONS.why}
+          icon={<FaShieldAlt className="block-icon" />}
+          title="Why Use SVG to Video?"
         >
-          <StickyHeader className="block-header">
-            <FaShieldAlt className="block-icon" />
-            <h2 id="why-title">Why Use SVG to Video?</h2>
-          </StickyHeader>
           <div className="features-grid">
             {seoData.features.map((feat) => (
               <article key={feat.title} className="feature-item">
@@ -109,20 +188,16 @@ export const SeoContent = () => {
               </article>
             ))}
           </div>
-        </section>
+        </SeoSection>
 
-        {/* How It Works / 3-Step Guide */}
-        <section
-          id="how-to-convert"
-          className="seo-block"
-          aria-labelledby="how-title"
+        {/* How It Works / Step Guide */}
+        <SeoSection
+          section={STUDIO_SECTIONS.howToConvert}
+          icon={<FaCogs className="block-icon" />}
+          title={
+            <>How to Convert Animated SVGs (CSS &amp; SMIL) &amp; Lottie</>
+          }
         >
-          <StickyHeader className="block-header">
-            <FaCogs className="block-icon" />
-            <h2 id="how-title">
-              How to Convert Animated SVGs (CSS &amp; SMIL) &amp; Lottie
-            </h2>
-          </StickyHeader>
           <ol className="steps-container">
             {seoData.quickStartSteps.map((stepHtml, index) => (
               <li key={index} className="step-card">
@@ -136,36 +211,31 @@ export const SeoContent = () => {
               </li>
             ))}
           </ol>
-        </section>
+        </SeoSection>
 
         {/* Format Comparison Table */}
-        <section
-          id="formats"
-          className="seo-block"
-          aria-labelledby="formats-title"
+        <SeoSection
+          section={STUDIO_SECTIONS.formats}
+          icon={<FaLayerGroup className="block-icon" />}
+          title={<>Supported Output Formats &amp; Specifications</>}
         >
-          <StickyHeader className="block-header">
-            <FaLayerGroup className="block-icon" />
-            <h2 id="formats-title">
-              Supported Output Formats &amp; Specifications
-            </h2>
-          </StickyHeader>
-          <FormatComparisonTable items={seoData.formatComparisons} />
-        </section>
+          <StickyScrollTable
+            columns={FORMAT_TABLE_COLUMNS}
+            rows={seoData.formatComparisons}
+            getRowKey={(item) => item.format}
+            ariaLabel="Supported output formats"
+            scrollLeftLabel="Scroll output formats table left"
+            scrollRightLabel="Scroll output formats table right"
+            tableClassName="format-table"
+          />
+        </SeoSection>
 
         {/* CLI & MCP Developer Integration */}
-        <section
-          id="automation"
-          className="seo-block"
-          aria-labelledby="automation-title"
+        <SeoSection
+          section={STUDIO_SECTIONS.automation}
+          icon={<FaTerminal className="block-icon" />}
+          title={<>Developer CLI, Docker &amp; Model Context Protocol (MCP)</>}
         >
-          <StickyHeader className="block-header">
-            <FaTerminal className="block-icon" />
-            <h2 id="automation-title">
-              Developer CLI, Docker &amp; Model Context Protocol (MCP)
-            </h2>
-          </StickyHeader>
-
           <div className="automation-sections">
             {/* Sub-section 1: CLI & Docker Automation */}
             <div className="automation-subblock">
@@ -348,14 +418,14 @@ export const SeoContent = () => {
               )}
             </div>
           </div>
-        </section>
+        </SeoSection>
 
         {/* FAQ Section */}
-        <section id="faq" className="seo-block" aria-labelledby="faq-title">
-          <StickyHeader className="block-header">
-            <FaQuestionCircle className="block-icon" />
-            <h2 id="faq-title">Frequently Asked Questions</h2>
-          </StickyHeader>
+        <SeoSection
+          section={STUDIO_SECTIONS.faq}
+          icon={<FaQuestionCircle className="block-icon" />}
+          title="Frequently Asked Questions"
+        >
           <div className="faq-sections">
             {seoData.faqCategories && seoData.faqCategories.length > 0 ? (
               seoData.faqCategories.map((group) => (
@@ -388,22 +458,19 @@ export const SeoContent = () => {
               </div>
             )}
           </div>
-        </section>
+        </SeoSection>
 
         {/* Support & Community Section */}
-        <section
-          id="support"
-          className="seo-block support-section"
-          aria-labelledby="support-title"
+        <SeoSection
+          section={STUDIO_SECTIONS.support}
+          className="support-section"
+          icon={<FaHeart className="block-icon support-icon" />}
+          title={<>Support SVG to Video &amp; Star on GitHub</>}
+          beforeHeader={
+            /* Backward compatibility anchor for existing #sponsor links */
+            <span id="sponsor" className="anchor-alias" aria-hidden="true" />
+          }
         >
-          {/* Backward compatibility anchor for existing #sponsor links */}
-          <span id="sponsor" className="anchor-alias" aria-hidden="true" />
-          <StickyHeader className="block-header">
-            <FaHeart className="block-icon support-icon" />
-            <h2 id="support-title">
-              Support SVG to Video &amp; Star on GitHub
-            </h2>
-          </StickyHeader>
           <div className="support-cards-grid">
             <div className="support-card star-card">
               <h3>Star on GitHub</h3>
@@ -449,7 +516,7 @@ export const SeoContent = () => {
               </div>
             </div>
           </div>
-        </section>
+        </SeoSection>
       </div>
     </section>
   );

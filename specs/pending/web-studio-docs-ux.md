@@ -43,12 +43,12 @@ Improve the Web Studio's documentation readability, visual presentation, navigat
        - `#formats`: `Formats` (`Formats ↓` in LandingView scroll cue)
        - `#automation`: `CLI & MCP` (`CLI & MCP ↓` in LandingView scroll cue)
        - `#faq`: `FAQ` (`FAQ ↓` in LandingView scroll cue)
-  7. **Unified External Link Arrows & Horizontal Scroll Ergonomics**:
-     - Centralize external `↗` arrows for all text `a[target='_blank']` links in `web/src/index.scss` (`::after { content: '\00a0\2197'; }` excluding icon/pill/dropdown buttons `.star-button`, `.header-github-btn`, `.header-sponsor-btn`, `.success-sponsor-btn`, `.sponsor-action-btn`, `.sponsor-btn`, `.splash-link--icon`, `.dropdown-item`), removing duplicated literal `↗` / `&rarr;` characters in `SiteFooter.tsx`, `Header.tsx`, and `SeoContent.tsx` so `MIT License` and every external text link receive a single consistent arrow.
-     - Extract shared `useHorizontalScroll` hook (`web/src/hooks/useHorizontalScroll.ts`, reused by `Carousel.tsx`, `HorizontalScroller.tsx`, and `FormatComparisonTable.tsx`) and shared `@mixin scroll-nav-button` in `web/src/styles/_mixins.scss` so directional scroll controls always reserve their own flex-flow space (enabled when scrollable in that direction, `disabled` at boundaries) without overlaying or hiding content underneath.
-     - Extract `FormatComparisonTable` (`web/src/components/FormatComparisonTable/`) with a full-width native CSS `position: sticky` header bar (`<StickyHeader className="format-table-sticky-head" boundaryRef={shellRef}>`) placing `[‹]` inside the left header slot and `[›]` inside the right header slot (`$table-header-slot-width: 2.5rem`), matching `th:first-child`/`td:first-child` left padding and `th:last-child`/`td:last-child` right padding while syncing `headViewport.scrollLeft = leftInset + track.scrollLeft` so columns stay pixel-aligned at 100% table width across all viewports.
-     - Wrap `DevCard` tabs in `HorizontalScroller` while keeping `.copy-snippet-btn` outside the tab scroller (`flex-shrink: 0`) so Copy remains always visible on screen and code `<pre>` blocks preserve line wrapping.
-     - Add `box-sizing: border-box;` across `.progress-overlay`, `.renderer-monitor`, and `.monitor-wrapper` (`ProgressOverlay.scss`, `RendererMonitor.scss`, `RenderingView.scss`) so the preview monitor card and progress card share identical outer widths (`min(100%, 800px)`) on desktop and mobile.
+     - Backed by a unified typed `STUDIO_SECTIONS` registry in `web/src/utils/constants.ts` (consumed by `Studio.tsx`, `Header.tsx`, `LandingView.tsx`, and `SeoContent.tsx` via `<SeoSection>` so anchor/title IDs and nav labels share a single source of truth).
+  7. **Unified External Link Arrows, StickyScrollTable & Scrollable Code Tabs**:
+     - Centralize external `↗` arrows for all text `a[target='_blank']` links in `web/src/index.scss` (`::after { content: '\00a0\2197'; }` excluding icon/pill/dropdown buttons `.star-button`, `.header-github-btn`, `.header-sponsor-btn`, `.success-sponsor-btn`, `.sponsor-action-btn`, `.sponsor-btn`, `.splash-link--icon`, `.dropdown-item`), removing duplicated literal `↗` / `&rarr;` characters in `SiteFooter.tsx`, `Header.tsx`, `SeoContent.tsx`, and `docs/FAQ.md`, while decorating external `https?://` Markdown links in `web/scripts/generate-seo-data.ts`.
+     - Extract shared `useHorizontalScroll` hook (`web/src/hooks/useHorizontalScroll.ts`) and shared `@mixin scroll-nav-button`, `@mixin focus-ring`, `@mixin sticky-elevation`, `@mixin sticky-fullbleed-bar` in `web/src/styles/_mixins.scss` so directional scroll controls always reserve their own flex-flow space without overlaying or hiding content underneath.
+     - Extract generic `StickyScrollTable<T>` (`web/src/components/StickyScrollTable/`) with typed column definitions (`columns`, `rows`, `getRowKey`, `ariaLabel`, `scrollLeftLabel`, `scrollRightLabel`), left/right sticky header-bar scroll buttons, and compositor-native sticky header synchronization (`--block-header-height` measured via `<SeoSection>` in `SeoContent.tsx`).
+     - Wrap `DevCard` tabs in strict `HorizontalScroller` (`ariaLabel`, `prevLabel`, `nextLabel` required) with persistent `.copy-snippet-btn` and wrapped `<pre>` code blocks; require explicit `href`, `label`, `revealWhen` (`{ elementId } | { scrollY }`), and optional `footerId` on `BackToTopButton`.
 - **State Architecture & Source of Truth**:
   - Single source of truth for internal jump navigation (`STUDIO_NAV_SECTIONS`) and shared Back-to-Top label (`BACK_TO_TOP_LABEL`) in `web/src/utils/constants.ts`.
   - Markdown/JSON files (`README.md`, `docs/FAQ.md`, `docs/data/hero.json`, `docs/data/formats.json`) remain the sole source of truth for `web/src/generated/seoDocumentation.json`.
@@ -117,11 +117,12 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`90508921-1624-402d-a459-b8b
   - [x] Add shared `STUDIO_NAV_SECTIONS` constant in `web/src/utils/constants.ts`
   - [x] Update `Header.tsx` (desktop + mobile drawer) and `LandingView.tsx` (`.studio-scroll-cue`) to consume shared harmonized labels
   - [x] Update `Header.test.tsx` and `LandingView.test.tsx`
-- [x] **External Link Arrows, Sticky Format Table & Scrollable Code Tabs**
-  - [x] Add centralized `a[target='_blank']` arrow rule in `web/src/index.scss` and remove redundant literal arrows in `SiteFooter.tsx`, `Header.tsx`, and `SeoContent.tsx`
-  - [x] Extract `useHorizontalScroll` hook (`web/src/hooks/useHorizontalScroll.ts`), `@mixin scroll-nav-button`, and persistent flex-flow `HorizontalScroller` (`web/src/components/HorizontalScroller/`)
-  - [x] Extract `FormatComparisonTable` (`web/src/components/FormatComparisonTable/`) with sticky header-bar scroll arrows and compositor-native sticky header overlay below `.block-header`
+- [x] **External Link Arrows, Sticky Table & Scrollable Code Tabs**
+  - [x] Add centralized `a[target='_blank']` arrow rule in `web/src/index.scss` and remove redundant literal arrows in `SiteFooter.tsx`, `Header.tsx`, `SeoContent.tsx`, and `docs/FAQ.md`
+  - [x] Extract `useHorizontalScroll` hook (`web/src/hooks/useHorizontalScroll.ts`), DRY SCSS mixins (`@mixin scroll-nav-button`, `@mixin focus-ring`, `@mixin sticky-elevation`, `@mixin sticky-fullbleed-bar`), and strict `HorizontalScroller` (`web/src/components/HorizontalScroller/`)
+  - [x] Extract generic `StickyScrollTable<T>` (`web/src/components/StickyScrollTable/`) with sticky header-bar scroll arrows and `<SeoSection>` `--block-header-height` sync
   - [x] Wrap `DevCard` tabs in `HorizontalScroller` with persistent `Copy` button and wrapped `<pre>` code blocks
+  - [x] Add `box-sizing: border-box` parity across `.progress-overlay`, `.renderer-monitor`, and `.monitor-wrapper`
 - [x] **Documentation, Security & SEO Pre-Flight**
   - [x] Audit `README.md`, `docs/ARCHITECTURE.md` (documenting `StickyHeader` `display: contents` resolution & `BackToTopButton`), `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `package.json`, `docs/ANALYTICS.md`, and `docs/SECURITY.md`
   - [x] Ensure `npm run check:fast`, `npm run test:unit`, `npm run test:storybook:all -w web`, `npm run test:visual -w web`, `Studio.spec.tsx`, `tests/smoke.spec.ts`, and `npm run build -w web` pass
@@ -133,7 +134,7 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`90508921-1624-402d-a459-b8b
 
 ## 🧪 Verification Plan
 
-- [x] Automated Unit & Component Tests: `npm run test:unit` (including `generate-seo-data.test.ts`, `StickyHeader.test.tsx`, `BackToTopButton.test.tsx`, `HorizontalScroller.test.tsx`, `FormatComparisonTable.test.tsx`, `DevCard.test.tsx`, `Header.test.tsx`, `LandingView.test.tsx`, `SeoContent.test.tsx`, `SiteFooter.test.tsx`)
+- [x] Automated Unit & Component Tests: `npm run test:unit` (including `generate-seo-data.test.ts`, `StickyHeader.test.tsx`, `BackToTopButton.test.tsx`, `HorizontalScroller.test.tsx`, `StickyScrollTable.test.tsx`, `DevCard.test.tsx`, `Header.test.tsx`, `LandingView.test.tsx`, `SeoContent.test.tsx`, `SiteFooter.test.tsx`)
 - [x] Storybook & Visual Regression / E2E Tests: `npm run test:storybook:all -w web` (light & dark themes), `npm run test:visual -w web` (`Studio.spec.tsx`), and Playwright smoke suite (`web/tests/smoke.spec.ts`)
 - [x] Build & Lint: `npm run check:fast` and `npm run build -w web`
 - [x] Manual / Viewport Checks: User-verified browser previews across desktop & mobile (`BackToTopButton`, mobile bottom-then-top sticky `.render-actions`, left/right table header scroll arrows & flicker-free sticky table header, scrollable `DevCard` tabs with persistent Copy button, and centralized `target="_blank"` arrows).

@@ -25,6 +25,10 @@
       min-width: 0;
     }
 
+    .dev-card-scroller {
+      flex: 1;
+    }
+
     .dev-card-tabs {
       display: flex;
       gap: 0.5rem;
@@ -51,10 +55,7 @@
           background: var(--card);
         }
 
-        &:focus-visible {
-          outline: 2px solid var(--primary);
-          outline-offset: -2px;
-        }
+        @include focus-ring(-2px);
 
         &.is-active {
           color: var(--primary-text);
@@ -100,9 +101,6 @@
     white-space: pre-wrap;
     word-break: break-all;
 
-    &:focus-visible {
-      outline: 2px solid var(--primary);
-      outline-offset: -2px;
-    }
+    @include focus-ring(-2px);
   }
 }

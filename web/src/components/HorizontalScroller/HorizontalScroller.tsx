@@ -5,12 +5,11 @@ import './HorizontalScroller.scss';
 
 export interface HorizontalScrollerProps {
   children: ReactNode;
-  variant?: 'tabs';
+  ariaLabel: string;
+  prevLabel: string;
+  nextLabel: string;
   className?: string;
   trackClassName?: string;
-  prevLabel?: string;
-  nextLabel?: string;
-  ariaLabel?: string;
   role?: string;
   tabIndex?: number;
   contentKey?: unknown;
@@ -18,13 +17,12 @@ export interface HorizontalScrollerProps {
 
 export const HorizontalScroller = ({
   children,
-  variant = 'tabs',
+  ariaLabel,
+  prevLabel,
+  nextLabel,
   className = '',
   trackClassName = '',
-  prevLabel = 'Scroll left',
-  nextLabel = 'Scroll right',
-  ariaLabel,
-  role,
+  role = 'region',
   tabIndex = 0,
   contentKey,
 }: HorizontalScrollerProps) => {
@@ -32,9 +30,7 @@ export const HorizontalScroller = ({
     useHorizontalScroll<HTMLDivElement>({ contentKey });
 
   return (
-    <div
-      className={`horizontal-scroller horizontal-scroller--${variant} ${className}`.trim()}
-    >
+    <div className={`horizontal-scroller ${className}`.trim()}>
       <button
         type="button"
         className="horizontal-scroller__btn horizontal-scroller__btn--prev"
@@ -47,7 +43,7 @@ export const HorizontalScroller = ({
       <div
         ref={trackRef}
         className={`horizontal-scroller__track ${trackClassName}`.trim()}
-        role={role ?? (ariaLabel ? 'region' : undefined)}
+        role={role}
         aria-label={ariaLabel}
         tabIndex={tabIndex}
       >

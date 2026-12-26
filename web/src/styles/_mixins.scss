@@ -161,7 +161,7 @@
   }
 }
 
-/// Accessible circular directional scroll button (Carousel, HorizontalScroller, FormatComparisonTable)
+/// Accessible circular directional scroll button (Carousel, HorizontalScroller, StickyScrollTable)
 @mixin scroll-nav-button($size: 32px, $mobile-size: 28px) {
   flex-shrink: 0;
   width: $size;
@@ -187,10 +187,7 @@
     color: var(--primary-text);
   }
 
-  &:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 2px;
-  }
+  @include focus-ring;
 
   &:disabled {
     opacity: 0.35;
@@ -202,6 +199,55 @@
       width: $mobile-size;
       height: $mobile-size;
     }
+  }
+}
+
+/// Consistent keyboard focus outline across interactive panels and controls
+@mixin focus-ring($offset: 2px, $radius: null) {
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: $offset;
+    @if $radius {
+      border-radius: $radius;
+    }
+  }
+}
+
+/// Shared sticky bar elevation revealed only once stuck
+@mixin sticky-elevation {
+  box-shadow: none;
+  transition: box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+
+  &.is-stuck {
+    box-shadow: var(--sticky-shadow);
+  }
+}
+
+/// Full-bleed sticky section / subsection bar inside centered 1080px documentation flow
+@mixin sticky-fullbleed-bar(
+  $top,
+  $z-index,
+  $min-height: 44px,
+  $padding-y: 0.5rem
+) {
+  display: flex;
+  align-items: center;
+  min-height: $min-height;
+  padding: $padding-y max(1.5rem, calc(50vw - 540px + 1.5rem));
+  margin-left: calc(-50vw + 50%);
+  margin-right: calc(-50vw + 50%);
+  width: 100vw;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: $top;
+  z-index: $z-index;
+  background: var(--panel);
+  @include sticky-elevation;
+
+  @media (max-width: $mobile-breakpoint) {
+    padding-left: 1rem;
+    padding-right: 1rem;
   }
 }
 

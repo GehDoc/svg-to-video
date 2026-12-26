@@ -15,7 +15,11 @@ type Story = StoryObj<typeof HorizontalScroller>;
 export const OverflowingTabs: Story = {
   render: () => (
     <div style={{ maxWidth: '320px' }}>
-      <HorizontalScroller variant="tabs" ariaLabel="Overflowing tabs">
+      <HorizontalScroller
+        ariaLabel="Overflowing tabs"
+        prevLabel="Scroll tabs left"
+        nextLabel="Scroll tabs right"
+      >
         <div style={{ display: 'flex', gap: '0.5rem', width: 'max-content' }}>
           <span>Tab One</span>
           <span>Tab Two</span>

@@ -14,7 +14,9 @@ type Story = StoryObj<typeof BackToTopButton>;
 
 export const Visible: Story = {
   args: {
-    thresholdPx: -1,
+    href: '#top',
+    label: 'Back to top',
+    revealWhen: { scrollY: -1 },
   },
   decorators: [
     (Story) => (

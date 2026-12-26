@@ -2,148 +2,158 @@
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { test, expect, afterEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { FormatComparisonTable } from './FormatComparisonTable';
+import {
+  StickyScrollTable,
+  type StickyScrollTableColumn,
+} from './StickyScrollTable';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
-const sampleItems = [
+interface SampleRow {
+  id: string;
+  name: string;
+  engine: string;
+  notes: string;
+}
+
+const sampleColumns: readonly StickyScrollTableColumn<SampleRow>[] = [
+  { key: 'name', header: 'Name', renderCell: (row) => row.name },
   {
-    format: 'WebM',
-    codec: 'VP9 / AV1',
-    transparency: 'Yes (8-bit Alpha)',
-    qualityLevels: 'WebCodecs scale: 0.25 / 0.50 / 0.75 / 1.00',
-    bestFor: 'Web overlays',
-    description: 'Open web video.',
+    key: 'engine',
+    header: 'Engine',
+    renderCell: (row) => <code>{row.engine}</code>,
   },
-  {
-    format: 'MP4',
-    codec: 'H.264',
-    transparency: 'No (Opaque)',
-    qualityLevels: 'WebCodecs scale: 0.25 / 0.50 / 0.75 / 1.00',
-    bestFor: 'Universal playback',
-    description: 'Standard opaque container.',
-  },
+  { key: 'notes', header: 'Notes', renderCell: (row) => row.notes },
 ];
 
-test('FormatComparisonTable renders columns, rows, and table-header scroll buttons', () => {
-  render(<FormatComparisonTable items={sampleItems} />);
+const sampleRows: readonly SampleRow[] = [
+  {
+    id: 'alpha',
+    name: 'Alpha',
+    engine: 'WebCodecs',
+    notes: 'Hardware fast path.',
+  },
+  { id: 'beta', name: 'Beta', engine: 'WASM', notes: 'Portable fallback.' },
+];
+
+test('StickyScrollTable renders generic columns, rows, and disabled boundary scroll buttons', () => {
+  render(
+    <StickyScrollTable
+      columns={sampleColumns}
+      rows={sampleRows}
+      getRowKey={(row) => row.id}
+      ariaLabel="Sample comparison table"
+      scrollLeftLabel="Scroll sample table left"
+      scrollRightLabel="Scroll sample table right"
+    />
+  );
 
   expect(
-    screen.getByRole('columnheader', { name: 'Format' })
+    screen.getByRole('region', { name: 'Sample comparison table' })
   ).toBeInTheDocument();
   expect(
-    screen.getByRole('columnheader', { name: 'Quality Presets' })
+    screen.getByRole('columnheader', { name: 'Name' })
   ).toBeInTheDocument();
-  expect(screen.getByText('WebM')).toBeInTheDocument();
-  expect(screen.getByText('MP4')).toBeInTheDocument();
-  expect(screen.getByText('Yes (8-bit Alpha)')).toHaveClass('status-yes');
-  expect(screen.getByText('No (Opaque)')).toHaveClass('status-no');
+  expect(
+    screen.getByRole('columnheader', { name: 'Engine' })
+  ).toBeInTheDocument();
+  expect(screen.getByText('Alpha')).toBeInTheDocument();
+  expect(screen.getByText('WebCodecs')).toBeInTheDocument();
 
   expect(
-    screen.getByRole('button', { name: 'Scroll output formats table left' })
+    screen.getByRole('button', { name: 'Scroll sample table left' })
   ).toBeDisabled();
   expect(
-    screen.getByRole('button', { name: 'Scroll output formats table right' })
+    screen.getByRole('button', { name: 'Scroll sample table right' })
   ).toBeDisabled();
 });
 
-test('FormatComparisonTable syncs native sticky header widths, horizontal scrollLeft, and header scroll buttons', () => {
+test('StickyScrollTable syncs sticky header widths, scrollLeft, and header scroll controls', () => {
   const { container } = render(
-    <section className="seo-block">
-      <div className="block-header" data-testid="block-header">
-        Formats
-      </div>
-      <FormatComparisonTable items={sampleItems} />
-    </section>
+    <StickyScrollTable
+      columns={sampleColumns}
+      rows={sampleRows}
+      getRowKey={(row) => row.id}
+      ariaLabel="Sample comparison table"
+      scrollLeftLabel="Scroll sample table left"
+      scrollRightLabel="Scroll sample table right"
+    />
   );
 
-  const shell = container.querySelector('.format-table-shell') as HTMLElement;
-  const blockHeader = screen.getByTestId('block-header');
+  const shell = container.querySelector('.sticky-table-shell') as HTMLElement;
   const bodyTable = container.querySelector(
-    '.table-responsive .format-table'
+    '.sticky-table-track .sticky-table'
   ) as HTMLTableElement;
   const bodyThead = bodyTable.querySelector('thead')!;
   const bodyThs = bodyThead.querySelectorAll('th');
-  const track = container.querySelector('.table-responsive') as HTMLElement;
+  const track = container.querySelector('.sticky-table-track') as HTMLElement;
   const headLeft = container.querySelector(
-    '.format-table-head-slot--prev'
+    '.sticky-table-head-slot--prev'
   ) as HTMLElement;
   const headViewport = container.querySelector(
-    '.format-table-head-viewport'
+    '.sticky-table-head-viewport'
   ) as HTMLElement;
   const stickyTable = container.querySelector(
-    '.format-table--head'
+    '.sticky-table--head'
   ) as HTMLTableElement;
 
   const prevBtn = screen.getByRole('button', {
-    name: 'Scroll output formats table left',
+    name: 'Scroll sample table left',
   });
   const nextBtn = screen.getByRole('button', {
-    name: 'Scroll output formats table right',
-  });
-
-  vi.spyOn(blockHeader, 'getBoundingClientRect').mockReturnValue({
-    top: 48,
-    bottom: 102,
-    left: 0,
-    right: 600,
-    width: 600,
-    height: 54,
-    x: 0,
-    y: 48,
-    toJSON: () => {},
+    name: 'Scroll sample table right',
   });
 
   vi.spyOn(headLeft, 'getBoundingClientRect').mockReturnValue({
-    top: 102,
-    bottom: 146,
+    top: 48,
+    bottom: 92,
     left: 0,
     right: 40,
     width: 40,
     height: 44,
     x: 0,
-    y: 102,
+    y: 48,
     toJSON: () => {},
   });
 
   vi.spyOn(bodyTable, 'getBoundingClientRect').mockReturnValue({
-    top: 102,
-    bottom: 502,
+    top: 48,
+    bottom: 448,
     left: 0,
     right: 880,
     width: 880,
     height: 400,
     x: 0,
-    y: 102,
+    y: 48,
     toJSON: () => {},
   });
 
   vi.spyOn(bodyThead, 'getBoundingClientRect').mockReturnValue({
-    top: 102,
-    bottom: 146,
+    top: 48,
+    bottom: 92,
     left: 0,
     right: 880,
     width: 880,
     height: 44,
     x: 0,
-    y: 102,
+    y: 48,
     toJSON: () => {},
   });
 
-  const colWidths = [90, 140, 150, 180, 160, 160];
+  const colWidths = [180, 260, 440];
   bodyThs.forEach((th, idx) => {
     vi.spyOn(th, 'getBoundingClientRect').mockReturnValue({
-      top: 102,
-      bottom: 146,
+      top: 48,
+      bottom: 92,
       left: 0,
       right: colWidths[idx],
       width: colWidths[idx],
       height: 44,
       x: 0,
-      y: 102,
+      y: 48,
       toJSON: () => {},
     });
   });
@@ -177,8 +187,9 @@ test('FormatComparisonTable syncs native sticky header widths, horizontal scroll
   fireEvent(window, new Event('resize'));
 
   expect(shell).toHaveClass('is-measured');
-  expect(shell.style.getPropertyValue('--block-header-height')).toBe('54px');
-  expect(shell.style.getPropertyValue('--format-thead-height')).toBe('44px');
+  expect(shell.style.getPropertyValue('--sticky-table-head-height')).toBe(
+    '44px'
+  );
   expect(stickyTable.style.width).toBe('880px');
   expect(prevBtn).toBeDisabled();
   expect(nextBtn).toBeEnabled();

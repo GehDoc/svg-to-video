@@ -1,25 +1,34 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { BACK_TO_TOP_LABEL } from '../../utils/constants';
 import './BackToTopButton.scss';
 
+export type BackToTopRevealTrigger =
+  { elementId: string } | { scrollY: number };
+
 export interface BackToTopButtonProps {
-  /** Element ID whose visibility on screen reveals the button (falls back to thresholdPx when absent). */
-  triggerId?: string;
-  /** Minimum vertical scroll offset (px) before the button appears when triggerId is absent. */
-  thresholdPx?: number;
-  /** Optional href target (defaults to '#top'). */
-  href?: string;
+  /** Destination anchor href (e.g. '#top'). */
+  href: string;
+  /** Visible desktop text and accessible link label. */
+  label: string;
+  /** Explicit trigger condition determining when the floating link reveals. */
+  revealWhen: BackToTopRevealTrigger;
+  /** Optional footer element ID; button hides while that element is intersecting the viewport. */
+  footerId?: string;
 }
 
 export const BackToTopButton = ({
-  triggerId = 'why-title',
-  thresholdPx = 400,
-  href = '#top',
+  href,
+  label,
+  revealWhen,
+  footerId,
 }: BackToTopButtonProps) => {
   const [pastThreshold, setPastThreshold] = useState(false);
   const [isFooterVisible, setIsFooterVisible] = useState(false);
   const linkRef = useRef<HTMLAnchorElement>(null);
+
+  const triggerElementId =
+    'elementId' in revealWhen ? revealWhen.elementId : undefined;
+  const triggerScrollY = 'scrollY' in revealWhen ? revealWhen.scrollY : 0;
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -27,11 +36,16 @@ export const BackToTopButton = ({
     let rafId: number | null = null;
     const updateScrollVisibility = () => {
       rafId = null;
-      const triggerEl = triggerId ? document.getElementById(triggerId) : null;
-      const nextPastThreshold = triggerEl
-        ? triggerEl.getBoundingClientRect().bottom <= window.innerHeight
-        : window.scrollY > thresholdPx;
-      setPastThreshold(nextPastThreshold);
+      if (triggerElementId !== undefined) {
+        const triggerEl = document.getElementById(triggerElementId);
+        setPastThreshold(
+          triggerEl
+            ? triggerEl.getBoundingClientRect().bottom <= window.innerHeight
+            : false
+        );
+      } else {
+        setPastThreshold(window.scrollY > triggerScrollY);
+      }
     };
 
     const handleScroll = () => {
@@ -45,7 +59,7 @@ export const BackToTopButton = ({
     window.addEventListener('resize', handleScroll);
 
     let footerObserver: IntersectionObserver | null = null;
-    const footerEl = document.getElementById('site-footer');
+    const footerEl = footerId ? document.getElementById(footerId) : null;
     if (footerEl && typeof IntersectionObserver !== 'undefined') {
       footerObserver = new IntersectionObserver(
         (entries) => {
@@ -67,7 +81,7 @@ export const BackToTopButton = ({
         footerObserver.disconnect();
       }
     };
-  }, [triggerId, thresholdPx]);
+  }, [triggerElementId, triggerScrollY, footerId]);
 
   const isVisible = pastThreshold && !isFooterVisible;
 
@@ -82,11 +96,11 @@ export const BackToTopButton = ({
       ref={linkRef}
       href={href}
       className={`back-to-top-btn ${isVisible ? 'is-visible' : ''}`.trim()}
-      aria-label={BACK_TO_TOP_LABEL}
+      aria-label={label}
       aria-hidden={!isVisible}
       tabIndex={isVisible ? 0 : -1}
     >
-      <span className="back-to-top-btn__label">{BACK_TO_TOP_LABEL}</span>
+      <span className="back-to-top-btn__label">{label}</span>
       <span aria-hidden="true">&uarr;</span>
     </a>
   );

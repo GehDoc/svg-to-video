@@ -37,11 +37,7 @@
     display: none;
   }
 
-  &:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 2px;
-    border-radius: 8px;
-  }
+  @include focus-ring(2px, 8px);
 
   @media (prefers-reduced-motion: reduce) {
     scroll-behavior: auto;
