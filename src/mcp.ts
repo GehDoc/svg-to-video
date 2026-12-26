@@ -245,7 +245,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               minimum: 0,
               maximum: 63,
               description:
-                'Constant Rate Factor (0-63) for video formats (e.g. 18-28). Optional; defaults to 20 for MP4/MKV when bitrate is omitted.',
+                'Constant Rate Factor (0-63) for video formats (e.g. 18-28). Optional; defaults to 20 for opaque MP4/MKV/MOV when bitrate is omitted.',
             },
             quality: {
               type: 'number',

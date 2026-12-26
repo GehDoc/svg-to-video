@@ -43,7 +43,7 @@ Ask your agent to convert an SVG, Lottie `.json`, `.lottie`, or `.tgs` file, or 
 
 The AI assistant invokes `render_svg_to_video` in the background:
 
-- **When `outDir` is supplied (local mode)**: Saves the rendered file into `outDir` and returns **path-only JSON metadata** (`outputFile`, `duration`, `fps`, `format`, `totalFrames`, `resolution`, `transparent`), omitting Base64 media blocks so large assets stay out of the LLM context window.
+- **When `outDir` is supplied (local mode)**: Saves the rendered file into `outDir` and returns **path-only JSON metadata** (`success`, `outputFile`, `duration`, `fps`, `format`, `totalFrames`, `resolution`, `transparent`), omitting Base64 media blocks so large assets stay out of the LLM context window.
 - **When `outDir` is omitted (ephemeral local mode or `MCP_HOSTED=true`)**: Renders to a purged temporary directory, omits `outputFile`, and returns JSON metadata plus Base64 media in-band (`image` content for `webp`/`gif`/`apng`, or an embedded `resource` at `urn:svg-to-video:media` for video formats).
 
 ---
@@ -147,7 +147,7 @@ Converts raw SVG or Lottie JSON UTF-8 content (or a local `.svg`, `.json`, `.lot
 
 ### 2. `inspect_svg_animation`
 
-Inspects an SVG, Lottie JSON, `.lottie`, or `.tgs` input and returns `{ hasAnimation, estimatedDurationSeconds, dimensions, hasStyles, inputFormat, nativeFps, warnings? }` (omitting file paths in hosted mode).
+Inspects an SVG, Lottie JSON, `.lottie`, or `.tgs` input and returns `{ hasAnimation, estimatedDurationSeconds, dimensions, hasStyles, inputFormat, nativeFps, warnings? }` (omitting file path parameters in hosted mode).
 
 | Parameter       | Type     | Description                                                                                                                                                                     |
 | :-------------- | :------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
