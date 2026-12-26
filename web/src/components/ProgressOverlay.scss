@@ -5,6 +5,7 @@
   border-radius: 12px;
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
+  box-sizing: border-box;
   width: 100%;
   max-width: 800px;
   display: flex;

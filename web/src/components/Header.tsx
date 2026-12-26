@@ -15,7 +15,7 @@ import {
 } from 'react-icons/fa';
 import Logo from '../assets/logo.svg?react';
 import pkg from '../../package.json';
-import { ECOSYSTEM_LINKS } from '../utils/constants';
+import { ECOSYSTEM_LINKS, STUDIO_NAV_SECTIONS } from '../utils/constants';
 import { trackEvent } from '../utils/analytics';
 import { StarButton } from './StarButton';
 import './Header.scss';
@@ -90,11 +90,11 @@ export const Header = ({ onHome, isRenderSuccess = false }: HeaderProps) => {
         </div>
 
         <nav className="jump-nav" aria-label="Page navigation">
-          <a href="#top">Studio</a>
-          <a href="#how-to-convert">How It Works</a>
-          <a href="#formats">Formats</a>
-          <a href="#automation">CLI &amp; MCP</a>
-          <a href="#faq">FAQ</a>
+          {STUDIO_NAV_SECTIONS.map((section) => (
+            <a key={section.href} href={section.href}>
+              {section.label}
+            </a>
+          ))}
         </nav>
 
         <div className="header-actions">
@@ -150,21 +150,15 @@ export const Header = ({ onHome, isRenderSuccess = false }: HeaderProps) => {
         aria-label="Mobile navigation"
       >
         <div className="mobile-drawer__section">
-          <a href="#top" onClick={handleNavLinkClick}>
-            Studio
-          </a>
-          <a href="#how-to-convert" onClick={handleNavLinkClick}>
-            How It Works
-          </a>
-          <a href="#formats" onClick={handleNavLinkClick}>
-            Supported Formats
-          </a>
-          <a href="#automation" onClick={handleNavLinkClick}>
-            CLI &amp; MCP Automation
-          </a>
-          <a href="#faq" onClick={handleNavLinkClick}>
-            FAQ
-          </a>
+          {STUDIO_NAV_SECTIONS.map((section) => (
+            <a
+              key={section.href}
+              href={section.href}
+              onClick={handleNavLinkClick}
+            >
+              {section.label}
+            </a>
+          ))}
         </div>
 
         <div className="mobile-drawer__divider" />
@@ -179,7 +173,7 @@ export const Header = ({ onHome, isRenderSuccess = false }: HeaderProps) => {
               handleNavLinkClick();
             }}
           >
-            <FaGithub /> GitHub Repository ↗
+            <FaGithub /> GitHub Repository
           </a>
           <a
             href={pkg.funding.url}
@@ -190,7 +184,7 @@ export const Header = ({ onHome, isRenderSuccess = false }: HeaderProps) => {
               handleNavLinkClick();
             }}
           >
-            <FaHeart className="icon-heart" /> Sponsor me on GitHub ↗
+            <FaHeart className="icon-heart" /> Sponsor me on GitHub
           </a>
           <a
             href={pkg.bugs.url}
@@ -201,7 +195,7 @@ export const Header = ({ onHome, isRenderSuccess = false }: HeaderProps) => {
               handleNavLinkClick();
             }}
           >
-            <FaBug /> Bug or Suggest Improvement ↗
+            <FaBug /> Bug or Suggest Improvement
           </a>
           <a
             href={ECOSYSTEM_LINKS.contributing}
@@ -209,7 +203,7 @@ export const Header = ({ onHome, isRenderSuccess = false }: HeaderProps) => {
             rel="noopener noreferrer"
             onClick={handleNavLinkClick}
           >
-            <FaCodeBranch /> Contributing Guide ↗
+            <FaCodeBranch /> Contributing Guide
           </a>
         </div>
       </nav>

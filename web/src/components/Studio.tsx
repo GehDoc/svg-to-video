@@ -34,6 +34,8 @@ import { MonitorPanel } from './MonitorPanel';
 import { SampleModal } from './SampleModal/SampleModal';
 import { SeoContent } from './SeoContent';
 import { SiteFooter } from './SiteFooter';
+import { BackToTopButton } from './BackToTopButton/BackToTopButton';
+import { BACK_TO_TOP_LABEL, STUDIO_SECTIONS } from '../utils/constants';
 import { ErrorView } from './ErrorView';
 import { trackEvent } from '../utils/analytics';
 import { trackFileLoad } from '../utils/tracking/fileTracking';
@@ -540,6 +542,12 @@ export const Studio = () => {
         <ErrorView message={uploadError} onClose={() => setUploadError(null)} />
       )}
       <SiteFooter />
+      <BackToTopButton
+        href={`#${STUDIO_SECTIONS.studio.id}`}
+        label={BACK_TO_TOP_LABEL}
+        revealWhen={{ elementId: STUDIO_SECTIONS.why.titleId }}
+        footerId="site-footer"
+      />
     </div>
   );
 };

@@ -12,6 +12,9 @@ export function useStickyHeader(options?: UseStickyHeaderOptions): {
 } {
   const [isStuck, setIsStuck] = useState(false);
   const [element, setElement] = useState<HTMLElement | null>(null);
+  const boundaryRef = options?.boundaryRef;
+  const offsetPx = options?.offsetPx;
+  const disabled = options?.disabled;
 
   const ref = useCallback((node: HTMLElement | null) => {
     setElement(node);
@@ -25,13 +28,13 @@ export function useStickyHeader(options?: UseStickyHeaderOptions): {
       (nextStuck) => {
         setIsStuck(nextStuck);
       },
-      options
+      { boundaryRef, offsetPx, disabled }
     );
 
     return () => {
       unregister();
     };
-  }, [element, options]);
+  }, [element, boundaryRef, offsetPx, disabled]);
 
   return { ref, isStuck };
 }

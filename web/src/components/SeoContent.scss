@@ -43,34 +43,17 @@
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  scroll-margin-top: calc(var(--header-height, 48px) + 8px);
 
   .block-header {
-    display: flex;
-    align-items: center;
+    @include sticky-fullbleed-bar(
+      var(--header-height, 48px),
+      12,
+      52px,
+      0.75rem
+    );
     gap: 0.75rem;
-    border-bottom: 1px solid var(--border);
-    min-height: 52px;
-    padding: 0.75rem max(1.5rem, calc(50vw - 540px + 1.5rem));
-    margin-left: calc(-50vw + 50%);
-    margin-right: calc(-50vw + 50%);
-    width: 100vw;
-    position: sticky;
-    top: var(--header-height, 48px);
-    z-index: 12;
-    background: var(--panel);
     border-radius: 0;
-    box-shadow: none;
-    box-sizing: border-box;
-    transition: box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-
-    &.is-stuck {
-      box-shadow: var(--sticky-shadow);
-    }
-
-    @media (max-width: $mobile-breakpoint) {
-      padding-left: 1rem;
-      padding-right: 1rem;
-    }
 
     .block-icon {
       color: var(--primary);
@@ -80,6 +63,7 @@
     h2,
     h3 {
       font-size: 1.35rem;
+      line-height: 1.25;
       font-weight: 700;
       color: var(--text-h);
       margin: 0;
@@ -140,92 +124,6 @@
   }
 }
 
-/* Format Comparison Table */
-.table-responsive {
-  width: 100%;
-  overflow-x: auto;
-  @include card-surface($padding: null);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
-}
-
-.format-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-  text-align: left;
-
-  th {
-    background: var(--panel);
-    color: var(--text-h);
-    font-weight: 700;
-    padding: 0.85rem 1rem;
-    border-bottom: 1px solid var(--border);
-    white-space: nowrap;
-  }
-
-  td {
-    padding: 0.85rem 1rem;
-    border-bottom: 1px solid var(--border);
-    color: var(--text);
-    vertical-align: top;
-    line-height: 1.45;
-
-    &:last-child {
-      color: var(--text-muted);
-    }
-  }
-
-  tr:last-child td {
-    border-bottom: none;
-  }
-
-  .format-badge {
-    font-weight: 700;
-    padding: 0.2rem 0.5rem;
-    border-radius: 4px;
-    font-size: 0.75rem;
-    display: inline-block;
-
-    &.format-mp4 {
-      background: var(--format-mp4-bg);
-      color: var(--format-mp4-text);
-    }
-    &.format-webm {
-      background: var(--format-webm-bg);
-      color: var(--format-webm-text);
-    }
-    &.format-webp {
-      background: var(--format-webp-bg);
-      color: var(--format-webp-text);
-    }
-    &.format-apng {
-      background: var(--format-apng-bg);
-      color: var(--format-apng-text);
-    }
-    &.format-gif {
-      background: var(--format-gif-bg);
-      color: var(--format-gif-text);
-    }
-    &.format-mkv {
-      background: var(--format-mkv-bg);
-      color: var(--format-mkv-text);
-    }
-    &.format-mov {
-      background: var(--format-mov-bg);
-      color: var(--format-mov-text);
-    }
-  }
-
-  .status-yes {
-    color: var(--success);
-    font-weight: 600;
-  }
-
-  .status-no {
-    color: var(--text-muted);
-  }
-}
-
 /* Developer Automation Sections */
 .automation-sections {
   display: flex;
@@ -239,31 +137,11 @@
   gap: 1rem;
 
   &__header {
-    display: flex;
-    align-items: center;
+    @include sticky-fullbleed-bar(
+      calc(var(--header-height, 48px) + var(--block-header-height, 52px)),
+      11
+    );
     gap: 0.5rem;
-    min-height: 44px;
-    padding: 0.5rem max(1.5rem, calc(50vw - 540px + 1.5rem));
-    margin-left: calc(-50vw + 50%);
-    margin-right: calc(-50vw + 50%);
-    width: 100vw;
-    box-sizing: border-box;
-    border-bottom: 1px solid var(--border);
-    position: sticky;
-    top: calc(var(--header-height, 48px) + 52px);
-    z-index: 11;
-    background: var(--panel);
-    box-shadow: none;
-    transition: box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-
-    &.is-stuck {
-      box-shadow: var(--sticky-shadow);
-    }
-
-    @media (max-width: $mobile-breakpoint) {
-      padding-left: 1rem;
-      padding-right: 1rem;
-    }
 
     .subblock-icon {
       color: var(--primary);
@@ -282,7 +160,8 @@
   .automation-description {
     color: var(--text-muted);
     font-size: 0.95rem;
-    line-height: 1.5;
+    line-height: 1.55;
+    max-width: 72ch;
 
     p {
       margin: 0;
@@ -297,7 +176,8 @@
     padding: 0.75rem 1rem;
     font-size: 0.85rem;
     color: var(--text-muted);
-    line-height: 1.45;
+    line-height: 1.5;
+    max-width: 72ch;
 
     p {
       margin: 0;
@@ -468,34 +348,15 @@
   gap: 1rem;
 
   .faq-category-title {
+    @include sticky-fullbleed-bar(
+      calc(var(--header-height, 48px) + var(--block-header-height, 52px)),
+      11
+    );
     font-size: 1.15rem;
     font-weight: 700;
     color: var(--text-h);
-    margin: 0;
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    padding: 0.5rem max(1.5rem, calc(50vw - 540px + 1.5rem));
-    margin-left: calc(-50vw + 50%);
-    margin-right: calc(-50vw + 50%);
-    width: 100vw;
-    box-sizing: border-box;
-    border-bottom: 1px solid var(--border);
-    position: sticky;
-    top: calc(var(--header-height, 48px) + 52px);
-    z-index: 11;
-    background: var(--panel);
-    box-shadow: none;
-    transition: box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-
-    &.is-stuck {
-      box-shadow: var(--sticky-shadow);
-    }
-
-    @media (max-width: $mobile-breakpoint) {
-      padding-left: 1rem;
-      padding-right: 1rem;
-    }
+    margin-top: 0;
+    margin-bottom: 0;
   }
 }
 
@@ -571,5 +432,58 @@
         $gap: 0.5rem
       );
     }
+  }
+}
+
+/* Format Comparison Table Cell Tokens */
+.format-table {
+  .format-table-details-col {
+    min-width: 200px;
+  }
+
+  .format-badge {
+    font-weight: 700;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    display: inline-block;
+
+    &.format-mp4 {
+      background: var(--format-mp4-bg);
+      color: var(--format-mp4-text);
+    }
+    &.format-webm {
+      background: var(--format-webm-bg);
+      color: var(--format-webm-text);
+    }
+    &.format-webp {
+      background: var(--format-webp-bg);
+      color: var(--format-webp-text);
+    }
+    &.format-apng {
+      background: var(--format-apng-bg);
+      color: var(--format-apng-text);
+    }
+    &.format-gif {
+      background: var(--format-gif-bg);
+      color: var(--format-gif-text);
+    }
+    &.format-mkv {
+      background: var(--format-mkv-bg);
+      color: var(--format-mkv-text);
+    }
+    &.format-mov {
+      background: var(--format-mov-bg);
+      color: var(--format-mov-text);
+    }
+  }
+
+  .status-yes {
+    color: var(--success);
+    font-weight: 600;
+  }
+
+  .status-no {
+    color: var(--text-muted);
   }
 }
