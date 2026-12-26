@@ -1,88 +1,135 @@
-# Spec: 324 - Harden SVG CLI Rendering CSP and Request Interception
+# Spec: 324 - Mutualize SVG/Lottie Security Core, Harden CLI SVG CSP, and Add Local Script Opt-In
 
 **GitHub Issue**: [Part of #324](https://github.com/GehDoc/svg-to-video/issues/324)
 **Status**: 🟠 Pending
 
 ## 🎯 Objective
 
-Inject a strict `<meta http-equiv="Content-Security-Policy">` (disabling script execution, external network/WebSocket connections, objects, frames, workers, and DNS prefetching) into `SvgCLIStrategy`, parse and sanitize untrusted SVGs in an inert detached document before mounting, and fix request interception registration ordering and navigation/resource-type checks so untrusted SVGs rendered by the CLI/MCP cannot execute JavaScript, navigate the page, or stall in infinite JS loops while preserving CSS/WAAPI and SMIL animation seeking.
+Mutualize SVG sandboxing (CSP construction, inert DOM parsing/sanitization, and SVG data-URI pattern) and shared Lottie runtime helpers into `shared/` so Web Studio and CLI/MCP share one thoroughly tested security core, harden `SvgCLIStrategy` with strict CSP and shared request/navigation interception, and expose an explicit opt-in script execution switch (`--allow-scripts` in CLI and `allowScripts` in local MCP only, strictly hidden and rejected in `MCP_HOSTED` mode).
 
 ## 🛠 Technical Strategy
 
-- **Core Technologies**: Puppeteer (`Page`, `setRequestInterception`, `setContent`, `evaluate`, `addStyleTag`), HTML5 Content Security Policy (`<meta http-equiv="Content-Security-Policy">`), Web Animations API / SVG SMIL (`seekAnimations` in `shared/animation-engine.ts`).
-- **Architecture**: CLI SVG Rendering Strategy (`src/inputs/SvgCLIStrategy.ts`), Node unit tests (`src/inputs/registry.test.ts`), CLI E2E integration tests (`tests/cli.spec.ts`), shared test fixtures (`tests/fixtures/`), Security documentation (`docs/SECURITY.md`).
-- **Key Dependencies**: Existing (`puppeteer`, `#shared/animation-engine.js`, `#shared/inputFormats/index.js`). No new dependencies.
+- **Core Technologies**: Shared TypeScript contracts (`shared/`), Puppeteer (`Page`, `setRequestInterception`, `setContent`, `evaluate`, `addStyleTag`), HTML5 Content Security Policy (`<meta http-equiv="Content-Security-Policy">`), Web Studio `SvgRenderer` (`blob:` sandboxed iframe), `lottie_light_canvas`, Web Animations API / SVG SMIL (`seekAnimations`).
+- **Architecture**:
+  - **Shared Security & Animation Helpers (`shared/`)**:
+    - `shared/svgSecurity.ts` (zero Node-only imports): `SAFE_SVG_DATA_URI_RE`, `buildSvgSandboxCsp(options)`, and self-contained `mountSanitizedSvg(container, svgContent, allowScripts)` (zero module-level imports/closures so it serializes cleanly via `.toString()` into both `SvgEngine`'s `buildScriptBundle` under `'use strict';` and Puppeteer's `page.evaluate(...)`).
+    - `shared/inputFormats/lottiePlayerUtils.ts` (using `.js` relative import specifiers and re-exported via `shared/inputFormats/index.ts`): `parseAndPrepareLottieAnimationData(source, options)`, `computeClampedLottieFrame(timeMs, frameRate, totalFrames)`, and `extractLottieRuntimeError(eventData)`.
+  - **CLI Request Interception & Rendering Strategies (`src/inputs/`)**:
+    - `src/inputs/requestInterception.ts`: `attachStrictPageRequestFilter(page, { allowSvgDataUri })` registering `page.on('request', ...)` before `setRequestInterception(true)` with `markShellLoaded()` post-load navigation abort (`request.isNavigationRequest?.()`) and `request.resourceType?.()` enforcement.
+    - `src/inputs/SvgCLIStrategy.ts` & `src/inputs/LottieCLIStrategy.ts`: both consume `attachStrictPageRequestFilter` and `buildSvgSandboxCsp` (`SvgCLIStrategy` also consumes `mountSanitizedSvg`, and `LottieCLIStrategy` consumes `lottiePlayerUtils` using a `WeakMap<Page, { fr: number; totalFrames: number }>` in Node for `computeClampedLottieFrame` and serialized `extractLottieRuntimeError` in `page.evaluate`).
+  - **CLI & MCP Script Opt-In (`src/index.ts`, `src/utils/validateOptions.ts`, `src/inputs/types.ts`, `src/mcp.ts`)**:
+    - `--allow-scripts` CLI flag (default `false`) and local-only `allowScripts` boolean MCP tool parameter (default `false`), propagating `MCP_HOSTED: 'true'` to spawned CLI subprocesses whenever `isHosted` is active (via env or `--hosted`).
+  - **Web Studio Reuse (`web/src/components/SvgRenderer/*`, `web/src/components/LottieRenderer/LottieEngine.ts`, `web/src/inputs/LottieSamplePreview.tsx`)**:
+    - `SvgEngine.ts` + `renderer.html` (`RENDERER_CSP_PLACEHOLDER`) + `renderer.ts` consume `buildSvgSandboxCsp({ scriptNonce: nonce, allowBlobImages: true })` and `mountSanitizedSvg(svgContainer, svgContent, false)` (passed without default parameters in `getRendererScript` to match `buildScriptInvocation` arity checks), upgrading Web Studio's `SvgRenderer` from direct `svgContainer.innerHTML` to inert detached parsing/sanitization without touching `SvgEngine`'s "Bake & Clean" pipeline.
+    - `LottieEngine.ts` (calling `parseAndPrepareLottieAnimationData` synchronously before `enqueueOp(...)`) and `LottieSamplePreview.tsx` consume `parseAndPrepareLottieAnimationData`, `computeClampedLottieFrame`, and `extractLottieRuntimeError`.
+- **Key Dependencies**: Existing (`puppeteer`, `lottie-web/build/player/lottie_light_canvas`, `#shared/*` / `@shared/*`). No new dependencies.
 - **Scope Boundary (PR 1 of 3 for #324)**:
   - **In Scope**:
-    - `SvgCLIStrategy.setupPage()` CSP HTML5 host shell (`script-src 'none'`, `connect-src 'none'`, `object-src 'none'`, `frame-src 'none'`, `child-src 'none'`, `worker-src 'none'`, `media-src 'none'`, `manifest-src 'none'`, `img-src data:`, `font-src data:`, `style-src 'unsafe-inline'`, `base-uri 'none'`, `form-action 'none'`), `<meta http-equiv="x-dns-prefetch-control" content="off" />`, and `<meta name="referrer" content="no-referrer" />`.
-    - Registering `page.on('request', ...)` **before** `await page.setRequestInterception(true)` (matching `LottieCLIStrategy.ts`), latching `initialShellLoaded` after `setContent`, aborting any post-load `isNavigationRequest()` (including `about:blank`), and enforcing `request.resourceType()` matching on allowed `data:` URIs.
-    - Parsing `source.data` in an inert detached HTML document (`document.implementation.createHTMLDocument('')`), locating and sanitizing the root `<svg>` element **before** mounting only that `<svg>` node via `document.body.replaceChildren(document.importNode(svgEl, true))`, applying `addStyleTag` (`body > svg, :root > svg`) and `transparent`/`bgColor` styling, and then running a final settle pass (style flush, `document.fonts?.ready`, `<img>` / `<image>` decode/load settle, and `requestAnimationFrame` with fallback timer).
-    - Unit tests (`src/inputs/registry.test.ts`) and CLI integration tests (`tests/cli.spec.ts` + new infinite-JS-loop / meta-refresh / DOCTYPE fixtures in `tests/fixtures/`).
-    - `docs/SECURITY.md` update documenting `SvgCLIStrategy`'s strict CSP, inert DOM mounting, navigation latching, and script/network isolation boundaries.
+    - `shared/svgSecurity.ts` + `shared/svgSecurity.test.ts`
+    - `shared/inputFormats/lottiePlayerUtils.ts` + `shared/inputFormats/lottiePlayerUtils.test.ts` + `shared/inputFormats/index.ts` re-exports
+    - `src/inputs/requestInterception.ts` + `src/inputs/SvgCLIStrategy.ts` + `src/inputs/LottieCLIStrategy.ts` + `src/inputs/types.ts` + `src/inputs/registry.test.ts`
+    - `src/index.ts`, `src/utils/validateOptions.ts`, `src/mcp.ts` (`--allow-scripts` CLI flag, local-only `allowScripts` MCP schema/handler with `isHosted` rejection, and `MCP_HOSTED` propagation when `--hosted` is active)
+    - `web/src/components/SvgRenderer/renderer.html`, `SvgEngine.ts`, `renderer.ts`, `SvgEngine.test.ts`
+    - `web/src/components/LottieRenderer/LottieEngine.ts`, `web/src/inputs/LottieSamplePreview.tsx`
+    - Fixtures in `tests/fixtures/`, E2E tests in `tests/cli.spec.ts` and `tests/mcp.spec.ts`, and docs updates in `docs/CLI.md`, `docs/MCP.md`, and `docs/SECURITY.md`.
   - **Out of Scope (Deferred to PR 2 & PR 3 of #324)**:
-    - PR 2: Gating `--no-sandbox` in `launchBrowser()` (`src/index.ts`), MCP minimal env allowlist (`src/mcp.ts`), Puppeteer operation/frame timeouts, `handleSignal` bounded `browser.close()` + `SIGKILL` fallback, and MCP process-group (`detached` + `-pid`) teardown (which also bounds non-JS CPU/GPU rendering DoS such as heavy filter chains).
+    - PR 2: Gating `--no-sandbox` in `launchBrowser()` (`src/index.ts`), MCP minimal env allowlist (`src/mcp.ts`), Puppeteer operation/frame timeouts, `handleSignal` bounded `browser.close()` + `SIGKILL` fallback, and MCP process-group (`detached` + `-pid`) teardown (which also bounds CPU/GPU rendering DoS and infinite JS loops when `--allow-scripts` is explicitly enabled locally).
     - PR 3: Hosted MCP concurrency limit/semaphore (`MCP_MAX_CONCURRENCY`) in `src/mcp.ts` and `src/utils/mcpConfig.ts`.
     - Do **not** use `Closes #324` or `Fixes #324` on PR 1.
 - **State Architecture & Source of Truth**:
-  - `SvgCLIStrategy` remains stateless across calls; CSP policy (`SVG_CLI_CSP`) and dangerous tag/attribute allow/deny lists are defined as module-level immutable constants in `src/inputs/SvgCLIStrategy.ts`, and `initialShellLoaded` is scoped strictly to each `setupPage()` invocation.
+  - `buildSvgSandboxCsp` (`shared/svgSecurity.ts`) is the single source of truth for sandboxed CSP directives across both Web Studio `SvgRenderer` and CLI `SvgCLIStrategy` / `LottieCLIStrategy`.
+  - `mountSanitizedSvg` (`shared/svgSecurity.ts`) is the single source of truth for inert detached SVG DOM parsing and sanitization across Web Studio `SvgRenderer` (`allowScripts = false`) and CLI `SvgCLIStrategy` (`allowScripts = Boolean(options.allowScripts)`).
+  - `parseAndPrepareLottieAnimationData` (`shared/inputFormats/lottiePlayerUtils.ts`) always returns a fresh unshared object (never returning `unpackDotLottie(...).parsed` directly, since `lottie-web` mutates `animationData` in place) and includes `w` and `h` for `LottieSamplePreview.tsx`.
+  - `CLISetupOptions.allowScripts` defaults to `false`; `allowScripts` is omitted from `MCP_HOSTED` tool schemas and rejected at runtime in `src/mcp.ts`, `src/index.ts`, `validateOptions`, and `SvgCLIStrategy.ts` if `MCP_HOSTED` is active.
 - **UI, Interaction & Motion Budget**:
-  - Not applicable — CLI rendering strategy only; no Web Studio UI components or CSS files are modified.
+  - Not applicable — no Web Studio UI layout, controls, or CSS styles are added or modified.
 - **Security & Trust Boundaries**:
-  - **Untrusted SVG Isolation in Headless Chromium (`src/inputs/SvgCLIStrategy.ts`)**:
-    1. **Handler-Before-Interception Ordering, Navigation Latch & `resourceType()` Pinning**: Attach `page.on('request', ...)` before `await page.setRequestInterception(true)` and before `await page.setContent(...)`. During initial shell load (`!initialShellLoaded`), allow `about:blank` (`document` resource type or unset in unit mocks). Once `setContent` completes (`initialShellLoaded = true`), abort **all** subsequent `isNavigationRequest()` requests (including `about:blank`, defeating `<meta http-equiv="refresh">` or script-free navigation). For non-navigation subresources, allow only `SAFE_RASTER_DATA_URI_RE` and `SAFE_SVG_DATA_URI_RE` when `resourceType` is `'image'` (or undefined in unit mocks), and `SAFE_FONT_DATA_URI_RE` when `resourceType` is `'font'` (or undefined in unit mocks); abort all other URLs (`http:`, `https:`, `file:`, `ws:`, `wss:`, `blob:`, `ftp:`, etc.) with `'blockedbyclient'`.
-    2. **Strict CSP Host Document**: `page.setContent()` loads a minimal HTML5 shell whose `<head>` sets `<meta http-equiv="Content-Security-Policy" content="...">` with `default-src 'none'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; media-src 'none'; manifest-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none';`, `<meta http-equiv="x-dns-prefetch-control" content="off" />`, and `<meta name="referrer" content="no-referrer" />` **before** any untrusted SVG markup is parsed. Because `script-src 'none'` disables JS execution completely in the page, untrusted SVGs cannot invoke `RTCPeerConnection` (WebRTC), `WebSocket` (`ws://`/`wss://`), or infinite JS loops (`while(true){}`), while `x-dns-prefetch-control: off` + `<link>` stripping prevent DNS prefetching.
-    3. **Inert Detached Parsing & Defense-in-Depth Sanitization**: Never interpolate `source.data` into the `setContent` HTML template or assign `document.body.innerHTML` directly on the live document. Instead, pass `source.data` as an argument to `page.evaluate(...)`, parse it inside an inert detached HTML document (`document.implementation.createHTMLDocument('')`), locate the `<svg>` root (`inertDoc.body.querySelector('svg')`), remove `<script>`, `<link>`, `<meta>`, `<base>`, `<iframe>`, `<frame>`, `<frameset>`, `<object>`, `<embed>`, `<portal>`, inline `on*` attributes (including HTML and SMIL `onbegin`/`onend`/`onrepeat`), and dangerous URI schemes (`javascript:`, `vbscript:`, `data:text/html`) on `href`, `xlink:href`, `src`, `action`, and `formaction` attributes (preserving `#fragment` and `data:image/` references), and then mount **only** the sanitized `<svg>` node via `document.body.replaceChildren(document.importNode(svgEl, true))`. This prevents `<meta http-equiv="refresh">` scheduling, eliminates HTML5 `<!DOCTYPE svg [ ... ]>` `]>` text-node leaks, and guarantees `body > svg` is the sole child even when an SVG omits `xmlns`.
-    4. **Post-Styling Resource Settle & CDP Seeking Compatibility**: Apply `page.addStyleTag(...)` (`html, body` and `body > svg, :root > svg`) and `transparent`/`bgColor` styles first, then run a final `page.evaluate(async () => ...)` settle pass (layout flush via `getBoundingClientRect()`, `await document.fonts?.ready`, `<img>` / `<image>` decode/load settle, and a `requestAnimationFrame` + short fallback timer). Because `script-src 'none'` governs page-origin scripts rather than CDP `Runtime.callFunctionOn`, `page.evaluate(seekAnimations, timeMs)` continues to scrub WAAPI (`document.getAnimations()`) and SVG SMIL (`svg.pauseAnimations()` / `svg.setCurrentTime()`) deterministically.
+  - **Shared CSP Builder (`shared/svgSecurity.ts`)**:
+    - Throws explicitly if `options?.allowScripts && options?.scriptNonce !== undefined` (prevents mixing relaxed script mode with a nonce CSP).
+    - When `options?.scriptNonce !== undefined`, strictly validates `scriptNonce` against `/^[a-z0-9]+$/i` (rejecting empty strings and malformed nonces to prevent CSP injection).
+    - Emits `default-src 'none'`, `style-src 'unsafe-inline'`, `img-src ${allowBlobImages ? 'blob: data:' : 'data:'}`, `font-src data:`, `connect-src 'none'`, `object-src 'none'`, `frame-src 'none'`, `child-src 'none'`, `worker-src 'none'`, `media-src 'none'`, `manifest-src 'none'`, `base-uri 'none'`, `form-action 'none'`, and `script-src`:
+      - `'nonce-<nonce>'` when `scriptNonce` is set (Web Studio `SvgRenderer`)
+      - `'unsafe-inline'` when `allowScripts: true` (local CLI/MCP opt-in or `LottieCLIStrategy`'s local `addScriptTag` loader)
+      - `'none'` by default (`SvgCLIStrategy` with `allowScripts: false`).
+  - **Shared Inert SVG Sanitizer & Mounter (`mountSanitizedSvg(container, svgContent, allowScripts)` in `shared/svgSecurity.ts`)**:
+    - Fully self-contained (declares all tag lists, attribute sets, URI regexes, and helpers inside the function body so `.toString()` serialization under `'use strict';` never fails with `ReferenceError`).
+    - Parses `svgContent` inside `document.implementation.createHTMLDocument('')` and locates `inertDoc.body.querySelector('svg')`. If no `<svg>` element exists, clears `container.replaceChildren()` and returns `false` (preserving `SvgEngine.test.ts` non-SVG `LOAD_SOURCE` -> `CAPTURE` error flow while `SvgCLIStrategy` checks `if (!mounted)` and throws `'Rendered SVG document does not contain a root <svg> element.'`).
+    - Always strips `<link>`, `<meta>`, `<base>`, `<iframe>`, `<frame>`, `<frameset>`, `<object>`, `<embed>`, `<portal>` (defeating `<meta http-equiv="refresh">` navigation attacks).
+    - Iterates attributes via a snapshot (`Array.from(el.attributes)`) and removes via `el.removeAttributeNode(attr)`. Checks both `attr.name.toLowerCase()` and `attr.localName.toLowerCase()` (catching HTML5 `xlink:href` where `localName === 'href'`) against URI attributes (`href`, `src`, `action`, `formaction`, `poster`, `data`), removing values whose control/whitespace-stripped (`[\u0000-\u0020]+`) form matches `^(?:javascript:|vbscript:|data:(?:text\/html|application\/xhtml\+xml|text\/javascript|application\/javascript|application\/ecmascript))` (preserving `#fragment` and `data:image/` references).
+    - Inspects SMIL `<set>`, `<animate>`, and `<animateColor>` elements: when `!allowScripts`, strips any targeting `attributeName` matching `/^on/i`; regardless of `allowScripts`, when `attributeName` (stripping any `xlink:` prefix) is a URI attribute, checks `to`, `from`, `by`, and `;`-split `values` against the dangerous URI regex and strips the SMIL element if matched.
+    - When `allowScripts === false`, strips all `<script>` elements and all `on*` attributes (`/^on/i` on both `name` and `localName`).
+    - When `allowScripts === true` (opt-in local CLI/MCP only), preserves inline `<script>` and `on*` handlers; after `document.importNode(svgEl, true)`, strips external script attributes (`src`, `href`, `xlink:href`) and `defer`/`async`, and re-creates each `<script>` via `document.createElementNS(scriptEl.namespaceURI || 'http://www.w3.org/2000/svg', 'script')` (copying safe attributes and `textContent`) so inline opt-in scripts execute cleanly upon mount (`container.replaceChildren(importedSvg)`), returning `true`. (Document in `docs/CLI.md` / `docs/SECURITY.md` that inline `<script>` blocks execute upon DOM mount whereas `DOMContentLoaded` / `window.onload` / `<svg onload>` lifecycle hooks do not fire after initial `setContent`.)
+  - **Shared CLI Request Filter (`src/inputs/requestInterception.ts`)**:
+    - Registers `page.on('request', ...)` **before** `await page.setRequestInterception(true)` and `await page.setContent(...)`, using `request.isNavigationRequest?.()` and `request.resourceType?.()` defensively.
+    - Before `markShellLoaded()` is called: allows `about:blank` when `resourceType` is `'document'` (or undefined in unit mocks).
+    - After `markShellLoaded()` is called: aborts **all** `request.isNavigationRequest?.()` requests (including `about:blank`).
+    - For subresources: allows `SAFE_RASTER_DATA_URI_RE` (and `SAFE_SVG_DATA_URI_RE` when `allowSvgDataUri: true`) only for `resourceType === 'image'` (or undefined in mocks), and `SAFE_FONT_DATA_URI_RE` only for `resourceType === 'font'` (or undefined in mocks). Aborts all other URLs (`http:`, `https:`, `file:`, `ws:`, `wss:`, `blob:`, `ftp:`, etc.) with `'blockedbyclient'`.
+  - **Local-Only `allowScripts` Boundary (`src/index.ts`, `src/mcp.ts`, `SvgCLIStrategy.ts`)**:
+    - In `MCP_HOSTED` (`MCP_HOSTED=true` / `1` or `--hosted`), `allowScripts` is omitted from `ListToolsRequestSchema`, rejected with `trackSecurityRejection()` if provided (`params.allowScripts !== undefined`, including `false` or non-booleans) in `CallToolRequestSchema`, `src/mcp.ts` propagates `MCP_HOSTED: 'true'` into the spawned CLI subprocess environment whenever `isHosted` is active, and `src/index.ts` / `validateOptions` / `SvgCLIStrategy.setupPage()` reject `allowScripts` defensively if `MCP_HOSTED` is active.
+    - Even when `allowScripts: true` locally, `connect-src 'none'`, `object-src 'none'`, `frame-src 'none'`, `worker-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `x-dns-prefetch-control: off`, and `attachStrictPageRequestFilter` remain enforced.
+  - **Post-Styling Settle & CDP Seeking (`SvgCLIStrategy.ts`)**:
+    - Applies `page.addStyleTag(...)` (`html, body` and `body > svg, :root > svg`) and `transparent`/`bgColor` styles before running a final `page.evaluate(async () => ...)` settle pass (`getBoundingClientRect()` layout flush, bounded `Promise.race` around `document.fonts?.ready`, bounded `decode()`/`load` settle for `<img>` and `<image>`, and a `requestAnimationFrame` + fallback timer). `page.evaluate(seekAnimations, timeMs)` runs via CDP `Runtime.callFunctionOn` and remains unaffected by `script-src 'none'`.
 
 ## 🕵️ Subagent Spec Review
 
-_Reviewed by: Senior Node.js & Security Reviewer (`3a6ea0ac-8105-4013-8e97-099460ab69b6`)_
+_Reviewed by: Staff Full-Stack & Security Architect (`490b03c1-8150-4fdf-b368-0ffaac937ed4`)_
 
 ### 🎯 Architecture & Strategy Assessment
 
-- **CDP `seekAnimations` compatibility under `script-src 'none'`**: Verified against `shared/animation-engine.ts` (`document.getAnimations()`, `svg.pauseAnimations()`, `svg.setCurrentTime()`). CDP `Runtime.callFunctionOn` bypasses page-level `script-src 'none'`.
-- **Handler registration order & HTML5 SVG compatibility**: Attaching `page.on('request', ...)` before `setRequestInterception(true)` and `setContent()` matches `LottieCLIStrategy.ts`, and HTML5 foreign-content parsing preserves compatibility with SVGs omitting `xmlns="http://www.w3.org/2000/svg"`.
-- **Phased #324 boundary & fixture compliance**: Cleanly isolated from PR 2 (`--no-sandbox`, timeouts, process-group teardown) and PR 3 (`MCP_MAX_CONCURRENCY`), using `tests/fixtures/` per `CONTRIBUTING.md`.
+- **DRY & Full-Stack Symmetry**: Extracting `SAFE_SVG_DATA_URI_RE`, `buildSvgSandboxCsp`, and `mountSanitizedSvg` into `shared/svgSecurity.ts` aligns Web Studio's `blob:` sandboxed iframe with CLI `SvgCLIStrategy` and `LottieCLIStrategy` without altering `SvgEngine`'s "Bake & Clean" capture pipeline or `tsconfig.json` / `web/tsconfig.json` alias resolution. Extracting `parseAndPrepareLottieAnimationData`, `computeClampedLottieFrame`, and `extractLottieRuntimeError` into `shared/inputFormats/lottiePlayerUtils.ts` cleanly unifies `LottieEngine`, `LottieSamplePreview`, and `LottieCLIStrategy`.
+- **Security & Trust Boundaries**: `buildSvgSandboxCsp` eliminates `'unsafe-inline'` scripts in Web Studio (`'nonce-<nonce>'`), defaults CLI `SvgCLIStrategy` to `script-src 'none'`, tightens `frame-src`/`child-src`/`worker-src`/`media-src`/`manifest-src` to `'none'`, and works cleanly with `LottieCLIStrategy`'s `addScriptTag` loader under `{ allowScripts: true, allowBlobImages: false }`. `attachStrictPageRequestFilter` + `markShellLoaded()` closes post-load navigation (`about:blank`) and binds `data:` URIs to `resourceType()`.
 
 ### 🔍 Identified Blindspots & Recommendations
 
-- `🔴 Blocker` (Resolved in Spec): Initial draft assigned `document.body.innerHTML = svgContent` directly on the live document and only stripped `<script>`, `<link>`, and `on*`. This left `<meta http-equiv="refresh" content="0;url=about:blank">` (unblocked by CSP) and HTML5 `<!DOCTYPE svg [ ... ]>` `]>` text-node leaks exposed. **Resolution**: Switched to inert `document.implementation.createHTMLDocument('')` parsing + importing only the sanitized `<svg>` node via `document.body.replaceChildren(document.importNode(svgEl, true))`, expanded stripping to `<meta>`, `<base>`, `<iframe>`, `<frame>`, `<frameset>`, `<object>`, `<embed>`, `<portal>`, and dangerous `href`/`xlink:href`/`src`/`action`/`formaction` URIs, and added an `initialShellLoaded` latch in `page.on('request', ...)` to abort all post-load `isNavigationRequest()` calls (including `about:blank`).
-- `🟡 Recommendation` (Incorporated): Moved `document.fonts?.ready`, `<img>` / `<image>` decode/load settle, and `requestAnimationFrame` yield to run _after_ `page.addStyleTag(...)` and `bgColor`/`transparent` styling so CDP-intercepted `data:` font/image loads and layout settle before frame 1.
-- `🟡 Recommendation` (Incorporated): Tightened `page.on('request', ...)` to check `request.resourceType()` (`image` for raster/SVG data URIs, `font` for font data URIs, `document` only during initial shell load) and clarified in `docs/SECURITY.md` that `script-src 'none'` is what prevents `RTCPeerConnection` (WebRTC) and `WebSocket` creation while `x-dns-prefetch-control: off` + `<link>` stripping address DNS prefetching.
-- `🟡 Recommendation` (Incorporated): Aligned new `tests/cli.spec.ts` cases with the fast-format budget (`-d 0.2`, `--format mp4` or `--format apng`, minimal frames, `runCli()`, `getIsolatedPaths()`) and preserved `page.addStyleTag(...)` sizing behavior.
-- `💡 Suggestion` (Incorporated): Added coverage for `<?xml ...?><!DOCTYPE svg [ ... ]>`, `<foreignObject><meta http-equiv="refresh" ...>`, and noted non-JS rendering DoS coverage by PR 2 in `docs/SECURITY.md`.
+- `🔴 Blockers`: None.
+- `🟡 Recommendations` (all incorporated into the spec above):
+  1. `mountSanitizedSvg` clears `container.replaceChildren()` and returns `boolean` (`false` when `<svg>` is absent) instead of throwing, preserving `SvgEngine.test.ts` non-SVG `LOAD_SOURCE` -> `CAPTURE` behavior while `SvgCLIStrategy` throws on `!mounted`.
+  2. Keep `mountSanitizedSvg` strictly self-contained for `.toString()` serialization under `'use strict';`, declare `mountSanitizedSvg` without default parameters in `getRendererScript` to match `buildScriptInvocation` arity, update `invokeRendererScript` + `isolateFn(mountSanitizedSvg)` in `SvgEngine.test.ts`, and replace `renderer.html`'s CSP with `RENDERER_CSP_PLACEHOLDER` populated by `buildSvgSandboxCsp`.
+  3. Strip SMIL `<set>`/`<animate>`/`<animateColor>` targeting `on*` (when `!allowScripts`) or dangerous URI values (`to`/`from`/`by`/`values`), check both `attr.name` and `attr.localName` (`xlink:href`) with C0/whitespace normalization over `Array.from(el.attributes)`, strip `src`/`href`/`xlink:href`/`defer`/`async` on re-created `<script>` tags when `allowScripts === true`, and document `DOMContentLoaded`/`onload` behavior.
+  4. Throw in `buildSvgSandboxCsp` if both `allowScripts: true` and `scriptNonce !== undefined`, and validate `scriptNonce !== undefined` against `/^[a-z0-9]+$/i`.
+  5. Propagate `MCP_HOSTED: 'true'` from `src/mcp.ts` to the spawned CLI subprocess whenever `isHosted` is active (including via `--hosted`), and reject `params.allowScripts !== undefined` with `trackSecurityRejection()` in hosted mode.
+  6. Ensure `parseAndPrepareLottieAnimationData` always returns a fresh unshared object (called synchronously before `enqueueOp` in `LottieEngine.loadSource`), and use a `WeakMap<Page, ...>` + `computeClampedLottieFrame` in Node + serialized `extractLottieRuntimeError` in `LottieCLIStrategy`.
+  7. Bound `SVGImageElement.decode()` and `document.fonts?.ready` with `Promise.race` timeouts in `SvgCLIStrategy`'s post-styling settle pass, guard `request.resourceType?.()` / `request.isNavigationRequest?.()` defensively, and test explicit `resourceType`/`isNavigationRequest` cases in `src/inputs/registry.test.ts`.
+- `💡 Suggestions` (incorporated): Also block `data:text/javascript`, `data:application/javascript`, and `data:application/ecmascript` in `mountSanitizedSvg`, keep zero Node-only imports in `shared/svgSecurity.ts`, and use `.js` relative import specifiers in `shared/inputFormats/lottiePlayerUtils.ts`.
 
 ### 🚦 Verdict
 
-- **🟢 Approved** (re-confirmed by `3a6ea0ac-8105-4013-8e97-099460ab69b6` after Blocker resolution). Minor implementation reminder: guard `request.isNavigationRequest?.()` and `request.resourceType?.()` defensively, and validate `document.body.querySelector('svg')` before `addStyleTag`.
+- **🟡 Approved with Recommendations** (all 7 recommendations and suggestions incorporated into the spec above; awaiting human developer kickoff approval to transition `🟠 Pending` ➔ `🔵 In Progress`).
 
 ## ✅ Task List
 
 - [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
   - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Core Hardening (`src/inputs/SvgCLIStrategy.ts`)**
-  - [ ] Define `SVG_CLI_CSP`, dangerous element/attribute constants, and minimal CSP-protected HTML5 shell (`setContent` before SVG insertion)
-  - [ ] Register `page.on('request', ...)` before `await page.setRequestInterception(true)` with `initialShellLoaded` navigation latch and `resourceType()` enforcement
-  - [ ] Parse `source.data` in an inert `createHTMLDocument('')`, sanitize `<svg>` (`<script>`, `<link>`, `<meta>`, `<base>`, `<iframe>`, `<frame>`, `<frameset>`, `<object>`, `<embed>`, `<portal>`, `on*`, dangerous URI schemes), and mount solely the `<svg>` element via `replaceChildren(importNode(...))`
-  - [ ] Preserve `addStyleTag` viewport/root-SVG sizing and `transparent` / `bgColor` styling, followed by post-styling `document.fonts?.ready`, `<img>`/`<image>` settle, and `requestAnimationFrame` yield
-- [ ] **Tests & Fixtures**
-  - [ ] Update and expand `src/inputs/registry.test.ts` to verify interception ordering, `initialShellLoaded` navigation abort, `resourceType()` checks, CSP `<meta>` directives, inert SVG sanitization/mounting, and `addStyleTag` invariants
-  - [ ] Add an infinite-JS-loop / meta-refresh / DOCTYPE SVG test fixture(s) in `tests/fixtures/` (per Test Fixtures & Inline Payload Standard)
-  - [ ] Add CLI E2E tests in `tests/cli.spec.ts` (using `-d 0.2`, fast format, minimal frames, `runCli()`, `getIsolatedPaths()`) verifying: (a) infinite-JS-loop, meta-refresh, DOCTYPE DTD, and `story-malicious-xss.svg` SVGs render cleanly without script execution, navigation, or hanging, and (b) CSS/SMIL animations (`smil-css-resilience.svg`) and `data:` `@font-face` (`font-face-preserve.svg`) continue rendering accurately under strict CSP
-- [ ] **Documentation, Security & Pre-Flight**
-  - [ ] Update `docs/SECURITY.md` with `SvgCLIStrategy` CSP, inert DOM mounting, navigation latch, `resourceType()` interception, and accurate WebRTC/WS/DNS-prefetch/non-JS-DoS boundaries
-  - [ ] Verify `npm run check:fast`, `npm run test:unit`, and `npm run test:cli` pass cleanly
+- [ ] **Shared Security & Lottie Core (`shared/`)**
+  - [ ] Create `shared/svgSecurity.ts` (`SAFE_SVG_DATA_URI_RE`, `buildSvgSandboxCsp`, self-contained `mountSanitizedSvg` returning `boolean`)
+  - [ ] Create `shared/svgSecurity.test.ts` covering CSP directives, nonce/allowScripts conflict & validation, inert sanitization (`allowScripts: false` vs `true`), DOCTYPE/meta-refresh/SMIL/URI stripping, and `false` return on missing `<svg>`
+  - [ ] Create `shared/inputFormats/lottiePlayerUtils.ts` (`parseAndPrepareLottieAnimationData` returning fresh unshared object, `computeClampedLottieFrame`, `extractLottieRuntimeError`), re-export from `shared/inputFormats/index.ts`, and test in `shared/inputFormats/lottiePlayerUtils.test.ts`
+- [ ] **Web Studio Reuse (`web/src/`)**
+  - [ ] Update `web/src/components/SvgRenderer/renderer.html` (`RENDERER_CSP_PLACEHOLDER`), `SvgEngine.ts`, `renderer.ts`, and `SvgEngine.test.ts` (`invokeRendererScript` + `isolateFn(mountSanitizedSvg)` + CSP assertions)
+  - [ ] Update `web/src/components/LottieRenderer/LottieEngine.ts` (sync parse before `enqueueOp`) and `web/src/inputs/LottieSamplePreview.tsx` to use `lottiePlayerUtils`
+- [ ] **CLI Strategies, Request Filter & `--allow-scripts` (`src/`)**
+  - [ ] Create `src/inputs/requestInterception.ts` (`attachStrictPageRequestFilter` with `markShellLoaded()` latch, `isNavigationRequest?.()`, and `resourceType?.()` checks)
+  - [ ] Update `src/inputs/types.ts`, `src/inputs/SvgCLIStrategy.ts`, and `src/inputs/LottieCLIStrategy.ts` to use the shared filter, `buildSvgSandboxCsp`, `mountSanitizedSvg`, and `lottiePlayerUtils` (`WeakMap<Page, ...>`)
+  - [ ] Add `--allow-scripts` option in `src/index.ts` & `src/utils/validateOptions.ts` (blocking if `MCP_HOSTED=true`/`1`)
+  - [ ] Add local-only `allowScripts` schema & handler in `src/mcp.ts` (hidden & rejected when `isHosted`, propagating `MCP_HOSTED: 'true'` when `--hosted` is active)
+- [ ] **Tests, Fixtures & Documentation**
+  - [ ] Update `src/inputs/registry.test.ts` (shared request filter with explicit `resourceType`/`isNavigationRequest` mocks, `SvgCLIStrategy` CSP + `allowScripts` false/true + `MCP_HOSTED` rejection, `LottieCLIStrategy` parity)
+  - [ ] Add SVG test fixtures in `tests/fixtures/` (infinite-JS-loop + meta-refresh + DOCTYPE, and a deterministic script-animated SVG for `--allow-scripts` opt-in verification)
+  - [ ] Add CLI E2E tests in `tests/cli.spec.ts` (default strict blocking vs `--allow-scripts` opt-in, CSS/SMIL & `data:` `@font-face` preservation) and MCP integration tests in `tests/mcp.spec.ts` (hosted schema omission & rejection vs local `allowScripts: true`)
+  - [ ] Update `docs/CLI.md`, `docs/MCP.md`, and `docs/SECURITY.md`
+  - [ ] Verify `npm run check:fast`, `npm run test:unit`, `npm run test:cli`, `npm run test:mcp`, `npm run test:web -w web`, `npm run build`, and `npm run build -w web`
 - [ ] **Subagent PR & Security Reviews and Review Handover**
   - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Complete independent adversarial security review (CLI/Core) below and resolve any `🔴`/`🟠` findings
+  - [ ] Complete independent adversarial security reviews below (split **CLI/Core** and **Web Studio** auditors since both surfaces change) and resolve all `🔴`/`🟠` findings
   - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Unit tests: `npm run test:unit` (covers `src/inputs/registry.test.ts` assertions on `SvgCLIStrategy`)
-- [ ] CLI E2E integration tests: `npm run test:cli` (real headless Chromium verification that `script-src 'none'` blocks `<script>while(true){}</script>`, `story-malicious-xss.svg`, `<meta http-equiv="refresh">`, and `<!DOCTYPE svg [...]>` quirks while `seekAnimations` CSS/SMIL seeking and `data:` `@font-face` continue working)
-- [ ] Fast checks & build: `npm run check:fast` and `npm run build`
+- [ ] Unit tests: `npm run test:unit` (`shared/svgSecurity.test.ts`, `shared/inputFormats/lottiePlayerUtils.test.ts`, `src/inputs/registry.test.ts`, `web/src/components/SvgRenderer/SvgEngine.test.ts`, `LottieRenderer.test.tsx`)
+- [ ] CLI & MCP integration tests: `npm run test:cli` and `npm run test:mcp`
+- [ ] Web Studio verification: `npm run test:web -w web`
+- [ ] Fast checks & builds: `npm run check:fast`, `npm run build`, and `npm run build -w web`
 
 ## 🕵️ Subagent PR Review
 
@@ -96,3 +143,4 @@ _Pending implementation._
 
 - _2026-12-26: Initial spec created for PR 1 of #324 (`Part of #324`)._
 - _2026-12-26: Revised spec to address Subagent Spec Review blocker & recommendations (inert `createHTMLDocument` parsing/sanitization, `<meta>`/`<base>`/frame stripping, post-load navigation latch, `resourceType()` checks, and post-styling font/image settle)._
+- _2026-12-26: Expanded spec to mutualize SVG security (`shared/svgSecurity.ts`) and Lottie helpers (`shared/inputFormats/lottiePlayerUtils.ts`) across Web Studio and CLI/MCP, add shared CLI request interception (`src/inputs/requestInterception.ts`), and add opt-in `--allow-scripts` (CLI) / local-only `allowScripts` (MCP). Incorporated full-stack review recommendations (`490b03c1-8150-4fdf-b368-0ffaac937ed4`)._
