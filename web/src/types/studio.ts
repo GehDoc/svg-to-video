@@ -1,6 +1,10 @@
 import type { ResolutionPreset } from '../hooks/useRenderer';
 import type { VideoMetadata } from '../../../shared/metadata';
 import type { InputSource } from '@shared/inputFormats';
+import {
+  DEFAULT_VIDEO_QUALITY_PRESET,
+  type VideoQualityPreset,
+} from '../utils/encoders/types';
 
 export interface StudioConfig {
   duration: number;
@@ -10,6 +14,7 @@ export interface StudioConfig {
   scale: number;
   backgroundColor: string;
   format: string;
+  quality: VideoQualityPreset;
   isTransparent: boolean;
   captureMethod: 'optimal' | 'high-fidelity';
   metadata: VideoMetadata;
@@ -24,6 +29,7 @@ export const DEFAULT_STUDIO_CONFIG: Readonly<StudioConfig> = Object.freeze({
   scale: 1,
   backgroundColor: '#ffffff',
   format: 'webm',
+  quality: DEFAULT_VIDEO_QUALITY_PRESET,
   isTransparent: false,
   captureMethod: 'high-fidelity',
   loop: true,

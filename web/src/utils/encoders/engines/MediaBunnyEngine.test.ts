@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MediaBunnyEngine, canEncodeWithMediaBunny } from './MediaBunnyEngine';
 import type { EncoderCanvas, EncoderOptions } from '../types';
+import { makeEncoderOptions } from '../../../test/fixtures';
 
 const mockCanEncodeVideo = vi.fn();
 const mockOutputStart = vi.fn().mockResolvedValue(undefined);
@@ -39,6 +40,9 @@ vi.mock('mediabunny', () => {
       lastCanvasSourceOptions = options;
     }
   }
+  class MockQuality {
+    constructor(public readonly level: unknown) {}
+  }
   return {
     Mp4OutputFormat: class extends MockOutputFormat {},
     WebMOutputFormat: class extends MockOutputFormat {
@@ -51,21 +55,15 @@ vi.mock('mediabunny', () => {
     BufferTarget: MockBufferTarget,
     Output: MockOutput,
     CanvasSource: MockCanvasSource,
-    QUALITY_HIGH: 1,
+    Quality: MockQuality,
     canEncodeVideo: (...args: unknown[]) => mockCanEncodeVideo(...args),
   };
 });
 
-const baseOptions: EncoderOptions = {
-  width: 120,
-  height: 80,
-  fps: 30,
-  duration: 1,
-  isTransparent: false,
+const baseOptions: EncoderOptions = makeEncoderOptions({
   format: 'mov',
   mimeType: 'video/quicktime',
-  sourceLabel: 'SVG',
-};
+});
 
 const mockCanvas = {} as EncoderCanvas;
 
@@ -204,7 +202,7 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     });
     expect(lastCanvasSourceOptions).toMatchObject({
       codec: 'vp9',
-      bitrate: 1,
+      quality: { level: 'high' },
       alpha: 'keep',
       latencyMode: 'quality',
       contentHint: 'detail',
@@ -237,7 +235,7 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     });
     expect(lastCanvasSourceOptions).toMatchObject({
       codec: 'avc',
-      bitrate: 1,
+      quality: { level: 'high' },
       alpha: 'discard',
       contentHint: 'detail',
     });
@@ -250,6 +248,35 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     expect(blob.type).toBe('video/x-matroska');
     expect(mockOutputFinalize).toHaveBeenCalledTimes(1);
 
+    engine.cancel();
+  });
+
+  it('maps quality presets and coerces invalid quality to high in Mediabunny.Quality', async () => {
+    const engine = new MediaBunnyEngine({ container: 'mp4' });
+    for (const preset of ['low', 'medium', 'high', 'very-high'] as const) {
+      await engine.init(
+        {
+          ...baseOptions,
+          format: 'mp4',
+          mimeType: 'video/mp4',
+          quality: preset,
+        },
+        mockCanvas
+      );
+      expect(lastCanvasSourceOptions?.quality).toMatchObject({ level: preset });
+      engine.cancel();
+    }
+
+    await engine.init(
+      {
+        ...baseOptions,
+        format: 'mp4',
+        mimeType: 'video/mp4',
+        quality: 'invalid-preset' as unknown as EncoderOptions['quality'],
+      },
+      mockCanvas
+    );
+    expect(lastCanvasSourceOptions?.quality).toMatchObject({ level: 'high' });
     engine.cancel();
   });
 

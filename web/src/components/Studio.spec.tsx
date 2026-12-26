@@ -12,8 +12,12 @@ import '@testing-library/jest-dom/vitest';
 import { Studio } from './Studio';
 import { Providers } from './Providers';
 import { QueryClient } from '@tanstack/react-query';
+import { makeTestFile } from '../test/fixtures';
 import lottieWarningsFixture from '@fixtures/lottie-warnings.json?raw';
 import smilBasicSvg from '@fixtures/smil-basic.svg?raw';
+
+const TEST_SVG_RECT = '<svg><rect /></svg>';
+const TEST_SVG_CIRCLE = '<svg><circle /></svg>';
 
 const createHermeticQueryClient = () => {
   const client = new QueryClient({
@@ -27,6 +31,27 @@ const createHermeticQueryClient = () => {
   client.setQueryData(['github-repo-stars'], 100);
   return client;
 };
+
+function renderStudio() {
+  return render(
+    <Providers queryClient={createHermeticQueryClient()}>
+      <Studio />
+    </Providers>
+  );
+}
+
+function uploadStudioFile(
+  content: string = TEST_SVG_RECT,
+  fileName = 'test.svg',
+  type = 'image/svg+xml'
+) {
+  const file = makeTestFile(content, fileName, type);
+  const input = screen.getByLabelText(
+    /Drop SVG or Lottie here or click to upload|Change Animation/i
+  );
+  fireEvent.change(input, { target: { files: [file] } });
+  return input;
+}
 
 vi.mock('./SvgRenderer', () => ({
   default: ({
@@ -48,27 +73,14 @@ vi.mock('./SvgRenderer', () => ({
 afterEach(cleanup);
 
 test('Studio triggers preview on SvgRenderer when svgContent is set via upload', async () => {
-  render(
-    <Providers queryClient={createHermeticQueryClient()}>
-      <Studio />
-    </Providers>
-  );
-
-  // Mock file upload
-  const file = new File(['<svg><rect /></svg>'], 'test.svg', {
-    type: 'image/svg+xml',
-  });
-  const input = screen.getByLabelText(
-    /Drop SVG or Lottie here or click to upload/i
-  );
-
-  fireEvent.change(input, { target: { files: [file] } });
+  renderStudio();
+  uploadStudioFile(TEST_SVG_RECT, 'test.svg');
 
   // Wait for the debounced effect and verify the mock renderer has the content
   await waitFor(
     () => {
       const renderer = screen.getByTestId('mock-svg-renderer');
-      expect(renderer).toHaveTextContent('<svg><rect /></svg>');
+      expect(renderer).toHaveTextContent(TEST_SVG_RECT);
       expect(renderer).toHaveTextContent('1280x720'); // Default for unknown dimensions
       const viewport = document.querySelector(
         '.monitor-viewport'
@@ -80,22 +92,14 @@ test('Studio triggers preview on SvgRenderer when svgContent is set via upload',
 });
 
 test('Studio updates preview when backgroundColor changes', async () => {
-  render(
-    <Providers queryClient={createHermeticQueryClient()}>
-      <Studio />
-    </Providers>
-  );
+  renderStudio();
 
   // 1. Initial SVG set via upload
-  const file = new File(['<svg />'], 'test.svg', { type: 'image/svg+xml' });
-  const input = screen.getByLabelText(
-    /Drop SVG or Lottie here or click to upload/i
-  );
-  fireEvent.change(input, { target: { files: [file] } });
+  uploadStudioFile(TEST_SVG_RECT, 'test.svg');
 
   await waitFor(() => {
     expect(screen.getByTestId('mock-svg-renderer')).toHaveTextContent(
-      '<svg />'
+      TEST_SVG_RECT
     );
   });
 
@@ -116,21 +120,8 @@ test('Studio updates preview when backgroundColor changes', async () => {
 });
 
 test('Studio automatically updates duration when animated SVG is uploaded', async () => {
-  render(
-    <Providers queryClient={createHermeticQueryClient()}>
-      <Studio />
-    </Providers>
-  );
-
-  // Upload an animated SVG with 3s duration
-  const file = new File([smilBasicSvg], 'animated.svg', {
-    type: 'image/svg+xml',
-  });
-  const input = screen.getByLabelText(
-    /Drop SVG or Lottie here or click to upload/i
-  );
-
-  fireEvent.change(input, { target: { files: [file] } });
+  renderStudio();
+  uploadStudioFile(smilBasicSvg, 'animated.svg');
 
   // Verify that the duration input field is updated to 3
   await waitFor(
@@ -145,11 +136,7 @@ test('Studio automatically updates duration when animated SVG is uploaded', asyn
 });
 
 test('Studio applies sample target capture settings and preserves defined capture duration', async () => {
-  render(
-    <Providers queryClient={createHermeticQueryClient()}>
-      <Studio />
-    </Providers>
-  );
+  renderStudio();
 
   // Click on "Test Rocket Launch sample" button
   const rocketCard = screen
@@ -188,11 +175,7 @@ test('Studio resets state and returns to landing view when clicking header home 
     track: trackMock,
   };
 
-  render(
-    <Providers queryClient={createHermeticQueryClient()}>
-      <Studio />
-    </Providers>
-  );
+  renderStudio();
 
   // 1. Initially LandingView is shown
   expect(
@@ -245,11 +228,7 @@ test('Studio resets state and returns to landing view when clicking Clear SVG in
     track: trackMock,
   };
 
-  render(
-    <Providers queryClient={createHermeticQueryClient()}>
-      <Studio />
-    </Providers>
-  );
+  renderStudio();
 
   // Clear button is initially present but disabled
   const initialClearBtn = screen.getByRole('button', {
@@ -297,11 +276,7 @@ test('Studio opens SampleModal via Browse Samples and loads selected sample', as
     track: trackMock,
   };
 
-  render(
-    <Providers queryClient={createHermeticQueryClient()}>
-      <Studio />
-    </Providers>
-  );
+  renderStudio();
 
   // 1. Click Browse Samples button in ConfigPanel
   const browseBtn = screen.getByRole('button', {
@@ -333,30 +308,16 @@ test('Studio opens SampleModal via Browse Samples and loads selected sample', as
 });
 
 test('Studio preserves validation error when replacing a loaded source with invalid SVG', async () => {
-  render(
-    <Providers queryClient={createHermeticQueryClient()}>
-      <Studio />
-    </Providers>
-  );
-
-  const validFile = new File(['<svg><rect /></svg>'], 'valid.svg', {
-    type: 'image/svg+xml',
-  });
-  const input = screen.getByLabelText(
-    /Drop SVG or Lottie here or click to upload/i
-  );
-  fireEvent.change(input, { target: { files: [validFile] } });
+  renderStudio();
+  uploadStudioFile(TEST_SVG_RECT, 'valid.svg');
 
   await waitFor(() => {
     expect(screen.getByTestId('mock-svg-renderer')).toHaveTextContent(
-      '<svg><rect /></svg>'
+      TEST_SVG_RECT
     );
   });
 
-  const invalidFile = new File(['<div>not an svg</div>'], 'broken.svg', {
-    type: 'image/svg+xml',
-  });
-  fireEvent.change(input, { target: { files: [invalidFile] } });
+  uploadStudioFile('<div>not an svg</div>', 'broken.svg');
 
   await waitFor(() => {
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -370,26 +331,17 @@ test('Studio preserves validation error when replacing a loaded source with inva
     /root element must be <svg>/i
   );
   expect(screen.getByTestId('mock-svg-renderer')).toHaveTextContent(
-    '<svg><rect /></svg>'
+    TEST_SVG_RECT
   );
 });
 
 test('Studio surfaces above-the-fold alert when uploading a non-Lottie JSON file on LandingView', async () => {
-  render(
-    <Providers queryClient={createHermeticQueryClient()}>
-      <Studio />
-    </Providers>
-  );
-
-  const packageJsonFile = new File(
-    ['{"name":"not-lottie","version":"1.0.0"}'],
+  renderStudio();
+  uploadStudioFile(
+    '{"name":"not-lottie","version":"1.0.0"}',
     'package.json',
-    { type: 'application/json' }
+    'application/json'
   );
-  const input = screen.getByLabelText(
-    /Drop SVG or Lottie here or click to upload/i
-  );
-  fireEvent.change(input, { target: { files: [packageJsonFile] } });
 
   await waitFor(() => {
     expect(screen.getByRole('alert')).toHaveTextContent(/Invalid Lottie JSON/i);
@@ -400,19 +352,12 @@ test('Studio surfaces above-the-fold alert when uploading a non-Lottie JSON file
 });
 
 test('Studio surfaces LottieInputProvider validation warnings in Capture notices without disabling export', async () => {
-  render(
-    <Providers queryClient={createHermeticQueryClient()}>
-      <Studio />
-    </Providers>
+  renderStudio();
+  uploadStudioFile(
+    lottieWarningsFixture,
+    'lottie-warnings.json',
+    'application/json'
   );
-
-  const lottieFile = new File([lottieWarningsFixture], 'lottie-warnings.json', {
-    type: 'application/json',
-  });
-  const input = screen.getByLabelText(
-    /Drop SVG or Lottie here or click to upload/i
-  );
-  fireEvent.change(input, { target: { files: [lottieFile] } });
 
   await waitFor(() => {
     const notice = screen.getByRole('status');
@@ -423,4 +368,48 @@ test('Studio surfaces LottieInputProvider validation warnings in Capture notices
   });
 
   expect(screen.getByRole('button', { name: /Export WEBM/i })).toBeEnabled();
+});
+
+test('Studio persists selected quality across format switches and resets to high on Clear File', async () => {
+  renderStudio();
+  uploadStudioFile(TEST_SVG_RECT, 'anim.svg');
+
+  await waitFor(() => {
+    expect(screen.getByTestId('mock-svg-renderer')).toBeInTheDocument();
+  });
+
+  const qualitySelect = screen.getByLabelText(/^Quality$/i, {
+    selector: 'select',
+  }) as HTMLSelectElement;
+  expect(qualitySelect.value).toBe('high');
+
+  fireEvent.change(qualitySelect, { target: { value: 'low' } });
+  expect(qualitySelect.value).toBe('low');
+
+  // Switch format -> quality persists
+  const formatSelect = screen.getByLabelText(/^Output Format$/i, {
+    selector: 'select',
+  }) as HTMLSelectElement;
+  fireEvent.change(formatSelect, { target: { value: 'apng' } });
+  expect(qualitySelect.value).toBe('low');
+
+  // Load new source -> quality persists
+  uploadStudioFile(TEST_SVG_CIRCLE, 'next.svg');
+  await waitFor(() => {
+    expect(screen.getByTestId('mock-svg-renderer')).toHaveTextContent(
+      TEST_SVG_CIRCLE
+    );
+  });
+  expect(qualitySelect.value).toBe('low');
+
+  // Clear File -> resets quality atomically to high
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: /clear active animation and return to home screen/i,
+    })
+  );
+  await waitFor(() => {
+    expect(qualitySelect).toBeDisabled();
+  });
+  expect(qualitySelect.value).toBe('high');
 });

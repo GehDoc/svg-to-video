@@ -1,5 +1,10 @@
 import * as Mediabunny from 'mediabunny';
-import type { VideoEncoder, EncoderOptions, EncoderCanvas } from '../types';
+import {
+  resolveVideoQuality,
+  type VideoEncoder,
+  type EncoderOptions,
+  type EncoderCanvas,
+} from '../types';
 import { mergeMetadataComments } from '@shared/metadata';
 import type { VideoMetadata } from '@shared/metadata';
 import pkg from '../../../../../package.json';
@@ -217,9 +222,11 @@ export class MediaBunnyEngine implements VideoEncoder {
       target: this.target,
     });
 
+    const quality = resolveVideoQuality(options.quality);
+
     const baseSourceOptions: Mediabunny.VideoEncodingConfig = {
       codec: videoCodec,
-      bitrate: Mediabunny.QUALITY_HIGH,
+      quality: new Mediabunny.Quality(quality),
       alpha: options.isTransparent ? 'keep' : 'discard',
       ...(options.isTransparent ? { latencyMode: 'quality' as const } : {}),
       onEncodedPacket: (_packet, meta) => {

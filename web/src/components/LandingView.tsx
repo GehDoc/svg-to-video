@@ -73,8 +73,8 @@ export const LandingView = ({ onSelectSample }: LandingViewProps) => {
               <div className="highlight-text">
                 <h4>100% Local &amp; Private</h4>
                 <p>
-                  Rendered client-side via WebCodecs. Your files never leave
-                  your browser.
+                  Rendered client-side via WebCodecs and in-browser encoders.
+                  Your files never leave your browser.
                 </p>
               </div>
             </div>

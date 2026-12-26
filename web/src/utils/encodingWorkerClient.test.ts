@@ -14,6 +14,7 @@ import type {
   VideoEncoder,
   VideoFormat,
 } from './encoders/types';
+import { makeEncoderOptions } from '../test/fixtures';
 import type {
   EncodingWorkerRequest,
   EncodingWorkerResponse,
@@ -36,17 +37,15 @@ class MockWorker {
   }
 }
 
-const baseOptions: EncoderOptions = {
+const baseOptions: EncoderOptions = makeEncoderOptions({
   width: 64,
   height: 32,
   fps: 10,
-  duration: 1,
   backgroundColor: '#112233',
-  isTransparent: false,
   format: 'gif',
   mimeType: 'image/gif',
-  sourceLabel: 'SVG',
-};
+  quality: undefined,
+});
 
 describe('encodingWorkerClient & worker protocol', () => {
   afterEach(() => {
@@ -137,7 +136,10 @@ describe('encodingWorkerClient & worker protocol', () => {
         type: 'INIT_OK',
         needsColorKeying: true,
       });
-      expect(mockEncoder.init).toHaveBeenCalledWith(baseOptions, lastCanvas);
+      expect(mockEncoder.init).toHaveBeenCalledWith(
+        { ...baseOptions, quality: 'high' },
+        lastCanvas
+      );
 
       const frameBitmap = { close: vi.fn() } as unknown as ImageBitmap;
       await handler({
@@ -718,6 +720,76 @@ describe('encodingWorkerClient & worker protocol', () => {
       expect(mockEncoder.cancel).toHaveBeenCalledTimes(1);
       expect(createdCanvases[0]?.width).toBe(0);
       expect(createdCanvases[0]?.height).toBe(0);
+    });
+
+    it('normalizes invalid or omitted quality without mutating caller options across worker and main-thread sessions', async () => {
+      const mockEncoder: VideoEncoder = {
+        init: vi.fn().mockResolvedValue(undefined),
+        addFrame: vi.fn(),
+        finalize: vi.fn(),
+        cancel: vi.fn(),
+      };
+      vi.spyOn(formatRegistry, 'getFormat').mockReturnValue({
+        id: 'gif',
+        label: 'GIF',
+        extension: '.gif',
+        mimeType: 'image/gif',
+        supportsAlpha: true,
+        supportsMetadata: true,
+        supportsLoop: true,
+        needsColorKeying: true,
+        createEncoder: () => mockEncoder,
+        isSupported: vi.fn().mockResolvedValue(true),
+        isAlphaSupported: vi.fn().mockResolvedValue(true),
+      });
+
+      const origCreateElement = document.createElement.bind(document);
+      vi.spyOn(document, 'createElement').mockImplementation((tagName) => {
+        const el = origCreateElement(tagName);
+        if (tagName === 'canvas') {
+          (el as HTMLCanvasElement).getContext = vi.fn().mockReturnValue({});
+        }
+        return el;
+      });
+
+      const callerInvalid = {
+        ...baseOptions,
+        quality: 'ultra' as unknown as EncoderOptions['quality'],
+      };
+      const mainSession = new MainThreadEncodingSession();
+      await mainSession.init(callerInvalid);
+      expect(callerInvalid.quality).toBe('ultra');
+      expect(mockEncoder.init).toHaveBeenCalledWith(
+        { ...baseOptions, quality: 'high' },
+        expect.anything()
+      );
+      mainSession.cancel();
+
+      const mockWorker = new MockWorker();
+      mockWorker.postMessage.mockImplementation(
+        (req: EncodingWorkerRequest) => {
+          if (req.type === 'INIT') {
+            mockWorker.emitMessage({
+              id: req.id,
+              type: 'INIT_OK',
+              needsColorKeying: true,
+            });
+          }
+        }
+      );
+      const workerSession = new WorkerEncodingSession(
+        () => mockWorker as unknown as Worker
+      );
+      const initPromise = workerSession.init(callerInvalid);
+      mockWorker.emitMessage({ type: 'READY' });
+      await initPromise;
+      expect(callerInvalid.quality).toBe('ultra');
+      expect(mockWorker.postMessage).toHaveBeenCalledWith({
+        id: 1,
+        type: 'INIT',
+        options: { ...baseOptions, quality: 'high' },
+      });
+      workerSession.cancel();
     });
   });
 });

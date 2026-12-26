@@ -549,6 +549,12 @@
       font-size: 0.95rem;
       margin: 0;
       flex-grow: 1;
+
+      a {
+        color: var(--primary-text);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
     }
 
     .support-action {

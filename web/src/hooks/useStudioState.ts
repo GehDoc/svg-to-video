@@ -8,6 +8,7 @@ import {
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 import type { SamplePreset } from '../utils/samples';
 import { DEFAULT_FALLBACK_PRESET } from '@shared/dimensionUtils';
+import { resolveVideoQuality } from '../utils/encoders/types';
 
 export interface StudioState {
   source: StudioSourceState;
@@ -84,6 +85,9 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         config: {
           ...state.config,
           ...action.patch,
+          ...('quality' in action.patch
+            ? { quality: resolveVideoQuality(action.patch.quality) }
+            : {}),
         },
       };
 

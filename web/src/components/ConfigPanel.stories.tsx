@@ -31,6 +31,8 @@ const meta: Meta<typeof ConfigPanel> = {
     onBackgroundColorChange: (c) => console.log('Background color change', c),
     format: 'webm',
     onFormatChange: (f) => console.log('Format change', f),
+    quality: 'high',
+    onQualityChange: (q) => console.log('Quality change', q),
     isTransparent: false,
     onIsTransparentChange: (t) => console.log('Is transparent change', t),
     captureMethod: 'optimal',
