@@ -46,6 +46,13 @@
           "format": "boolean"
         },
         {
+          "name": "MCP_HOSTED_MAX_RESPONSE_BYTES",
+          "description": "Maximum rendered file size in bytes allowed for hosted inline Base64 responses (defaults to 52428800 / 50 MiB; set to 0 to disable the application-level cap).",
+          "default": "52428800",
+          "isRequired": false,
+          "format": "number"
+        },
+        {
           "name": "PUPPETEER_EXECUTABLE_PATH",
           "description": "Custom file path to a system Chromium or Chrome binary.",
           "isRequired": false,
@@ -104,6 +111,13 @@
           "default": "false",
           "isRequired": false,
           "format": "boolean"
+        },
+        {
+          "name": "MCP_HOSTED_MAX_RESPONSE_BYTES",
+          "description": "Maximum rendered file size in bytes allowed for hosted inline Base64 responses (defaults to 52428800 / 50 MiB; set to 0 to disable the application-level cap).",
+          "default": "52428800",
+          "isRequired": false,
+          "format": "number"
         },
         {
           "name": "PUPPETEER_EXECUTABLE_PATH",

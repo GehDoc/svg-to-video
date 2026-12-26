@@ -80,7 +80,7 @@ npx tsx src/index.ts <inputPath> <fps> <outDir> [options]
 
 ## Output Handling & Process Signals
 
-The tool creates the output file in the specified `<outDir>`. The filename matches your input base name with the format's primary extension (`.webm`, `.mp4`, `.mkv`, `.mov`, `.webp`, `.gif`, or `.png` for `--format apng`; `.apng` is emitted when `--format .apng` is passed explicitly). By default, it will **fail** if the destination file already exists to prevent accidental overwrites. Use `-f` to bypass this.
+The tool creates the output file in the specified `<outDir>`. The filename matches your input base name with the format's primary extension (`.webm`, `.mp4`, `.mkv`, `.mov`, `.webp`, `.gif`, or `.apng` for `--format apng`; `.png` is emitted when `--format .png` is passed explicitly). By default, it will **fail** if the destination file already exists to prevent accidental overwrites. Use `-f` to bypass this.
 
 - **Input:** `my-animation.svg` (default)
 - **Result:** `./out-dir/my-animation.webm`
@@ -92,7 +92,7 @@ The tool creates the output file in the specified `<outDir>`. The filename match
 - **Result:** `./out-dir/my-animation.gif`
 
 - **Input:** `my-animation.json` (`--format apng`)
-- **Result:** `./out-dir/my-animation.png`
+- **Result:** `./out-dir/my-animation.apng`
 
 > **Rendering Backends**: Headless capture selects `SvgCLIStrategy` for SVGs and `LottieCLIStrategy` (sandboxed `lottie_light_canvas` with `page.setRequestInterception(true)`) for Lottie `.json`, `.lottie` (dotLottie), and `.tgs` animations.
 
