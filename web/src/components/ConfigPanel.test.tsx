@@ -10,7 +10,8 @@ import { test, expect, afterEach, beforeEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { ConfigPanel } from './ConfigPanel';
 import * as discoverFormats from '../utils/discoverFormats';
-import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
+import { inputFormatRegistry } from '@shared/inputFormats';
+import { makeDiscoveredFormat, makeSvgSource } from '../test/fixtures';
 
 beforeEach(() => {
   vi.mocked(discoverFormats.getFormatById).mockReset();
@@ -20,11 +21,7 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-const SVG_SOURCE: InputSource = {
-  formatId: 'svg',
-  data: '<svg></svg>',
-  fileName: 'animation.svg',
-};
+const SVG_SOURCE = makeSvgSource();
 
 vi.mock('../utils/discoverFormats', () => ({
   getFormatById: vi.fn(),
@@ -69,7 +66,7 @@ const defaultProps = {
 
 test('ConfigPanel: GIF with transparent background enables background color selector', async () => {
   vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
-    {
+    makeDiscoveredFormat({
       id: 'gif',
       label: 'GIF',
       extension: '.gif',
@@ -78,8 +75,7 @@ test('ConfigPanel: GIF with transparent background enables background color sele
       supportsMetadata: false,
       supportsLoop: true,
       needsColorKeying: true,
-      isSupported: true,
-    },
+    }),
   ]);
 
   await act(async () => {
@@ -107,17 +103,13 @@ test('ConfigPanel: GIF with transparent background enables background color sele
 
 test('ConfigPanel dependency: MP4 disables transparency toggle', async () => {
   vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
-    {
+    makeDiscoveredFormat({
       id: 'mp4',
       label: 'MP4',
       extension: '.mp4',
       mimeType: 'video/mp4',
       supportsAlpha: false,
-      supportsMetadata: true,
-      supportsLoop: false,
-      needsColorKeying: false,
-      isSupported: true,
-    },
+    }),
   ]);
   await act(async () => {
     render(
@@ -510,17 +502,13 @@ test('ConfigPanel derives output fileName via provider.getBaseName on file uploa
 test('ConfigPanel disables transparency, resets isTransparent, and shows uniform hint when discovered format lacks alpha support', async () => {
   const onIsTransparentChange = vi.fn();
   vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
-    {
+    makeDiscoveredFormat({
       id: 'mov',
       label: 'MOV',
       extension: '.mov',
       mimeType: 'video/quicktime',
       supportsAlpha: false,
-      supportsMetadata: true,
-      supportsLoop: false,
-      needsColorKeying: false,
-      isSupported: true,
-    },
+    }),
   ]);
 
   await act(async () => {
@@ -549,28 +537,19 @@ test('ConfigPanel resets transparency when user switches to discovered opaque fo
   const onFileNameChange = vi.fn();
   const onIsTransparentChange = vi.fn();
   vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
-    {
+    makeDiscoveredFormat({
       id: 'webm',
       label: 'WebM',
       extension: '.webm',
       mimeType: 'video/webm',
-      supportsAlpha: true,
-      supportsMetadata: true,
-      supportsLoop: false,
-      needsColorKeying: false,
-      isSupported: true,
-    },
-    {
+    }),
+    makeDiscoveredFormat({
       id: 'mov',
       label: 'MOV',
       extension: '.mov',
       mimeType: 'video/quicktime',
       supportsAlpha: false,
-      supportsMetadata: true,
-      supportsLoop: false,
-      needsColorKeying: false,
-      isSupported: true,
-    },
+    }),
   ]);
 
   let rerender!: ReturnType<typeof render>['rerender'];
@@ -623,17 +602,13 @@ test('ConfigPanel uses supplied discoveredFormats without invoking duplicate dis
         format="mov"
         isTransparent={false}
         discoveredFormats={[
-          {
+          makeDiscoveredFormat({
             id: 'mov',
             label: 'MOV',
             extension: '.mov',
             mimeType: 'video/quicktime',
             supportsAlpha: false,
-            supportsMetadata: true,
-            supportsLoop: false,
-            needsColorKeying: false,
-            isSupported: true,
-          },
+          }),
         ]}
       />
     );
@@ -655,17 +630,12 @@ test('ConfigPanel displays non-blocking sourceWarnings in Source section without
           'SMIL <animate attributeName="tableValues"> is not snapshotted.',
         ]}
         discoveredFormats={[
-          {
+          makeDiscoveredFormat({
             id: 'webm',
             label: 'WebM',
             extension: '.webm',
             mimeType: 'video/webm',
-            supportsAlpha: true,
-            supportsMetadata: true,
-            supportsLoop: false,
-            needsColorKeying: false,
-            isSupported: true,
-          },
+          }),
         ]}
       />
     );
@@ -679,10 +649,40 @@ test('ConfigPanel displays non-blocking sourceWarnings in Source section without
   expect(screen.getByRole('button', { name: /Export WEBM/i })).toBeEnabled();
 });
 
-test('ConfigPanel renders uniform Quality selector enabled across all formats and validates changes', async () => {
+test('ConfigPanel renders uniform Quality selector enabled across synthetic format capability profiles and validates changes', async () => {
   const onQualityChange = vi.fn();
+  const capabilityProfiles = [
+    makeDiscoveredFormat({
+      id: 'fmt-alpha',
+      supportsAlpha: true,
+      supportsMetadata: true,
+      supportsLoop: false,
+      needsColorKeying: false,
+    }),
+    makeDiscoveredFormat({
+      id: 'fmt-opaque',
+      supportsAlpha: false,
+      supportsMetadata: true,
+      supportsLoop: false,
+      needsColorKeying: false,
+    }),
+    makeDiscoveredFormat({
+      id: 'fmt-loop-keyed',
+      supportsAlpha: true,
+      supportsMetadata: false,
+      supportsLoop: true,
+      needsColorKeying: true,
+    }),
+    makeDiscoveredFormat({
+      id: 'fmt-loop-alpha',
+      supportsAlpha: true,
+      supportsMetadata: true,
+      supportsLoop: true,
+      needsColorKeying: false,
+    }),
+  ];
 
-  for (const formatId of ['webm', 'mp4', 'webp', 'gif', 'apng']) {
+  for (const profile of capabilityProfiles) {
     cleanup();
     onQualityChange.mockClear();
     await act(async () => {
@@ -690,22 +690,10 @@ test('ConfigPanel renders uniform Quality selector enabled across all formats an
         <ConfigPanel
           {...defaultProps}
           inputSource={SVG_SOURCE}
-          format={formatId}
+          format={profile.id}
           quality="high"
           onQualityChange={onQualityChange}
-          discoveredFormats={[
-            {
-              id: formatId,
-              label: formatId.toUpperCase(),
-              extension: `.${formatId}`,
-              mimeType: 'application/octet-stream',
-              supportsAlpha: formatId !== 'mp4',
-              supportsMetadata: formatId !== 'gif',
-              supportsLoop: ['webp', 'gif', 'apng'].includes(formatId),
-              needsColorKeying: formatId === 'gif',
-              isSupported: true,
-            },
-          ]}
+          discoveredFormats={[profile]}
         />
       );
     });

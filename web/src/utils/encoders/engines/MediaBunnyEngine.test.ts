@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MediaBunnyEngine, canEncodeWithMediaBunny } from './MediaBunnyEngine';
 import type { EncoderCanvas, EncoderOptions } from '../types';
+import { makeEncoderOptions } from '../../../test/fixtures';
 
 const mockCanEncodeVideo = vi.fn();
 const mockOutputStart = vi.fn().mockResolvedValue(undefined);
@@ -59,16 +60,10 @@ vi.mock('mediabunny', () => {
   };
 });
 
-const baseOptions: EncoderOptions = {
-  width: 120,
-  height: 80,
-  fps: 30,
-  duration: 1,
-  isTransparent: false,
+const baseOptions: EncoderOptions = makeEncoderOptions({
   format: 'mov',
   mimeType: 'video/quicktime',
-  sourceLabel: 'SVG',
-};
+});
 
 const mockCanvas = {} as EncoderCanvas;
 

@@ -38,7 +38,7 @@ export interface RenderSettings {
   scale: number;
   backgroundColor: string;
   format: string;
-  quality?: VideoQualityPreset;
+  quality: VideoQualityPreset;
   isTransparent: boolean;
   captureMethod: CaptureMethod;
   hold: number;

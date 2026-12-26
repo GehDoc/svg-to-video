@@ -14,6 +14,7 @@ import type {
   VideoEncoder,
   VideoFormat,
 } from './encoders/types';
+import { makeEncoderOptions } from '../test/fixtures';
 import type {
   EncodingWorkerRequest,
   EncodingWorkerResponse,
@@ -36,17 +37,15 @@ class MockWorker {
   }
 }
 
-const baseOptions: EncoderOptions = {
+const baseOptions: EncoderOptions = makeEncoderOptions({
   width: 64,
   height: 32,
   fps: 10,
-  duration: 1,
   backgroundColor: '#112233',
-  isTransparent: false,
   format: 'gif',
   mimeType: 'image/gif',
-  sourceLabel: 'SVG',
-};
+  quality: undefined,
+});
 
 describe('encodingWorkerClient & worker protocol', () => {
   afterEach(() => {

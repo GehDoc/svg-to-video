@@ -8,6 +8,40 @@ import {
 } from './WebpEncoder';
 import { parseWebpInfo, MAX_WEBP_DIMENSION } from '@shared/webpMuxer';
 import type { EncoderOptions } from './types';
+import { makeEncoderOptions } from '../../test/fixtures';
+
+function makeWebpEncoderOptions(
+  overrides: Partial<EncoderOptions> = {}
+): EncoderOptions {
+  return makeEncoderOptions({
+    width: 16,
+    height: 16,
+    fps: 10,
+    duration: 0.1,
+    isTransparent: true,
+    mimeType: 'image/webp',
+    format: 'webp',
+    ...overrides,
+  });
+}
+
+function createMockOffscreenWebpCanvas(
+  convertToBlob: ReturnType<typeof vi.fn>
+): OffscreenCanvas {
+  return {
+    getContext: vi.fn().mockReturnValue({}),
+    convertToBlob,
+  } as unknown as OffscreenCanvas;
+}
+
+function createMockHtmlWebpCanvas(
+  toBlob: ReturnType<typeof vi.fn>
+): HTMLCanvasElement {
+  return {
+    getContext: vi.fn().mockReturnValue({}),
+    toBlob,
+  } as unknown as HTMLCanvasElement;
+}
 
 function makeMockWebpBlobBytes(
   width = 16,
@@ -123,25 +157,18 @@ describe('WebpEncoder & WebpFormat', () => {
       .mockImplementation(
         async () => new Blob([mockFrameBytes], { type: 'image/webp' })
       );
-    const mockCanvas = {
-      getContext: vi.fn().mockReturnValue({}),
-      convertToBlob,
-    } as unknown as OffscreenCanvas;
+    const mockCanvas = createMockOffscreenWebpCanvas(convertToBlob);
 
     const encoder = new WebpEncoder();
     await encoder.init(
-      {
+      makeWebpEncoderOptions({
         width: 32,
         height: 32,
         fps: 60,
         duration: 0.05,
-        isTransparent: true,
-        mimeType: 'image/webp',
-        format: 'webp',
         loop: false,
-        sourceLabel: 'SVG',
         metadata: { title: 'WebP Studio Test', comment: 'Smooth' },
-      },
+      }),
       mockCanvas
     );
 
@@ -177,27 +204,18 @@ describe('WebpEncoder & WebpFormat', () => {
     const toBlob = vi.fn((cb: (b: Blob | null) => void) =>
       cb(new Blob([mockFrameBytes], { type: 'image/webp' }))
     );
-    const mockHtmlCanvas = {
-      getContext: vi.fn().mockReturnValue({}),
-      toBlob,
-    } as unknown as HTMLCanvasElement;
+    const mockHtmlCanvas = createMockHtmlWebpCanvas(toBlob);
 
     const encoder = new WebpEncoder();
     for (const preset of ['low', 'medium', 'high', 'very-high'] as const) {
       toBlob.mockClear();
       await encoder.init(
-        {
-          width: 16,
-          height: 16,
-          fps: 10,
+        makeWebpEncoderOptions({
           duration: 0.2,
-          isTransparent: true,
-          mimeType: 'image/webp',
-          format: 'webp',
           loop: true,
           quality: preset,
           sourceLabel: 'Lottie JSON',
-        },
+        }),
         mockHtmlCanvas
       );
 
@@ -221,21 +239,11 @@ describe('WebpEncoder & WebpFormat', () => {
       .fn()
       .mockResolvedValue(new Blob([mockFrameBytes], { type: 'image/webp' }));
     await encoder.init(
-      {
-        width: 16,
-        height: 16,
-        fps: 10,
-        duration: 0.1,
+      makeWebpEncoderOptions({
         isTransparent: false,
-        mimeType: 'image/webp',
-        format: 'webp',
         quality: 'invalid' as unknown as EncoderOptions['quality'],
-        sourceLabel: 'SVG',
-      },
-      {
-        getContext: vi.fn().mockReturnValue({}),
-        convertToBlob,
-      } as unknown as OffscreenCanvas
+      }),
+      createMockOffscreenWebpCanvas(convertToBlob)
     );
     await encoder.addFrame(0, 100);
     expect(convertToBlob).toHaveBeenCalledWith({
@@ -246,29 +254,14 @@ describe('WebpEncoder & WebpFormat', () => {
   });
 
   it('fails fast if convertToBlob returns non-WebP MIME type', async () => {
-    const mockCanvas = {
-      getContext: vi.fn().mockReturnValue({}),
-      convertToBlob: vi
+    const mockCanvas = createMockOffscreenWebpCanvas(
+      vi
         .fn()
-        .mockResolvedValue(
-          new Blob([new Uint8Array(4)], { type: 'image/png' })
-        ),
-    } as unknown as OffscreenCanvas;
+        .mockResolvedValue(new Blob([new Uint8Array(4)], { type: 'image/png' }))
+    );
 
     const encoder = new WebpEncoder();
-    await encoder.init(
-      {
-        width: 16,
-        height: 16,
-        fps: 10,
-        duration: 0.1,
-        isTransparent: true,
-        mimeType: 'image/webp',
-        format: 'webp',
-        sourceLabel: 'SVG',
-      },
-      mockCanvas
-    );
+    await encoder.init(makeWebpEncoderOptions(), mockCanvas);
 
     await expect(encoder.addFrame(0, 100)).rejects.toThrow(
       /failed to encode WebP frame/
@@ -278,16 +271,7 @@ describe('WebpEncoder & WebpFormat', () => {
     );
     await expect(
       encoder.init(
-        {
-          width: 16.5,
-          height: 16,
-          fps: 10,
-          duration: 0.1,
-          isTransparent: false,
-          mimeType: 'image/webp',
-          format: 'webp',
-          sourceLabel: 'SVG',
-        },
+        makeWebpEncoderOptions({ width: 16.5, isTransparent: false }),
         mockCanvas
       )
     ).rejects.toThrow(/exceed 16383px limit/);

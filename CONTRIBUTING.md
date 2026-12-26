@@ -79,6 +79,10 @@ To keep test suites maintainable, avoid duplicate markup, and ensure realistic i
 - **Loading Conventions by Test Runtime**:
   - **Node unit tests & CLI/MCP/Playwright E2E (`shared/`, `src/`, `tests/`, `web/tests/`)**: Always use the shared CWD-independent fixture helpers in `tests/helpers/fixtures.ts` (`getFixturePath()`, `readTextFixture()`, `readJsonFixture()`)—also re-exported alongside `getTestPaths()` from `tests/helpers/e2e.ts`. Never duplicate `FIXTURES_DIR` constants, local `read*Fixture()` helpers, `fs.readFileSync` path computations, or `process.cwd()` lookups in individual test files.
   - **Web Studio unit, visual & Storybook tests (`web/src/**/*.test.*`, `*.spec.*`, `*.stories.*`)**: Import text fixtures via Vite `?raw` imports using the `@fixtures/*` alias (e.g., `import sampleSvg from '@fixtures/smil-basic.svg?raw'`). Never use `node:fs`/`node:path` in `web/src/**` tests, and never import `@fixtures/*` or `tests/fixtures/**` in production runtime files (blocked by `no-restricted-imports`/`no-restricted-syntax` in ESLint, `config.resolve.alias['@fixtures'] = false` in `web/next.config.js`, and excluded from npm tarballs).
+- **JavaScript / TypeScript Object Fixture Factories & DRY Test Helpers**:
+  - Use typed factory builders (`make<Type>(overrides?: Partial<T>)`) in `web/src/test/fixtures.ts` (for shared Web Studio domain objects such as `makeEncoderOptions()`, `makeDiscoveredFormat()`, `makeRenderSettings()`, `makeSvgSource()`, and `makeTestFile()`) instead of repeating multi-field object literals across unit or component tests.
+  - Extract local `render<Component>()` / `upload<Component>File()` / mock-canvas builders whenever multiple tests in a suite share setup or DOM event boilerplate, and synthesize capability-driven formats via `makeDiscoveredFormat()` when testing format-agnostic UI behavior rather than hardcoding real format IDs.
+  - Keep `web/src/test/fixtures.ts` strictly restricted to test and Storybook files (enforced by `no-restricted-imports` / `no-restricted-syntax` in `web/eslint.config.js`).
 - **Permitted Inline Exceptions**:
   1. **Minimal 1-line stubs** (`<= 120` chars, single line, e.g., `'<svg/>'`, `'<svg width="10" height="10"/>'`, `'{"w":100,"h":100}'`, `'{bad json'`).
   2. **Single-line parser/dimension/attribute micro-probes** (`<= 200` chars, single line, mapping 1:1 to a unit test assertion).
@@ -225,7 +229,7 @@ Navigate to `web/` (`cd web`) to run studio commands:
 
 ### 🧪 Multi-Tiered Testing Strategy
 
-We employ a comprehensive multi-tiered testing strategy:
+We employ a comprehensive multi-tiered testing strategy (following our [Test Fixtures & Inline Payload Standard](#test-fixtures--inline-payload-standard), including shared JavaScript fixture factories in `web/src/test/fixtures.ts` for DRY domain objects and helpers):
 
 1. **Unit Tests (`*.test.[ts|tsx]`)**: Test standalone utility functions, encoders, and isolated component state logic using Vitest & JSDOM.
    - **Command**: `npm run test:unit`

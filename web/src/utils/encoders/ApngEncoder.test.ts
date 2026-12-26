@@ -8,6 +8,7 @@ import {
   setApngNumPlays,
 } from './ApngEncoder';
 import type { EncoderOptions } from './types';
+import { makeEncoderOptions } from '../../test/fixtures';
 import UPNG from 'upng-js';
 
 const mockPngHeader = new Uint8Array([
@@ -112,16 +113,14 @@ describe('injectApngMetadata', () => {
 
 describe('ApngEncoder', () => {
   let encoder: ApngEncoder;
-  const mockOptions = {
+  const mockOptions = makeEncoderOptions({
     width: 10,
     height: 10,
     fps: 10,
-    duration: 1,
     isTransparent: true,
     mimeType: 'image/png',
     format: 'apng',
-    sourceLabel: 'SVG',
-  };
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();

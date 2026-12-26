@@ -16,7 +16,6 @@ import {
   getFormatById,
 } from '../utils/discoverFormats';
 import {
-  DEFAULT_VIDEO_QUALITY_PRESET,
   isVideoQualityPreset,
   resolveVideoQuality,
   type VideoQualityPreset,
@@ -60,8 +59,8 @@ interface ConfigPanelProps {
   onBackgroundColorChange: (c: string) => void;
   format: string;
   onFormatChange: (f: string) => void;
-  quality?: VideoQualityPreset;
-  onQualityChange?: (q: VideoQualityPreset) => void;
+  quality: VideoQualityPreset;
+  onQualityChange: (q: VideoQualityPreset) => void;
   isTransparent: boolean;
   onIsTransparentChange: (t: boolean) => void;
   captureMethod: 'optimal' | 'high-fidelity';
@@ -109,7 +108,7 @@ export const ConfigPanel = ({
   onBackgroundColorChange,
   format,
   onFormatChange,
-  quality = DEFAULT_VIDEO_QUALITY_PRESET,
+  quality,
   onQualityChange,
   isTransparent,
   onIsTransparentChange,
@@ -380,7 +379,7 @@ export const ConfigPanel = ({
               onChange={(e: ChangeEvent<HTMLSelectElement>) => {
                 const nextQuality = e.target.value;
                 if (isVideoQualityPreset(nextQuality)) {
-                  onQualityChange?.(nextQuality);
+                  onQualityChange(nextQuality);
                 }
               }}
               disabled={isOptionsDisabled}

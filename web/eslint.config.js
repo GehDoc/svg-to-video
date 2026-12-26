@@ -65,6 +65,16 @@ export default defineConfig([
               message:
                 'Test fixtures under tests/fixtures/ are restricted to test and Storybook story files.',
             },
+            {
+              group: [
+                '**/test/fixtures',
+                '**/test/fixtures.*',
+                '../test/fixtures',
+                './test/fixtures',
+              ],
+              message:
+                'JS test fixture factories under src/test/fixtures.ts are restricted to test and Storybook story files.',
+            },
           ],
         },
       ],
@@ -72,15 +82,15 @@ export default defineConfig([
         'error',
         {
           selector:
-            'ImportExpression[source.value=/^@fixtures\\/|tests\\/fixtures\\//]',
+            'ImportExpression[source.value=/^@fixtures\\/|tests\\/fixtures\\/|test\\/fixtures/]',
           message:
-            'Test fixtures under tests/fixtures/ are restricted to test and Storybook story files.',
+            'Test fixtures are restricted to test and Storybook story files.',
         },
         {
           selector:
-            'CallExpression[callee.name="require"][arguments.0.value=/^@fixtures\\/|tests\\/fixtures\\//]',
+            'CallExpression[callee.name="require"][arguments.0.value=/^@fixtures\\/|tests\\/fixtures\\/|test\\/fixtures/]',
           message:
-            'Test fixtures under tests/fixtures/ are restricted to test and Storybook story files.',
+            'Test fixtures are restricted to test and Storybook story files.',
         },
       ],
     },

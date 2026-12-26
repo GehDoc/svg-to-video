@@ -8,6 +8,7 @@ import {
   applyBayerPalette,
 } from './GifEncoder';
 import type { EncoderOptions } from './types';
+import { makeEncoderOptions } from '../../test/fixtures';
 import * as gifenc from 'gifenc';
 
 const mockGifHeader = new Uint8Array([
@@ -80,16 +81,14 @@ vi.mock('gifenc', async (importOriginal) => {
 
 describe('GifEncoder', () => {
   let encoder: GifEncoder;
-  const mockOptions = {
+  const mockOptions = makeEncoderOptions({
     width: 10,
     height: 10,
     fps: 10,
-    duration: 1,
     isTransparent: true,
     mimeType: 'image/gif',
     format: 'gif',
-    sourceLabel: 'SVG',
-  };
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
