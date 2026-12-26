@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg [ <!ENTITY x "y"> ]>
+<svg width="100" height="100" onload="window.xss=1">
+  <foreignObject>
+    <meta http-equiv="refresh" content="0;url=about:blank" />
+    <base href="https://evil.invalid/" />
+    <link rel="dns-prefetch" href="//evil.invalid" />
+    <iframe src="https://evil.invalid/"></iframe>
+    <template><script>window.tpl=1;</script></template>
+  </foreignObject>
+  <script>window.xss = 2;</script>
+  <a xlink:href="  java&#9;script:alert(1)" href="data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;">
+    <rect width="10" height="10" onclick="alert(1)" />
+  </a>
+  <a href="data:text/xml,&lt;svg/&gt;"><circle cx="5" cy="5" r="2" /></a>
+  <a href="#safe-anchor"><circle cx="10" cy="10" r="5" /></a>
+  <image href="data:image/png;base64,AAAA" />
+  <rect id="smil-target" width="10" height="10">
+    <set attributeName="onload" to="alert(1)" />
+    <animate attributeName="xlink:href" values="ok;javascript:alert(1)" />
+    <animate attributeName="x" from="0" to="50" dur="1s" />
+  </rect>
+</svg>
+<script>window.trailing = true;</script>
