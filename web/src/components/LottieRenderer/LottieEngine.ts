@@ -5,22 +5,18 @@ import {
   MAX_CANVAS_PIXELS,
 } from '@shared/dimensionUtils';
 import {
+  computeClampedLottieFrame,
+  extractLottieRuntimeError,
   inputFormatRegistry,
-  parseAndValidateLottie,
-  resolveLottieJsonData,
+  parseAndPrepareLottieAnimationData,
   type InputSource,
+  type LottieAnimationDataPayload,
 } from '@shared/inputFormats';
 import { getMaxInputBytesForProvider } from '../../utils/inputFiles';
 import type {
   AnimationRendererHandle,
   CapturedFrame,
 } from '../../types/renderer';
-
-interface ParsedLottieMeta {
-  fr: number;
-  ip: number;
-  op: number;
-}
 
 function isEmptyBitmap(bitmap: ImageBitmap | null | undefined): boolean {
   if (!bitmap) return true;
@@ -104,22 +100,17 @@ export class LottieEngine implements AnimationRendererHandle {
       return Promise.reject(error);
     }
 
-    let initialAnimationData: ParsedLottieMeta | null = null;
-    let rawJson: string;
+    let animationData: LottieAnimationDataPayload;
     try {
-      rawJson = resolveLottieJsonData(source);
-      if (source.formatId === 'lottie-json') {
-        const lottieValidator = inputFormatRegistry.get('lottie-json');
-        const { parsed, result } = parseAndValidateLottie(rawJson, {
-          maxPayloadBytes: lottieValidator
-            ? getMaxInputBytesForProvider(lottieValidator)
-            : undefined,
-        });
-        if (!result.valid || !parsed) {
-          throw new Error(result.reason || 'Invalid Lottie JSON.');
-        }
-        initialAnimationData = parsed as unknown as ParsedLottieMeta;
-      }
+      const lottieValidator =
+        source.formatId === 'lottie-json'
+          ? inputFormatRegistry.get('lottie-json')
+          : undefined;
+      animationData = parseAndPrepareLottieAnimationData(source, {
+        maxPayloadBytes: lottieValidator
+          ? getMaxInputBytesForProvider(lottieValidator)
+          : undefined,
+      });
     } catch (error) {
       return Promise.reject(
         error instanceof Error ? error : new Error(String(error))
@@ -175,10 +166,7 @@ export class LottieEngine implements AnimationRendererHandle {
         return;
       }
 
-      // Use a fresh unshared object per load because lottie-web mutates animationData in place
-      const animationData =
-        initialAnimationData ?? (JSON.parse(rawJson) as ParsedLottieMeta);
-      initialAnimationData = null;
+      // Use the fresh unshared animationData parsed above (lottie-web mutates it in place)
       const totalFrames = Math.max(0, animationData.op - animationData.ip);
       this.meta = {
         fr: animationData.fr,
@@ -207,19 +195,7 @@ export class LottieEngine implements AnimationRendererHandle {
       this.runtimeError = null;
 
       const handleAnimError = (eventData: unknown) => {
-        const nativeError =
-          eventData &&
-          typeof eventData === 'object' &&
-          'nativeError' in eventData
-            ? (eventData as { nativeError?: unknown }).nativeError
-            : eventData;
-        const message =
-          nativeError instanceof Error
-            ? nativeError.message
-            : typeof nativeError === 'string' && nativeError
-              ? nativeError
-              : 'Lottie animation failed to render.';
-        const err = new Error(message);
+        const err = new Error(extractLottieRuntimeError(eventData));
         this.runtimeError = err;
         console.error('[LottieRenderer]', err);
       };
@@ -271,11 +247,7 @@ export class LottieEngine implements AnimationRendererHandle {
     return this.enqueueOp(async () => {
       if (this.disposed || !this.anim) return;
       const { fr, totalFrames } = this.meta;
-      const rawFrame = (timeMs / 1000) * fr;
-      const clampedFrame =
-        totalFrames > 0
-          ? Math.min(Math.max(0, totalFrames - 1e-4), Math.max(0, rawFrame))
-          : 0;
+      const clampedFrame = computeClampedLottieFrame(timeMs, fr, totalFrames);
       this.anim.goToAndStop(clampedFrame, true);
       if (this.runtimeError) {
         throw this.runtimeError;

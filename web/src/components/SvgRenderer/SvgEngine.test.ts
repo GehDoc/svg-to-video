@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import demoFixtureSvg from '@fixtures/demo-fixture.svg?raw';
 import fontFaceStripSvg from '@fixtures/font-face-strip.svg?raw';
+import svgCspHardeningSvg from '@fixtures/svg-csp-hardening.svg?raw';
 import { SvgEngine } from './SvgEngine';
 import { getRendererScript } from './renderer';
 import {
@@ -24,6 +25,7 @@ import {
   MAX_CANVAS_PIXELS,
 } from '@shared/dimensionUtils';
 import { isRendererMessage } from '@shared/types';
+import { mountSanitizedSvg } from '@shared/svgSecurity';
 
 function createMockIframe() {
   const contentWindow = {
@@ -58,7 +60,8 @@ function invokeRendererScript(
     isolate ? isolateFn(extractSafeFontFaceRules) : extractSafeFontFaceRules,
     isolate ? isolateFn(collectSafeFontFaceRules) : collectSafeFontFaceRules,
     isolate ? isolateFn(bakeComputedStyles) : bakeComputedStyles,
-    isolate ? isolateFn(snapshotSmilAnimations) : snapshotSmilAnimations
+    isolate ? isolateFn(snapshotSmilAnimations) : snapshotSmilAnimations,
+    isolate ? isolateFn(mountSanitizedSvg) : mountSanitizedSvg
   );
 }
 
@@ -658,8 +661,11 @@ describe('SvgEngine', () => {
     expect(htmlEntry.type).toBe('text/html');
     expect(htmlEntry.text).toContain('http-equiv="Content-Security-Policy"');
     expect(htmlEntry.text).not.toContain("script-src 'unsafe-inline'");
+    expect(htmlEntry.text).not.toContain('RENDERER_CSP_PLACEHOLDER');
     expect(htmlEntry.text).not.toContain('RENDERER_NONCE_PLACEHOLDER');
     expect(htmlEntry.text).not.toContain('RENDERER_SCRIPT_PLACEHOLDER');
+    expect(htmlEntry.text).toContain("frame-src 'none'");
+    expect(htmlEntry.text).toContain("worker-src 'none'");
     const cspNonceMatch = htmlEntry.text.match(
       /script-src 'nonce-([a-z0-9]+)'/
     );
@@ -1541,9 +1547,58 @@ describe('getRendererScript resilience', () => {
     ).toThrow(/Invalid window global identifier/i);
   });
 
-  test('extracted rendererHelpers remain self-contained under new Function serialization', () => {
+  test('extracted rendererHelpers and mountSanitizedSvg remain self-contained under new Function serialization', async () => {
     expect(() => isolateFn(collectSafeFontFaceRules)).not.toThrow();
     expect(() => isolateFn(bakeComputedStyles)).not.toThrow();
     expect(() => isolateFn(snapshotSmilAnimations)).not.toThrow();
+    expect(() => isolateFn(mountSanitizedSvg)).not.toThrow();
+
+    document.body.innerHTML =
+      '<div id="svg-container"></div><canvas id="capture-canvas"></canvas>';
+    const posted: unknown[] = [];
+    const mockParent = {
+      postMessage: vi.fn((msg: unknown) => {
+        posted.push(msg);
+      }),
+    };
+    Object.defineProperty(window, 'parent', {
+      value: mockParent,
+      configurable: true,
+    });
+    Object.defineProperty(document, 'hidden', {
+      value: true,
+      configurable: true,
+    });
+
+    invokeRendererScript(vi.fn(), true);
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'LOAD_SOURCE',
+          requestId: 99,
+          payload: {
+            formatId: 'svg',
+            content: svgCspHardeningSvg,
+            width: 100,
+            height: 100,
+            timeMs: 0,
+          },
+        },
+        origin: window.location.origin,
+        source: mockParent as unknown as Window,
+      })
+    );
+
+    await vi.waitFor(() => {
+      expect(posted).toContainEqual({ type: 'READY', requestId: 99 });
+    });
+
+    const container = document.getElementById('svg-container')!;
+    expect(container.childNodes).toHaveLength(1);
+    const svg = container.querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg?.hasAttribute('onload')).toBe(false);
+    expect(container.querySelectorAll('script, meta').length).toBe(0);
   });
 });
