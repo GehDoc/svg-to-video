@@ -64,4 +64,42 @@ describe('useStudioState', () => {
 
     expect(result.current.state.config.preset).toBe('720p');
   });
+
+  it('defaults quality to high, normalizes invalid or undefined patches, and resets atomically', () => {
+    const { result } = renderHook(() => useStudioState());
+
+    expect(result.current.state.config.quality).toBe('high');
+
+    act(() => {
+      result.current.updateConfig({ quality: 'low' });
+    });
+    expect(result.current.state.config.quality).toBe('low');
+
+    act(() => {
+      result.current.updateConfig({
+        quality: undefined as unknown as 'high',
+      });
+    });
+    expect(result.current.state.config.quality).toBe('high');
+
+    act(() => {
+      result.current.updateConfig({
+        quality: 'very-high',
+      });
+    });
+    expect(result.current.state.config.quality).toBe('very-high');
+
+    act(() => {
+      result.current.updateConfig({
+        quality: 'bogus' as unknown as 'high',
+      });
+    });
+    expect(result.current.state.config.quality).toBe('high');
+
+    act(() => {
+      result.current.updateConfig({ quality: 'medium' });
+      result.current.resetStudio();
+    });
+    expect(result.current.state.config.quality).toBe('high');
+  });
 });

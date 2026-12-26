@@ -118,6 +118,7 @@ export const SeoContent = () => {
                   <th>Format</th>
                   <th>Codec / Standard</th>
                   <th>Alpha Transparency</th>
+                  <th>Quality Presets</th>
                   <th>Best Used For</th>
                   <th>Details</th>
                 </tr>
@@ -146,6 +147,7 @@ export const SeoContent = () => {
                         {item.transparency}
                       </span>
                     </td>
+                    <td>{item.qualityLevels}</td>
                     <td>{item.bestFor}</td>
                     <td>{item.description}</td>
                   </tr>
@@ -424,10 +426,17 @@ export const SeoContent = () => {
               <p className="support-text">
                 SVG to Video is 100% free, open source, and released under the
                 MIT License. It runs entirely in your browser without server
-                uploads, cookies, or personal data collection (see our privacy
-                and cookie-less analytics policy). Your sponsorship directly
-                fuels development, helps maintain cross-browser format support,
-                and keeps this tool accessible to creators worldwide.
+                uploads, cookies, or personal data collection (see our{' '}
+                <a
+                  href={ECOSYSTEM_LINKS.analyticsDocs}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  privacy and cookie-less analytics policy
+                </a>
+                ). Your sponsorship directly fuels development, helps maintain
+                cross-browser format support, and keeps this tool accessible to
+                creators worldwide.
               </p>
               <div className="support-action">
                 <a

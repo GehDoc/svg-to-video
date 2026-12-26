@@ -446,4 +446,42 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
     expect(pixel.b).toBeLessThan(15);
     expect(pixel.a).toBe(255);
   });
+
+  test('should allow selecting quality presets uniformly across formats and export successfully', async ({
+    page,
+  }, testInfo) => {
+    await gotoIsolated(page);
+
+    const svgPath = getFixturePath('transparent-loop-test.svg');
+
+    const loadingPanel = page.locator('.seo-fallback');
+    await expect(loadingPanel).toBeVisible();
+    await expect(loadingPanel).toBeHidden();
+
+    await page.setInputFiles('input[type="file"]', svgPath);
+
+    const qualitySelect = page.locator('#quality');
+    await expect(qualitySelect).toHaveValue('high');
+    for (const fmt of ['webm', 'mp4', 'webp', 'gif', 'apng']) {
+      await page.selectOption('#format', fmt);
+      await expect(qualitySelect).toBeEnabled();
+    }
+
+    await gotoIsolated(page);
+    const download = await exportStudioVideo(page, svgPath, {
+      format: 'apng',
+      quality: 'very-high',
+      isTransparent: true,
+      duration: TEST_DURATION,
+      fps: TEST_FPS,
+    });
+
+    const suggestedName = download.suggestedFilename();
+    expect(suggestedName).toBe('transparent-loop-test.png');
+
+    const outputPath = getTestOutputPath(testInfo, suggestedName);
+    await download.saveAs(outputPath);
+    expect(hasAlphaStream(outputPath)).toBe(true);
+    expect(getFrameCount(outputPath)).toBeGreaterThanOrEqual(4);
+  });
 });

@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   GifEncoder,
+  GIF_MAX_COLORS_MAP,
   MAX_GIF_BUFFER_BYTES,
   MAX_GIF_FRAME_CENTISECONDS,
   injectGifMetadata,
   applyBayerPalette,
 } from './GifEncoder';
+import type { EncoderOptions } from './types';
+import { makeEncoderOptions } from '../../test/fixtures';
 import * as gifenc from 'gifenc';
 
 const mockGifHeader = new Uint8Array([
@@ -78,16 +81,14 @@ vi.mock('gifenc', async (importOriginal) => {
 
 describe('GifEncoder', () => {
   let encoder: GifEncoder;
-  const mockOptions = {
+  const mockOptions = makeEncoderOptions({
     width: 10,
     height: 10,
     fps: 10,
-    duration: 1,
     isTransparent: true,
     mimeType: 'image/gif',
     format: 'gif',
-    sourceLabel: 'SVG',
-  };
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -130,10 +131,10 @@ describe('GifEncoder', () => {
 
     await expect(encoder.finalize()).resolves.toBeDefined();
 
-    // Verify quantize was called with 255 colors and rgb565 format
+    // Verify quantize was called with default high (192) colors and rgb565 format
     expect(gifenc.quantize).toHaveBeenCalledWith(
       expect.any(Uint8ClampedArray),
-      255,
+      192,
       { format: 'rgb565' }
     );
 
@@ -180,8 +181,8 @@ describe('GifEncoder', () => {
     );
   });
 
-  it('should quantize 256 colors with rgb565 when isTransparent is false', async () => {
-    const fullPalette: number[][] = Array.from({ length: 256 }, () => [
+  it('should quantize default high (192) colors with rgb565 when isTransparent is false', async () => {
+    const fullPalette: number[][] = Array.from({ length: 192 }, () => [
       0, 255, 0, 255,
     ]);
     vi.mocked(gifenc.quantize).mockReturnValue(fullPalette);
@@ -195,7 +196,7 @@ describe('GifEncoder', () => {
 
     expect(gifenc.quantize).toHaveBeenCalledWith(
       expect.any(Uint8ClampedArray),
-      256,
+      192,
       { format: 'rgb565' }
     );
 
@@ -207,6 +208,72 @@ describe('GifEncoder', () => {
       expect.not.objectContaining({
         transparent: true,
       })
+    );
+  });
+
+  it('maps quality presets to distinct palette sizes and clamps transparent very-high to 255 colors', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 10;
+    canvas.height = 10;
+
+    const opaqueData = new Uint8ClampedArray(10 * 10 * 4).fill(255);
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData: vi.fn().mockReturnValue({ data: opaqueData }),
+    });
+
+    for (const preset of ['low', 'medium', 'high', 'very-high'] as const) {
+      const expectedOpaque = GIF_MAX_COLORS_MAP[preset];
+      const expectedTransparent = Math.min(expectedOpaque, 255);
+
+      vi.mocked(gifenc.quantize).mockReturnValue(
+        Array.from({ length: expectedOpaque }, () => [10, 20, 30, 255])
+      );
+      await encoder.init(
+        { ...mockOptions, isTransparent: false, quality: preset },
+        canvas
+      );
+      await encoder.addFrame(0, 100);
+      await encoder.finalize();
+      expect(gifenc.quantize).toHaveBeenLastCalledWith(
+        expect.any(Uint8ClampedArray),
+        expectedOpaque,
+        { format: 'rgb565' }
+      );
+
+      vi.mocked(gifenc.quantize).mockReturnValue(
+        Array.from({ length: expectedTransparent }, () => [10, 20, 30, 255])
+      );
+      await encoder.init(
+        { ...mockOptions, isTransparent: true, quality: preset },
+        canvas
+      );
+      await encoder.addFrame(0, 100);
+      await encoder.finalize();
+      expect(gifenc.quantize).toHaveBeenLastCalledWith(
+        expect.any(Uint8ClampedArray),
+        expectedTransparent,
+        { format: 'rgb565' }
+      );
+    }
+
+    // Invalid quality falls back to high (192)
+    vi.mocked(gifenc.quantize).mockReturnValue(
+      Array.from({ length: 192 }, () => [10, 20, 30, 255])
+    );
+    await encoder.init(
+      {
+        ...mockOptions,
+        isTransparent: false,
+        quality: 'bogus' as unknown as EncoderOptions['quality'],
+      },
+      canvas
+    );
+    await encoder.addFrame(0, 100);
+    await encoder.finalize();
+    expect(gifenc.quantize).toHaveBeenLastCalledWith(
+      expect.any(Uint8ClampedArray),
+      192,
+      { format: 'rgb565' }
     );
   });
 

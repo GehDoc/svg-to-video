@@ -6,6 +6,8 @@ import {
   BaseFormat,
   EncoderCanvas,
   EncoderCanvasContext,
+  resolveVideoQuality,
+  type VideoQualityPreset,
 } from './types';
 import { injectGifMetadata as sharedInjectGifMetadata } from '@shared/gifMetadataInjector';
 import pkg from '../../../../package.json';
@@ -96,6 +98,12 @@ export function applyBayerPalette(
 
 export const MAX_GIF_BUFFER_BYTES = 256 * 1024 * 1024;
 export const MAX_GIF_FRAME_CENTISECONDS = 65535;
+export const GIF_MAX_COLORS_MAP: Record<VideoQualityPreset, number> = {
+  low: 64,
+  medium: 128,
+  high: 192,
+  'very-high': 256,
+};
 
 export class GifEncoder implements VideoEncoder {
   private options: EncoderOptions | null = null;
@@ -105,6 +113,7 @@ export class GifEncoder implements VideoEncoder {
   private frameIndex = 0;
   private targetMs = 0;
   private emittedCentiseconds = 0;
+  private maxColors = GIF_MAX_COLORS_MAP.high;
 
   async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
     assertCanvasDimensions(options.width, options.height, 'GIF canvas', {
@@ -123,6 +132,7 @@ export class GifEncoder implements VideoEncoder {
     this.frameIndex = 0;
     this.targetMs = 0;
     this.emittedCentiseconds = 0;
+    this.maxColors = GIF_MAX_COLORS_MAP[resolveVideoQuality(options.quality)];
   }
 
   async addFrame(_timestampMs: number, durationMs: number): Promise<void> {
@@ -177,9 +187,13 @@ export class GifEncoder implements VideoEncoder {
           }
         }
 
-        const opaquePalette = quantize(opaquePixels, 255, {
-          format: 'rgb565',
-        });
+        const opaquePalette = quantize(
+          opaquePixels,
+          Math.min(this.maxColors, 255),
+          {
+            format: 'rgb565',
+          }
+        );
         palette = [[0, 0, 0, 0], ...opaquePalette];
         index =
           opaquePalette.length > 0
@@ -191,7 +205,7 @@ export class GifEncoder implements VideoEncoder {
         data.byteOffset === 0 && data.byteLength === data.buffer.byteLength
           ? data
           : data.slice();
-      palette = quantize(exactRgba, 256, { format: 'rgb565' });
+      palette = quantize(exactRgba, this.maxColors, { format: 'rgb565' });
       index = applyBayerPalette(
         data,
         width,
@@ -256,6 +270,7 @@ export class GifEncoder implements VideoEncoder {
       this.frameIndex = 0;
       this.targetMs = 0;
       this.emittedCentiseconds = 0;
+      this.maxColors = GIF_MAX_COLORS_MAP.high;
 
       if (metadata) {
         gifBytes = injectGifMetadata(gifBytes, metadata, sourceLabel);
@@ -270,6 +285,7 @@ export class GifEncoder implements VideoEncoder {
       this.frameIndex = 0;
       this.targetMs = 0;
       this.emittedCentiseconds = 0;
+      this.maxColors = GIF_MAX_COLORS_MAP.high;
     }
   }
 
@@ -281,6 +297,7 @@ export class GifEncoder implements VideoEncoder {
     this.frameIndex = 0;
     this.targetMs = 0;
     this.emittedCentiseconds = 0;
+    this.maxColors = GIF_MAX_COLORS_MAP.high;
   }
 
   get needsColorKeying(): boolean {

@@ -79,6 +79,10 @@ test('SeoContent renders headings, format table, CLI snippets, and FAQ', () => {
   expect(screen.getAllByText('WebM').length).toBeGreaterThan(0);
   expect(screen.getAllByText('aPNG').length).toBeGreaterThan(0);
   expect(screen.getAllByText('GIF').length).toBeGreaterThan(0);
+  expect(
+    screen.getByRole('columnheader', { name: /Quality Presets/i })
+  ).toBeInTheDocument();
+  expect(screen.getByText(/Very High \(Lossless RGBA\)/i)).toBeInTheDocument();
 
   // Verify CLI and MCP sub-sections (level 3)
   expect(

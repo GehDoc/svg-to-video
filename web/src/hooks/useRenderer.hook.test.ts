@@ -8,6 +8,7 @@ import { formatRegistry } from '../utils/encoders/Registry';
 import type { AnimationRendererHandle } from '../types/renderer';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 import { VideoEncoder, VideoFormat } from '../utils/encoders/types';
+import { makeRenderSettings } from '../test/fixtures';
 
 // Mock Format Registry
 vi.mock('../utils/encoders/Registry', () => ({
@@ -76,17 +77,7 @@ describe('useRenderer hook', () => {
     isAlphaSupported: vi.fn().mockResolvedValue(false),
   };
 
-  const defaultSettings: RenderSettings = {
-    duration: 1,
-    fps: 10,
-    preset: 'original',
-    scale: 1,
-    backgroundColor: '#ffffff',
-    format: 'mp4',
-    isTransparent: false,
-    captureMethod: 'optimal',
-    hold: 0,
-  };
+  const defaultSettings: RenderSettings = makeRenderSettings();
 
   beforeEach(() => {
     vi.clearAllMocks();

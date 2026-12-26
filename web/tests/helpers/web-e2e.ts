@@ -4,12 +4,14 @@ import {
   SUCCESS_TIMEOUT,
   OUTPUT_DIR_RELATIVE,
 } from '../../../tests/helpers/e2e.js';
+import type { VideoQualityPreset } from '../../src/utils/encoders/types.js';
 
 /**
  * Common options for rendering a video in the Web Studio.
  */
 export interface RenderOptions {
   format?: string;
+  quality?: VideoQualityPreset;
   isTransparent?: boolean;
   backgroundColor?: string;
   duration?: string;
@@ -37,6 +39,7 @@ export async function exportStudioVideo(
 ): Promise<Download> {
   const {
     format = 'webm',
+    quality,
     isTransparent = false,
     backgroundColor,
     duration,
@@ -54,6 +57,10 @@ export async function exportStudioVideo(
   await page.setInputFiles('input[type="file"]', svgPath);
 
   await page.selectOption('#format', format);
+
+  if (quality) {
+    await page.selectOption('#quality', quality);
+  }
 
   if (isTransparent) {
     await page.check('#transparent');

@@ -161,7 +161,16 @@ test('Generate Demo Video - Web Studio', async ({ page }) => {
   await page.selectOption('#format', 'webm');
   await page.waitForTimeout(1000);
 
-  // Step 3: Timing - Duration
+  // Step 3: Select Quality
+  await spotlight(
+    '#quality',
+    'Choose quality preset',
+    'Balance file size and fidelity—from compact Low to Very High.'
+  );
+  await page.selectOption('#quality', 'medium');
+  await page.waitForTimeout(1000);
+
+  // Step 4: Timing - Duration
   await spotlight(
     '#duration',
     'Smart auto-detection',
@@ -171,10 +180,10 @@ test('Generate Demo Video - Web Studio', async ({ page }) => {
   await page.locator('#duration').fill('2');
   await page.waitForTimeout(1000);
 
-  // Step 4: Timing - FPS
+  // Step 5: Timing - FPS
   await spotlight(
     '#fps',
-    'Adjust quality',
+    'Set frame rate',
     'Set your desired frames per second.',
     'top'
   );

@@ -26,8 +26,10 @@ const sampleHero = {
 const sampleFormats = [
   {
     format: 'MP4',
-    codec: 'H.264 / AAC',
+    codec: 'H.264',
     transparency: 'No (Opaque)',
+    qualityLevels:
+      'WebCodecs perceptual scale: Low (0.25) / Medium (0.50) / High (0.75) / Very High (1.00)',
     bestFor: 'Web playback',
     description: 'Baseline MP4.',
   },
@@ -35,6 +37,8 @@ const sampleFormats = [
     format: 'MKV',
     codec: 'VP9',
     transparency: 'Yes (Full Alpha Channel)',
+    qualityLevels:
+      'WebCodecs perceptual scale: Low (0.25) / Medium (0.50) / High (0.75) / Very High (1.00)',
     bestFor: 'Lossless archival',
     description: 'Matroska container.',
   },
@@ -89,6 +93,9 @@ Requires Node.js.
 \`\`\`bash
 # Node.js (Lottie .json / .lottie / .tgs with auto-detected duration)
 npx -y -p @gehdoc/svg-to-video svg-to-video animation.lottie 30 ./out --format gif
+
+# Node.js (animated WebP with transparency & play-once / no loop)
+npx -y -p @gehdoc/svg-to-video svg-to-video input.svg 60 ./out --format webp
 
 # Docker (zero local dependencies)
 docker run --rm gehdoc/svg-to-video /data/input.svg 60 /data/out
@@ -201,9 +208,10 @@ describe('generate-seo-data AST extraction and schema validation', () => {
     const cli = parseCliSection(extractDelimitedBlock(sampleReadme, 'cli'));
     expect(cli.descriptionHtml).toContain('<p>Automate conversions');
     expect(cli.prerequisitesHtml).toContain('<p>Requires Node.js.</p>');
-    expect(cli.commands).toHaveLength(2);
+    expect(cli.commands).toHaveLength(3);
     expect(cli.commands[0].label).toBe('dotLottie (.lottie)');
-    expect(cli.commands[1].label).toBe('Docker (Zero Deps)');
+    expect(cli.commands[1].label).toBe('Animated WebP');
+    expect(cli.commands[2].label).toBe('Docker (Zero Deps)');
 
     const mcp = parseMcpSection(extractDelimitedBlock(sampleReadme, 'mcp'));
     expect(mcp.descriptionHtml).toContain('<p>Connect via MCP:</p>');
@@ -232,6 +240,9 @@ describe('generate-seo-data AST extraction and schema validation', () => {
     expect(isHeroCopy({ headline: '', tagline: 'ok' })).toBe(false);
 
     expect(isFormatComparisonArray(sampleFormats)).toBe(true);
+    expect(
+      isFormatComparisonArray([{ ...sampleFormats[0], qualityLevels: '' }])
+    ).toBe(false);
     expect(
       isFormatComparisonArray([{ ...sampleFormats[0], format: 'AVI' }])
     ).toBe(false);
@@ -274,9 +285,18 @@ describe('repository contract and idempotent file generation', () => {
       expect(firstRun.data.cliSection.commands.length).toBeGreaterThanOrEqual(
         5
       );
+      for (const cmd of firstRun.data.cliSection.commands) {
+        expect(cmd.label).not.toMatch(/^Node\.js \(/);
+      }
+      for (const feat of firstRun.data.features) {
+        expect(feat.descriptionHtml).not.toMatch(/href="#-/);
+      }
       expect(firstRun.data.mcpSection.configSnippet).toContain('svg-to-video');
       expect(firstRun.data.mcpPlaygroundsSection.playgrounds).toHaveLength(2);
       expect(firstRun.data.formatComparisons.length).toBe(7);
+      for (const item of firstRun.data.formatComparisons) {
+        expect(item.qualityLevels.length).toBeGreaterThan(10);
+      }
       expect(firstRun.data.faqCategories.length).toBeGreaterThanOrEqual(2);
 
       for (const feat of firstRun.data.features) {

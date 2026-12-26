@@ -2,7 +2,11 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import type { AnimationRendererHandle, CapturedFrame } from '../types/renderer';
 import { assertValidPixelBufferFrame } from '@shared/canvasCompositing';
 import { formatRegistry } from '../utils/encoders/Registry';
-import { formatAlphaUnsupportedError } from '../utils/encoders/types';
+import {
+  formatAlphaUnsupportedError,
+  resolveVideoQuality,
+  type VideoQualityPreset,
+} from '../utils/encoders/types';
 import { registerFormats } from '../utils/discoverFormats';
 import type { VideoMetadata } from '@shared/metadata';
 import { ConversionTracker } from '@shared/rendererTracking';
@@ -34,6 +38,7 @@ export interface RenderSettings {
   scale: number;
   backgroundColor: string;
   format: string;
+  quality: VideoQualityPreset;
   isTransparent: boolean;
   captureMethod: CaptureMethod;
   hold: number;
@@ -330,6 +335,7 @@ export const useRenderer = (
           format: settings.format,
           mimeType: format.mimeType,
           loop: settings.loop,
+          quality: resolveVideoQuality(settings.quality),
           sourceLabel: inputProvider.capability.label,
         });
 

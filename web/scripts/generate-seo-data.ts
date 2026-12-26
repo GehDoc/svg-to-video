@@ -41,6 +41,7 @@ export interface FormatComparisonItem {
   format: string;
   codec: string;
   transparency: string;
+  qualityLevels: string;
   bestFor: string;
   description: string;
 }
@@ -187,6 +188,8 @@ function cliLabel(comment: string, index: number): string {
   if (lower.includes('gif output')) return 'Transparent GIF';
   if (lower.includes('custom resolution')) return 'Custom Resolution';
   if (lower.includes('custom bitrate')) return 'Quality & Bitrate';
+  if (lower.includes('animated webp') || lower.includes('webp'))
+    return 'Animated WebP';
   if (lower.includes('animated png')) return 'Animated PNG';
   if (lower.includes('docker')) return 'Docker (Zero Deps)';
   return comment ? comment.slice(0, 24) : `Command ${index + 1}`;
@@ -414,6 +417,7 @@ export function isFormatComparisonArray(
       !isStr(item.format) ||
       !isStr(item.codec) ||
       !isStr(item.transparency) ||
+      !isStr(item.qualityLevels) ||
       !isStr(item.bestFor) ||
       !isStr(item.description)
     ) {

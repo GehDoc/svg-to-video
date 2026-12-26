@@ -22,7 +22,7 @@
 - Supports WebM (default), MP4, MKV, MOV, WebP, aPNG, and GIF exports.
 - Configurable animation looping (infinite, play-once, or custom count for WebP/aPNG/GIF).
 - Full alpha-channel transparency support for WebM, MKV, WebP, aPNG, and GIF (plus transparent ProRes 4444 MOV via CLI/MCP).
-- Granular quality and bitrate control (custom bitrate, CRF, and quality levels).
+- Granular quality and bitrate control (uniform Web Studio `Low`/`Medium`/`High`/`Very High` presets across all formats, plus CLI/MCP bitrate, CRF, and quality levels).
 - Frame-accurate Web Animations API (CSS), SVG DOM (SMIL), and sandboxed Lottie canvas scrubbing.
 - Metadata injection (Title and Comment) into exported video files.
 - 100% serverless, client-side rendering privacy in the browser.
