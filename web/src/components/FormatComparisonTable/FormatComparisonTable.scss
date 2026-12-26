@@ -12,9 +12,13 @@ $table-header-slot-width: 2.5rem;
       visibility: visible;
     }
 
-    .table-responsive .format-table thead {
-      opacity: 0;
-      pointer-events: none;
+    .table-responsive {
+      margin-top: calc(-1 * var(--format-thead-height, 0px) - 1px);
+
+      .format-table thead {
+        opacity: 0;
+        pointer-events: none;
+      }
     }
   }
 }
@@ -27,7 +31,6 @@ $table-header-slot-width: 2.5rem;
   align-items: stretch;
   width: 100%;
   box-sizing: border-box;
-  margin-bottom: calc(-1 * var(--format-thead-height, 0px) - 1px);
   background: var(--panel);
   border: 1px solid var(--border);
   border-bottom: none;

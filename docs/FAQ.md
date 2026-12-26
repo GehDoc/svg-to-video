@@ -38,9 +38,9 @@ Looping controls apply to animated image formats (**WebP**, **GIF**, and **aPNG*
 
 ### Q: Can I automate conversions in CI/CD pipelines or AI agents?
 
-Yes! Automate conversions with our [CLI documentation ↗](https://github.com/GehDoc/svg-to-video/blob/main/docs/CLI.md) ([npm package ↗](https://www.npmjs.com/package/@gehdoc/svg-to-video)), the [Docker Hub image ↗](https://hub.docker.com/r/gehdoc/svg-to-video), or the [Model Context Protocol (MCP) guide ↗](https://github.com/GehDoc/svg-to-video/blob/main/docs/MCP.md) for Claude Desktop, Cursor, and Antigravity.
+Yes! Automate conversions with our [CLI documentation](https://github.com/GehDoc/svg-to-video/blob/main/docs/CLI.md) ([npm package](https://www.npmjs.com/package/@gehdoc/svg-to-video)), the [Docker Hub image](https://hub.docker.com/r/gehdoc/svg-to-video), or the [Model Context Protocol (MCP) guide](https://github.com/GehDoc/svg-to-video/blob/main/docs/MCP.md) for Claude Desktop, Cursor, and Antigravity.
 
-You can also test MCP conversions directly in your browser on [HuggingFace Spaces ↗](https://huggingface.co/spaces/GehDoc/svg-to-video-mcp) or [Glama.ai ↗](https://glama.ai/mcp/servers/GehDoc/svg-to-video).
+You can also test MCP conversions directly in your browser on [HuggingFace Spaces](https://huggingface.co/spaces/GehDoc/svg-to-video-mcp) or [Glama.ai](https://glama.ai/mcp/servers/GehDoc/svg-to-video).
 
 ### Q: Do I need to manually install FFmpeg to use the CLI?
 

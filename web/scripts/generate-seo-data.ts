@@ -59,6 +59,31 @@ const htmlPipeline = unified()
   .use(remarkRehype, { allowDangerousHtml: false })
   .use(rehypeStringify);
 
+function decorateExternalLinks(node: {
+  type?: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  children?: unknown[];
+}): void {
+  if (
+    node.type === 'element' &&
+    node.tagName === 'a' &&
+    node.properties &&
+    typeof node.properties.href === 'string' &&
+    /^https?:\/\//i.test(node.properties.href)
+  ) {
+    node.properties.target = '_blank';
+    node.properties.rel = 'noopener noreferrer';
+  }
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) {
+      if (child && typeof child === 'object') {
+        decorateExternalLinks(child as typeof node);
+      }
+    }
+  }
+}
+
 function renderHtml(
   nodes: RootContent[] | PhrasingContent[],
   inline = false
@@ -73,6 +98,7 @@ function renderHtml(
   const hast = htmlPipeline.runSync(root) as {
     children?: Array<{ type: string; tagName?: string; children?: unknown[] }>;
   };
+  decorateExternalLinks(hast);
   if (
     inline &&
     hast.children?.length === 1 &&

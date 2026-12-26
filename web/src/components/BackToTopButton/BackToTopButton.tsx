@@ -86,7 +86,7 @@ export const BackToTopButton = ({
       aria-hidden={!isVisible}
       tabIndex={isVisible ? 0 : -1}
     >
-      <span>{BACK_TO_TOP_LABEL}</span>
+      <span className="back-to-top-btn__label">{BACK_TO_TOP_LABEL}</span>
       <span aria-hidden="true">&uarr;</span>
     </a>
   );

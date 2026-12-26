@@ -69,8 +69,9 @@ _Reviewed by: [Selected Persona (`conversationId`)]_
   - [ ] CSS hygiene verified (zero `!important`, semantic variables from `index.scss`)
   - [ ] UI stability & motion verified (no layout shifting, no unprompted hover transforms)
   - [ ] Verification tests passing cleanly
-- [ ] **Subagent PR & Security Reviews and Review Handover**
+- [ ] **Subagent PR, UI/UX & Security Reviews and Review Handover**
   - [ ] Complete independent subagent PR review below (`git diff main`)
+  - [ ] Complete independent subagent UI/UX review below (only if adding/modifying frontend components or user-facing content; inspect desktop/mobile rendered screenshots alongside TSX/SCSS/content diff and resolve all `🔴` findings)
   - [ ] Complete independent adversarial security review(s) below (split CLI/Core and Web Studio auditors if touching untrusted input, archives, previews, players, CSP, subprocesses, or sandboxing; resolve all `🔴`/`🟠` findings)
   - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
@@ -109,6 +110,24 @@ _Reviewed by: [Selected Persona (`conversationId`)]_
 ### 🚦 Verdict
 
 - [🟢 Ready for Human Review / 🔴 Action Required]
+
+## 🎨 Subagent UI/UX Review
+
+<!-- Conditional: complete only when adding or modifying frontend components, layouts, styles, or user-facing Web Studio content; otherwise mark N/A or omit. -->
+
+_Reviewed by: Senior Frontend UI/UX & Accessibility Designer-Engineer (`conversationId`) — or N/A_
+
+### 🖼️ Visual, Responsive & Accessibility Assessment
+
+- [Evaluate rendered desktop/mobile screenshots (light/dark) and TSX/SCSS diff: box-model & alignment parity, sticky/scroll ergonomics, DOM/tab order, `:focus-visible` clearance, contrast, overflow/wrapping, and motion pacing]
+
+### 🔍 UI/UX Findings
+
+- [Categorized items: 🔴 Action Required / 🟡 Recommendation / 💡 Suggestion]
+
+### 🚦 UI/UX Verdict
+
+- [🟢 Approved / 🟡 Approved with Recommendations / 🔴 Action Required / N/A]
 
 ## 🛡️ Subagent Security Review
 

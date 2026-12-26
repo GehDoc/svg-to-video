@@ -10,7 +10,7 @@
   transition:
     box-shadow 0.2s ease,
     border-color 0.2s ease;
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-sm);
 
   &:hover,
   &:focus-within {
@@ -18,7 +18,7 @@
   }
 
   .sample-preview {
-    height: 130px;
+    height: 120px;
     background: var(--panel);
     border-bottom: 1px solid var(--border);
     display: flex;

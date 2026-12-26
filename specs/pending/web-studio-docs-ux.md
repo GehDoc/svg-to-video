@@ -125,8 +125,10 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`90508921-1624-402d-a459-b8b
 - [x] **Documentation, Security & SEO Pre-Flight**
   - [x] Audit `README.md`, `docs/ARCHITECTURE.md` (documenting `StickyHeader` `display: contents` resolution & `BackToTopButton`), `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `package.json`, `docs/ANALYTICS.md`, and `docs/SECURITY.md`
   - [x] Ensure `npm run check:fast`, `npm run test:unit`, `npm run test:storybook:all -w web`, `npm run test:visual -w web`, `Studio.spec.tsx`, `tests/smoke.spec.ts`, and `npm run build -w web` pass
-- [x] **Subagent PR Review and Review Handover**
+- [x] **Subagent PR, UI/UX & Security Reviews and Review Handover**
   - [x] Complete independent subagent PR review (`git diff main`)
+  - [x] Complete independent subagent UI/UX review (`99ac6607-e83b-4754-b421-446d2c6b0794`) across 16 desktop/mobile screenshots and TSX/SCSS/content diff; resolve all `🔴 Action Required` and `🟡 Recommendation` findings
+  - [x] Document conditional Frontend UI/UX review requirement across `AGENTS.md`, `CONTRIBUTING.md`, `specs/template.md`, and `.github/pull_request_template.md`
   - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
@@ -167,3 +169,28 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`79dc0120-e3c5-47e6-8939-dfd
 ### 🚦 Verdict
 
 - 🟢 Ready for Human Review (all recommendations and suggestions applied and re-verified)
+
+## 🎨 Subagent UI/UX Review
+
+_Reviewed by: Senior Frontend UI/UX & Accessibility Designer-Engineer (`99ac6607-e83b-4754-b421-446d2c6b0794`)_
+
+### 🖼️ Visual, Responsive & Accessibility Assessment
+
+- Audited 16 rendered desktop (`1280x800` light & dark) and mobile (`390x844` light) Chromium screenshots covering Landing, `Why Use SVG to Video?`, `FormatComparisonTable`, `CLI & MCP` (`DevCard`), `FAQ`, `SiteFooter`, `RenderingView`, and `SuccessView`, alongside `web/src/` SCSS/TSX and `web/scripts/generate-seo-data.ts`.
+
+### 🔍 UI/UX Findings & Resolutions
+
+- **Resolved `🔴 Action Required`**:
+  1. **Orphaned `FormatComparisonTable` sticky header**: Removed negative `margin-bottom` from `.format-table-sticky-head` and moved `margin-top: calc(-1 * var(--format-thead-height, 0px) - 1px)` onto `.format-table-shell.is-measured .table-responsive` in `FormatComparisonTable.scss` so `#formats` unsticks cleanly above `#automation`.
+  2. **Mobile sticky `h2`/`h3` overlap**: Measured each `.seo-block > .block-header` via `ResizeObserver` into `--block-header-height` in `SeoContent.tsx` and consumed `var(--block-header-height, 52px)` on `.automation-subblock__header` and `.faq-category-title` in `SeoContent.scss`.
+  3. **`8px` `.site-header` / `--header-height` sticky clipping**: Tightened `.site-header__bar` vertical padding (`0.375rem`) with `min-height: calc(var(--header-height, 48px) - 1px)` in `Header.scss` so `.site-header` aligns cleanly at `48px` on desktop and mobile.
+- **Resolved `🟡 Recommendations`**:
+  1. Compacted desktop `BackToTopButton` (`right: 1rem; bottom: 1rem;`) so it clears `.copy-snippet-btn` and rendered mobile (`<= $mobile-breakpoint`) as a compact `40x40` circular `↑` button (`aria-label` preserved).
+  2. Decorated `https?://` Markdown links with `target="_blank" rel="noopener noreferrer"` in `web/scripts/generate-seo-data.ts` (`renderHtml`), added test coverage in `generate-seo-data.test.ts`, and removed duplicate literal `↗` characters from `docs/FAQ.md`.
+  3. Reduced `.sample-card` shadow to `var(--shadow-sm)`, tightened `.sample-preview` height to `120px`, and expanded `.carousel-track` padding (`4px 4px 10px`) to eliminate shadow clipping (`Carousel.scss`, `SampleCard.scss`).
+  4. Added vertical/horizontal focus clearance on `.horizontal-scroller__track` (`padding: 3px 2px`) and inset `:focus-visible` outlines (`outline-offset: -2px`) on `.dev-tab-btn` and `.dev-snippet` (`HorizontalScroller.scss`, `DevCard.scss`).
+- **Non-blocking `💡 Suggestions` noted**: Subtle horizontal scroll fade masks (`FormatComparisonTable`, `HorizontalScroller`), dark-mode checkerboard token polish, `SuccessPreview` fit-content width, and disabled primary button contrast tokens.
+
+### 🚦 UI/UX Verdict
+
+- 🟢 Approved (re-inspected on recaptured desktop & mobile screenshots; all `🔴` and `🟡` items verified fixed)

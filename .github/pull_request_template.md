@@ -28,6 +28,17 @@
 
 ---
 
+## 🎨 Subagent UI/UX Review Verdict
+
+<!-- Conditional maintainer / project-agent section (required only when adding or modifying frontend components or user-facing content; otherwise N/A). -->
+
+- **Reviewer Persona**: N/A (or `Senior Frontend UI/UX & Accessibility Designer-Engineer`)
+- **Conversation ID**: `N/A`
+- **Verdict**: N/A
+- **Summary**:
+
+---
+
 ## 🛡️ Subagent Security Review Verdict
 
 <!-- Maintainer / project-agent section: external contributors may leave as N/A. -->

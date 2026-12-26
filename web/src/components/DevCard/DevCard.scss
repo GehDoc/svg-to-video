@@ -51,6 +51,11 @@
           background: var(--card);
         }
 
+        &:focus-visible {
+          outline: 2px solid var(--primary);
+          outline-offset: -2px;
+        }
+
         &.is-active {
           color: var(--primary-text);
           background: var(--card);
@@ -94,5 +99,10 @@
     overflow-x: auto;
     white-space: pre-wrap;
     word-break: break-all;
+
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: -2px;
+    }
   }
 }

@@ -24,12 +24,50 @@ import './SeoContent.scss';
 export const SeoContent = () => {
   const [isPromptCopied, setIsPromptCopied] = useState(false);
   const promptTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     return () => {
       if (promptTimeoutRef.current) {
         clearTimeout(promptTimeoutRef.current);
       }
+    };
+  }, []);
+
+  useEffect(() => {
+    const containerEl = containerRef.current;
+    if (typeof window === 'undefined' || !containerEl) return;
+
+    const blocks = Array.from(
+      containerEl.querySelectorAll<HTMLElement>('.seo-block')
+    );
+
+    const syncBlockHeaderHeights = () => {
+      blocks.forEach((block) => {
+        const headerEl = block.querySelector<HTMLElement>('.block-header');
+        if (!headerEl) return;
+        const height = headerEl.getBoundingClientRect().height;
+        if (height > 0) {
+          block.style.setProperty('--block-header-height', `${height}px`);
+        }
+      });
+    };
+
+    syncBlockHeaderHeights();
+    window.addEventListener('resize', syncBlockHeaderHeights);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(syncBlockHeaderHeights);
+      blocks.forEach((block) => {
+        const headerEl = block.querySelector<HTMLElement>('.block-header');
+        if (headerEl) observer?.observe(headerEl);
+      });
+    }
+
+    return () => {
+      window.removeEventListener('resize', syncBlockHeaderHeights);
+      observer?.disconnect();
     };
   }, []);
 
@@ -52,7 +90,7 @@ export const SeoContent = () => {
       className="seo-content"
       aria-label="Comprehensive Documentation and Format Guide"
     >
-      <div className="seo-container">
+      <div ref={containerRef} className="seo-container">
         {/* Key Features Grid */}
         <section
           id="why-svg-to-video"

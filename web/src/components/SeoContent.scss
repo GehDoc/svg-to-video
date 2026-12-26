@@ -166,7 +166,7 @@
     box-sizing: border-box;
     border-bottom: 1px solid var(--border);
     position: sticky;
-    top: calc(var(--header-height, 48px) + 52px);
+    top: calc(var(--header-height, 48px) + var(--block-header-height, 52px));
     z-index: 11;
     background: var(--panel);
     box-shadow: none;
@@ -400,7 +400,7 @@
     box-sizing: border-box;
     border-bottom: 1px solid var(--border);
     position: sticky;
-    top: calc(var(--header-height, 48px) + 52px);
+    top: calc(var(--header-height, 48px) + var(--block-header-height, 52px));
     z-index: 11;
     background: var(--panel);
     box-shadow: none;

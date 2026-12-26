@@ -17,6 +17,7 @@
   overflow-x: auto;
   overflow-y: hidden;
   min-width: 0;
+  padding: 3px 2px;
   scroll-behavior: smooth;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -27,7 +28,7 @@
 
   &:focus-visible {
     outline: 2px solid var(--primary);
-    outline-offset: 2px;
+    outline-offset: -2px;
     border-radius: 6px;
   }
 
