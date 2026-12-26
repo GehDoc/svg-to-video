@@ -69,6 +69,7 @@ interface RunOptions {
   quality?: number;
   loop?: number | boolean;
   noLoop?: boolean;
+  allowScripts: boolean;
 }
 
 function writeFrameToStdin(stdin: Writable, buffer: Buffer): Promise<void> {
@@ -180,6 +181,11 @@ Resources:
       (val) => parseInt(val, 10)
     )
     .option('--no-loop', 'disable looping for animated formats (play once)')
+    .option(
+      '--allow-scripts',
+      'allow inline <script> and event handlers in SVG inputs (unsafe; forbidden in hosted MCP)',
+      false
+    )
     .option('-q, --quiet', 'suppress interactive progress output', false)
     .option('--silent', 'alias for --quiet', false)
     .option(
@@ -363,6 +369,9 @@ async function run(
   if (puppeteerArgs.length > 0) {
     logger.info(`  Puppeteer:  ${puppeteerArgs.join(' ')}`);
   }
+  if (options.allowScripts) {
+    logger.warn('⚠️ Scripts: enabled (unsafe local mode)');
+  }
   logger.info(`  Frames:     ${totalFrames} total`);
   logger.info('---');
 
@@ -465,6 +474,7 @@ async function run(
       quality: options.quality,
       loop: options.loop,
       noLoop: options.noLoop,
+      allowScripts: Boolean(options.allowScripts),
       generator,
       sourceLabel: provider.capability.label,
       logger,
@@ -599,6 +609,7 @@ async function renderAndEncodeFrames(params: {
   quality?: number;
   loop?: number | boolean;
   noLoop?: boolean;
+  allowScripts?: boolean;
   generator: CLIFormatGenerator;
   sourceLabel: string;
   logger: Logger;
@@ -656,6 +667,7 @@ async function renderAndEncodeFrames(params: {
       height,
       transparent: params.transparent,
       bgColor: params.bgColor,
+      allowScripts: Boolean(params.allowScripts),
     });
 
     params.tracker.setStage('encoder-init');

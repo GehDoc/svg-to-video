@@ -10,6 +10,7 @@ import {
   SvgCLIStrategy,
   type CLIRendererStrategy,
 } from './index.js';
+import { mountSanitizedSvg } from '#shared/svgSecurity.js';
 
 describe('CLIInputStrategyRegistry', () => {
   it('registers default SvgCLIStrategy and LottieCLIStrategy', () => {
@@ -79,23 +80,44 @@ describe('CLIInputStrategyRegistry', () => {
     );
   });
 
-  it('SvgCLIStrategy intercepts external requests and applies bgColor via style.setProperty without CSS interpolation', async () => {
+  it('SvgCLIStrategy enforces strict CSP, request ordering, navigation latch, and inert mounting while preserving bgColor via style.setProperty', async () => {
     const strategy = new SvgCLIStrategy();
+    const callOrder: string[] = [];
     const handlers: Record<string, (req: unknown) => void> = {};
     const styleCalls: unknown[] = [];
+    const contentCalls: string[] = [];
     const evalCalls: Array<{ fn: string; args: unknown[] }> = [];
+    let duringSetContentAction: string | null = null;
     const mockPage = {
-      setRequestInterception: async () => {},
       on: (event: string, cb: (req: unknown) => void) => {
+        callOrder.push(`on:${event}`);
         handlers[event] = cb;
       },
-      setContent: async () => {},
+      setRequestInterception: async (enabled: boolean) => {
+        callOrder.push(`setRequestInterception:${enabled}`);
+      },
+      setContent: async (html: string) => {
+        callOrder.push('setContent');
+        contentCalls.push(html);
+        handlers.request?.({
+          isInterceptResolutionHandled: () => false,
+          isNavigationRequest: () => true,
+          resourceType: () => 'document',
+          url: () => 'about:blank',
+          continue: async () => {
+            duringSetContentAction = 'continue';
+          },
+          abort: async (reason: string) => {
+            duringSetContentAction = `abort:${reason}`;
+          },
+        });
+      },
       evaluate: async (
         fn: (...a: unknown[]) => unknown,
         ...args: unknown[]
       ) => {
         evalCalls.push({ fn: fn.toString(), args });
-        if (args.length === 0) return true;
+        if (args.length === 3 && args[0] === null) return true;
         return undefined;
       },
       addStyleTag: async (opts: unknown) => {
@@ -103,27 +125,97 @@ describe('CLIInputStrategyRegistry', () => {
       },
     };
 
+    const rawSvg = '<svg width="10" height="10"><rect id="r"/></svg>';
     await strategy.setupPage(
       mockPage as never,
-      { formatId: 'svg', data: '<svg width="10" height="10"/>' },
+      { formatId: 'svg', data: rawSvg },
       { width: 100, height: 100, transparent: false, bgColor: '#0000ff' }
     );
+
+    const onIdx = callOrder.indexOf('on:request');
+    const interceptIdx = callOrder.indexOf('setRequestInterception:true');
+    const contentIdx = callOrder.indexOf('setContent');
+    assert.ok(onIdx >= 0 && interceptIdx > onIdx && contentIdx > interceptIdx);
+    assert.strictEqual(duringSetContentAction, 'continue');
+
+    assert.strictEqual(contentCalls.length, 1);
+    assert.strictEqual(contentCalls[0].includes(rawSvg), false);
+    assert.match(contentCalls[0], /http-equiv="Content-Security-Policy"/);
+    assert.match(contentCalls[0], /script-src 'none'/);
+    assert.match(contentCalls[0], /connect-src 'none'/);
+    assert.match(contentCalls[0], /frame-src 'none'/);
+    assert.match(contentCalls[0], /worker-src 'none'/);
+    assert.match(contentCalls[0], /base-uri 'none'/);
+    assert.match(contentCalls[0], /x-dns-prefetch-control/);
+    assert.match(contentCalls[0], /no-referrer/);
+
+    const mountCall = evalCalls.find((c) => c.args[0] === null);
+    assert.ok(mountCall);
+    assert.strictEqual(mountCall.fn.includes('__name'), false);
+    assert.strictEqual(mountCall.args[1], rawSvg);
+    assert.strictEqual(mountCall.args[2], false);
+    assert.strictEqual(mountSanitizedSvg.toString().includes('__name'), false);
+    const settleCall = evalCalls[evalCalls.length - 1];
+    assert.strictEqual(settleCall.fn.includes('__name'), false);
 
     assert.ok(typeof handlers.request === 'function');
     const reqActions: string[] = [];
     handlers.request({
       isInterceptResolutionHandled: () => false,
+      isNavigationRequest: () => false,
+      resourceType: () => 'xhr',
       url: () => 'https://169.254.169.254/latest/meta-data/',
       continue: async () => reqActions.push('continue'),
       abort: async (reason: string) => reqActions.push(`abort:${reason}`),
     });
     handlers.request({
       isInterceptResolutionHandled: () => false,
+      isNavigationRequest: () => true,
+      resourceType: () => 'document',
+      url: () => 'about:blank',
+      continue: async () => reqActions.push('continue'),
+      abort: async (reason: string) => reqActions.push(`abort:${reason}`),
+    });
+    handlers.request({
+      isInterceptResolutionHandled: () => false,
+      isNavigationRequest: () => false,
+      resourceType: () => 'script',
       url: () => 'data:image/png;base64,AAAA',
       continue: async () => reqActions.push('continue'),
       abort: async (reason: string) => reqActions.push(`abort:${reason}`),
     });
-    assert.deepStrictEqual(reqActions, ['abort:blockedbyclient', 'continue']);
+    handlers.request({
+      isInterceptResolutionHandled: () => false,
+      isNavigationRequest: () => false,
+      resourceType: () => 'image',
+      url: () => 'data:image/png;base64,AAAA',
+      continue: async () => reqActions.push('continue'),
+      abort: async (reason: string) => reqActions.push(`abort:${reason}`),
+    });
+    handlers.request({
+      isInterceptResolutionHandled: () => false,
+      isNavigationRequest: () => false,
+      resourceType: () => 'image',
+      url: () => 'data:image/svg+xml;base64,PHN2Zz4=',
+      continue: async () => reqActions.push('continue'),
+      abort: async (reason: string) => reqActions.push(`abort:${reason}`),
+    });
+    handlers.request({
+      isInterceptResolutionHandled: () => false,
+      isNavigationRequest: () => false,
+      resourceType: () => 'font',
+      url: () => 'data:font/ttf;base64,AAAA',
+      continue: async () => reqActions.push('continue'),
+      abort: async (reason: string) => reqActions.push(`abort:${reason}`),
+    });
+    assert.deepStrictEqual(reqActions, [
+      'abort:blockedbyclient',
+      'abort:blockedbyclient',
+      'abort:blockedbyclient',
+      'continue',
+      'continue',
+      'continue',
+    ]);
     const injectedCss = styleCalls
       .map((s) => (s as { content?: string }).content ?? '')
       .join('\n');
@@ -137,6 +229,63 @@ describe('CLIInputStrategyRegistry', () => {
       false
     );
     assert.ok(evalCalls.some((c) => c.args[0] === '#0000ff'));
+  });
+
+  it('SvgCLIStrategy supports allowScripts opt-in locally, rejects it under MCP_HOSTED, and throws if root <svg> fails to mount', async () => {
+    const strategy = new SvgCLIStrategy();
+    const contentCalls: string[] = [];
+    const evalArgs: unknown[][] = [];
+    const makeMockPage = (mountReturn: boolean) => ({
+      on: () => {},
+      setRequestInterception: async () => {},
+      setContent: async (html: string) => {
+        contentCalls.push(html);
+      },
+      evaluate: async (_fn: unknown, ...args: unknown[]) => {
+        evalArgs.push(args);
+        if (args.length === 3 && args[0] === null) return mountReturn;
+        return undefined;
+      },
+      addStyleTag: async () => {},
+    });
+
+    await strategy.setupPage(
+      makeMockPage(true) as never,
+      { formatId: 'svg', data: '<svg width="10" height="10"/>' },
+      { width: 100, height: 100, transparent: false, allowScripts: true }
+    );
+    assert.match(contentCalls[0], /script-src 'unsafe-inline'/);
+    assert.strictEqual(evalArgs[0][2], true);
+
+    await assert.rejects(
+      () =>
+        strategy.setupPage(
+          makeMockPage(false) as never,
+          { formatId: 'svg', data: '<svg width="10" height="10"/>' },
+          { width: 100, height: 100, transparent: false }
+        ),
+      /does not contain a root <svg> element/i
+    );
+
+    const prevHosted = process.env.MCP_HOSTED;
+    process.env.MCP_HOSTED = 'true';
+    try {
+      await assert.rejects(
+        () =>
+          strategy.setupPage(
+            makeMockPage(true) as never,
+            { formatId: 'svg', data: '<svg width="10" height="10"/>' },
+            { width: 100, height: 100, transparent: false, allowScripts: true }
+          ),
+        /forbidden when MCP_HOSTED/i
+      );
+    } finally {
+      if (prevHosted === undefined) {
+        delete process.env.MCP_HOSTED;
+      } else {
+        process.env.MCP_HOSTED = prevHosted;
+      }
+    }
   });
 
   it('LottieCLIStrategy rejects invalid viewport dimensions in setupPage', async () => {
@@ -160,6 +309,8 @@ describe('CLIInputStrategyRegistry', () => {
     const lottieFixture = readTextFixture('lottie-dot.json');
     const callOrder: string[] = [];
     const handlers: Record<string, (req: unknown) => void> = {};
+    const contentCalls: string[] = [];
+    let duringSetContentAction: string | null = null;
 
     const mockPage = {
       on: (event: string, cb: (req: unknown) => void) => {
@@ -169,8 +320,21 @@ describe('CLIInputStrategyRegistry', () => {
       setRequestInterception: async (enabled: boolean) => {
         callOrder.push(`setRequestInterception:${enabled}`);
       },
-      setContent: async () => {
+      setContent: async (html: string) => {
         callOrder.push('setContent');
+        contentCalls.push(html);
+        handlers.request?.({
+          isInterceptResolutionHandled: () => false,
+          isNavigationRequest: () => true,
+          resourceType: () => 'document',
+          url: () => 'about:blank',
+          continue: async () => {
+            duringSetContentAction = 'continue';
+          },
+          abort: async (reason: string) => {
+            duringSetContentAction = `abort:${reason}`;
+          },
+        });
       },
       addScriptTag: async () => {
         callOrder.push('addScriptTag');
@@ -190,6 +354,9 @@ describe('CLIInputStrategyRegistry', () => {
     const interceptIdx = callOrder.indexOf('setRequestInterception:true');
     const contentIdx = callOrder.indexOf('setContent');
     assert.ok(onIdx >= 0 && interceptIdx > onIdx && contentIdx > interceptIdx);
+    assert.strictEqual(duringSetContentAction, 'continue');
+    assert.match(contentCalls[0], /frame-src 'none'/);
+    assert.match(contentCalls[0], /worker-src 'none'/);
 
     const reqActions: string[] = [];
     handlers.request({
@@ -200,20 +367,30 @@ describe('CLIInputStrategyRegistry', () => {
     });
     handlers.request({
       isInterceptResolutionHandled: () => false,
+      isNavigationRequest: () => true,
       url: () => 'about:blank',
       continue: async () => reqActions.push('continue'),
       abort: async (reason: string) => reqActions.push(`abort:${reason}`),
     });
     handlers.request({
       isInterceptResolutionHandled: () => false,
+      resourceType: () => 'image',
       url: () => 'data:image/png;base64,AAAA',
+      continue: async () => reqActions.push('continue'),
+      abort: async (reason: string) => reqActions.push(`abort:${reason}`),
+    });
+    handlers.request({
+      isInterceptResolutionHandled: () => false,
+      resourceType: () => 'image',
+      url: () => 'data:image/svg+xml;base64,PHN2Zz4=',
       continue: async () => reqActions.push('continue'),
       abort: async (reason: string) => reqActions.push(`abort:${reason}`),
     });
     assert.deepStrictEqual(reqActions, [
       'abort:blockedbyclient',
+      'abort:blockedbyclient',
       'continue',
-      'continue',
+      'abort:blockedbyclient',
     ]);
   });
 

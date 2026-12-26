@@ -1,0 +1,7 @@
+<svg width="100" height="100" onload="window.ok=1">
+  <foreignObject><meta http-equiv="refresh" content="0;url=about:blank" /></foreignObject>
+  <script type="text/javascript" src="https://evil.invalid/x.js" defer>window.__ran = true;</script>
+  <rect width="10" height="10">
+    <set attributeName="href" to="vbscript:msgbox(1)" />
+  </rect>
+</svg>
