@@ -34,6 +34,7 @@ import { MonitorPanel } from './MonitorPanel';
 import { SampleModal } from './SampleModal/SampleModal';
 import { SeoContent } from './SeoContent';
 import { SiteFooter } from './SiteFooter';
+import { BackToTopButton } from './BackToTopButton/BackToTopButton';
 import { ErrorView } from './ErrorView';
 import { trackEvent } from '../utils/analytics';
 import { trackFileLoad } from '../utils/tracking/fileTracking';
@@ -540,6 +541,7 @@ export const Studio = () => {
         <ErrorView message={uploadError} onClose={() => setUploadError(null)} />
       )}
       <SiteFooter />
+      <BackToTopButton />
     </div>
   );
 };

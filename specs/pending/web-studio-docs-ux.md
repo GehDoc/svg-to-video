@@ -1,7 +1,7 @@
 # Spec: Web Studio Documentation, Presentation & Navigation Polish
 
 **GitHub Issue**: None
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -13,29 +13,29 @@ Improve the Web Studio's documentation readability, visual presentation, navigat
 - **Architecture & Scope**:
   1. **Native CSS Smooth Scrolling & Sticky Anchor Offsets (Zero JS Hacks)**:
      - Keep pure CSS smooth scrolling on `html` (`scroll-behavior: smooth; scroll-padding-top: var(--header-height);` with `prefers-reduced-motion: reduce` fallback and `overflow-x: clip` on `html` / `body`).
-     - Align `--header-height` in `web/src/index.scss` (`56px`) with `.site-header` (`box-sizing: border-box; min-height: var(--header-height)`) in `web/src/components/Header.scss` so desktop (`16px` root) and mobile (`15px` root) both render at an exact `56px` height and anchor jumps never clip ~8px behind the fixed header; verify `.studio-viewport-fold` still keeps `.studio-scroll-cue` within `<= 720px` at `1280×720` in `web/tests/smoke.spec.ts`.
-     - Add CSS `scroll-margin-top` for any nested documentation anchor targets inside `.seo-block` so jumping to a subsection clears both `.site-header` and the sticky `.block-header`.
-     - Remove `position: sticky` (and `100vw` negative-margin bleed) from nested subheaders (`.automation-subblock__header` and `.faq-category-title`) in `web/src/components/SeoContent.scss`, and replace their `<StickyHeader>` wrappers with plain `<div>` / `<h3>` elements in `web/src/components/SeoContent.tsx` so `stickyCoordinator` stops evaluating static nodes on every scroll frame and multi-line headings never overlap nested sticky bars.
+     - Keep `--header-height: 48px` in `web/src/index.scss` and revert `HeroStrip.scss` (`max-width: none; line-height: 1.4;`) so the Hero header remains compact above the fold; set `scroll-padding-top: calc(var(--header-height, 48px) + 8px)` (`56px`) on `html` so native smooth anchor jumps clear the ~56px fixed `.site-header` without enlarging the Hero strip.
+     - Keep `h3` subsection headers (`.automation-subblock__header` and `.faq-category-title`) sticky via `<StickyHeader>` in `web/src/components/SeoContent.tsx` and `SeoContent.scss`, and set explicit `line-height: 1.25` on `.block-header h2, .block-header h3` so `.block-header` renders at `52px` matching the `calc(var(--header-height, 48px) + 52px)` sticky offset of nested `h3` headers.
   2. **Expressive Render-Success Celebrations on Star & Sponsor Buttons**:
-     - Upgrade `@mixin icon-celebrate` and add a button-level celebratory pulse/sheen mixin (`@mixin button-celebrate` in `web/src/styles/_mixins.scss`) triggered by `.is-celebrating` on `StarButton` (`web/src/components/StarButton/StarButton.scss`), `.header-sponsor-btn` (`web/src/components/Header.scss`), and `.success-sponsor-btn` (`web/src/components/SuccessView.tsx` adding `.is-celebrating` + `web/src/components/SuccessView.scss`).
+     - Upgrade `@mixin icon-celebrate` and add a button-level celebratory pulse/sheen mixin (`@mixin button-celebrate` in `web/src/styles/_mixins.scss`) triggered by `.is-celebrating` on `StarButton` (`web/src/components/StarButton/StarButton.scss`), `.header-sponsor-btn` (`web/src/components/Header.scss`), and `.success-sponsor-btn` (`web/src/components/SuccessView.tsx` adding `.is-celebrating` + `web/src/components/SuccessView.scss`). Remove the trailing `↗` arrow from Sponsor buttons (`.success-sponsor-btn` and `.sponsor-action-btn`) per user preference.
      - Because `StarButton.scss` sets `overflow: hidden`, animate a `box-shadow` spread pulse directly on the button (unclipped by `overflow: hidden`) paired with a subtle inner `::before` light-sheen sweep (`pointer-events: none`) and a multi-beat icon pop/tilt/drop-shadow glow (2–3 beats over ~2–2.5s), so all three buttons render consistently and visibly draw attention after export completion. Strictly honor `@media (prefers-reduced-motion: reduce)` (`animation: none;`) on icons, buttons, and pseudo-elements.
   3. **Documentation Readability & Presentation (Updated in Source MD/JSON Files)**:
      - Apply the external Documentation & Presentation Specialist review findings directly in the source Markdown/JSON files rather than adding text-rewriting hacks in `web/scripts/generate-seo-data.ts`:
        - **`README.md` (`<!-- seo:why -->`)**: De-pack dense parenthetical walls (e.g., the 79-word `Granular Quality & Rate Control` item, `Transparent Backgrounds`, `Universal Animated Formats`, `AI Agent Native`) into concise, scannable single-paragraph bullets (preserving `parseWhySection()`'s single-`<p>` `**Title**: ...` format) and consolidate from 11 to an even 10-card set (5 balanced 2-column rows, eliminating the orphaned 11th card by folding `Copy to Clipboard` + `Metadata Injection` cleanly while preserving **every** capability signal: WebM/MKV/WebP/aPNG/GIF89a alpha + CLI/MCP MOV ProRes 4444, 8x8 Bayer GIF dithering, CSS/SMIL SVG + `.json`/`.lottie`/`.tgs` + auto FPS/dimensions/duration, WAAPI/SMIL/Lottie scrubbing, Studio presets + CLI `--bitrate`/`--crf`/`--quality`, loop control, Base64 Data URL copy, metadata injection incl. WebP XMP, MCP/`SKILL.md`/HuggingFace/Glama playgrounds, client-side WebCodecs/Workers/`OffscreenCanvas` privacy, and Web Studio + CLI/Docker surfaces).
        - **`README.md` (`<!-- seo:web-studio-quickstart -->`)**: Consolidate into 4 crisp, bold-led steps so `.steps-container` renders as a balanced 4-column desktop row / 2×2 tablet grid instead of wrapping 4+1 with an orphaned Step 5.
-       - **`docs/FAQ.md`**: Split long single-paragraph answers (especially the 122-word quality FAQ, 56-word auto-detection FAQ, and transparency/looping FAQs) into scannable 2–3 short paragraphs per question using blank lines (leveraging `parseFaq`'s existing `<br /><br />` paragraph support without parser transformations; keeping answers as paragraphs since `parseFaq` skips lists/code blocks).
-       - **`docs/data/hero.json`**: Tighten `tagline` for single-glance scannability above the fold while preserving input/output coverage (and updating `HeroStrip.test.tsx` if wording shifts).
+       - **`docs/FAQ.md`**: Split long single-paragraph answers (especially the 122-word quality FAQ, 56-word auto-detection FAQ, and transparency/looping FAQs) into scannable 2–3 short paragraphs per question using blank lines (leveraging `parseFaq`'s existing `<br /><br />` paragraph support without parser transformations; keeping answers as paragraphs since `parseFaq` skips lists/code blocks), and add `↗`-marked external documentation/package/playground links in _"Can I automate conversions in CI/CD pipelines or AI agents?"_.
+       - **`docs/data/hero.json`**: Refine sub-header `tagline` for single-glance readability without altering `HeroStrip.scss` layout/vertical sizing.
        - **`docs/data/formats.json`**: Trim repetitive `qualityLevels`, `bestFor`, and `description` copy (preserving `"Very High (Lossless RGBA)"` for `SeoContent.test.tsx` and `> 10` char contract for `generate-seo-data.test.ts`) so the 6-column format matrix scans cleanly.
-       - **`web/src/components/LandingView.tsx`, `HeroStrip.scss`, `LandingView.scss`, `SeoContent.scss`**: Refine `.highlight-card` copy and line-height (`1.45`), constrain prose measure (`max-width: 72ch` on automation prose, `88ch` on hero tagline), restore full `--text` contrast on `.format-table td:last-child`, and verify `LandingView.test.tsx` & `Studio.spec.tsx` string assertions stay synchronized.
+       - **`web/src/components/LandingView.tsx`, `LandingView.scss`, `SeoContent.tsx`, `SeoContent.scss`**: Refine `.highlight-card` copy and line-height (`1.45`), constrain prose measure (`max-width: 72ch` on automation prose), restore full `--text` contrast on `.format-table td:last-child`, add `↗` to the external analytics policy link in `#support`, and verify `LandingView.test.tsx` & `Studio.spec.tsx` string assertions stay synchronized.
        - Regenerate `web/src/generated/seoDocumentation.json` via `npm run generate:seo -w web` (or equivalent build script).
-  4. **Desktop-Only Floating "Back to Top" Button**:
+  4. **Floating "Back to Top" Button (Desktop & Mobile)**:
      - Create a dedicated component `web/src/components/BackToTopButton/` (`BackToTopButton.tsx`, `BackToTopButton.scss`, `BackToTopButton.test.tsx`, `BackToTopButton.stories.tsx`) per `CONTRIBUTING.md`.
      - Render a native `<a href="#top" aria-label={BACK_TO_TOP_LABEL}>` CTA sharing `BACK_TO_TOP_LABEL` (`"Back to top"`) and visual arrow affordance (`<span aria-hidden="true">↑</span>`) with `SiteFooter.tsx` via `web/src/utils/constants.ts`, triggering native CSS smooth scrolling with zero JS scroll hacks.
-     - Visible only on desktop (`@media (max-width: $mobile-breakpoint) { display: none; }`) once `window.scrollY > 400` (checked on mount and via passive `scroll` listener + `requestAnimationFrame`), and hidden when `#site-footer` is visible in viewport (guarded with `typeof IntersectionObserver !== 'undefined'` and `Boolean(document.getElementById('site-footer'))` for JSDOM/Storybook compatibility) so two identical CTAs never stack at the bottom of the page.
+     - Visible across desktop and mobile once `#why-title` (`"Why Use SVG to Video?"`) enters the viewport (`getBoundingClientRect().bottom <= window.innerHeight`, falling back to `window.scrollY > 400` when `#why-title` is absent in isolated tests/Storybook; evaluated on mount and via passive `scroll`/`resize` + `requestAnimationFrame`), and hidden when `#site-footer` is visible in viewport (guarded with `typeof IntersectionObserver !== 'undefined'` and `Boolean(document.getElementById('site-footer'))` for JSDOM/Storybook compatibility) so two identical CTAs never stack at the bottom of the page.
      - Clean up rAF, scroll listener, and `IntersectionObserver.disconnect()` on unmount. Maintain layout stability and accessibility: `position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 40;` (above `.hero-strip` `30`, below `.site-header` `100` and modals `1000`), `visibility: hidden; pointer-events: none; opacity: 0;` when hidden (respecting `prefers-reduced-motion: reduce`), and blur `linkRef.current` if focused before applying `aria-hidden="true"` + `tabIndex={-1}` to prevent `aria-hidden-focus` violations.
   5. **Mobile-Only Sticky Submit Bar in Studio Form (`ConfigPanel`)**:
-     - On mobile (`@media (max-width: $mobile-breakpoint)`), make `.render-actions` inside `.config-panel` `position: sticky; bottom: 0; z-index: 25;` (above `.config-section h2`'s `20`, below `.site-header`'s `100`) with compact padding (`0.75rem 1rem max(0.75rem, env(safe-area-inset-bottom))`), `gap: 0.5rem`, and capped `.validation-error` height (`max-height: 4.5rem; overflow-y: auto;`), plus `@media (max-width: $mobile-breakpoint) and (max-height: 500px) { position: static; }` so short virtual-keyboard viewports aren't occluded, and mobile `scroll-padding-bottom` on `html` so keyboard-focused inputs clear the sticky bar.
-     - Extend `StickyCoordinator` (`web/src/utils/stickyCoordinator.ts`) and `StickyHeader` (`web/src/components/StickyHeader/StickyHeader.tsx`) with `edge?: 'top' | 'bottom'` (default `'top'`), computing symmetric bottom bounds (`containerBottom = isWindow ? window.innerHeight : targetRect.top + targetEl.clientTop + targetEl.clientHeight`, `boundaryBottom = containerBottom - bottomOffset`, `maxTop = boundaryBottom - Math.max(20, headerHeight * 0.7)`, `nextStuck = rect.bottom >= boundaryBottom + 2 && rect.top < maxTop`), and stabilize `useStickyHeader` (`web/src/hooks/useStickyHeader.ts`) dependencies on primitive fields (`boundaryRef`, `offsetPx`, `disabled`, `edge`) to avoid unregister/re-register churn on `ConfigPanel` re-renders. Apply `--sticky-shadow-up` in `web/src/index.scss` when `.render-actions.is-stuck` is active.
+     - On mobile (`@media (max-width: $mobile-breakpoint)`), `.config-panel` uses `display: contents;` so `.config-content`, `.render-actions`, and `.monitor-panel` stay in natural DOM order (`1. Source`..`5. Metadata`, then `.render-actions`, then `MonitorPanel`) and share `#studio` (`.studio-layout`) as their sticky container.
+     - `.render-actions` sets `position: sticky; top: var(--header-height, 48px); bottom: 0; z-index: 25;` with crisp `border-top` / `border-bottom` (no shadow on top): it sticks at the bottom of the screen while scrolling through the configuration fields, un-sticks cleanly at its natural spot between `5. Metadata` and `MonitorPanel`, and then sticks at the top (`top: var(--header-height, 48px)`) with downward `--sticky-shadow` while scrolling across `MonitorPanel`, releasing cleanly once the scroll passes `#studio` into `SeoContent` (and `@media (max-height: 500px)` sets `position: static` for virtual keyboard safety).
+     - `StickyCoordinator` walks past `display: contents` parents to resolve `#studio` as the sticky boundary and checks `headerRect.top <= boundaryTop + 2` so `.is-stuck` only triggers when pinned at the top edge (not when pinned at `bottom: 0`), while `useStickyHeader` stabilizes dependencies on primitive fields (`boundaryRef`, `offsetPx`, `disabled`).
   6. **Harmonized Internal Navigation Link Labels**:
      - Introduce a shared single-source-of-truth navigation list (`STUDIO_NAV_SECTIONS`, 5 items including `#top`) and derived `STUDIO_SCROLL_CUE_SECTIONS` (excluding `#top`) in `web/src/utils/constants.ts`, consumed by both `Header.tsx` (desktop `.jump-nav` + `#mobile-nav-drawer`) and `LandingView.tsx` (`.studio-scroll-cue__links`), harmonizing labels:
        - `#top`: `Studio` (Header desktop & mobile drawer)
@@ -43,6 +43,11 @@ Improve the Web Studio's documentation readability, visual presentation, navigat
        - `#formats`: `Formats` (`Formats ↓` in LandingView scroll cue)
        - `#automation`: `CLI & MCP` (`CLI & MCP ↓` in LandingView scroll cue)
        - `#faq`: `FAQ` (`FAQ ↓` in LandingView scroll cue)
+  7. **Unified External Link Arrows & Horizontal Scroll Ergonomics**:
+     - Centralize external `↗` arrows for all text `a[target='_blank']` links in `web/src/index.scss` (`::after { content: '\00a0\2197'; }` excluding icon/pill/dropdown buttons `.star-button`, `.header-github-btn`, `.header-sponsor-btn`, `.success-sponsor-btn`, `.sponsor-action-btn`, `.sponsor-btn`, `.splash-link--icon`, `.dropdown-item`), removing duplicated literal `↗` / `&rarr;` characters in `SiteFooter.tsx`, `Header.tsx`, and `SeoContent.tsx` so `MIT License` and every external text link receive a single consistent arrow.
+     - Extract shared `useHorizontalScroll` hook (`web/src/hooks/useHorizontalScroll.ts`, reused by `Carousel.tsx`, `HorizontalScroller.tsx`, and `FormatComparisonTable.tsx`) and shared `@mixin scroll-nav-button` in `web/src/styles/_mixins.scss` so directional scroll controls always reserve their own flex-flow space (enabled when scrollable in that direction, `disabled` at boundaries) without overlaying or hiding content underneath.
+     - Extract `FormatComparisonTable` (`web/src/components/FormatComparisonTable/`) with a full-width native CSS `position: sticky` header bar (`<StickyHeader className="format-table-sticky-head" boundaryRef={shellRef}>`) placing `[‹]` inside the left header slot and `[›]` inside the right header slot (`$table-header-slot-width: 2.5rem`), matching `th:first-child`/`td:first-child` left padding and `th:last-child`/`td:last-child` right padding while syncing `headViewport.scrollLeft = leftInset + track.scrollLeft` so columns stay pixel-aligned at 100% table width across all viewports.
+     - Wrap `DevCard` tabs in `HorizontalScroller` while keeping `.copy-snippet-btn` outside the tab scroller (`flex-shrink: 0`) so Copy remains always visible on screen and code `<pre>` blocks preserve line wrapping.
 - **State Architecture & Source of Truth**:
   - Single source of truth for internal jump navigation (`STUDIO_NAV_SECTIONS`) and shared Back-to-Top label (`BACK_TO_TOP_LABEL`) in `web/src/utils/constants.ts`.
   - Markdown/JSON files (`README.md`, `docs/FAQ.md`, `docs/data/hero.json`, `docs/data/formats.json`) remain the sole source of truth for `web/src/generated/seoDocumentation.json`.
@@ -83,48 +88,81 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`90508921-1624-402d-a459-b8b
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete external Documentation & Presentation Specialist review (`research` subagent `3199b8b3-4ffc-416b-be01-cae106fcd8fd`)
   - [x] Complete independent subagent spec review above (`90508921-1624-402d-a459-b8b7029e5c2d`)
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Smooth Scrolling & Sticky Architecture**
-  - [ ] Align `--header-height` / `.site-header` rendered height and `scroll-padding-top` in `web/src/index.scss` & `Header.scss`
-  - [ ] Remove nested sticky positioning on `.automation-subblock__header` & `.faq-category-title` in `SeoContent.scss` and add CSS `scroll-margin-top` if nested anchors are introduced
-  - [ ] Verify desktop `1280×720` fold and anchor scrolling in Playwright
-- [ ] **Render-Success Celebrations (Star & Sponsor)**
-  - [ ] Enhance `@mixin icon-celebrate` and add button celebration animation in `web/src/styles/_mixins.scss` (with `prefers-reduced-motion: reduce` support)
-  - [ ] Apply enhanced celebration styles across `StarButton.scss`, `Header.scss`, and `SuccessView.tsx` / `SuccessView.scss`
-  - [ ] Verify celebration class & reduced-motion behavior in unit/component tests
-- [ ] **Documentation Readability & Presentation (Source MD/JSON + Styles)**
-  - [ ] Update `README.md` (`<!-- seo:why -->` and `<!-- seo:web-studio-quickstart -->`)
-  - [ ] Update `docs/FAQ.md` with multi-paragraph scannable answers
-  - [ ] Update `docs/data/hero.json` and `docs/data/formats.json`
-  - [ ] Refine presentation styling in `HeroStrip.scss`, `LandingView.tsx`, `LandingView.scss`, and `SeoContent.scss`
-  - [ ] Regenerate `web/src/generated/seoDocumentation.json` and update affected unit tests (`HeroStrip.test.tsx`, `LandingView.test.tsx`, `SeoContent.test.tsx`)
-- [ ] **Desktop Floating Back-to-Top CTA**
-  - [ ] Add `BackToTopButton` component (`web/src/components/BackToTopButton/`) with native `<a href="#top">`, scroll threshold visibility, footer overlap avoidance, unit tests, and Storybook story
-  - [ ] Mount `BackToTopButton` in `Studio.tsx` and share CTA label with `SiteFooter.tsx`
-- [ ] **Mobile Sticky Submit Bar (`ConfigPanel`)**
-  - [ ] Extend `StickyCoordinator` / `StickyHeader` with `edge?: 'top' | 'bottom'` support and unit tests
-  - [ ] Make `.render-actions` sticky at `bottom: 0` on mobile (`<= $mobile-breakpoint`) with `--sticky-shadow-up` elevation in `ConfigPanel.tsx` / `ConfigPanel.scss`
-- [ ] **Harmonized Header & Workspace Jump Links**
-  - [ ] Add shared `STUDIO_NAV_SECTIONS` constant in `web/src/utils/constants.ts`
-  - [ ] Update `Header.tsx` (desktop + mobile drawer) and `LandingView.tsx` (`.studio-scroll-cue`) to consume shared harmonized labels
-  - [ ] Update `Header.test.tsx` and `LandingView.test.tsx`
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Audit `README.md`, `docs/ARCHITECTURE.md` (documenting `StickyHeader` `edge` & `BackToTopButton`), `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `package.json`, `docs/ANALYTICS.md`, and `docs/SECURITY.md`
-  - [ ] Ensure `npm run check:fast`, `npm run test:unit`, `npm run test:storybook -w web`, `npm run test:visual -w web`, `Studio.spec.tsx`, and `npm run build -w web` pass
-- [ ] **Subagent PR Review and Review Handover**
-  - [ ] Complete independent subagent PR review (`git diff main`)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Smooth Scrolling & Sticky Architecture**
+  - [x] Keep `--header-height: 48px` & `HeroStrip.scss` compact while setting `scroll-padding-top: calc(var(--header-height, 48px) + 8px)` on `html`
+  - [x] Keep `h3` subsection headers sticky in `SeoContent.tsx`/`SeoContent.scss` and align `.block-header` `line-height: 1.25` (`52px` total height)
+  - [x] Verify desktop `1280×720` fold and anchor scrolling in Playwright
+- [x] **Render-Success Celebrations (Star & Sponsor)**
+  - [x] Enhance `@mixin icon-celebrate` and add button celebration animation in `web/src/styles/_mixins.scss` (with `prefers-reduced-motion: reduce` support)
+  - [x] Apply enhanced celebration styles across `StarButton.scss`, `Header.scss`, and `SuccessView.tsx` / `SuccessView.scss`
+  - [x] Verify celebration class & reduced-motion behavior in unit/component tests
+- [x] **Documentation Readability & Presentation (Source MD/JSON + Styles)**
+  - [x] Update `README.md` (`<!-- seo:why -->` and `<!-- seo:web-studio-quickstart -->`)
+  - [x] Update `docs/FAQ.md` with multi-paragraph scannable answers and automation links
+  - [x] Update `docs/data/hero.json` and `docs/data/formats.json`
+  - [x] Refine presentation styling in `LandingView.tsx`, `LandingView.scss`, and `SeoContent.scss` (keeping `HeroStrip.scss` compact)
+  - [x] Regenerate `web/src/generated/seoDocumentation.json` and update affected unit tests (`HeroStrip.test.tsx`, `LandingView.test.tsx`, `SeoContent.test.tsx`)
+- [x] **Floating Back-to-Top CTA**
+  - [x] Add `BackToTopButton` component (`web/src/components/BackToTopButton/`) with native `<a href="#top">`, `#why-title` visibility trigger across desktop & mobile, footer overlap avoidance, unit tests, and Storybook story
+  - [x] Mount `BackToTopButton` in `Studio.tsx` and share CTA label with `SiteFooter.tsx`
+- [x] **Mobile Sticky Submit Bar (`ConfigPanel`)**
+  - [x] Update `StickyCoordinator` to resolve past `display: contents` boundaries, verify top-edge sticking (`headerRect.top <= boundaryTop + 2`), and stabilize `useStickyHeader` dependencies (with unit tests in `StickyHeader.test.tsx`)
+  - [x] Make `.render-actions` `position: sticky; top: var(--header-height, 48px); bottom: 0;` across `#studio` on mobile (`<= $mobile-breakpoint`) so it sticks at bottom over the form, flows naturally after `5. Metadata`, and sticks at top over `MonitorPanel` with downward `--sticky-shadow` only when top-stuck
+- [x] **Harmonized Header & Workspace Jump Links**
+  - [x] Add shared `STUDIO_NAV_SECTIONS` constant in `web/src/utils/constants.ts`
+  - [x] Update `Header.tsx` (desktop + mobile drawer) and `LandingView.tsx` (`.studio-scroll-cue`) to consume shared harmonized labels
+  - [x] Update `Header.test.tsx` and `LandingView.test.tsx`
+- [x] **External Link Arrows, Sticky Format Table & Scrollable Code Tabs**
+  - [x] Add centralized `a[target='_blank']` arrow rule in `web/src/index.scss` and remove redundant literal arrows in `SiteFooter.tsx`, `Header.tsx`, and `SeoContent.tsx`
+  - [x] Extract `useHorizontalScroll` hook (`web/src/hooks/useHorizontalScroll.ts`), `@mixin scroll-nav-button`, and persistent flex-flow `HorizontalScroller` (`web/src/components/HorizontalScroller/`)
+  - [x] Extract `FormatComparisonTable` (`web/src/components/FormatComparisonTable/`) with sticky header-bar scroll arrows and compositor-native sticky header overlay below `.block-header`
+  - [x] Wrap `DevCard` tabs in `HorizontalScroller` with persistent `Copy` button and wrapped `<pre>` code blocks
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Audit `README.md`, `docs/ARCHITECTURE.md` (documenting `StickyHeader` `display: contents` resolution & `BackToTopButton`), `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `web/public/llms.txt`, `package.json`, `docs/ANALYTICS.md`, and `docs/SECURITY.md`
+  - [x] Ensure `npm run check:fast`, `npm run test:unit`, `npm run test:storybook:all -w web`, `npm run test:visual -w web`, `Studio.spec.tsx`, `tests/smoke.spec.ts`, and `npm run build -w web` pass
+- [x] **Subagent PR Review and Review Handover**
+  - [x] Complete independent subagent PR review (`git diff main`)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Automated Unit & Component Tests: `npm run test:unit` (including `generate-seo-data.test.ts`, `StickyHeader.test.tsx`, `BackToTopButton.test.tsx`, `Header.test.tsx`, `LandingView.test.tsx`, `SeoContent.test.tsx`, `SiteFooter.test.tsx`)
-- [ ] Storybook & Visual Regression / E2E Tests: `npm run test:storybook -w web`, `npm run test:visual -w web`, and Playwright smoke/navigation E2E (`web/tests/smoke.spec.ts`)
-- [ ] Build & Lint: `npm run check:fast` and `npm run build -w web`
-- [ ] Manual / Playwright Viewport Checks: Desktop `1280×720` fold check, internal `#anchor` smooth-scroll landing alignment, desktop floating Back-to-Top appearance/disappearance, mobile `375×812` sticky `.render-actions` behavior inside `.config-panel`, and Star/Sponsor celebration visibility.
+- [x] Automated Unit & Component Tests: `npm run test:unit` (including `generate-seo-data.test.ts`, `StickyHeader.test.tsx`, `BackToTopButton.test.tsx`, `HorizontalScroller.test.tsx`, `FormatComparisonTable.test.tsx`, `DevCard.test.tsx`, `Header.test.tsx`, `LandingView.test.tsx`, `SeoContent.test.tsx`, `SiteFooter.test.tsx`)
+- [x] Storybook & Visual Regression / E2E Tests: `npm run test:storybook:all -w web` (light & dark themes), `npm run test:visual -w web` (`Studio.spec.tsx`), and Playwright smoke suite (`web/tests/smoke.spec.ts`)
+- [x] Build & Lint: `npm run check:fast` and `npm run build -w web`
+- [x] Manual / Viewport Checks: User-verified browser previews across desktop & mobile (`BackToTopButton`, mobile bottom-then-top sticky `.render-actions`, left/right table header scroll arrows & flicker-free sticky table header, scrollable `DevCard` tabs with persistent Copy button, and centralized `target="_blank"` arrows).
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation completion._
+_Reviewed by: Senior Frontend & WebCodecs Engineer (`79dc0120-e3c5-47e6-8939-dfdb245e6a9b`)_
+
+### 🎯 Scope & Diff Verification
+
+- Diff strictly matches `specs/pending/web-studio-docs-ux.md`; root workspace (`fix/324-svg-cli-csp`) untouched; zero stray debug logs.
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- Cleanups (`scroll`/`resize` listeners, `cancelAnimationFrame`, `ResizeObserver.disconnect()`, `IntersectionObserver.disconnect()`, `copyTimeoutRef`), JSDOM/SSR guards, focus blur before `aria-hidden="true"`, zero `!important`, zero production JSX inline `style={{ ... }}`, `prefers-reduced-motion: reduce`, and `remarkRehype({ allowDangerousHtml: false })` / `rel="noopener noreferrer"` verified.
+
+### 📝 Documentation, Security & SEO Audit
+
+- `README.md`, `docs/FAQ.md`, `docs/data/hero.json`, `docs/data/formats.json`, `docs/ARCHITECTURE.md`, and `web/src/generated/seoDocumentation.json` synchronized cleanly.
+
+### 🔍 Findings
+
+- `🔴 Action Required`: None.
+- `🟡 Recommendations` (all resolved in follow-up polish):
+  1. Excluded `.dropdown-meta-link` from `a[target='_blank']::after` in `web/src/index.scss` to avoid duplicate arrows in `HeaderDropdown`.
+  2. Removed `isMeasured` from `FormatComparisonTable` `useEffect` dependencies and switched underlying `thead` hiding from `visibility: hidden` to `opacity: 0; pointer-events: none;` so screen readers preserve `columnheader` semantics.
+  3. Added mobile `scroll-padding-bottom: 5.5rem` on `html` in `web/src/index.scss` so keyboard-focused form controls clear the bottom-sticky mobile bar.
+  4. Added `web/src/components/FormatComparisonTable/FormatComparisonTable.stories.tsx` per `CONTRIBUTING.md`.
+- `💡 Suggestions` (also applied):
+  1. Updated `DevCard` `HorizontalScroller` `contentKey` to track tab IDs/labels (`tabs.map(...).join('|')`).
+  2. Updated `BackToTopButton.scss` mobile bottom offset to `max(1rem, env(safe-area-inset-bottom))`.
+
+### 🚦 Verdict
+
+- 🟢 Ready for Human Review (all recommendations and suggestions applied and re-verified)

@@ -109,13 +109,13 @@ export const SuccessView = ({
             href={pkg.funding.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="success-sponsor-btn"
+            className="success-sponsor-btn is-celebrating"
             onClick={() => {
               trackEvent('click-sponsor', { location: 'success-view' });
             }}
           >
             <FaHeart className="icon-heart" aria-hidden="true" />
-            <span>Sponsor me on GitHub ↗</span>
+            <span>Sponsor me on GitHub</span>
           </a>
         </div>
       </div>

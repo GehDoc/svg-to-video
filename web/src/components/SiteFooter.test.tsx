@@ -14,34 +14,42 @@ test('SiteFooter renders brand, version, license, ecosystem links, and back to t
 
   expect(screen.getByText(/SVG to Video Studio/i)).toBeInTheDocument();
   expect(screen.getByText(/100% client-side rendering/i)).toBeInTheDocument();
-  expect(
-    screen.getByRole('link', { name: /MIT License/i })
-  ).toBeInTheDocument();
+  const licenseLink = screen.getByRole('link', { name: /MIT License/i });
+  expect(licenseLink).toBeInTheDocument();
+  expect(licenseLink).toHaveAttribute('target', '_blank');
 
   // Ecosystem links
-  const githubLink = screen.getByRole('link', { name: /GitHub ↗/i });
-  expect(githubLink).toBeInTheDocument();
+  const githubLink = screen.getByRole('link', { name: /^GitHub$/i });
+  expect(githubLink).toHaveAttribute('target', '_blank');
   fireEvent.click(githubLink);
   expect(trackMock).toHaveBeenCalledWith(
     'click-source-code',
     expect.anything()
   );
 
-  expect(screen.getByRole('link', { name: /npm ↗/i })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /^npm$/i })).toHaveAttribute(
+    'target',
+    '_blank'
+  );
+  expect(screen.getByRole('link', { name: /^Docker Hub$/i })).toHaveAttribute(
+    'target',
+    '_blank'
+  );
+  expect(screen.getByRole('link', { name: /^MCP Registry$/i })).toHaveAttribute(
+    'target',
+    '_blank'
+  );
   expect(
-    screen.getByRole('link', { name: /Docker Hub ↗/i })
-  ).toBeInTheDocument();
+    screen.getByRole('link', { name: /^HuggingFace Space$/i })
+  ).toHaveAttribute('target', '_blank');
   expect(
-    screen.getByRole('link', { name: /MCP Registry ↗/i })
-  ).toBeInTheDocument();
-  expect(
-    screen.getByRole('link', { name: /HuggingFace Space ↗/i })
-  ).toBeInTheDocument();
+    screen.getByRole('link', { name: /^Glama\.ai MCP$/i })
+  ).toHaveAttribute('target', '_blank');
 
   const bugLink = screen.getByRole('link', {
-    name: /Bug or Suggest Improvement ↗/i,
+    name: /^Bug or Suggest Improvement$/i,
   });
-  expect(bugLink).toBeInTheDocument();
+  expect(bugLink).toHaveAttribute('target', '_blank');
   fireEvent.click(bugLink);
   expect(trackMock).toHaveBeenCalledWith(
     'click-issue-report',
@@ -49,8 +57,8 @@ test('SiteFooter renders brand, version, license, ecosystem links, and back to t
   );
 
   expect(
-    screen.getByRole('link', { name: /Contributing Guide ↗/i })
-  ).toBeInTheDocument();
+    screen.getByRole('link', { name: /^Contributing Guide$/i })
+  ).toHaveAttribute('target', '_blank');
 
   // Back to top
   expect(

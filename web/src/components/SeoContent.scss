@@ -43,6 +43,7 @@
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  scroll-margin-top: calc(var(--header-height, 48px) + 8px);
 
   .block-header {
     display: flex;
@@ -80,6 +81,7 @@
     h2,
     h3 {
       font-size: 1.35rem;
+      line-height: 1.25;
       font-weight: 700;
       color: var(--text-h);
       margin: 0;
@@ -140,92 +142,6 @@
   }
 }
 
-/* Format Comparison Table */
-.table-responsive {
-  width: 100%;
-  overflow-x: auto;
-  @include card-surface($padding: null);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
-}
-
-.format-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-  text-align: left;
-
-  th {
-    background: var(--panel);
-    color: var(--text-h);
-    font-weight: 700;
-    padding: 0.85rem 1rem;
-    border-bottom: 1px solid var(--border);
-    white-space: nowrap;
-  }
-
-  td {
-    padding: 0.85rem 1rem;
-    border-bottom: 1px solid var(--border);
-    color: var(--text);
-    vertical-align: top;
-    line-height: 1.45;
-
-    &:last-child {
-      color: var(--text-muted);
-    }
-  }
-
-  tr:last-child td {
-    border-bottom: none;
-  }
-
-  .format-badge {
-    font-weight: 700;
-    padding: 0.2rem 0.5rem;
-    border-radius: 4px;
-    font-size: 0.75rem;
-    display: inline-block;
-
-    &.format-mp4 {
-      background: var(--format-mp4-bg);
-      color: var(--format-mp4-text);
-    }
-    &.format-webm {
-      background: var(--format-webm-bg);
-      color: var(--format-webm-text);
-    }
-    &.format-webp {
-      background: var(--format-webp-bg);
-      color: var(--format-webp-text);
-    }
-    &.format-apng {
-      background: var(--format-apng-bg);
-      color: var(--format-apng-text);
-    }
-    &.format-gif {
-      background: var(--format-gif-bg);
-      color: var(--format-gif-text);
-    }
-    &.format-mkv {
-      background: var(--format-mkv-bg);
-      color: var(--format-mkv-text);
-    }
-    &.format-mov {
-      background: var(--format-mov-bg);
-      color: var(--format-mov-text);
-    }
-  }
-
-  .status-yes {
-    color: var(--success);
-    font-weight: 600;
-  }
-
-  .status-no {
-    color: var(--text-muted);
-  }
-}
-
 /* Developer Automation Sections */
 .automation-sections {
   display: flex;
@@ -282,7 +198,8 @@
   .automation-description {
     color: var(--text-muted);
     font-size: 0.95rem;
-    line-height: 1.5;
+    line-height: 1.55;
+    max-width: 72ch;
 
     p {
       margin: 0;
@@ -297,7 +214,8 @@
     padding: 0.75rem 1rem;
     font-size: 0.85rem;
     color: var(--text-muted);
-    line-height: 1.45;
+    line-height: 1.5;
+    max-width: 72ch;
 
     p {
       margin: 0;

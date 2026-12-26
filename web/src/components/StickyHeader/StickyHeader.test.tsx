@@ -287,4 +287,116 @@ describe('StickyHeader & stickyCoordinator', () => {
 
     expect(header.classList.contains('is-stuck')).toBe(true);
   });
+
+  it('walks past display: contents ancestors to resolve sticky boundary', () => {
+    render(
+      <section data-testid="studio-boundary" style={{ height: '1200px' }}>
+        <aside data-testid="contents-wrapper" style={{ display: 'contents' }}>
+          <StickyHeader as="div" data-testid="action-bar">
+            Export
+          </StickyHeader>
+        </aside>
+      </section>
+    );
+
+    const studioBoundary = screen.getByTestId('studio-boundary');
+    const contentsWrapper = screen.getByTestId('contents-wrapper');
+    const bar = screen.getByTestId('action-bar');
+
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element) => {
+      if (el === bar) {
+        return {
+          position: 'sticky',
+          top: '48px',
+          overflowY: 'visible',
+        } as CSSStyleDeclaration;
+      }
+      if (el === contentsWrapper) {
+        return {
+          display: 'contents',
+          overflowY: 'visible',
+          position: 'static',
+        } as CSSStyleDeclaration;
+      }
+      return {
+        display: 'flex',
+        overflowY: 'visible',
+        position: 'static',
+      } as CSSStyleDeclaration;
+    });
+
+    const barRectSpy = vi.spyOn(bar, 'getBoundingClientRect');
+    // When pinned at bottom: 0 (not at top: 48px), is-stuck must remain false
+    barRectSpy.mockReturnValue({
+      top: 620,
+      bottom: 680,
+      left: 0,
+      right: 375,
+      width: 375,
+      height: 60,
+      x: 0,
+      y: 620,
+      toJSON: () => {},
+    });
+
+    const rectSpy = vi.spyOn(studioBoundary, 'getBoundingClientRect');
+    rectSpy.mockReturnValue({
+      top: 40,
+      bottom: 800,
+      left: 0,
+      right: 375,
+      width: 375,
+      height: 760,
+      x: 0,
+      y: 40,
+      toJSON: () => {},
+    });
+
+    act(() => {
+      stickyCoordinator.evaluate(window);
+      vi.runAllTimers();
+    });
+
+    expect(bar.classList.contains('is-stuck')).toBe(false);
+
+    // Once scrolled past form into MonitorPanel, bar sticks at top: 48px -> is-stuck true
+    barRectSpy.mockReturnValue({
+      top: 48,
+      bottom: 108,
+      left: 0,
+      right: 375,
+      width: 375,
+      height: 60,
+      x: 0,
+      y: 48,
+      toJSON: () => {},
+    });
+
+    act(() => {
+      stickyCoordinator.evaluate(window);
+      vi.runAllTimers();
+    });
+
+    expect(bar.classList.contains('is-stuck')).toBe(true);
+
+    // Once studio work area scrolls past top, sticky state clears
+    rectSpy.mockReturnValue({
+      top: -700,
+      bottom: 50,
+      left: 0,
+      right: 375,
+      width: 375,
+      height: 750,
+      x: 0,
+      y: -700,
+      toJSON: () => {},
+    });
+
+    act(() => {
+      stickyCoordinator.evaluate(window);
+      vi.runAllTimers();
+    });
+
+    expect(bar.classList.contains('is-stuck')).toBe(false);
+  });
 });

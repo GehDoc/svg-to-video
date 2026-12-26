@@ -75,6 +75,8 @@ a.star-button,
   }
 
   &.is-celebrating {
+    @include button-celebrate(var(--star), 0.15s);
+
     .star-button__icon {
       @include icon-celebrate(0.15s);
     }

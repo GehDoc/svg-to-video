@@ -204,8 +204,10 @@
   }
 
   &.is-celebrating {
+    @include button-celebrate(var(--sponsor), 0.3s);
+
     .icon-heart {
-      @include icon-celebrate(0.25s);
+      @include icon-celebrate(0.3s);
     }
   }
 
