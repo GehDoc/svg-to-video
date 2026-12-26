@@ -70,7 +70,6 @@ const sampleReadme = `
 ### 🎨 Visual Fidelity
   * **Transparent Backgrounds**: Export alpha with **WebM**, **aPNG**, and [GIF docs](./docs/CLI.md).
   - **Vector Speed** : Works with \`WebCodecs\`.
-  - **Multi-Surface Flexibility**: Use [Web Studio](#-web-studio) or [CLI tool](#-cli--docker-tool).
 <!-- seo:why:end -->
 
 ## 🌐 Studio
@@ -186,15 +185,11 @@ describe('generate-seo-data AST extraction and schema validation', () => {
     const features = parseWhySection(
       extractDelimitedBlock(sampleReadme, 'why')
     );
-    expect(features).toHaveLength(3);
+    expect(features).toHaveLength(2);
     expect(features[0].title).toBe('Transparent Backgrounds');
     expect(features[0].descriptionHtml).toContain('<strong>WebM</strong>');
     expect(features[0].descriptionHtml).toContain('<a href="./docs/CLI.md">');
     expect(features[0].descriptionHtml).not.toMatch(/<\/?p>/i);
-    expect(features[2].descriptionHtml).toContain('<a href="#studio">');
-    expect(features[2].descriptionHtml).toContain('<a href="#automation">');
-    expect(features[2].descriptionHtml).not.toContain('#-web-studio');
-    expect(features[2].descriptionHtml).not.toContain('#-cli--docker-tool');
 
     const steps = parseQuickStart(
       extractDelimitedBlock(sampleReadme, 'web-studio-quickstart')
@@ -294,8 +289,7 @@ describe('repository contract and idempotent file generation', () => {
         expect(cmd.label).not.toMatch(/^Node\.js \(/);
       }
       for (const feat of firstRun.data.features) {
-        expect(feat.descriptionHtml).not.toContain('#-web-studio');
-        expect(feat.descriptionHtml).not.toContain('#-cli--docker-tool');
+        expect(feat.descriptionHtml).not.toMatch(/href="#-/);
       }
       expect(firstRun.data.mcpSection.configSnippet).toContain('svg-to-video');
       expect(firstRun.data.mcpPlaygroundsSection.playgrounds).toHaveLength(2);

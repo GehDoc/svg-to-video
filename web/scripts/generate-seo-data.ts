@@ -137,31 +137,6 @@ export function extractDelimitedBlock(markdown: string, key: string): string {
   return content;
 }
 
-const README_TO_WEB_ANCHORS: Record<string, string> = {
-  '#-web-studio': '#studio',
-  '#-cli--docker-tool': '#automation',
-};
-
-function rewriteReadmeAnchors(nodes: PhrasingContent[]): PhrasingContent[] {
-  return nodes.map((node) => {
-    if (node.type === 'link') {
-      const mapped = README_TO_WEB_ANCHORS[node.url];
-      return {
-        ...node,
-        ...(mapped ? { url: mapped } : {}),
-        children: rewriteReadmeAnchors(node.children),
-      };
-    }
-    if ('children' in node && Array.isArray(node.children)) {
-      return {
-        ...node,
-        children: rewriteReadmeAnchors(node.children as PhrasingContent[]),
-      } as PhrasingContent;
-    }
-    return node;
-  });
-}
-
 export function parseWhySection(whyMarkdown: string) {
   const ast = mdParser.parse(whyMarkdown);
   const items: Array<{ title: string; descriptionHtml: string }> = [];
@@ -173,12 +148,10 @@ export function parseWhySection(whyMarkdown: string) {
       if (!p || p.children[0]?.type !== 'strong') continue;
       const [strong, ...rest] = p.children;
       const title = plainText(strong).replace(/:\s*$/, '').trim();
-      const cleaned = rewriteReadmeAnchors(
-        rest.map((n, i) =>
-          i === 0 && n.type === 'text'
-            ? { ...n, value: n.value.replace(/^\s*:\s*/, '') }
-            : n
-        )
+      const cleaned = rest.map((n, i) =>
+        i === 0 && n.type === 'text'
+          ? { ...n, value: n.value.replace(/^\s*:\s*/, '') }
+          : n
       );
       const descriptionHtml = renderHtml(cleaned, true);
       if (title && descriptionHtml) items.push({ title, descriptionHtml });
