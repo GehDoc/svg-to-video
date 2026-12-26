@@ -1,7 +1,7 @@
 # Spec: 329 - MCP Local outDir Path-Only Delivery
 
 **GitHub Issue**: [Closes #329](https://github.com/GehDoc/svg-to-video/issues/329)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -200,3 +200,4 @@ _Reviewed by: External CLI & MCP Security Auditor (`8e6e3e79-a095-4480-b389-565a
 - _2026-12-25: Kickoff approved (`🟠 Pending` ➔ `🔵 In Progress`)._
 - _2026-12-25: Implementation, hardening, documentation/manifest sync, verification, and subagent PR/security reviews completed (`🔵 In Progress` ➔ `🟡 To be reviewed`)._
 - _2026-12-26: Addressed PR #354 review comment with DRY test helpers (`2d973d9`), merged `origin/main` (`v0.50.0`, `ed7ce78`), ran documentation audit (`e466f764-fa44-4255-b7d4-339148b45661`), and fixed `docs/CLI.md` `--format apng` extension inaccuracy plus `docs/MCP.md` / `src/mcp.ts` / spec wording._
+- _2026-12-26: PR #354 approved by developer; bumped version to `0.51.0` and archived spec to `specs/completed/329-mcp-outdir-delivery.md`._
