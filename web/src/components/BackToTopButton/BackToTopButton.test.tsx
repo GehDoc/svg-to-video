@@ -4,7 +4,40 @@
 import { render, screen, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { BackToTopButton } from './BackToTopButton';
+import { BackToTopButton, type BackToTopButtonProps } from './BackToTopButton';
+
+function setWindowScrollY(value: number) {
+  Object.defineProperty(window, 'scrollY', {
+    value,
+    writable: true,
+    configurable: true,
+  });
+}
+
+function mockRectTop(top: number, height = 30): DOMRect {
+  return {
+    top,
+    bottom: top + height,
+    left: 0,
+    right: 300,
+    width: 300,
+    height,
+    x: 0,
+    y: top,
+    toJSON: () => {},
+  };
+}
+
+function renderBackToTop(overrides: Partial<BackToTopButtonProps> = {}) {
+  return render(
+    <BackToTopButton
+      href="#top"
+      label="Back to top"
+      revealWhen={{ scrollY: 400 }}
+      {...overrides}
+    />
+  );
+}
 
 describe('BackToTopButton', () => {
   let originalScrollY: PropertyDescriptor | undefined;
@@ -12,11 +45,7 @@ describe('BackToTopButton', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY');
-    Object.defineProperty(window, 'scrollY', {
-      value: 0,
-      writable: true,
-      configurable: true,
-    });
+    setWindowScrollY(0);
   });
 
   afterEach(() => {
@@ -29,13 +58,7 @@ describe('BackToTopButton', () => {
   });
 
   it('remains hidden below threshold and becomes visible past scroll threshold', () => {
-    const { container } = render(
-      <BackToTopButton
-        href="#top"
-        label="Back to top"
-        revealWhen={{ scrollY: 400 }}
-      />
-    );
+    const { container } = renderBackToTop();
     const link = container.querySelector('.back-to-top-btn')!;
 
     expect(link).toHaveAttribute('href', '#top');
@@ -44,11 +67,7 @@ describe('BackToTopButton', () => {
     expect(link).not.toHaveClass('is-visible');
 
     act(() => {
-      Object.defineProperty(window, 'scrollY', {
-        value: 450,
-        writable: true,
-        configurable: true,
-      });
+      setWindowScrollY(450);
       window.dispatchEvent(new Event('scroll'));
       vi.runAllTimers();
     });
@@ -60,19 +79,9 @@ describe('BackToTopButton', () => {
   });
 
   it('evaluates scrollY immediately on mount for deep links', () => {
-    Object.defineProperty(window, 'scrollY', {
-      value: 600,
-      writable: true,
-      configurable: true,
-    });
+    setWindowScrollY(600);
 
-    render(
-      <BackToTopButton
-        href="#top"
-        label="Back to top"
-        revealWhen={{ scrollY: 400 }}
-      />
-    );
+    renderBackToTop();
     const link = screen.getByRole('link', { name: /Back to top/i });
     expect(link).toHaveClass('is-visible');
   });
@@ -100,22 +109,10 @@ describe('BackToTopButton', () => {
     const footer = document.createElement('footer');
     footer.id = 'site-footer';
     document.body.appendChild(footer);
-
-    Object.defineProperty(window, 'scrollY', {
-      value: 700,
-      writable: true,
-      configurable: true,
-    });
+    setWindowScrollY(700);
 
     try {
-      const { unmount } = render(
-        <BackToTopButton
-          href="#top"
-          label="Back to top"
-          revealWhen={{ scrollY: 400 }}
-          footerId="site-footer"
-        />
-      );
+      const { unmount } = renderBackToTop({ footerId: 'site-footer' });
       const link = screen.getByRole('link', { name: /Back to top/i });
       expect(observeMock).toHaveBeenCalledWith(footer);
       link.focus();
@@ -156,40 +153,16 @@ describe('BackToTopButton', () => {
     document.body.appendChild(trigger);
 
     const rectSpy = vi.spyOn(trigger, 'getBoundingClientRect');
-    rectSpy.mockReturnValue({
-      top: 1200,
-      bottom: 1230,
-      left: 0,
-      right: 300,
-      width: 300,
-      height: 30,
-      x: 0,
-      y: 1200,
-      toJSON: () => {},
-    });
+    rectSpy.mockReturnValue(mockRectTop(1200));
 
     try {
-      const { container } = render(
-        <BackToTopButton
-          href="#top"
-          label="Back to top"
-          revealWhen={{ elementId: 'why-title' }}
-        />
-      );
+      const { container } = renderBackToTop({
+        revealWhen: { elementId: 'why-title' },
+      });
       const link = container.querySelector('.back-to-top-btn')!;
       expect(link).not.toHaveClass('is-visible');
 
-      rectSpy.mockReturnValue({
-        top: 740,
-        bottom: 770,
-        left: 0,
-        right: 300,
-        width: 300,
-        height: 30,
-        x: 0,
-        y: 740,
-        toJSON: () => {},
-      });
+      rectSpy.mockReturnValue(mockRectTop(740));
 
       act(() => {
         window.dispatchEvent(new Event('scroll'));

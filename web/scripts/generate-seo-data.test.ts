@@ -8,6 +8,7 @@ import {
   extractDelimitedBlock,
   generateSeoDataFile,
   isFormatComparisonArray,
+  isFormatComparisonCatalog,
   isHeroCopy,
   isPlaygroundCatalogArray,
   parseCliSection,
@@ -251,6 +252,21 @@ describe('generate-seo-data AST extraction and schema validation', () => {
 
     expect(isFormatComparisonArray(sampleFormats)).toBe(true);
     expect(
+      isFormatComparisonCatalog({
+        columns: [
+          { key: 'format', header: 'Format' },
+          { key: 'codec', header: 'Codec' },
+        ],
+        items: sampleFormats,
+      })
+    ).toBe(true);
+    expect(
+      isFormatComparisonCatalog({
+        columns: [{ key: 'unknown', header: 'Bad' }],
+        items: sampleFormats,
+      })
+    ).toBe(false);
+    expect(
       isFormatComparisonArray([{ ...sampleFormats[0], qualityLevels: '' }])
     ).toBe(false);
     expect(
@@ -303,6 +319,7 @@ describe('repository contract and idempotent file generation', () => {
       }
       expect(firstRun.data.mcpSection.configSnippet).toContain('svg-to-video');
       expect(firstRun.data.mcpPlaygroundsSection.playgrounds).toHaveLength(2);
+      expect(firstRun.data.formatComparisonColumns.length).toBe(6);
       expect(firstRun.data.formatComparisons.length).toBe(7);
       for (const item of firstRun.data.formatComparisons) {
         expect(item.qualityLevels.length).toBeGreaterThan(10);

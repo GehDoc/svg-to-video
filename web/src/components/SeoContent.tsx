@@ -29,53 +29,39 @@ import { StarButton } from './StarButton';
 import './SeoContent.scss';
 
 type FormatComparisonItem = (typeof seoData.formatComparisons)[number];
+type FormatComparisonKey = keyof FormatComparisonItem;
+
+const FORMAT_CELL_RENDERERS: Partial<
+  Record<FormatComparisonKey, (item: FormatComparisonItem) => ReactNode>
+> = {
+  format: (item) => (
+    <span className={`format-badge format-${item.format.toLowerCase()}`}>
+      {item.format}
+    </span>
+  ),
+  codec: (item) => <code>{item.codec}</code>,
+  transparency: (item) => (
+    <span
+      className={
+        item.transparency.startsWith('Yes') ? 'status-yes' : 'status-no'
+      }
+    >
+      {item.transparency}
+    </span>
+  ),
+};
 
 const FORMAT_TABLE_COLUMNS: readonly StickyScrollTableColumn<FormatComparisonItem>[] =
-  [
-    {
-      key: 'format',
-      header: 'Format',
-      renderCell: (item) => (
-        <span className={`format-badge format-${item.format.toLowerCase()}`}>
-          {item.format}
-        </span>
-      ),
-    },
-    {
-      key: 'codec',
-      header: 'Codec / Standard',
-      renderCell: (item) => <code>{item.codec}</code>,
-    },
-    {
-      key: 'transparency',
-      header: 'Alpha Transparency',
-      renderCell: (item) => (
-        <span
-          className={
-            item.transparency.startsWith('Yes') ? 'status-yes' : 'status-no'
-          }
-        >
-          {item.transparency}
-        </span>
-      ),
-    },
-    {
-      key: 'qualityLevels',
-      header: 'Quality Presets',
-      renderCell: (item) => item.qualityLevels,
-    },
-    {
-      key: 'bestFor',
-      header: 'Best Used For',
-      renderCell: (item) => item.bestFor,
-    },
-    {
-      key: 'description',
-      header: 'Details',
-      cellClassName: 'format-table-details-col',
-      renderCell: (item) => item.description,
-    },
-  ];
+  seoData.formatComparisonColumns.map((col) => {
+    const key = col.key as FormatComparisonKey;
+    const renderCustomCell = FORMAT_CELL_RENDERERS[key];
+    return {
+      key: col.key,
+      header: col.header,
+      cellClassName: 'cellClassName' in col ? col.cellClassName : undefined,
+      renderCell: renderCustomCell ?? ((item) => item[key]),
+    };
+  });
 
 interface SeoSectionProps {
   section: StudioSectionMeta;
