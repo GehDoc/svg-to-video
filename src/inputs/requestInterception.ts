@@ -8,7 +8,6 @@ import {
   SAFE_SVG_DATA_URI_RE,
   type SvgSandboxCspOptions,
 } from '#shared/svgSecurity.js';
-import { PUPPETEER_OP_TIMEOUT_MS } from '../utils/puppeteerLifecycle.js';
 
 export interface StrictPageRequestFilterOptions {
   allowSvgDataUri?: boolean;
@@ -18,7 +17,6 @@ export interface SandboxedCliShellOptions extends StrictPageRequestFilterOptions
   cspOptions: SvgSandboxCspOptions;
   headExtraHtml?: string;
   bodyHtml?: string;
-  timeoutMs?: number;
 }
 
 /**
@@ -108,10 +106,7 @@ export async function loadSandboxedCliShell(
   </head>
   <body>${options.bodyHtml ?? ''}</body>
 </html>`,
-    {
-      waitUntil: 'domcontentloaded',
-      timeout: options.timeoutMs ?? PUPPETEER_OP_TIMEOUT_MS,
-    }
+    { waitUntil: 'domcontentloaded' }
   );
   markShellLoaded();
 }
