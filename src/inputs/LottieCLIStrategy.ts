@@ -4,12 +4,15 @@ import { assertCanvasDimensions } from '#shared/dimensionUtils.js';
 import {
   computeClampedLottieFrame,
   extractLottieRuntimeError,
+  initLottieCanvasPlayer,
   parseAndPrepareLottieAnimationData,
+  waitForLottieAnimationLoaded,
   type InputSource,
   type LottieAnimationDataPayload,
+  type LottieCanvasAnimationItem,
+  type LottieCanvasInitOptions,
 } from '#shared/inputFormats/index.js';
-import { buildSvgSandboxCsp } from '#shared/svgSecurity.js';
-import { attachStrictPageRequestFilter } from './requestInterception.js';
+import { loadSandboxedCliShell } from './requestInterception.js';
 import type { CLIRendererStrategy, CLISetupOptions } from './types.js';
 
 const require = createRequire(import.meta.url);
@@ -19,13 +22,7 @@ function resolveLottiePlayerPath(): string {
 }
 
 interface PageLottieState {
-  anim: {
-    goToAndStop: (value: number, isFrame?: boolean) => void;
-    isLoaded?: boolean;
-    addEventListener?: (event: string, cb: (arg?: unknown) => void) => void;
-  };
-  fr: number;
-  totalFrames: number;
+  anim: LottieCanvasAnimationItem;
   lastError?: string | null;
 }
 
@@ -56,41 +53,24 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
       totalFrames,
     });
 
-    // Register request filter before enabling interception and abort post-load navigations
-    const { markShellLoaded } = await attachStrictPageRequestFilter(page, {
+    await loadSandboxedCliShell(page, {
+      cspOptions: { allowScripts: true, allowBlobImages: false },
       allowSvgDataUri: false,
-    });
-
-    const cspContent = buildSvgSandboxCsp({
-      allowScripts: true,
-      allowBlobImages: false,
-    });
-
-    await page.setContent(
-      `<!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="${cspContent}" />
-    <meta http-equiv="x-dns-prefetch-control" content="off" />
-    <meta name="referrer" content="no-referrer" />
-    <style>
+      headExtraHtml: `<style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: 100%; height: 100%; overflow: hidden; }
       canvas { display: block; }
-    </style>
-  </head>
-  <body>
-    <canvas id="lottie-canvas"></canvas>
-  </body>
-</html>`,
-      { waitUntil: 'domcontentloaded' }
-    );
-    markShellLoaded();
+    </style>`,
+      bodyHtml: '<canvas id="lottie-canvas"></canvas>',
+    });
 
     await page.addScriptTag({ path: resolveLottiePlayerPath() });
     await page.addScriptTag({
-      content: `window.__extractLottieRuntimeError = ${extractLottieRuntimeError.toString()};`,
+      content: [
+        `window.__extractLottieRuntimeError = ${extractLottieRuntimeError.toString()};`,
+        `window.__initLottieCanvasPlayer = ${initLottieCanvasPlayer.toString()};`,
+        `window.__waitForLottieAnimationLoaded = ${waitForLottieAnimationLoaded.toString()};`,
+      ].join('\n'),
     });
 
     await page.evaluate(
@@ -114,64 +94,55 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
           throw new Error('Lottie target canvas not found.');
         }
 
-        canvas.width = params.width;
-        canvas.height = params.height;
-        if (
-          canvas.width !== params.width ||
-          canvas.height !== params.height ||
-          canvas.width < 1 ||
-          canvas.height < 1
-        ) {
-          throw new Error(
-            `Browser refused Lottie canvas dimensions ${params.width}x${params.height} (allocated ${canvas.width}x${canvas.height}).`
-          );
-        }
-        const ctx = canvas.getContext('2d', { alpha: true });
-        if (!ctx) {
-          throw new Error('Could not initialize 2D canvas context for Lottie.');
-        }
-
         const win = window as unknown as {
           lottie?: {
-            loadAnimation: (config: Record<string, unknown>) => {
-              goToAndStop: (value: number, isFrame?: boolean) => void;
-              isLoaded?: boolean;
-              addEventListener?: (
-                event: string,
-                cb: (arg?: unknown) => void
-              ) => void;
-            };
+            loadAnimation: (
+              config: Record<string, unknown>
+            ) => LottieCanvasAnimationItem;
           };
           __extractLottieRuntimeError?: (eventData: unknown) => string;
+          __initLottieCanvasPlayer?: (
+            api: {
+              loadAnimation: (
+                config: Record<string, unknown>
+              ) => LottieCanvasAnimationItem;
+            },
+            el: HTMLCanvasElement,
+            data: LottieAnimationDataPayload,
+            opts: LottieCanvasInitOptions
+          ) => {
+            ctx: CanvasRenderingContext2D;
+            anim: LottieCanvasAnimationItem;
+          };
+          __waitForLottieAnimationLoaded?: (
+            anim: LottieCanvasAnimationItem,
+            timeoutMs?: number
+          ) => Promise<void>;
           __lottiePlayerState?: PageLottieState;
         };
 
-        if (!win.lottie) {
+        if (
+          !win.lottie ||
+          !win.__initLottieCanvasPlayer ||
+          !win.__waitForLottieAnimationLoaded
+        ) {
           throw new Error('Lottie player failed to initialize.');
         }
 
-        const anim = win.lottie.loadAnimation({
-          renderer: 'canvas',
-          loop: false,
-          autoplay: false,
-          autoloadSegments: false,
-          animationData: params.animationData,
-          rendererSettings: {
-            context: ctx,
-            clearCanvas: true,
-            preserveAspectRatio: 'xMidYMid meet',
-            dpr: 1,
-          },
-        });
-
-        const totalFrames = Math.max(
-          0,
-          params.animationData.op - params.animationData.ip
+        const { anim } = win.__initLottieCanvasPlayer(
+          win.lottie,
+          canvas,
+          params.animationData,
+          {
+            width: params.width,
+            height: params.height,
+            loop: false,
+            contextLabel: 'Lottie',
+          }
         );
+
         const state: PageLottieState = {
           anim,
-          fr: params.animationData.fr,
-          totalFrames,
           lastError: null,
         };
         for (const eventName of ['error', 'data_failed']) {
@@ -182,17 +153,7 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
           });
         }
 
-        await new Promise<void>((resolve) => {
-          if (anim.isLoaded) {
-            resolve();
-            return;
-          }
-          const timerId = setTimeout(() => resolve(), 2000);
-          anim.addEventListener?.('DOMLoaded', () => {
-            clearTimeout(timerId);
-            resolve();
-          });
-        });
+        await win.__waitForLottieAnimationLoaded(anim, 2000);
 
         if (state.lastError) {
           throw new Error(state.lastError);
@@ -220,38 +181,31 @@ export class LottieCLIStrategy implements CLIRendererStrategy {
 
   async seekFrame(page: Page, timeMs: number): Promise<void> {
     const meta = this.pageMeta.get(page);
-    const targetFrame = meta
-      ? computeClampedLottieFrame(timeMs, meta.fr, meta.totalFrames)
-      : undefined;
-
-    await page.evaluate(
-      async (params: { clampedFrame?: number; timeMs: number }) => {
-        const win = window as unknown as {
-          __lottiePlayerState?: PageLottieState;
-        };
-        const state = win.__lottiePlayerState;
-        if (!state) {
-          throw new Error('Lottie player state is not initialized.');
-        }
-
-        const clampedFrame =
-          params.clampedFrame ??
-          (state.totalFrames > 0
-            ? Math.min(
-                Math.max(0, state.totalFrames - 1e-4),
-                Math.max(0, (params.timeMs / 1000) * state.fr)
-              )
-            : 0);
-
-        state.anim.goToAndStop(clampedFrame, true);
-        if (state.lastError) {
-          throw new Error(state.lastError);
-        }
-        await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => resolve())
-        );
-      },
-      { clampedFrame: targetFrame, timeMs }
+    if (!meta) {
+      throw new Error('Lottie player state is not initialized.');
+    }
+    const clampedFrame = computeClampedLottieFrame(
+      timeMs,
+      meta.fr,
+      meta.totalFrames
     );
+
+    await page.evaluate(async (frameIndex: number) => {
+      const win = window as unknown as {
+        __lottiePlayerState?: PageLottieState;
+      };
+      const state = win.__lottiePlayerState;
+      if (!state) {
+        throw new Error('Lottie player state is not initialized.');
+      }
+
+      state.anim.goToAndStop(frameIndex, true);
+      if (state.lastError) {
+        throw new Error(state.lastError);
+      }
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve())
+      );
+    }, clampedFrame);
   }
 }

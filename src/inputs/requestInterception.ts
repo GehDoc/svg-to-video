@@ -3,10 +3,20 @@ import {
   SAFE_FONT_DATA_URI_RE,
   SAFE_RASTER_DATA_URI_RE,
 } from '#shared/inputFormats/index.js';
-import { SAFE_SVG_DATA_URI_RE } from '#shared/svgSecurity.js';
+import {
+  buildSvgSandboxCsp,
+  SAFE_SVG_DATA_URI_RE,
+  type SvgSandboxCspOptions,
+} from '#shared/svgSecurity.js';
 
 export interface StrictPageRequestFilterOptions {
   allowSvgDataUri?: boolean;
+}
+
+export interface SandboxedCliShellOptions extends StrictPageRequestFilterOptions {
+  cspOptions: SvgSandboxCspOptions;
+  headExtraHtml?: string;
+  bodyHtml?: string;
 }
 
 /**
@@ -69,4 +79,34 @@ export async function attachStrictPageRequestFilter(
       shellLoaded = true;
     },
   };
+}
+
+/**
+ * Attaches the strict request filter, loads a minimal CSP-protected HTML5 shell,
+ * and latches `markShellLoaded()` so subsequent navigations are aborted.
+ */
+export async function loadSandboxedCliShell(
+  page: Page,
+  options: SandboxedCliShellOptions
+): Promise<void> {
+  const { markShellLoaded } = await attachStrictPageRequestFilter(page, {
+    allowSvgDataUri: options.allowSvgDataUri,
+  });
+  const cspContent = buildSvgSandboxCsp(options.cspOptions);
+
+  await page.setContent(
+    `<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="${cspContent}" />
+    <meta http-equiv="x-dns-prefetch-control" content="off" />
+    <meta name="referrer" content="no-referrer" />
+    ${options.headExtraHtml ?? ''}
+  </head>
+  <body>${options.bodyHtml ?? ''}</body>
+</html>`,
+    { waitUntil: 'domcontentloaded' }
+  );
+  markShellLoaded();
 }

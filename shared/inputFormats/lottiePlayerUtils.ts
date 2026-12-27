@@ -11,6 +11,27 @@ export interface LottieAnimationDataPayload {
   [key: string]: unknown;
 }
 
+export interface LottieCanvasAnimationItem {
+  goToAndStop: (value: number, isFrame?: boolean) => void;
+  destroy?: () => void;
+  play?: () => void;
+  pause?: () => void;
+  isLoaded?: boolean;
+  addEventListener?: (event: string, cb: (arg?: unknown) => void) => void;
+  removeEventListener?: (event: string, cb: (arg?: unknown) => void) => void;
+}
+
+export interface LottieCanvasPlayerApi {
+  loadAnimation: (config: Record<string, unknown>) => LottieCanvasAnimationItem;
+}
+
+export interface LottieCanvasInitOptions {
+  width: number;
+  height: number;
+  loop?: boolean;
+  contextLabel?: string;
+}
+
 /**
  * Resolves, validates (for raw `lottie-json`), and parses Lottie animation JSON
  * into a fresh, unshared object (safe for in-place `lottie-web` mutation).
@@ -79,4 +100,81 @@ export function extractLottieRuntimeError(
     return nativeError;
   }
   return fallbackMessage;
+}
+
+/**
+ * Validates canvas allocation, acquires a 2D alpha context, and initializes
+ * `lottie_light_canvas` with shared sandboxed settings (`autoloadSegments: false`, `dpr: 1`).
+ * Self-contained (zero module-level closures or nested named functions) for `.toString()` reuse.
+ */
+export function initLottieCanvasPlayer<
+  TAnim extends LottieCanvasAnimationItem = LottieCanvasAnimationItem,
+>(
+  lottieApi: { loadAnimation: (config: Record<string, unknown>) => TAnim },
+  canvas: HTMLCanvasElement,
+  animationData: LottieAnimationDataPayload,
+  options: LottieCanvasInitOptions
+): { ctx: CanvasRenderingContext2D; anim: TAnim } {
+  const label = options.contextLabel || 'Lottie';
+  canvas.width = options.width;
+  canvas.height = options.height;
+  if (
+    canvas.width !== options.width ||
+    canvas.height !== options.height ||
+    canvas.width < 1 ||
+    canvas.height < 1
+  ) {
+    throw new Error(
+      `Browser refused ${label} canvas dimensions ${options.width}x${options.height} (allocated ${canvas.width}x${canvas.height}).`
+    );
+  }
+  const ctx = canvas.getContext('2d', { alpha: true });
+  if (!ctx) {
+    throw new Error(`Could not initialize 2D canvas context for ${label}.`);
+  }
+
+  const anim = lottieApi.loadAnimation({
+    container: undefined,
+    renderer: 'canvas',
+    loop: Boolean(options.loop),
+    autoplay: false,
+    autoloadSegments: false,
+    animationData,
+    rendererSettings: {
+      context: ctx,
+      clearCanvas: true,
+      preserveAspectRatio: 'xMidYMid meet',
+      dpr: 1,
+    },
+  });
+
+  return { ctx, anim };
+}
+
+/**
+ * Waits for a `lottie-web` animation instance to finish `DOMLoaded`, bounded by `timeoutMs`.
+ * Self-contained (zero module-level closures or nested named functions) for `.toString()` reuse.
+ */
+export function waitForLottieAnimationLoaded(
+  anim: LottieCanvasAnimationItem,
+  timeoutMs = 2000
+): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (anim.isLoaded) {
+      resolve();
+      return;
+    }
+    let settled = false;
+    const timerId = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    }, timeoutMs);
+    anim.addEventListener?.('DOMLoaded', () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timerId);
+      resolve();
+    });
+  });
 }

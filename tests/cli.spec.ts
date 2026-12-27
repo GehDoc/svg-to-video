@@ -104,6 +104,44 @@ function getIsolatedPaths(
   };
 }
 
+async function renderFixtureToApng(
+  caseName: string,
+  fixtureName: string,
+  options: { duration?: string; fps?: string; extraArgs?: string[] } = {}
+): Promise<{ outDir: string; outputFile: string }> {
+  const { inputFile, outDir, outputFile } = getIsolatedPaths(
+    caseName,
+    fixtureName,
+    '.apng'
+  );
+  const res = await runCli([
+    inputFile,
+    options.fps ?? '10',
+    outDir,
+    ...(options.duration ? ['-d', options.duration] : []),
+    '--format',
+    'apng',
+    ...(options.extraArgs ?? []),
+    '--force',
+  ]);
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.ok(fs.existsSync(outputFile));
+  return { outDir, outputFile };
+}
+
+function sampleApngPixel(
+  outDir: string,
+  outputFile: string,
+  frameName: string,
+  timeSec: number,
+  x: number,
+  y: number
+) {
+  const framePath = path.join(outDir, frameName);
+  extractFrame(outputFile, framePath, timeSec);
+  return getPixelRGBA(framePath, x, y);
+}
+
 describe('CLI Functionality', { concurrency: 1 }, () => {
   before(() => {
     if (!fs.existsSync(outputDir)) {
@@ -1314,32 +1352,19 @@ describe('CLI Functionality', { concurrency: 1 }, () => {
       });
 
       test('should block infinite JS loops, onload handlers, meta-refresh, and DOCTYPE leakage under strict CLI SVG CSP', async () => {
-        const {
-          inputFile: hardSvgPath,
-          outDir: hardOutDir,
-          outputFile: outFile,
-        } = getIsolatedPaths(
+        const { outDir, outputFile } = await renderFixtureToApng(
           'svg-csp-hardening-out',
           'svg-csp-hardening',
-          '.apng'
+          { duration: '0.2' }
         );
-
-        const res = await runCli([
-          hardSvgPath,
-          '10',
-          hardOutDir,
-          '-d',
-          '0.2',
-          '--format',
-          'apng',
-          '--force',
-        ]);
-        assert.strictEqual(res.status, 0, res.stderr);
-        assert.ok(fs.existsSync(outFile));
-
-        const frame = path.join(hardOutDir, 'frame.png');
-        extractFrame(outFile, frame, 0);
-        const pixel = getPixelRGBA(frame, 50, 50);
+        const pixel = sampleApngPixel(
+          outDir,
+          outputFile,
+          'frame.png',
+          0,
+          50,
+          50
+        );
         assert.ok(
           pixel.g > 200 && pixel.r < 50 && pixel.b < 50,
           `Expected green pixel (scripts & meta-refresh blocked), got ${JSON.stringify(pixel)}`
@@ -1347,51 +1372,37 @@ describe('CLI Functionality', { concurrency: 1 }, () => {
       });
 
       test('should block SVG scripts by default and execute them only when --allow-scripts is passed locally', async () => {
-        const {
-          inputFile: scriptSvgPath,
-          outDir: defaultOutDir,
-          outputFile: defaultOutFile,
-        } = getIsolatedPaths(
+        const defaultOut = await renderFixtureToApng(
           'svg-script-default-out',
           'svg-script-optin',
-          '.apng'
+          { duration: '0.2' }
         );
-        const defaultRes = await runCli([
-          scriptSvgPath,
-          '10',
-          defaultOutDir,
-          '-d',
-          '0.2',
-          '--format',
-          'apng',
-          '--force',
-        ]);
-        assert.strictEqual(defaultRes.status, 0, defaultRes.stderr);
-        const defaultFrame = path.join(defaultOutDir, 'frame.png');
-        extractFrame(defaultOutFile, defaultFrame, 0);
-        const defaultPixel = getPixelRGBA(defaultFrame, 50, 50);
+        const defaultPixel = sampleApngPixel(
+          defaultOut.outDir,
+          defaultOut.outputFile,
+          'frame.png',
+          0,
+          50,
+          50
+        );
         assert.ok(
           defaultPixel.r > 200 && defaultPixel.g < 50,
           `Expected red pixel when scripts disabled, got ${JSON.stringify(defaultPixel)}`
         );
 
-        const { outDir: optInOutDir, outputFile: optInOutFile } =
-          getIsolatedPaths('svg-script-optin-out', 'svg-script-optin', '.apng');
-        const optInRes = await runCli([
-          scriptSvgPath,
-          '10',
-          optInOutDir,
-          '-d',
-          '0.2',
-          '--format',
-          'apng',
-          '--allow-scripts',
-          '--force',
-        ]);
-        assert.strictEqual(optInRes.status, 0, optInRes.stderr);
-        const optInFrame = path.join(optInOutDir, 'frame.png');
-        extractFrame(optInOutFile, optInFrame, 0);
-        const optInPixel = getPixelRGBA(optInFrame, 50, 50);
+        const optInOut = await renderFixtureToApng(
+          'svg-script-optin-out',
+          'svg-script-optin',
+          { duration: '0.2', extraArgs: ['--allow-scripts'] }
+        );
+        const optInPixel = sampleApngPixel(
+          optInOut.outDir,
+          optInOut.outputFile,
+          'frame.png',
+          0,
+          50,
+          50
+        );
         assert.ok(
           optInPixel.g > 200 && optInPixel.r < 50,
           `Expected green pixel when --allow-scripts is enabled, got ${JSON.stringify(optInPixel)}`
@@ -1399,57 +1410,55 @@ describe('CLI Functionality', { concurrency: 1 }, () => {
       });
 
       test('should preserve CSS/SMIL frame seeking and data: @font-face rendering under strict script-src none CSP', async () => {
-        const {
-          inputFile: smilSvgPath,
-          outDir: smilOutDir,
-          outputFile: smilOutFile,
-        } = getIsolatedPaths(
+        const smilOut = await renderFixtureToApng(
           'smil-css-csp-out',
           'smil-css-resilience',
-          '.apng'
+          { duration: '1' }
         );
-        const smilRes = await runCli([
-          smilSvgPath,
-          '10',
-          smilOutDir,
-          '-d',
-          '1',
-          '--format',
-          'apng',
-          '--force',
-        ]);
-        assert.strictEqual(smilRes.status, 0, smilRes.stderr);
-
-        const startFrame = path.join(smilOutDir, 'start.png');
-        const endFrame = path.join(smilOutDir, 'end.png');
-        extractFrame(smilOutFile, startFrame, 0);
-        extractFrame(smilOutFile, endFrame, 0.9);
-        assert.ok(getPixelRGBA(startFrame, 30, 30).r > 200);
-        assert.ok(getPixelRGBA(endFrame, 170, 30).r > 200);
-        assert.ok(getPixelRGBA(startFrame, 30, 75).g > 200);
-        assert.ok(getPixelRGBA(endFrame, 170, 75).g > 200);
-
-        const {
-          inputFile: fontSvgPath,
-          outDir: fontOutDir,
-          outputFile: fontOutFile,
-        } = getIsolatedPaths(
-          'font-face-csp-out',
-          'font-face-preserve',
-          '.apng'
+        assert.ok(
+          sampleApngPixel(
+            smilOut.outDir,
+            smilOut.outputFile,
+            'start.png',
+            0,
+            30,
+            30
+          ).r > 200
         );
-        const fontRes = await runCli([
-          fontSvgPath,
-          '10',
-          fontOutDir,
-          '-d',
-          '0.5',
-          '--format',
-          'apng',
-          '--force',
-        ]);
-        assert.strictEqual(fontRes.status, 0, fontRes.stderr);
-        assert.ok(fs.existsSync(fontOutFile));
+        assert.ok(
+          sampleApngPixel(
+            smilOut.outDir,
+            smilOut.outputFile,
+            'end.png',
+            0.9,
+            170,
+            30
+          ).r > 200
+        );
+        assert.ok(
+          sampleApngPixel(
+            smilOut.outDir,
+            smilOut.outputFile,
+            'start.png',
+            0,
+            30,
+            75
+          ).g > 200
+        );
+        assert.ok(
+          sampleApngPixel(
+            smilOut.outDir,
+            smilOut.outputFile,
+            'end.png',
+            0.9,
+            170,
+            75
+          ).g > 200
+        );
+
+        await renderFixtureToApng('font-face-csp-out', 'font-face-preserve', {
+          duration: '0.5',
+        });
       });
     }
   );

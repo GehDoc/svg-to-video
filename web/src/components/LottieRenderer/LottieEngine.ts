@@ -7,10 +7,13 @@ import {
 import {
   computeClampedLottieFrame,
   extractLottieRuntimeError,
+  initLottieCanvasPlayer,
   inputFormatRegistry,
   parseAndPrepareLottieAnimationData,
+  waitForLottieAnimationLoaded,
   type InputSource,
   type LottieAnimationDataPayload,
+  type LottieCanvasPlayerApi,
 } from '@shared/inputFormats';
 import { getMaxInputBytesForProvider } from '../../utils/inputFiles';
 import type {
@@ -132,29 +135,6 @@ export class LottieEngine implements AnimationRendererHandle {
         return;
       }
 
-      canvas.width = normalizedWidth;
-      canvas.height = normalizedHeight;
-      if (
-        canvas.width !== normalizedWidth ||
-        canvas.height !== normalizedHeight ||
-        canvas.width < 1 ||
-        canvas.height < 1
-      ) {
-        throw new Error(
-          `Browser refused Lottie canvas dimensions ${normalizedWidth}x${normalizedHeight} (allocated ${canvas.width}x${canvas.height}).`
-        );
-      }
-
-      const ctx = canvas.getContext('2d', { alpha: true });
-      if (!ctx) {
-        throw new Error(
-          'Could not initialize 2D canvas context for LottieRenderer.'
-        );
-      }
-      this.ctx = ctx;
-      this.targetWidth = normalizedWidth;
-      this.targetHeight = normalizedHeight;
-
       const { default: lottie } =
         await import('lottie-web/build/player/lottie_light_canvas');
 
@@ -173,25 +153,23 @@ export class LottieEngine implements AnimationRendererHandle {
         totalFrames,
       };
 
-      const animConfig: Parameters<typeof lottie.loadAnimation<'canvas'>>[0] & {
-        autoloadSegments?: boolean;
-      } = {
-        container: undefined as unknown as Element,
-        renderer: 'canvas',
-        loop: false,
-        autoplay: false,
-        autoloadSegments: false,
+      const { ctx, anim } = initLottieCanvasPlayer(
+        lottie as unknown as LottieCanvasPlayerApi,
+        canvas,
         animationData,
-        rendererSettings: {
-          context: ctx,
-          clearCanvas: true,
-          preserveAspectRatio: 'xMidYMid meet',
-          dpr: 1,
-        },
-      };
-      const anim = lottie.loadAnimation<'canvas'>(animConfig);
+        {
+          width: normalizedWidth,
+          height: normalizedHeight,
+          loop: false,
+          contextLabel: 'LottieRenderer',
+        }
+      );
+      this.ctx = ctx;
+      this.targetWidth = normalizedWidth;
+      this.targetHeight = normalizedHeight;
+      const typedAnim = anim as unknown as AnimationItem;
 
-      this.anim = anim;
+      this.anim = typedAnim;
       this.runtimeError = null;
 
       const handleAnimError = (eventData: unknown) => {
@@ -199,25 +177,10 @@ export class LottieEngine implements AnimationRendererHandle {
         this.runtimeError = err;
         console.error('[LottieRenderer]', err);
       };
-      anim.addEventListener?.('error', handleAnimError);
-      anim.addEventListener?.('data_failed', handleAnimError);
+      typedAnim.addEventListener?.('error', handleAnimError);
+      typedAnim.addEventListener?.('data_failed', handleAnimError);
 
-      await new Promise<void>((resolve) => {
-        if (anim.isLoaded) {
-          resolve();
-          return;
-        }
-        let settled = false;
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timerId);
-          anim.removeEventListener?.('DOMLoaded', finish);
-          resolve();
-        };
-        const timerId = setTimeout(finish, 2000);
-        anim.addEventListener?.('DOMLoaded', finish);
-      });
+      await waitForLottieAnimationLoaded(anim, 2000);
 
       if (this.runtimeError) {
         this.destroyAnimation();
@@ -233,7 +196,7 @@ export class LottieEngine implements AnimationRendererHandle {
         return;
       }
 
-      anim.goToAndStop(0, true);
+      typedAnim.goToAndStop(0, true);
       if (this.runtimeError) {
         this.destroyAnimation();
         throw this.runtimeError;

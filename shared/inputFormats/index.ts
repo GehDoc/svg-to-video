@@ -47,6 +47,11 @@ export {
 export {
   computeClampedLottieFrame,
   extractLottieRuntimeError,
+  initLottieCanvasPlayer,
   parseAndPrepareLottieAnimationData,
+  waitForLottieAnimationLoaded,
   type LottieAnimationDataPayload,
+  type LottieCanvasAnimationItem,
+  type LottieCanvasInitOptions,
+  type LottieCanvasPlayerApi,
 } from './lottiePlayerUtils.js';

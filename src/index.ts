@@ -609,7 +609,7 @@ async function renderAndEncodeFrames(params: {
   quality?: number;
   loop?: number | boolean;
   noLoop?: boolean;
-  allowScripts?: boolean;
+  allowScripts: boolean;
   generator: CLIFormatGenerator;
   sourceLabel: string;
   logger: Logger;
@@ -667,7 +667,7 @@ async function renderAndEncodeFrames(params: {
       height,
       transparent: params.transparent,
       bgColor: params.bgColor,
-      allowScripts: Boolean(params.allowScripts),
+      allowScripts: params.allowScripts,
     });
 
     params.tracker.setStage('encoder-init');

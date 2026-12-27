@@ -1,10 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { gzipSync, strToU8 } from 'fflate';
 import { readTextFixture } from '../../tests/helpers/fixtures.js';
 import {
   computeClampedLottieFrame,
   extractLottieRuntimeError,
+  initLottieCanvasPlayer,
   parseAndPrepareLottieAnimationData,
+  waitForLottieAnimationLoaded,
 } from './lottiePlayerUtils.js';
 
 describe('lottiePlayerUtils', () => {
@@ -78,6 +80,56 @@ describe('lottiePlayerUtils', () => {
     );
     expect(extractLottieRuntimeError({})).toBe(
       'Lottie animation failed to render.'
+    );
+  });
+
+  it('initializes Lottie canvas player with sandboxed settings and waits for DOMLoaded', async () => {
+    const mockCtx = {} as CanvasRenderingContext2D;
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: vi.fn(() => mockCtx),
+    } as unknown as HTMLCanvasElement;
+    const listeners: Record<string, () => void> = {};
+    const mockAnim = {
+      isLoaded: false,
+      goToAndStop: vi.fn(),
+      addEventListener: vi.fn((ev: string, cb: () => void) => {
+        listeners[ev] = cb;
+      }),
+    };
+    const mockLottieApi = {
+      loadAnimation: vi.fn(() => mockAnim),
+    };
+    const animationData = parseAndPrepareLottieAnimationData({
+      formatId: 'lottie-json',
+      data: readTextFixture('lottie-minimal.json'),
+    });
+
+    const { ctx, anim } = initLottieCanvasPlayer(
+      mockLottieApi,
+      mockCanvas,
+      animationData,
+      { width: 200, height: 150, loop: false, contextLabel: 'TestLottie' }
+    );
+    expect(ctx).toBe(mockCtx);
+    expect(anim).toBe(mockAnim);
+    expect(mockLottieApi.loadAnimation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        renderer: 'canvas',
+        loop: false,
+        autoplay: false,
+        autoloadSegments: false,
+      })
+    );
+
+    const waitPromise = waitForLottieAnimationLoaded(anim, 500);
+    listeners.DOMLoaded?.();
+    await waitPromise;
+
+    expect(initLottieCanvasPlayer.toString().includes('__name')).toBe(false);
+    expect(waitForLottieAnimationLoaded.toString().includes('__name')).toBe(
+      false
     );
   });
 });

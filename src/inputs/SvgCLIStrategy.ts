@@ -2,9 +2,9 @@ import type { Page } from 'puppeteer';
 import { seekAnimations } from '#shared/animation-engine.js';
 import { assertCanvasDimensions } from '#shared/dimensionUtils.js';
 import type { InputSource } from '#shared/inputFormats/index.js';
-import { buildSvgSandboxCsp, mountSanitizedSvg } from '#shared/svgSecurity.js';
+import { mountSanitizedSvg } from '#shared/svgSecurity.js';
 import { isMcpHostedEnv } from '../utils/mcpConfig.js';
-import { attachStrictPageRequestFilter } from './requestInterception.js';
+import { loadSandboxedCliShell } from './requestInterception.js';
 import type { CLIRendererStrategy, CLISetupOptions } from './types.js';
 
 export class SvgCLIStrategy implements CLIRendererStrategy {
@@ -30,30 +30,10 @@ export class SvgCLIStrategy implements CLIRendererStrategy {
       );
     }
 
-    // Register request filter before enabling interception and abort post-load navigations
-    const { markShellLoaded } = await attachStrictPageRequestFilter(page, {
+    await loadSandboxedCliShell(page, {
+      cspOptions: { allowScripts, allowBlobImages: false },
       allowSvgDataUri: true,
     });
-
-    const cspContent = buildSvgSandboxCsp({
-      allowScripts,
-      allowBlobImages: false,
-    });
-
-    await page.setContent(
-      `<!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="${cspContent}" />
-    <meta http-equiv="x-dns-prefetch-control" content="off" />
-    <meta name="referrer" content="no-referrer" />
-  </head>
-  <body></body>
-</html>`,
-      { waitUntil: 'domcontentloaded' }
-    );
-    markShellLoaded();
 
     const mounted = await page.evaluate(
       mountSanitizedSvg,
@@ -74,32 +54,16 @@ export class SvgCLIStrategy implements CLIRendererStrategy {
       `.trim(),
     });
 
-    if (options.transparent) {
-      await page.evaluate(() => {
-        document.documentElement.style.setProperty(
-          'background',
-          'transparent',
-          'important'
-        );
-        document.body?.style.setProperty(
-          'background',
-          'transparent',
-          'important'
-        );
-      });
-    } else if (options.bgColor) {
-      await page.evaluate((bgColor: string) => {
-        document.documentElement.style.setProperty(
-          'background-color',
-          bgColor,
-          'important'
-        );
-        document.body?.style.setProperty(
-          'background-color',
-          bgColor,
-          'important'
-        );
-      }, options.bgColor);
+    const bgStyle = options.transparent
+      ? { prop: 'background', value: 'transparent' }
+      : options.bgColor
+        ? { prop: 'background-color', value: options.bgColor }
+        : null;
+    if (bgStyle) {
+      await page.evaluate(({ prop, value }) => {
+        document.documentElement.style.setProperty(prop, value, 'important');
+        document.body?.style.setProperty(prop, value, 'important');
+      }, bgStyle);
     }
 
     // Settle layout, CDP-intercepted data: fonts/images, and initial paint frame
