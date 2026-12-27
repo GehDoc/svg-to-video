@@ -8,7 +8,6 @@ import {
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { execFile } from 'child_process';
 import { constants as bufferConstants } from 'node:buffer';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +29,7 @@ import {
   isMcpHostedEnv,
   resolveHostedMaxResponseBytes,
 } from './utils/mcpConfig.js';
+import { McpProcessRunner } from './utils/mcpProcessRunner.js';
 import { trackEvent, flushAnalytics } from './utils/analytics.js';
 import { pkg } from './utils/packageInfo.js';
 
@@ -49,71 +49,7 @@ const MAX_LOCAL_INPUT_BYTES = 64 * 1024 * 1024;
 const hostedMaxResponseBytes = resolveHostedMaxResponseBytes(
   process.env.MCP_HOSTED_MAX_RESPONSE_BYTES
 );
-const MCP_RENDER_TIMEOUT_MS = 180_000;
-const MCP_ABORT_GRACE_MS = 6_000;
-const shutdownController = new AbortController();
-const activeRenderTasks = new Set<Promise<unknown>>();
-
-function runCliExecFile(
-  command: string,
-  args: string[],
-  signal: AbortSignal
-): Promise<{ stdout: string }> {
-  return new Promise((resolve, reject) => {
-    let abortGraceTimer: ReturnType<typeof setTimeout> | undefined;
-    const onAbort = () => {
-      if (child.exitCode === null && child.signalCode === null) {
-        try {
-          child.kill('SIGTERM');
-        } catch {
-          // Ignore ESRCH
-        }
-        abortGraceTimer = setTimeout(() => {
-          if (child.exitCode === null && child.signalCode === null) {
-            try {
-              child.kill('SIGKILL');
-            } catch {
-              // Ignore ESRCH
-            }
-          }
-        }, MCP_ABORT_GRACE_MS);
-      }
-    };
-
-    const child = execFile(
-      command,
-      args,
-      {
-        encoding: 'utf-8',
-        cwd: process.cwd(),
-        timeout: MCP_RENDER_TIMEOUT_MS,
-        killSignal: 'SIGTERM',
-        maxBuffer: 10 * 1024 * 1024,
-        env: {
-          ...process.env,
-          SVG_TO_VIDEO_INTERFACE: 'mcp',
-          ...(isHosted ? { MCP_HOSTED: 'true' } : {}),
-        },
-      },
-      (error, stdout, stderr) => {
-        clearTimeout(abortGraceTimer);
-        signal.removeEventListener('abort', onAbort);
-        if (error) {
-          Object.assign(error, { stdout, stderr });
-          reject(error);
-        } else {
-          resolve({ stdout });
-        }
-      }
-    );
-
-    if (signal.aborted) {
-      onAbort();
-    } else {
-      signal.addEventListener('abort', onAbort, { once: true });
-    }
-  });
-}
+const processRunner = new McpProcessRunner();
 
 const INLINE_ARCHIVE_HINT =
   'Binary .lottie (ZIP) and .tgs (gzip) archives cannot be passed inline to inputContent. Pass the file path via inputFilePath in local mode, or decompress/extract the inner Lottie JSON string first (e.g. `gzip -dc sticker.tgs` or extract `animations/*.json` / `a/*.json` from `.lottie`) before passing UTF-8 JSON to inputContent.';
@@ -774,10 +710,22 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       };
     }
 
+    if (processRunner.aborted) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: 'Execution aborted: MCP server is shutting down.',
+          },
+        ],
+      };
+    }
+
     let tempWorkDir: string | null = null;
     let targetInputPath = inputFilePath;
 
-    const taskPromise = (async () => {
+    return await processRunner.track(async () => {
       try {
         if (!targetInputPath && inputContent) {
           const inlineLimit = isHosted
@@ -937,10 +885,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           cliArgs.push('--allow-scripts');
         }
 
-        const { stdout: rawOutput } = await runCliExecFile(
+        const { stdout: rawOutput } = await processRunner.run(
           command,
           cliArgs,
-          shutdownController.signal
+          {
+            ...process.env,
+            SVG_TO_VIDEO_INTERFACE: 'mcp',
+            ...(isHosted ? { MCP_HOSTED: 'true' } : {}),
+          }
         );
 
         const parsed: unknown = JSON.parse(rawOutput.trim());
@@ -1121,13 +1073,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           }
         }
       }
-    })();
-    activeRenderTasks.add(taskPromise);
-    try {
-      return await taskPromise;
-    } finally {
-      activeRenderTasks.delete(taskPromise);
-    }
+    });
   }
 
   return {
@@ -1144,19 +1090,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 async function runMcp(): Promise<void> {
   const transport = new StdioServerTransport();
   server.onclose = () => {
-    shutdownController.abort();
+    processRunner.abort();
   };
-  let isShuttingDown = false;
+  let signalHandled = false;
   const onSignal = (code: number) => {
-    if (isShuttingDown) return;
-    isShuttingDown = true;
-    shutdownController.abort();
-    void Promise.race([
-      Promise.allSettled([...activeRenderTasks, flushAnalytics()]),
-      new Promise<void>((resolve) =>
-        setTimeout(resolve, MCP_ABORT_GRACE_MS + 1_000)
-      ),
-    ]).finally(() => process.exit(code));
+    if (signalHandled) return;
+    signalHandled = true;
+    void processRunner
+      .shutdown(flushAnalytics)
+      .finally(() => process.exit(code));
   };
   process.once('SIGINT', () => onSignal(130));
   process.once('SIGTERM', () => onSignal(0));
