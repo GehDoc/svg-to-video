@@ -36,10 +36,21 @@ runs:
     - name: Setup FFmpeg (Static)
       if: inputs.install-ffmpeg == 'true'
       run: |
-        docker create --name static_ffmpeg mwader/static-ffmpeg:7.1
+        DOCKERFILE_PATH="${GITHUB_WORKSPACE:-.}/Dockerfile"
+        if [ ! -f "$DOCKERFILE_PATH" ]; then
+          echo "::error::Dockerfile not found at $DOCKERFILE_PATH"
+          exit 1
+        fi
+        FFMPEG_IMAGE=$(sed -nE 's|^FROM[[:space:]]+(mwader/static-ffmpeg[:@][^[:space:]]+).*|\1|p' "$DOCKERFILE_PATH" | head -n 1)
+        if [ -z "$FFMPEG_IMAGE" ]; then
+          echo "::error::Could not extract mwader/static-ffmpeg image reference from $DOCKERFILE_PATH"
+          exit 1
+        fi
+        docker rm -f static_ffmpeg >/dev/null 2>&1 || true
+        trap 'docker rm -f static_ffmpeg >/dev/null 2>&1 || true' EXIT
+        docker create --name static_ffmpeg "$FFMPEG_IMAGE"
         sudo docker cp static_ffmpeg:/ffmpeg /usr/local/bin/ffmpeg
         sudo docker cp static_ffmpeg:/ffprobe /usr/local/bin/ffprobe
-        docker rm static_ffmpeg
         sudo chmod 755 /usr/local/bin/ffmpeg /usr/local/bin/ffprobe
       shell: bash
 
