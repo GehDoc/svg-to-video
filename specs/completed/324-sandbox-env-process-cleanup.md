@@ -1,7 +1,7 @@
 # Spec: 324 - Browser Sandbox Gating and Standard Process Cleanup
 
 **GitHub Issue**: [Part of #324](https://github.com/GehDoc/svg-to-video/issues/324)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -125,3 +125,4 @@ _Reviewed by: Senior Technical Documentation & Architecture Specialist (`8fa7601
 - _2026-12-27: Replaced `CliRenderDriver` (`src/utils/cliRenderDriver.*`) with strictly scoped `PuppeteerDriver` (`src/utils/puppeteerDriver.*`), moved CLI signal handling into `withAbortSignals()` passing one shared `AbortSignal` into both `PuppeteerDriver` and FFmpeg `spawn(..., { signal, killSignal: 'SIGKILL' })`, synced docs and `tests/pack.spec.ts`, and re-verified all checks._
 - _2026-12-27: Extracted `withAbortSignals()` OS helper into `src/utils/processSignals.ts` + `src/utils/processSignals.test.ts` per final PR #358 review comment, updated `tests/pack.spec.ts` (`56` ➔ `57`) and docs, re-verified all suites and PR (`1348e28d-fd4e-4258-a707-4bdb5d78353a`), Security (`6aee9058-7f02-43b9-8225-ac6ef364ec48`), and Documentation (`972cb3b4-1062-4d78-9f90-9a869126edb1`) reviews, and marked `🟡 To be reviewed`._
 - _2026-12-27: Completed full architecture & documentation audit (`8fa76010-5f39-4379-bfe1-e0078fb9628c`) and resolved all recommendations and polish suggestions in `docs/ARCHITECTURE.md` and `CONTRIBUTING.md`._
+- _2026-12-27: PR #358 approved; bumped version to `0.53.1` and archived spec to `specs/completed/324-sandbox-env-process-cleanup.md` (`🟢 Completed`)._
