@@ -5,20 +5,19 @@
 
 ## 🎯 Objective
 
-Keep Chromium's OS sandbox enabled by default on desktop hosts (gating `--no-sandbox` / `--disable-setuid-sandbox` to container/root/explicit opt-in environments), bound Puppeteer CDP/signal/close lifecycles using Puppeteer 25's built-in options plus a minimal `SIGKILL` close fallback, and switch MCP's `execFile` timeout/shutdown signal from `SIGKILL` to `SIGTERM` + `AbortSignal` so the CLI cleans up Chromium, FFmpeg, and temp directories cleanly without custom process-group or environment-allowlist machinery.
+Keep Chromium's OS sandbox enabled by default on all hosts (adding `--no-sandbox` / `--disable-setuid-sandbox` only when explicitly requested via `--no-sandbox` or `PUPPETEER_ARGS`, with the container boundary configured explicitly in `Dockerfile`), bound Puppeteer CDP/signal/close lifecycles using Puppeteer 25's built-in options plus a minimal `SIGKILL` close fallback, and switch MCP's `execFile` timeout/shutdown signal from `SIGKILL` to `SIGTERM` + `AbortSignal` so the CLI cleans up Chromium, FFmpeg, and temp directories cleanly without OS-guessing heuristics, custom process-group machinery, or environment allowlists.
 
 ## 🛠 Technical Strategy
 
-- **Core Technologies**: Puppeteer 25 (`LaunchOptions.protocolTimeout`, `handleSIGINT/SIGTERM/SIGHUP: false`, `signal: AbortSignal`), Node.js `child_process.execFile` (`killSignal: 'SIGTERM'`, `AbortSignal`), TypeScript (`src/utils/browserSandbox.ts`, `src/index.ts`, `src/mcp.ts`).
+- **Core Technologies**: Puppeteer 25 (`LaunchOptions.protocolTimeout`, `handleSIGINT/SIGTERM/SIGHUP: false`, `signal: AbortSignal`), Node.js `child_process.execFile` (`killSignal: 'SIGTERM'`, `AbortSignal`), TypeScript (`src/utils/browserSandbox.ts`, `src/index.ts`, `src/mcp.ts`), Docker (`Dockerfile`).
 - **Architecture**:
-  - **Browser Sandbox Gating & Close Fallback (`src/utils/browserSandbox.ts`)**:
-    - `resolveSandboxArgs(explicitArgs, allowNoSandboxFlag, deps)`:
-      - Desktop hosts (non-root, non-container, no explicit `--no-sandbox` CLI flag or `PUPPETEER_ARGS` opt-in): launches Chromium **with** its OS sandbox enabled.
+  - **Explicit Browser Sandbox Control & Close Fallback (`src/utils/browserSandbox.ts`, `Dockerfile`)**:
+    - `resolveSandboxArgs(explicitArgs, allowNoSandboxFlag)`:
+      - Keeps Chromium's OS sandbox **enabled** by default (no runtime OS, UID, or container-cgroup probing in Node.js).
       - Prepends `['--no-sandbox', '--disable-setuid-sandbox']` (deduplicated) only when:
         1. Explicit `--no-sandbox` CLI flag (`options.sandbox === false`, CLI-only, never exposed via MCP), OR
-        2. `PUPPETEER_ARGS` (split on whitespace) includes `--no-sandbox` / `--no-sandbox=*`, OR
-        3. Running as `root` (`process.getuid?.() === 0` on POSIX), OR
-        4. Container runtime detected (`/.dockerenv`, `/run/.containerenv`, or Linux `/proc/1/cgroup` matching `docker|kubepods|containerd|lxc|podman|crio|buildkit`).
+        2. `PUPPETEER_ARGS` (split on whitespace via `parsePuppeteerArgs`) includes `--no-sandbox` / `--no-sandbox=*`.
+      - Official container images set `ENV PUPPETEER_ARGS="--no-sandbox --disable-setuid-sandbox"` explicitly in `Dockerfile` so Docker runs work out of the box at the container configuration boundary without Node guessing runtime environments.
     - `closeBrowserWithFallback(browser, timeoutMs = 5_000)`: Races `Promise.resolve().then(() => browser.close()).catch(() => {})` against a `5s` timer that sends `SIGKILL` (via `-child.pid` on POSIX with `child.kill('SIGKILL')` fallback) when `exitCode === null && signalCode === null`, clearing the timer in `finally`.
   - **CLI Lifecycle & Signal Handling (`src/index.ts`)**:
     - Pass `protocolTimeout: 30_000`, `handleSIGINT: false`, `handleSIGTERM: false`, `handleSIGHUP: false`, and `signal: launchAbortController.signal` to `puppeteer.launch()` (relying on Puppeteer's built-in `30s` launch timeout and CDP `protocolTimeout` across `newPage`/`setViewport`/`setContent`/`evaluate`/`seekFrame`/`screenshot` without redundant per-call `withTimeout` wrappers), skipping `channel: 'chrome'` fallback when `abortSignal.aborted` or `TimeoutError` occurs.
@@ -35,7 +34,7 @@ Keep Chromium's OS sandbox enabled by default on desktop hosts (gating `--no-san
 - **Key Dependencies**: Existing (`puppeteer`, Node built-ins `child_process`, `fs`, `path`). No new dependencies.
 - **UI, Interaction & Motion Budget**: Not applicable — no Web Studio UI components or styles are modified.
 - **Security & Trust Boundaries**:
-  - Desktop hosts keep Chromium's OS sandbox enabled by default; `--no-sandbox` is never exposed in MCP tool schemas.
+  - Chromium runs with its OS sandbox enabled by default unless explicitly opted out (`--no-sandbox` CLI flag or `PUPPETEER_ARGS`, preconfigured in `Dockerfile`); `--no-sandbox` is never exposed in MCP tool schemas.
   - Puppeteer's `30s` `protocolTimeout` and `180s` MCP `SIGTERM` timeout bound hung renders and clean up Chromium/FFmpeg/temp dirs/partial outputs on cancellation or timeout.
 
 ## 🕵️ Subagent Spec Review
@@ -58,11 +57,15 @@ _Initial spec reviewed by Senior Node.js & Security Reviewer (`c298eb49-9098-420
   - [x] Clean up `tests/cli.spec.ts` & `tests/mcp.spec.ts` (keep concise `--no-sandbox`, `SIGTERM`, `SIGINT` CLI checks; remove secret-stripping MCP test)
   - [x] Update `README.md`, `skills/svg-to-video/SKILL.md`, `docs/ANALYTICS.md`, `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, and `docs/SECURITY.md`
   - [x] Run `npm run check:fast`, `npm run test:unit`, `npm run build`, `npm run test:cli`, and `npm run test:mcp`
+  - [x] Remove Linux/root container heuristics from `src/utils/browserSandbox.ts` and `src/utils/browserSandbox.test.ts` (explicit `--no-sandbox` / `PUPPETEER_ARGS` only)
+  - [x] Configure `ENV PUPPETEER_ARGS="--no-sandbox --disable-setuid-sandbox"` explicitly in `Dockerfile`
+  - [x] Update `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, and `docs/SECURITY.md` for explicit container config
+  - [x] Re-verify `npm run check:fast`, `npm run test:unit`, `npm run build`, `npm run test:cli`, and `npm run test:mcp`
 - [x] **Subagent PR, Security & Documentation Reviews and Handover**
   - [x] Complete Subagent PR Review (`git diff main`)
   - [x] Complete Subagent Security Review (CLI/Core)
   - [x] Complete Technical Documentation Review
-  - [x] Reply one-by-one to all PR #358 review threads, push, and mark `🟡 To be reviewed`
+  - [x] Reply one-by-one to PR #358 review threads, push, and mark `🟡 To be reviewed`
 
 ## 🧪 Verification Plan
 
@@ -73,39 +76,40 @@ _Initial spec reviewed by Senior Node.js & Security Reviewer (`c298eb49-9098-420
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: Senior Node.js & Systems Engineer (`96007150-de81-47bb-b03d-61e13df29068`)_
+_Reviewed by: Senior Node.js & Systems Engineer (`fc9670a1-04be-45aa-80bd-c485a26ab1bc`, re-reviewing after Option A retargeting; initial `96007150-de81-47bb-b03d-61e13df29068`)_
 
 ### 🎯 Scope & Diff Verification
 
-- Confirmed simplified diff aligns cleanly with Issue #324 scope comment: `processGroup.*` and `puppeteerLifecycle.*` removed, `requestInterception.ts` / `mcpConfig.*` / `tests/mcp.spec.ts` match `main`, `browserSandbox.ts` and `browserSandbox.test.ts` remain concise without OS-testing bloat, and `tests/pack.spec.ts` matches `55` files.
+- Confirmed Option A diff aligns cleanly with Issue #324 (`#issuecomment-8121401471` and `#issuecomment-8121962170`): `resolveSandboxArgs()` keeps Chromium's OS sandbox enabled by default without OS/container/UID heuristics (`fs`/`os`/`getuid`/cgroups removed), `Dockerfile` sets `ENV PUPPETEER_ARGS="--no-sandbox --disable-setuid-sandbox"`, `src/mcp.ts` preserves `{ ...process.env }` and uses `runCliExecFile` (`SIGTERM` + `AbortSignal`), and `tests/pack.spec.ts` matches `55` shipped files.
 
 ### 🔍 Findings & Verdict
 
-- Initial `🟡 Recommendations` (`isCancelled` post-`launchBrowser` check and spec `1s`/`5s` FFmpeg wait alignment) and `💡 Suggestions` (`Promise.resolve().then(...)` in `closeBrowserWithFallback` and `isShuttingDown` guard in `src/mcp.ts`) were all applied.
-- **Verdict**: **🟢 Ready for Human Review** (`96007150-de81-47bb-b03d-61e13df29068`).
+- Zero `🔴 Action Required` findings; pre-handover verification (`check:fast`, `test:unit`, `build`, `test:cli`, `test:mcp`) and spec status/checkbox updates completed before push.
+- **Verdict**: **🟢 Ready for Human Review** (`fc9670a1-04be-45aa-80bd-c485a26ab1bc`).
 
 ## 🛡️ Subagent Security Review
 
-_Reviewed by: External CLI & Core Security Auditor (`5328a13c-7d11-4c44-90ce-71a24c825cd0`)_
+_Reviewed by: External CLI & Core Security Auditor (`f185fb34-4c54-4202-9530-6b2d655501c5`, re-reviewing after Option A retargeting; initial `5328a13c-7d11-4c44-90ce-71a24c825cd0`)_
 
 ### 🧭 Trust Boundary & Surface Assessment
 
-- Verified `resolveSandboxArgs` desktop OS sandbox retention and unexposed MCP `--no-sandbox` boundary, `protocolTimeout: 30_000`, `handleSIGINT/SIGTERM/SIGHUP: false` + `AbortController` launch cancellation, `SIGHUP` handler, `closeBrowserWithFallback` (`-pid` POSIX `SIGKILL` fallback), and `runCliExecFile` (`SIGTERM` + `6s` `SIGKILL` grace + `activeRenderTasks` wait before `tempWorkDir` deletion / exit).
+- Verified `resolveSandboxArgs` desktop OS sandbox retention, removal of runtime OS/container probing, unexposed MCP `--no-sandbox` boundary, explicit `Dockerfile` `ENV PUPPETEER_ARGS="--no-sandbox --disable-setuid-sandbox"` under non-root `USER node`, `protocolTimeout: 30_000`, `handleSIGINT/SIGTERM/SIGHUP: false` + `AbortController` launch cancellation, `SIGHUP` handler, `closeBrowserWithFallback` (`-pid` POSIX `SIGKILL` fallback), and `runCliExecFile` (`SIGTERM` + `6s` `SIGKILL` grace + `activeRenderTasks` wait before `tempWorkDir` deletion / exit).
 
 ### 🚦 Security Verdict
 
-- **🟢 Approved** (`5328a13c-7d11-4c44-90ce-71a24c825cd0`, initial `🟠 Medium` `AbortSignal`/`onSignal` teardown race and `🟡 Low` items resolved and re-verified).
+- **🟢 Approved** (`f185fb34-4c54-4202-9530-6b2d655501c5`; `🔴 Critical / High`: None, `🟠 Medium`: None; four non-blocking `🟡 Low / Hardening` observations noted).
 
 ## 📚 Subagent Documentation Review
 
-_Reviewed by: Senior Technical Documentation & Developer Experience Specialist (`43b5039b-944a-4a69-9200-a610b02d2014`)_
+_Reviewed by: Senior Technical Documentation & Developer Experience Specialist (`24362ee6-5c32-4af5-a9f3-63be8223dffb`, re-reviewing after Option A retargeting; initial `43b5039b-944a-4a69-9200-a610b02d2014`)_
 
-- Verified 100% accuracy and Prettier compliance across `README.md`, `skills/svg-to-video/SKILL.md`, `docs/ANALYTICS.md`, `docs/ARCHITECTURE.md`, `docs/CLI.md`, `docs/MCP.md`, and `docs/SECURITY.md` with zero stale references to removed modules. Recommendations (`appends` ➔ `adds` in `docs/CLI.md`, `closed with the browser` in `docs/SECURITY.md`, and spec `5s` alignment) applied and re-verified.
-- **Verdict**: **🟢 Approved** (`43b5039b-944a-4a69-9200-a610b02d2014`).
+- Verified 100% factual alignment across `README.md`, `skills/svg-to-video/SKILL.md`, `docs/ANALYTICS.md`, `docs/ARCHITECTURE.md`, `docs/CLI.md`, `docs/MCP.md`, `docs/SECURITY.md`, `Dockerfile`, and `specs/pending/324-sandbox-env-process-cleanup.md` with zero stale container/root auto-detection references. Applied recommendations (`-e PUPPETEER_ARGS` override wording and table default note in `docs/MCP.md`, plus `SIGHUP` in `docs/CLI.md` / `docs/ARCHITECTURE.md`).
+- **Verdict**: **🟢 Approved** (`24362ee6-5c32-4af5-a9f3-63be8223dffb`).
 
 ## 📝 Change Log
 
 - _2026-12-27: Initial spec created for PR 2 of #324 (`Part of #324`)._
 - _2026-12-27: Revised spec after Subagent Spec Review (`c298eb49-9098-4201-bee6-a767c3d90145`)._
 - _2026-12-27: Implemented PR 2 and completed initial PR, Security, and Documentation reviews._
-- _2026-12-27: Simplified PR 2 per owner feedback on PR #358: dropped MCP child env allowlist and custom POSIX process-group wrapper in favor of Puppeteer 25 built-in timeouts/signals and Node `execFile` (`killSignal: 'SIGTERM'` + `AbortSignal`), documenting out-of-scope rationale on Issue #324. Re-verified via PR (`96007150-de81-47bb-b03d-61e13df29068`), Security (`5328a13c-7d11-4c44-90ce-71a24c825cd0`), and Documentation (`43b5039b-944a-4a69-9200-a610b02d2014`) reviews and transitioned to `🟡 To be reviewed`._
+- _2026-12-27: Simplified PR 2 per owner feedback on PR #358: dropped MCP child env allowlist and custom POSIX process-group wrapper in favor of Puppeteer 25 built-in timeouts/signals and Node `execFile` (`killSignal: 'SIGTERM'` + `AbortSignal`), documenting out-of-scope rationale on Issue #324 (`#issuecomment-8121401471`)._
+- _2026-12-27: Retargeted sandbox handling (Option A) per owner review: removed container/root auto-detection heuristics from `src/utils/browserSandbox.ts` and `src/utils/browserSandbox.test.ts`, set `ENV PUPPETEER_ARGS="--no-sandbox --disable-setuid-sandbox"` explicitly in `Dockerfile`, updated docs and Issue #324 (`#issuecomment-8121962170`), re-verified all checks and PR (`fc9670a1-04be-45aa-80bd-c485a26ab1bc`), Security (`f185fb34-4c54-4202-9530-6b2d655501c5`), and Documentation (`24362ee6-5c32-4af5-a9f3-63be8223dffb`) reviews, and marked `🟡 To be reviewed`._

@@ -196,7 +196,7 @@ Resources:
     )
     .option(
       '--no-sandbox',
-      'disable Chromium OS sandbox (required only in restricted containers or systems without user namespaces)'
+      'disable Chromium OS sandbox (required in restricted containers or systems without user namespaces)'
     )
     .option('-q, --quiet', 'suppress interactive progress output', false)
     .option('--silent', 'alias for --quiet', false)
@@ -602,7 +602,7 @@ function calculateDimensions(
 }
 
 /**
- * Launches Puppeteer browser with gated sandbox flags, bounded protocol timeout,
+ * Launches Puppeteer browser with explicit sandbox flags, bounded protocol timeout,
  * cancellation signal, and system Chrome fallback.
  */
 async function launchBrowser(

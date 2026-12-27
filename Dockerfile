@@ -11,6 +11,7 @@ EXPOSE 8080
 
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
+    PUPPETEER_ARGS="--no-sandbox --disable-setuid-sandbox" \
     FFMPEG_PATH=/usr/local/bin/ffmpeg \
     NODE_ENV=production \
     HOME=/tmp/chrome-home

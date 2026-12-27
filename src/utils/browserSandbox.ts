@@ -1,57 +1,25 @@
-import fs from 'node:fs';
 import type { Browser } from 'puppeteer';
 
 export const BROWSER_CLOSE_TIMEOUT_MS = 5_000;
-
-const CONTAINER_CGROUP_RE =
-  /(?:docker|kubepods|containerd|lxc|podman|crio|buildkit)/i;
-
-export interface SandboxDetectionDeps {
-  platform?: NodeJS.Platform;
-  getuid?: () => number;
-  fileExists?: (filePath: string) => boolean;
-  readText?: (filePath: string) => string | null;
-}
-
-function defaultReadText(filePath: string): string | null {
-  try {
-    return fs.readFileSync(filePath, 'utf-8');
-  } catch {
-    return null;
-  }
-}
 
 export function parsePuppeteerArgs(rawValue?: string): string[] {
   return (rawValue ?? '').trim().split(/\s+/).filter(Boolean);
 }
 
 /**
- * Keeps Chromium's OS sandbox enabled on normal desktop hosts and prepends
- * `--no-sandbox` / `--disable-setuid-sandbox` only for explicit opt-in,
- * root UID, or container runtimes.
+ * Keeps Chromium's OS sandbox enabled by default and prepends `--no-sandbox` /
+ * `--disable-setuid-sandbox` only when explicitly requested via `--no-sandbox`
+ * or `PUPPETEER_ARGS`.
  */
 export function resolveSandboxArgs(
   explicitArgs: string[],
-  allowNoSandboxFlag = false,
-  deps: SandboxDetectionDeps = {}
+  allowNoSandboxFlag = false
 ): { args: string[]; sandboxDisabled: boolean } {
-  const platform = deps.platform ?? process.platform;
-  const getuid = 'getuid' in deps ? deps.getuid : process.getuid;
-  const fileExists = deps.fileExists ?? fs.existsSync;
-  const readText = deps.readText ?? defaultReadText;
-
   const hasNoSandbox = explicitArgs.some(
     (arg) => arg === '--no-sandbox' || arg.startsWith('--no-sandbox=')
   );
-  const isRoot =
-    platform !== 'win32' && typeof getuid === 'function' && getuid() === 0;
-  const isContainer =
-    fileExists('/.dockerenv') ||
-    fileExists('/run/.containerenv') ||
-    (platform === 'linux' &&
-      CONTAINER_CGROUP_RE.test(readText('/proc/1/cgroup') ?? ''));
 
-  if (!allowNoSandboxFlag && !hasNoSandbox && !isRoot && !isContainer) {
+  if (!allowNoSandboxFlag && !hasNoSandbox) {
     return { args: [...explicitArgs], sandboxDisabled: false };
   }
 
