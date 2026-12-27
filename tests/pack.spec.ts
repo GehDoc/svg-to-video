@@ -21,6 +21,7 @@ const REQUIRED_FILES = [
   'dist/src/utils/puppeteerDriver.js',
   'dist/src/utils/mcpConfig.js',
   'dist/src/utils/mcpProcessRunner.js',
+  'dist/src/utils/processSignals.js',
   'dist/src/utils/ffmpegResolver.js',
   'dist/src/formats/BaseCLIFormatGenerator.js',
   'dist/src/formats/generators/WebpFormatGenerator.js',
@@ -258,8 +259,8 @@ describe('npm pack & compiled dist smoke verification', () => {
     // 3. Assert exact match against expected file count
     assert.strictEqual(
       shippedPaths.length,
-      56,
-      `Expected exactly 56 files in npm package, found ${shippedPaths.length}: ${JSON.stringify(shippedPaths)}`
+      57,
+      `Expected exactly 57 files in npm package, found ${shippedPaths.length}: ${JSON.stringify(shippedPaths)}`
     );
   });
 
