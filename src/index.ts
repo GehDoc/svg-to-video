@@ -2,12 +2,7 @@
 import fs from 'fs';
 import child_process from 'child_process';
 import { Writable } from 'stream';
-import type {
-  Page,
-  Browser,
-  LaunchOptions,
-  ScreenshotOptions,
-} from 'puppeteer';
+import type { Page, ScreenshotOptions } from 'puppeteer';
 import { Command } from 'commander';
 import path from 'path';
 import { DEFAULT_MATTE_COLOR } from '#shared/canvasCompositing.js';
@@ -42,13 +37,14 @@ import { pkg } from './utils/packageInfo.js';
 import { Logger } from './utils/logger.js';
 import { trackEvent, flushAnalytics } from './utils/analytics.js';
 import {
-  closeBrowserWithFallback,
+  CliRenderDriver,
   parsePuppeteerArgs,
   resolveSandboxArgs,
-} from './utils/browserSandbox.js';
+} from './utils/cliRenderDriver.js';
 import { ConversionTracker } from '#shared/rendererTracking.js';
 
 const PUPPETEER_PROTOCOL_TIMEOUT_MS = 30_000;
+const BROWSER_CLOSE_TIMEOUT_MS = 5_000;
 
 const MAX_CLI_INPUT_BYTES = 64 * 1024 * 1024;
 const MAX_FFMPEG_STDERR_CHARS = 65_536;
@@ -406,134 +402,92 @@ async function run(
     trackEvent
   );
 
-  let activeBrowser: Browser | null = null;
-  let activeFfmpeg: child_process.ChildProcess | null = null;
-  let activeFfmpegExitPromise: Promise<unknown> | null = null;
-  let outputWriteStarted = false;
-  const launchAbortController = new AbortController();
-
-  let isCancelled = false;
-  const handleSignal = async (signal: string) => {
-    if (isCancelled) return;
-    isCancelled = true;
-    logger.info(`\n⚠️ Received ${signal}. Cancelling conversion...`);
-    tracker.cancel();
-    launchAbortController.abort();
-    if (
-      activeFfmpeg &&
-      activeFfmpeg.exitCode === null &&
-      activeFfmpeg.signalCode === null
-    ) {
-      try {
-        activeFfmpeg.kill('SIGKILL');
-      } catch {
-        // Ignore ESRCH
-      }
-    }
-    await Promise.allSettled([
-      closeBrowserWithFallback(activeBrowser),
-      activeFfmpegExitPromise
-        ? Promise.race([
-            activeFfmpegExitPromise,
-            new Promise<void>((resolve) => setTimeout(resolve, 5_000)),
-          ])
-        : Promise.resolve(),
-    ]);
-    if (outputWriteStarted && fs.existsSync(outputFullPath)) {
-      try {
-        fs.unlinkSync(outputFullPath);
-      } catch {
-        // Ignore unlink errors during signal cleanup
-      }
-    }
-    await flushAnalytics();
-    process.exit(130);
-  };
-
-  const sigintListener = () => void handleSignal('SIGINT');
-  const sigtermListener = () => void handleSignal('SIGTERM');
-  const sighupListener = () => void handleSignal('SIGHUP');
-
-  process.once('SIGINT', sigintListener);
-  process.once('SIGTERM', sigtermListener);
-  process.once('SIGHUP', sighupListener);
+  const driver = new CliRenderDriver({
+    browserArgs,
+    protocolTimeoutMs: PUPPETEER_PROTOCOL_TIMEOUT_MS,
+    closeTimeoutMs: BROWSER_CLOSE_TIMEOUT_MS,
+    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH,
+  });
 
   try {
-    tracker.setStage('validation');
-    const { width, height } = calculateDimensions(
-      options.resolution,
-      probeResult,
-      options.scale,
-      format,
-      options.transparent,
-      logger
+    await driver.runWithSignals(
+      (signal) => {
+        logger.info(`\n⚠️ Received ${signal}. Cancelling conversion...`);
+        tracker.cancel();
+      },
+      async () => {
+        tracker.setStage('validation');
+        const { width, height } = calculateDimensions(
+          options.resolution,
+          probeResult,
+          options.scale,
+          format,
+          options.transparent,
+          logger
+        );
+
+        if (
+          !Number.isFinite(width) ||
+          !Number.isFinite(height) ||
+          width < 1 ||
+          height < 1 ||
+          width > MAX_DIMENSION_PIXELS ||
+          height > MAX_DIMENSION_PIXELS ||
+          width * height > MAX_OUTPUT_PIXELS
+        ) {
+          throw new Error(
+            `Resolved viewport dimensions ${width}x${height} exceed safe limits (${MAX_DIMENSION_PIXELS}px max side, ${MAX_OUTPUT_PIXELS} max pixels).`
+          );
+        }
+
+        tracker.updateDimensions({
+          width,
+          height,
+          isDimensionsDetected: probeResult.isDimensionsDetected,
+        });
+        logger.info(`  Viewport:   ${width}x${height}`);
+
+        tracker.start();
+
+        fs.mkdirSync(outDir, { recursive: true });
+
+        const ffmpegPath = resolveFfmpegPath(options.ffmpegPath, logger);
+
+        await renderAndEncodeFrames({
+          source,
+          strategy,
+          width,
+          height,
+          fps,
+          totalFrames,
+          padWidth,
+          outDir,
+          outputFileName,
+          ffmpegPath,
+          driver,
+          transparent: options.transparent,
+          bgColor: options.bgColor,
+          keepFrames: options.keepFrames,
+          hold: options.hold,
+          metadata: options.metadata,
+          bitrate: options.bitrate,
+          crf: options.crf,
+          quality: options.quality,
+          loop: options.loop,
+          noLoop: options.noLoop,
+          allowScripts: Boolean(options.allowScripts),
+          generator,
+          sourceLabel: provider.capability.label,
+          logger,
+          tracker,
+        });
+      }
     );
 
-    if (
-      !Number.isFinite(width) ||
-      !Number.isFinite(height) ||
-      width < 1 ||
-      height < 1 ||
-      width > MAX_DIMENSION_PIXELS ||
-      height > MAX_DIMENSION_PIXELS ||
-      width * height > MAX_OUTPUT_PIXELS
-    ) {
-      throw new Error(
-        `Resolved viewport dimensions ${width}x${height} exceed safe limits (${MAX_DIMENSION_PIXELS}px max side, ${MAX_OUTPUT_PIXELS} max pixels).`
-      );
+    if (driver.aborted) {
+      await flushAnalytics();
+      process.exit(130);
     }
-
-    tracker.updateDimensions({
-      width,
-      height,
-      isDimensionsDetected: probeResult.isDimensionsDetected,
-    });
-    logger.info(`  Viewport:   ${width}x${height}`);
-
-    tracker.start();
-
-    fs.mkdirSync(outDir, { recursive: true });
-
-    const ffmpegPath = resolveFfmpegPath(options.ffmpegPath, logger);
-
-    await renderAndEncodeFrames({
-      source,
-      strategy,
-      width,
-      height,
-      fps,
-      totalFrames,
-      padWidth,
-      outDir,
-      outputFileName,
-      ffmpegPath,
-      browserArgs,
-      transparent: options.transparent,
-      bgColor: options.bgColor,
-      keepFrames: options.keepFrames,
-      hold: options.hold,
-      metadata: options.metadata,
-      bitrate: options.bitrate,
-      crf: options.crf,
-      quality: options.quality,
-      loop: options.loop,
-      noLoop: options.noLoop,
-      allowScripts: Boolean(options.allowScripts),
-      generator,
-      sourceLabel: provider.capability.label,
-      logger,
-      tracker,
-      isCancelled: () => isCancelled,
-      abortSignal: launchAbortController.signal,
-      onBrowserCreated: (b) => {
-        activeBrowser = b;
-      },
-      onFfmpegCreated: (f, exitPromise) => {
-        activeFfmpeg = f;
-        activeFfmpegExitPromise = exitPromise;
-        outputWriteStarted = true;
-      },
-    });
 
     tracker.success(totalFrames);
     await flushAnalytics();
@@ -547,19 +501,17 @@ async function run(
       transparent: options.transparent,
     });
   } catch (error) {
-    if (!isCancelled) {
-      const errorMsg = error instanceof Error ? error.message : String(error);
-      const telemetryError = errorMsg.startsWith('FFmpeg execution failed')
-        ? errorMsg.split(':')[0]
-        : errorMsg;
-      tracker.failed(telemetryError);
+    if (driver.aborted) {
       await flushAnalytics();
-      await logger.fatal('Conversion failed', errorMsg);
+      process.exit(130);
     }
-  } finally {
-    process.removeListener('SIGINT', sigintListener);
-    process.removeListener('SIGTERM', sigtermListener);
-    process.removeListener('SIGHUP', sighupListener);
+    const errorMsg = error instanceof Error ? error.message : String(error);
+    const telemetryError = errorMsg.startsWith('FFmpeg execution failed')
+      ? errorMsg.split(':')[0]
+      : errorMsg;
+    tracker.failed(telemetryError);
+    await flushAnalytics();
+    await logger.fatal('Conversion failed', errorMsg);
   }
 }
 
@@ -602,49 +554,6 @@ function calculateDimensions(
 }
 
 /**
- * Launches Puppeteer browser with explicit sandbox flags, bounded protocol timeout,
- * cancellation signal, and system Chrome fallback.
- */
-async function launchBrowser(
-  browserArgs: string[],
-  logger: Logger,
-  abortSignal: AbortSignal
-): Promise<Browser> {
-  const { default: puppeteer } = await import('puppeteer');
-  const launchOptions: LaunchOptions = {
-    headless: true,
-    args: browserArgs,
-    protocolTimeout: PUPPETEER_PROTOCOL_TIMEOUT_MS,
-    handleSIGINT: false,
-    handleSIGTERM: false,
-    handleSIGHUP: false,
-    signal: abortSignal,
-  };
-
-  if (process.env.PUPPETEER_EXECUTABLE_PATH) {
-    launchOptions.executablePath = process.env.PUPPETEER_EXECUTABLE_PATH;
-  }
-
-  try {
-    return await puppeteer.launch(launchOptions);
-  } catch (initialError) {
-    if (
-      launchOptions.executablePath ||
-      abortSignal.aborted ||
-      (initialError instanceof Error && initialError.name === 'TimeoutError')
-    ) {
-      throw initialError;
-    }
-    logger.info('🔍 Bundled Chrome not found, attempting system Chrome...');
-    try {
-      return await puppeteer.launch({ ...launchOptions, channel: 'chrome' });
-    } catch {
-      throw initialError;
-    }
-  }
-}
-
-/**
  * Render frames with Puppeteer and stream PNG buffers into FFmpeg stdin.
  */
 async function renderAndEncodeFrames(params: {
@@ -658,7 +567,7 @@ async function renderAndEncodeFrames(params: {
   outDir: string;
   outputFileName: string;
   ffmpegPath: string;
-  browserArgs: string[];
+  driver: CliRenderDriver;
   transparent: boolean;
   bgColor?: string;
   keepFrames: boolean;
@@ -674,13 +583,6 @@ async function renderAndEncodeFrames(params: {
   sourceLabel: string;
   logger: Logger;
   tracker: ConversionTracker;
-  isCancelled: () => boolean;
-  abortSignal: AbortSignal;
-  onBrowserCreated: (browser: Browser) => void;
-  onFfmpegCreated: (
-    ffmpeg: child_process.ChildProcess,
-    exitPromise: Promise<unknown>
-  ) => void;
 }): Promise<void> {
   const { width, height } = params;
 
@@ -710,7 +612,6 @@ async function renderAndEncodeFrames(params: {
     params.logger.warn(`⚠️ ${warning}`);
   }
 
-  let browser: Browser | null = null;
   let activeFfmpegProcess: child_process.ChildProcess | null = null;
   let ffmpegExitPromise: Promise<{
     code: number | null;
@@ -721,15 +622,11 @@ async function renderAndEncodeFrames(params: {
   try {
     params.logger.info('🚀 Preparing Puppeteer browser...');
     params.tracker.setStage('renderer-load');
-    browser = await launchBrowser(
-      params.browserArgs,
-      params.logger,
-      params.abortSignal
+    const browser = await params.driver.launchBrowser(() =>
+      params.logger.info(
+        '🔍 Bundled Chrome not found, attempting system Chrome...'
+      )
     );
-    params.onBrowserCreated(browser);
-    if (params.isCancelled()) {
-      throw new Error('Conversion cancelled');
-    }
 
     const page: Page = await browser.newPage();
     await page.setViewport({ width, height });
@@ -744,6 +641,10 @@ async function renderAndEncodeFrames(params: {
 
     params.tracker.setStage('encoder-init');
     const args = params.generator.buildFfmpegArgs(formatOptions);
+
+    if (params.driver.aborted) {
+      throw new Error('Conversion cancelled');
+    }
 
     params.logger.info('📦 Encoding output with FFmpeg...');
     const ffmpegProcess = child_process.spawn(params.ffmpegPath, args, {
@@ -777,7 +678,7 @@ async function renderAndEncodeFrames(params: {
       ffmpegProcess.on('close', (code, signal) => resolve({ code, signal }));
     });
     ffmpegExitPromise.catch(() => {});
-    params.onFfmpegCreated(ffmpegProcess, ffmpegExitPromise);
+    params.driver.attachFfmpeg(ffmpegProcess);
 
     const screenshotOptions: ScreenshotOptions = {
       omitBackground: params.transparent,
@@ -788,8 +689,8 @@ async function renderAndEncodeFrames(params: {
 
     params.logger.info('📸 Rendering frames with Puppeteer...');
     for (let frame = 1; frame <= params.totalFrames; ++frame) {
-      if (params.isCancelled()) {
-        break;
+      if (params.driver.aborted) {
+        throw new Error('Conversion cancelled');
       }
       if (
         frame === 1 ||
@@ -836,6 +737,9 @@ async function renderAndEncodeFrames(params: {
     ffmpegProcess.stdin.end();
 
     const { code } = await ffmpegExitPromise;
+    if (params.driver.aborted) {
+      throw new Error('Conversion cancelled');
+    }
     if (code !== 0) {
       throw new Error(
         `FFmpeg execution failed (exit code ${code}): ${ffmpegStderr.trim()}`
@@ -845,6 +749,9 @@ async function renderAndEncodeFrames(params: {
     const outputFullPath = path.join(params.outDir, params.outputFileName);
     if (params.generator.postProcess) {
       params.generator.postProcess(outputFullPath, formatOptions);
+    }
+    if (params.driver.aborted) {
+      throw new Error('Conversion cancelled');
     }
   } catch (error) {
     hasFailed = true;
@@ -874,7 +781,7 @@ async function renderAndEncodeFrames(params: {
       activeFfmpegProcess.stdin.end();
     }
     await ffmpegExitPromise?.catch(() => {});
-    if (hasFailed) {
+    if (hasFailed || params.driver.aborted) {
       // Unlink partial output only after FFmpeg has exited so open file handles are closed cross-platform
       const outputFullPath = path.join(params.outDir, params.outputFileName);
       if (fs.existsSync(outputFullPath)) {
@@ -885,7 +792,7 @@ async function renderAndEncodeFrames(params: {
         }
       }
     }
-    await closeBrowserWithFallback(browser);
+    await params.driver.closeBrowser();
   }
 }
 

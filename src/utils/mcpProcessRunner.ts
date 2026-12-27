@@ -5,9 +5,7 @@ import {
   type ExecFileOptionsWithStringEncoding,
 } from 'node:child_process';
 
-export const DEFAULT_MCP_RENDER_TIMEOUT_MS = 180_000;
-export const DEFAULT_MCP_ABORT_GRACE_MS = 6_000;
-export const DEFAULT_MCP_MAX_BUFFER_BYTES = 10 * 1024 * 1024;
+const MCP_MAX_BUFFER_BYTES = 10 * 1024 * 1024;
 
 export type ExecFileFn = (
   command: string,
@@ -21,9 +19,9 @@ export type ExecFileFn = (
 ) => ChildProcess;
 
 export interface McpProcessRunnerOptions {
-  timeoutMs?: number;
-  abortGraceMs?: number;
-  maxBufferBytes?: number;
+  timeoutMs: number;
+  abortGraceMs: number;
+  /** Optional test injection seam overriding `node:child_process.execFile`. */
   execFileFn?: ExecFileFn;
 }
 
@@ -34,17 +32,14 @@ export interface McpProcessRunnerOptions {
 export class McpProcessRunner {
   private readonly timeoutMs: number;
   private readonly abortGraceMs: number;
-  private readonly maxBufferBytes: number;
   private readonly execFileFn: ExecFileFn;
   private readonly controller = new AbortController();
   private readonly activeTasks = new Set<Promise<unknown>>();
   private shutdownPromise: Promise<void> | null = null;
 
-  constructor(options: McpProcessRunnerOptions = {}) {
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_MCP_RENDER_TIMEOUT_MS;
-    this.abortGraceMs = options.abortGraceMs ?? DEFAULT_MCP_ABORT_GRACE_MS;
-    this.maxBufferBytes =
-      options.maxBufferBytes ?? DEFAULT_MCP_MAX_BUFFER_BYTES;
+  constructor(options: McpProcessRunnerOptions) {
+    this.timeoutMs = options.timeoutMs;
+    this.abortGraceMs = options.abortGraceMs;
     this.execFileFn = options.execFileFn ?? execFile;
   }
 
@@ -113,7 +108,7 @@ export class McpProcessRunner {
           cwd: process.cwd(),
           timeout: this.timeoutMs,
           killSignal: 'SIGTERM',
-          maxBuffer: this.maxBufferBytes,
+          maxBuffer: MCP_MAX_BUFFER_BYTES,
           env,
         },
         (error, stdout, stderr) => {

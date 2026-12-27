@@ -49,7 +49,10 @@ const MAX_LOCAL_INPUT_BYTES = 64 * 1024 * 1024;
 const hostedMaxResponseBytes = resolveHostedMaxResponseBytes(
   process.env.MCP_HOSTED_MAX_RESPONSE_BYTES
 );
-const processRunner = new McpProcessRunner();
+const processRunner = new McpProcessRunner({
+  timeoutMs: 180_000,
+  abortGraceMs: 6_000,
+});
 
 const INLINE_ARCHIVE_HINT =
   'Binary .lottie (ZIP) and .tgs (gzip) archives cannot be passed inline to inputContent. Pass the file path via inputFilePath in local mode, or decompress/extract the inner Lottie JSON string first (e.g. `gzip -dc sticker.tgs` or extract `animations/*.json` / `a/*.json` from `.lottie`) before passing UTF-8 JSON to inputContent.';

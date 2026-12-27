@@ -38,6 +38,14 @@ Key project documentation and resources:
 - **Single-Concern Components**: Keep React components focused on a single, clear responsibility. Do not embed reusable interactive mechanics (such as carousels, modals, dropdowns, buttons, or format previews) directly inside container or page-level views (`LandingView`, `Studio`, `SeoContent`).
 - **Dedicated Component Bundles**: Extract each standalone UI component into its own directory or module (`web/src/components/<ComponentName>/`) with its dedicated stylesheet (`<ComponentName>.scss`), unit tests (`<ComponentName>.test.tsx`), and Storybook stories (`<ComponentName>.stories.tsx`).
 
+### 📐 Interface & Optionality Discipline
+
+Carefully decide what should be required versus optional in constructors, helpers, and configuration interfaces:
+
+- **Keep Contract Bounds & Invariants Required**: Make SLAs, timeouts, safety limits, and core dependencies non-optional parameters when callers must own them, rather than hiding assumptions behind `?:` and silent default fallbacks (`?? DEFAULT_...`).
+- **Avoid Speculative Config Bags**: Do not expose internal constants or unused tuning knobs as optional `options?: { ... }` properties when only one value is ever needed; keep fixed limits as internal constants until a real caller needs to vary them.
+- **Reserve Optionality for Genuine Defaults & Test Seams**: Use `?:` only when omitting the value is a valid, deliberate runtime default in the public API, or for narrow dependency-injection hooks needed by unit tests (such as `execFileFn?: ExecFileFn`).
+
 ### 🛡️ Security & Sandboxing Standards
 
 To preserve architectural safety across pull requests, all contributions must adhere strictly to the security rules in **[docs/SECURITY.md](./docs/SECURITY.md)**:

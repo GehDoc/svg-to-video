@@ -18,7 +18,7 @@ const REQUIRED_FILES = [
   'dist/src/mcp.js',
   'dist/src/utils/domParser.js',
   'dist/src/utils/logger.js',
-  'dist/src/utils/browserSandbox.js',
+  'dist/src/utils/cliRenderDriver.js',
   'dist/src/utils/mcpConfig.js',
   'dist/src/utils/mcpProcessRunner.js',
   'dist/src/utils/ffmpegResolver.js',

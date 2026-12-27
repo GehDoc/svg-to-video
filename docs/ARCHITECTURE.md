@@ -329,15 +329,15 @@ The CLI and MCP server are compiled into standalone, runnable ES Modules in `dis
 
 ### Browser Execution Resolution
 
-The CLI uses `puppeteer.launch` with explicit sandbox opt-out via `src/utils/browserSandbox.ts` and Puppeteer's built-in lifecycle controls:
+The CLI uses `CliRenderDriver` (`src/utils/cliRenderDriver.ts`) around `puppeteer.launch`, FFmpeg attachment, and Puppeteer's built-in lifecycle controls:
 
 1. **Default & Explicit Sandbox Opt-Out**: Keeps Chromium's OS sandbox enabled by default via `resolveSandboxArgs()`, adding `--no-sandbox` and `--disable-setuid-sandbox` only when explicitly requested via `--no-sandbox` or `PUPPETEER_ARGS` (preconfigured in the official `Dockerfile`).
-2. **Timeouts, Signals & System Chrome Fallback**: Sets `protocolTimeout: 30_000` (bounding CDP operations alongside Puppeteer's default `30s` launch timeout), disables Puppeteer's internal signal handlers (`handleSIGINT/SIGTERM/SIGHUP: false`) in favor of `AbortSignal` cancellation, and falls back to `channel: 'chrome'` (system Chrome) only if the managed binary fails to launch without timing out or aborting.
+2. **Driver Lifecycle & System Chrome Fallback**: `CliRenderDriver` configures `protocolTimeout: 30_000` (bounding CDP operations alongside Puppeteer's default `30s` launch timeout), disables Puppeteer's internal signal handlers (`handleSIGINT/SIGTERM/SIGHUP: false`) in favor of `AbortController` cancellation, and falls back to `channel: 'chrome'` (system Chrome) only if the managed binary fails to launch without timing out or aborting.
 3. **Environment Variable**: Respects `process.env.PUPPETEER_EXECUTABLE_PATH` if provided (e.g. for custom system Chromium binaries in CI/Docker environments).
 
 ### Process Signals & Telemetry Flushing
 
-When the CLI completes rendering, encounters an error, or receives a process interrupt signal (`SIGINT`, `SIGTERM`, or `SIGHUP`), execution paths invoke `flushAnalytics()` in `src/utils/analytics.ts` to await active non-blocking Umami HTTP requests before process termination. Upon receiving `SIGINT`, `SIGTERM`, or `SIGHUP`, signal listeners abort any in-flight `puppeteer.launch()`, terminate FFmpeg (`SIGKILL`), close the Puppeteer browser via `closeBrowserWithFallback()` (`5s` timeout with `SIGKILL` fallback on `browser.process()`), unlink any partial output file, flush pending telemetry payloads, and exit cleanly with status code 130.
+When the CLI completes rendering, encounters an error, or receives a process interrupt signal (`SIGINT`, `SIGTERM`, or `SIGHUP`), execution paths invoke `flushAnalytics()` in `src/utils/analytics.ts` to await active non-blocking Umami HTTP requests before process termination. Upon receiving `SIGINT`, `SIGTERM`, or `SIGHUP`, `CliRenderDriver.runWithSignals()` calls `abort()`, which aborts any in-flight `puppeteer.launch()`, terminates attached FFmpeg (`SIGKILL`), and closes the Puppeteer browser via `closeBrowser()` (`5s` timeout with `SIGKILL` fallback on `browser.process()`) so pending awaits unwind through `renderAndEncodeFrames()`'s `finally` cleanup (unlinking any partial output file), flush pending telemetry payloads, and exit cleanly with status code 130.
 
 ### CLI Render Pipeline: Pipelined Render + Encode
 

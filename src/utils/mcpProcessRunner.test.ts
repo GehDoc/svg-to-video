@@ -98,7 +98,10 @@ describe('McpProcessRunner', () => {
     let secondResolvedEarly = false;
     let flushCount = 0;
 
-    const runner = new McpProcessRunner({ abortGraceMs: 500 });
+    const runner = new McpProcessRunner({
+      timeoutMs: 5_000,
+      abortGraceMs: 500,
+    });
     const trackedPromise = runner.track(async () => {
       await new Promise((resolve) => setTimeout(resolve, 40));
       cleanupFinished = true;
