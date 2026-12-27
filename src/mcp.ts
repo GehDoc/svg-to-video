@@ -8,8 +8,7 @@ import {
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { execFile } from 'child_process';
-import { promisify } from 'util';
+import type { ChildProcess } from 'child_process';
 import { constants as bufferConstants } from 'node:buffer';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -28,13 +27,17 @@ import {
 } from './utils/validateOptions.js';
 import { resolveDomParserForProvider } from './utils/domParser.js';
 import {
+  buildMcpChildEnv,
   isMcpHostedEnv,
   resolveHostedMaxResponseBytes,
 } from './utils/mcpConfig.js';
-import { trackEvent } from './utils/analytics.js';
+import {
+  DEFAULT_MAX_BUFFER_BYTES,
+  spawnProcessGroup,
+} from './utils/processGroup.js';
+import { trackEvent, flushAnalytics } from './utils/analytics.js';
 import { pkg } from './utils/packageInfo.js';
 
-const execFileAsync = promisify(execFile);
 // ESM require helper used to resolve tsx/cli directly in dev/test mode without npx
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -52,6 +55,48 @@ const hostedMaxResponseBytes = resolveHostedMaxResponseBytes(
   process.env.MCP_HOSTED_MAX_RESPONSE_BYTES
 );
 const MCP_RENDER_TIMEOUT_MS = 180_000;
+const MCP_SHUTDOWN_WAIT_MS = 3_000;
+
+const activeRenderTerminators = new Map<ChildProcess, () => void>();
+const activeRenderPromises = new Set<Promise<unknown>>();
+const activeTempDirs = new Set<string>();
+let cleanupPromise: Promise<void> | null = null;
+let isShuttingDown = false;
+
+function cleanupActiveResources(): Promise<void> {
+  if (cleanupPromise) {
+    return cleanupPromise;
+  }
+  cleanupPromise = (async () => {
+    for (const terminate of activeRenderTerminators.values()) {
+      terminate();
+    }
+    if (activeRenderPromises.size > 0) {
+      let timerId: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          Promise.allSettled(Array.from(activeRenderPromises)),
+          new Promise<void>((resolve) => {
+            timerId = setTimeout(resolve, MCP_SHUTDOWN_WAIT_MS);
+          }),
+        ]);
+      } finally {
+        if (timerId !== undefined) {
+          clearTimeout(timerId);
+        }
+      }
+    }
+    for (const dir of activeTempDirs) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // Ignore cleanup errors during shutdown
+      }
+    }
+    activeTempDirs.clear();
+  })();
+  return cleanupPromise;
+}
 
 const INLINE_ARCHIVE_HINT =
   'Binary .lottie (ZIP) and .tgs (gzip) archives cannot be passed inline to inputContent. Pass the file path via inputFilePath in local mode, or decompress/extract the inner Lottie JSON string first (e.g. `gzip -dc sticker.tgs` or extract `animations/*.json` / `a/*.json` from `.lottie`) before passing UTF-8 JSON to inputContent.';
@@ -766,6 +811,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
         const ext = provider.capability.extensions[0] || '.svg';
         tempWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'svg2vid-mcp-'));
+        activeTempDirs.add(tempWorkDir);
         targetInputPath = path.join(tempWorkDir, `input${ext}`);
         fs.writeFileSync(targetInputPath, inputContent, 'utf-8');
       }
@@ -803,6 +849,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       } else {
         if (!tempWorkDir) {
           tempWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'svg2vid-mcp-'));
+          activeTempDirs.add(tempWorkDir);
         }
         renderOutDir = tempWorkDir;
       }
@@ -872,17 +919,21 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         cliArgs.push('--allow-scripts');
       }
 
-      const { stdout: rawOutput } = await execFileAsync(command, cliArgs, {
-        encoding: 'utf-8',
+      const renderPromise = spawnProcessGroup(command, cliArgs, {
         cwd: process.cwd(),
-        timeout: MCP_RENDER_TIMEOUT_MS,
-        killSignal: 'SIGKILL',
-        maxBuffer: 10 * 1024 * 1024,
-        env: {
-          ...process.env,
-          SVG_TO_VIDEO_INTERFACE: 'mcp',
-          ...(isHosted ? { MCP_HOSTED: 'true' } : {}),
+        timeoutMs: MCP_RENDER_TIMEOUT_MS,
+        maxBufferBytes: DEFAULT_MAX_BUFFER_BYTES,
+        env: buildMcpChildEnv(process.env, isHosted),
+        onSpawn: (child, terminate) => {
+          activeRenderTerminators.set(child, terminate);
         },
+        onExit: (child) => {
+          activeRenderTerminators.delete(child);
+        },
+      });
+      activeRenderPromises.add(renderPromise);
+      const { stdout: rawOutput } = await renderPromise.finally(() => {
+        activeRenderPromises.delete(renderPromise);
       });
 
       const parsed: unknown = JSON.parse(rawOutput.trim());
@@ -1049,6 +1100,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       };
     } finally {
       if (tempWorkDir) {
+        activeTempDirs.delete(tempWorkDir);
         try {
           fs.rmSync(tempWorkDir, { recursive: true, force: true });
         } catch {
@@ -1069,8 +1121,27 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   };
 });
 
+async function handleShutdown(signal?: string): Promise<void> {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  await cleanupActiveResources();
+  await flushAnalytics();
+  if (signal) {
+    process.exit(signal === 'SIGINT' ? 130 : 0);
+  }
+}
+
 async function runMcp(): Promise<void> {
   const transport = new StdioServerTransport();
+  server.onclose = () => {
+    void cleanupActiveResources();
+  };
+  process.once('SIGINT', () => {
+    void handleShutdown('SIGINT');
+  });
+  process.once('SIGTERM', () => {
+    void handleShutdown('SIGTERM');
+  });
   await server.connect(transport);
 }
 

@@ -41,6 +41,20 @@ import { CLIFormatContext, CLIFormatGenerator } from './formats/types.js';
 import { pkg } from './utils/packageInfo.js';
 import { Logger } from './utils/logger.js';
 import { trackEvent, flushAnalytics } from './utils/analytics.js';
+import {
+  closeBrowserSafely,
+  FFMPEG_CLOSE_TIMEOUT_MS,
+  isProcessAlive,
+  isPuppeteerSandboxError,
+  parsePuppeteerArgsEnv,
+  PUPPETEER_FRAME_TIMEOUT_MS,
+  PUPPETEER_LAUNCH_TIMEOUT_MS,
+  PUPPETEER_OP_TIMEOUT_MS,
+  PUPPETEER_PROTOCOL_TIMEOUT_MS,
+  resolvePuppeteerSandboxArgs,
+  type PuppeteerSandboxResolution,
+  withTimeout,
+} from './utils/puppeteerLifecycle.js';
 import { ConversionTracker } from '#shared/rendererTracking.js';
 
 const MAX_CLI_INPUT_BYTES = 64 * 1024 * 1024;
@@ -70,6 +84,7 @@ interface RunOptions {
   loop?: number | boolean;
   noLoop?: boolean;
   allowScripts: boolean;
+  sandbox: boolean;
 }
 
 function writeFrameToStdin(stdin: Writable, buffer: Buffer): Promise<void> {
@@ -185,6 +200,10 @@ Resources:
       '--allow-scripts',
       'allow inline <script> and event handlers in SVG inputs (unsafe; forbidden in hosted MCP)',
       false
+    )
+    .option(
+      '--no-sandbox',
+      'disable Chromium OS sandbox (required only in restricted containers or systems without user namespaces)'
     )
     .option('-q, --quiet', 'suppress interactive progress output', false)
     .option('--silent', 'alias for --quiet', false)
@@ -339,9 +358,11 @@ async function run(
         : DEFAULT_FALLBACK_DIMENSIONS.height,
   });
 
-  const puppeteerArgs = (process.env.PUPPETEER_ARGS || '')
-    .split(' ')
-    .filter((arg) => arg.trim().length > 0);
+  const puppeteerArgs = parsePuppeteerArgsEnv(process.env.PUPPETEER_ARGS);
+  const sandboxResolution = resolvePuppeteerSandboxArgs({
+    explicitArgs: puppeteerArgs,
+    allowNoSandboxFlag: options.sandbox === false,
+  });
 
   if (!Number.isFinite(duration) || duration > MAX_DURATION_SECONDS) {
     await logger.fatal(
@@ -369,6 +390,11 @@ async function run(
   if (puppeteerArgs.length > 0) {
     logger.info(`  Puppeteer:  ${puppeteerArgs.join(' ')}`);
   }
+  if (sandboxResolution.sandboxDisabled) {
+    logger.info(
+      `  Sandbox:    disabled (${sandboxResolution.reason}: --no-sandbox)`
+    );
+  }
   if (options.allowScripts) {
     logger.warn('⚠️ Scripts: enabled (unsafe local mode)');
   }
@@ -391,6 +417,9 @@ async function run(
 
   let activeBrowser: Browser | null = null;
   let activeFfmpeg: child_process.ChildProcess | null = null;
+  let activeFfmpegExitPromise: Promise<unknown> | null = null;
+  let outputWriteStarted = false;
+  const launchAbortController = new AbortController();
 
   let isCancelled = false;
   const handleSignal = async (signal: string) => {
@@ -398,11 +427,30 @@ async function run(
     isCancelled = true;
     logger.info(`\n⚠️ Received ${signal}. Cancelling conversion...`);
     tracker.cancel();
-    if (activeFfmpeg && !activeFfmpeg.killed) {
-      activeFfmpeg.kill('SIGKILL');
+    launchAbortController.abort();
+    if (isProcessAlive(activeFfmpeg)) {
+      try {
+        activeFfmpeg?.kill('SIGKILL');
+      } catch {
+        // Ignore ESRCH
+      }
     }
-    if (activeBrowser) {
-      await activeBrowser.close().catch(() => {});
+    await Promise.allSettled([
+      closeBrowserSafely(activeBrowser),
+      activeFfmpegExitPromise
+        ? withTimeout(
+            activeFfmpegExitPromise,
+            FFMPEG_CLOSE_TIMEOUT_MS,
+            'Timed out waiting for FFmpeg termination'
+          ).catch(() => {})
+        : Promise.resolve(),
+    ]);
+    if (outputWriteStarted && fs.existsSync(outputFullPath)) {
+      try {
+        fs.unlinkSync(outputFullPath);
+      } catch {
+        // Ignore unlink errors during signal cleanup
+      }
     }
     await flushAnalytics();
     process.exit(130);
@@ -463,7 +511,7 @@ async function run(
       outDir,
       outputFileName,
       ffmpegPath,
-      puppeteerArgs,
+      sandboxResolution,
       transparent: options.transparent,
       bgColor: options.bgColor,
       keepFrames: options.keepFrames,
@@ -479,11 +527,15 @@ async function run(
       sourceLabel: provider.capability.label,
       logger,
       tracker,
+      isCancelled: () => isCancelled,
+      abortSignal: launchAbortController.signal,
       onBrowserCreated: (b) => {
         activeBrowser = b;
       },
-      onFfmpegCreated: (f) => {
+      onFfmpegCreated: (f, exitPromise) => {
         activeFfmpeg = f;
+        activeFfmpegExitPromise = exitPromise;
+        outputWriteStarted = true;
       },
     });
 
@@ -553,34 +605,95 @@ function calculateDimensions(
 }
 
 /**
- * Launches Puppeteer browser with support for explicit executable path and system Chrome fallback.
+ * Launches Puppeteer browser with gated sandbox flags, bounded launch/protocol timeouts,
+ * cancellation safety, and explicit system Chrome fallback.
  */
 async function launchBrowser(
-  puppeteerArgs: string[],
-  logger: Logger
+  sandboxResolution: PuppeteerSandboxResolution,
+  logger: Logger,
+  isCancelled: () => boolean,
+  abortSignal: AbortSignal
 ): Promise<Browser> {
   const { default: puppeteer } = await import('puppeteer');
   const launchOptions: LaunchOptions = {
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', ...puppeteerArgs],
+    args: sandboxResolution.args,
+    timeout: PUPPETEER_LAUNCH_TIMEOUT_MS,
+    protocolTimeout: PUPPETEER_PROTOCOL_TIMEOUT_MS,
+    handleSIGINT: false,
+    handleSIGTERM: false,
+    handleSIGHUP: false,
+    signal: abortSignal,
   };
 
   if (process.env.PUPPETEER_EXECUTABLE_PATH) {
     launchOptions.executablePath = process.env.PUPPETEER_EXECUTABLE_PATH;
   }
 
-  try {
-    return await puppeteer.launch(launchOptions);
-  } catch (initialError) {
-    if (launchOptions.executablePath) {
-      throw initialError;
-    }
-    logger.info('🔍 Bundled Chrome not found, attempting system Chrome...');
+  const isTimeoutError = (err: unknown): boolean =>
+    err instanceof Error &&
+    (err.name === 'TimeoutError' || /timed out/i.test(err.message));
+
+  let attemptTimedOut = false;
+  const attempt = async (opts: LaunchOptions): Promise<Browser> => {
+    let timedOut = false;
+    const launchPromise = puppeteer.launch(opts);
+    // Clean up any browser process that finishes launching after timeout or cancellation
+    launchPromise
+      .then((lateBrowser) => {
+        if (timedOut || isCancelled()) {
+          void closeBrowserSafely(lateBrowser);
+        }
+      })
+      .catch(() => {});
+
     try {
-      return await puppeteer.launch({ ...launchOptions, channel: 'chrome' });
-    } catch {
-      throw initialError;
+      const browser = await withTimeout(
+        launchPromise,
+        PUPPETEER_LAUNCH_TIMEOUT_MS,
+        'Timed out launching Chromium browser'
+      );
+      if (isCancelled()) {
+        await closeBrowserSafely(browser);
+        throw new Error('Conversion cancelled during browser launch.');
+      }
+      return browser;
+    } catch (err) {
+      if (isTimeoutError(err)) {
+        timedOut = true;
+        attemptTimedOut = true;
+      }
+      throw err;
     }
+  };
+
+  try {
+    return await attempt(launchOptions);
+  } catch (initialError) {
+    if (!launchOptions.executablePath && !attemptTimedOut && !isCancelled()) {
+      logger.info('🔍 Bundled Chrome not found, attempting system Chrome...');
+      try {
+        return await attempt({ ...launchOptions, channel: 'chrome' });
+      } catch {
+        // Fall through to report initial error
+      }
+    }
+
+    if (
+      !sandboxResolution.sandboxDisabled &&
+      isPuppeteerSandboxError(initialError)
+    ) {
+      const baseMsg =
+        initialError instanceof Error
+          ? initialError.message
+          : String(initialError);
+      throw new Error(
+        `${baseMsg}\nHint: Chromium OS sandbox failed to initialize. In restricted container or AppArmor environments, pass --no-sandbox or set PUPPETEER_ARGS="--no-sandbox".`,
+        { cause: initialError }
+      );
+    }
+
+    throw initialError;
   }
 }
 
@@ -598,7 +711,7 @@ async function renderAndEncodeFrames(params: {
   outDir: string;
   outputFileName: string;
   ffmpegPath: string;
-  puppeteerArgs: string[];
+  sandboxResolution: PuppeteerSandboxResolution;
   transparent: boolean;
   bgColor?: string;
   keepFrames: boolean;
@@ -614,8 +727,13 @@ async function renderAndEncodeFrames(params: {
   sourceLabel: string;
   logger: Logger;
   tracker: ConversionTracker;
+  isCancelled: () => boolean;
+  abortSignal: AbortSignal;
   onBrowserCreated: (browser: Browser) => void;
-  onFfmpegCreated: (ffmpeg: child_process.ChildProcess) => void;
+  onFfmpegCreated: (
+    ffmpeg: child_process.ChildProcess,
+    exitPromise: Promise<unknown>
+  ) => void;
 }): Promise<void> {
   const { width, height } = params;
 
@@ -656,19 +774,37 @@ async function renderAndEncodeFrames(params: {
   try {
     params.logger.info('🚀 Preparing Puppeteer browser...');
     params.tracker.setStage('renderer-load');
-    browser = await launchBrowser(params.puppeteerArgs, params.logger);
+    browser = await launchBrowser(
+      params.sandboxResolution,
+      params.logger,
+      params.isCancelled,
+      params.abortSignal
+    );
     params.onBrowserCreated(browser);
 
-    const page: Page = await browser.newPage();
-    await page.setViewport({ width, height });
+    const page: Page = await withTimeout(
+      browser.newPage(),
+      PUPPETEER_OP_TIMEOUT_MS,
+      'Timed out creating Chromium page'
+    );
+    page.setDefaultTimeout(PUPPETEER_OP_TIMEOUT_MS);
+    await withTimeout(
+      page.setViewport({ width, height }),
+      PUPPETEER_OP_TIMEOUT_MS,
+      'Timed out setting page viewport'
+    );
 
-    await params.strategy.setupPage(page, params.source, {
-      width,
-      height,
-      transparent: params.transparent,
-      bgColor: params.bgColor,
-      allowScripts: params.allowScripts,
-    });
+    await withTimeout(
+      params.strategy.setupPage(page, params.source, {
+        width,
+        height,
+        transparent: params.transparent,
+        bgColor: params.bgColor,
+        allowScripts: params.allowScripts,
+      }),
+      PUPPETEER_OP_TIMEOUT_MS,
+      'Timed out setting up animation page'
+    );
 
     params.tracker.setStage('encoder-init');
     const args = params.generator.buildFfmpegArgs(formatOptions);
@@ -678,7 +814,6 @@ async function renderAndEncodeFrames(params: {
       stdio: ['pipe', 'ignore', 'pipe'],
     });
     activeFfmpegProcess = ffmpegProcess;
-    params.onFfmpegCreated(ffmpegProcess);
 
     // Prevent unhandled EPIPE exception if FFmpeg exits before or during writes
     ffmpegProcess.stdin.on('error', (err: NodeJS.ErrnoException) => {
@@ -706,6 +841,7 @@ async function renderAndEncodeFrames(params: {
       ffmpegProcess.on('close', (code, signal) => resolve({ code, signal }));
     });
     ffmpegExitPromise.catch(() => {});
+    params.onFfmpegCreated(ffmpegProcess, ffmpegExitPromise);
 
     const screenshotOptions: ScreenshotOptions = {
       omitBackground: params.transparent,
@@ -727,10 +863,18 @@ async function renderAndEncodeFrames(params: {
       }
       const timeMs = ((frame - 1) / params.fps) * 1000;
       params.tracker.setStage('seek', frame);
-      await params.strategy.seekFrame(page, timeMs);
+      await withTimeout(
+        params.strategy.seekFrame(page, timeMs),
+        PUPPETEER_FRAME_TIMEOUT_MS,
+        `Timed out seeking animation frame ${frame}/${params.totalFrames}`
+      );
 
       params.tracker.setStage('capture', frame);
-      const frameBuffer = (await page.screenshot(screenshotOptions)) as Buffer;
+      const frameBuffer = (await withTimeout(
+        page.screenshot(screenshotOptions),
+        PUPPETEER_FRAME_TIMEOUT_MS,
+        `Timed out capturing frame ${frame}/${params.totalFrames}`
+      )) as Buffer;
 
       if (params.keepFrames) {
         const filename = path.join(
@@ -744,11 +888,24 @@ async function renderAndEncodeFrames(params: {
         params.tracker.setStage('ffmpeg', frame);
         await writeFrameToStdin(ffmpegProcess.stdin, frameBuffer);
       } catch (writeError) {
-        // If writing to stdin failed (e.g. EPIPE), await FFmpeg to capture its real exit code and stderr
-        const { code } = await ffmpegExitPromise;
-        if (code !== 0 && code !== null) {
+        // If writing to stdin failed (e.g. EPIPE), await FFmpeg boundedly to capture its real exit code and stderr
+        const exitResult = await withTimeout(
+          ffmpegExitPromise,
+          FFMPEG_CLOSE_TIMEOUT_MS,
+          'Timed out waiting for FFmpeg exit after stdin error'
+        ).catch(() => {
+          if (isProcessAlive(ffmpegProcess)) {
+            try {
+              ffmpegProcess.kill('SIGKILL');
+            } catch {
+              // Ignore ESRCH
+            }
+          }
+          return null;
+        });
+        if (exitResult && exitResult.code !== 0 && exitResult.code !== null) {
           throw new Error(
-            `FFmpeg execution failed (exit code ${code}): ${ffmpegStderr.trim()}`,
+            `FFmpeg execution failed (exit code ${exitResult.code}): ${ffmpegStderr.trim()}`,
             { cause: writeError }
           );
         }
@@ -773,9 +930,14 @@ async function renderAndEncodeFrames(params: {
     }
   } catch (error) {
     hasFailed = true;
-    // On conversion failure, terminate FFmpeg immediately rather than letting it produce a corrupt/partial file
-    if (activeFfmpegProcess && !activeFfmpegProcess.killed) {
-      activeFfmpegProcess.kill('SIGKILL');
+    // On conversion failure, destroy stdin and terminate FFmpeg immediately rather than letting it produce a corrupt/partial file
+    activeFfmpegProcess?.stdin?.destroy();
+    if (isProcessAlive(activeFfmpegProcess)) {
+      try {
+        activeFfmpegProcess?.kill('SIGKILL');
+      } catch {
+        // Ignore ESRCH
+      }
     }
     throw error;
   } finally {
@@ -789,7 +951,13 @@ async function renderAndEncodeFrames(params: {
       params.tracker.setStage('finalize');
       activeFfmpegProcess.stdin.end();
     }
-    await ffmpegExitPromise?.catch(() => {});
+    if (ffmpegExitPromise) {
+      await withTimeout(
+        ffmpegExitPromise,
+        FFMPEG_CLOSE_TIMEOUT_MS,
+        'Timed out waiting for FFmpeg exit'
+      ).catch(() => {});
+    }
     if (hasFailed) {
       // Unlink partial output only after FFmpeg has exited so open file handles are closed cross-platform
       const outputFullPath = path.join(params.outDir, params.outputFileName);
@@ -801,7 +969,7 @@ async function renderAndEncodeFrames(params: {
         }
       }
     }
-    await browser?.close().catch(() => {});
+    await closeBrowserSafely(browser);
   }
 }
 

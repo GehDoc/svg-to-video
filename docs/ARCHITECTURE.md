@@ -311,7 +311,7 @@ The MCP implementation (`src/mcp.ts`) bridges AI coding assistants (Claude Deskt
 ```
 
 1. **Stdio Transport**: The MCP server listens over `stdio` using `@modelcontextprotocol/sdk` (or HTTP/SSE via `supergateway` in container deployments).
-2. **Isolated Subprocess Execution (`execFile`)**: When `render_svg_to_video` is invoked, `src/mcp.ts` spawns an isolated per-render CLI subprocess (`src/index.ts` / `dist/src/index.js`) with `--json`, `--force`, and an explicit `180s` `SIGKILL` timeout (preserving full browser/process isolation across requests without sharing a warm Chromium browser pool). `--json` suppresses interactive progress logs so stdout stays clean JSON validated by `isLoggerJsonOutput`, while `--force` overwrites existing outputs cleanly in `outDir`.
+2. **Isolated Process-Group Execution (`spawn`)**: When `render_svg_to_video` is invoked, `src/mcp.ts` spawns an isolated per-render CLI subprocess (`src/index.ts` / `dist/src/index.js`) inside its own process group (`detached: true` on POSIX, `windowsHide: true` on Windows) with `--json`, `--force`, an allowlisted runtime environment (`buildMcpChildEnv`, stripping host secrets and `NODE_OPTIONS`), and an explicit `180s` process-group termination timeout (`-pid` `SIGKILL` on POSIX, `taskkill /T /F` on Windows) so timed-out or interrupted renders never orphan Chromium or FFmpeg. `--json` suppresses interactive progress logs so stdout stays clean JSON validated by `isLoggerJsonOutput`, while `--force` overwrites existing outputs cleanly in `outDir`.
 3. **Media Delivery Modes**:
    - **Local `outDir` (Path-Only)**: When `outDir` is provided in local mode (`!isHosted`), `src/mcp.ts` skips `fs.readFileSync` and Base64 encoding completely, returning only JSON metadata with the persisted `outputFile` path.
    - **Ephemeral / Hosted In-Band Base64**: When `outDir` is omitted (or `MCP_HOSTED=true`), `src/mcp.ts` purges the ephemeral temp directory in `finally`, omits `outputFile`, and returns Base64 `image` or `resource` (`urn:svg-to-video:media`) blocks (enforcing `MCP_HOSTED_MAX_RESPONSE_BYTES`, defaulting to `50 MiB` and configurable via `src/utils/mcpConfig.ts` with `0` to disable, in hosted mode).
@@ -336,7 +336,7 @@ The CLI uses standard `puppeteer.launch` with optional environment configuration
 
 ### Process Signals & Telemetry Flushing
 
-When the CLI completes rendering, encounters an error, or receives a process interrupt signal (`SIGINT` / `SIGTERM`), execution paths invoke `flushAnalytics()` in `src/utils/analytics.ts` to await active non-blocking Umami HTTP requests before process termination. Upon receiving `SIGINT` or `SIGTERM`, signal listeners kill the active FFmpeg process (`SIGKILL`), close the Puppeteer browser, flush pending telemetry payloads, and exit cleanly with status code 130.
+When the CLI completes rendering, encounters an error, or receives a process interrupt signal (`SIGINT` / `SIGTERM`), execution paths invoke `flushAnalytics()` in `src/utils/analytics.ts` to await active non-blocking Umami HTTP requests before process termination. Upon receiving `SIGINT` or `SIGTERM`, signal listeners terminate FFmpeg (`SIGKILL`), close the Puppeteer browser via `closeBrowserSafely` (`5s` timeout with `SIGKILL` fallback on `browser.process()`), unlink any partial output file, flush pending telemetry payloads, and exit cleanly with status code 130.
 
 ### CLI Render Pipeline: Pipelined Render + Encode
 

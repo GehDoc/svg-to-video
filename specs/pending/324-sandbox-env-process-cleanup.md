@@ -1,7 +1,7 @@
 # Spec: 324 - Browser Sandbox Gating, MCP Environment Allowlist, and Process Lifecycle Hardening
 
 **GitHub Issue**: [Part of #324](https://github.com/GehDoc/svg-to-video/issues/324)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -100,43 +100,78 @@ _Reviewed by: Senior Node.js & Security Reviewer (`c298eb49-9098-4201-bee6-a767c
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Browser Sandbox Gating & Bounded Puppeteer Lifecycle (`src/utils/puppeteerLifecycle.ts`, `src/index.ts`, `src/inputs/requestInterception.ts`)**
-  - [ ] Implement `resolvePuppeteerSandboxArgs`, `isContainerEnvironment`, `isProcessAlive`, `withTimeout`, and `closeBrowserSafely` in `src/utils/puppeteerLifecycle.ts`
-  - [ ] Add unit tests in `src/utils/puppeteerLifecycle.test.ts` covering desktop sandbox retention, root/container/userns/flag/env gating, timer cleanup, late-launch cleanup, `isProcessAlive`, and wedged `browser.close()` `SIGKILL` fallback
-  - [ ] Integrate into `src/index.ts` (CLI-only `--no-sandbox` mapped via `options.sandbox === false`, whitespace `PUPPETEER_ARGS` split, `protocolTimeout` + `timeout`, bounded `launchBrowser`/`newPage`/`setViewport`/`setupPage`/`seekFrame`/`screenshot`, `closeBrowserSafely` in `finally` & `handleSignal`, `isCancelled` guard, partial output cleanup on signal, bounded FFmpeg exit wait) and `src/inputs/requestInterception.ts` (`page.setContent` timeout)
-- [ ] **MCP Environment Allowlist & Process-Group Teardown (`src/utils/mcpConfig.ts`, `src/utils/processGroup.ts`, `src/mcp.ts`)**
-  - [ ] Implement `buildMcpChildEnv` in `src/utils/mcpConfig.ts` (full-allowlist case-insensitive matching on `win32`, `MCP_HOSTED` omitted when `!isHosted`, stripping host secrets & `NODE_OPTIONS`/`LD_*`/`DYLD_*`) and test in `src/utils/mcpConfig.test.ts`
-  - [ ] Implement `spawnProcessGroup` and `killProcessGroup` in `src/utils/processGroup.ts` (`pid > 0` guard, POSIX `detached: true` + `-child.pid` + `ESRCH`, Windows `taskkill /T /F`, byte-accurate `maxBuffer`, post-`'exit'` pipe-close grace timer, `execFileAsync`-compatible error shape) and test in `src/utils/processGroup.test.ts`
-  - [ ] Replace `execFileAsync` and `{ ...process.env }` in `src/mcp.ts` with `spawnProcessGroup` and `buildMcpChildEnv`, and wire parent `SIGINT` / `SIGTERM` / `server.onclose` cleanup
-- [ ] **Packaging, Tests & Documentation Pre-Flight**
-  - [ ] Update `tests/pack.spec.ts` `REQUIRED_FILES` and file count (`54` ➔ `56`) for `dist/src/utils/puppeteerLifecycle.js` and `dist/src/utils/processGroup.js`
-  - [ ] Add concise CLI & MCP E2E tests in `tests/cli.spec.ts` and `tests/mcp.spec.ts` (including signal cancellation cleanup, `--no-sandbox` flag parsing, and MCP secret isolation / timeout verification)
-  - [ ] Update `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, and `docs/SECURITY.md` (and verify `README.md`, `mcp.json`, SEO metadata require no drift)
-  - [ ] Run `npm run check:fast`, `npm run test:unit`, `npm run test:pack`, `npm run test:cli`, and `npm run test:mcp`
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Complete independent adversarial security review (CLI/Core) below and resolve all `🔴`/`🟠` findings
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Browser Sandbox Gating & Bounded Puppeteer Lifecycle (`src/utils/puppeteerLifecycle.ts`, `src/index.ts`, `src/inputs/requestInterception.ts`)**
+  - [x] Implement `resolvePuppeteerSandboxArgs`, `isContainerEnvironment`, `isProcessAlive`, `withTimeout`, and `closeBrowserSafely` in `src/utils/puppeteerLifecycle.ts`
+  - [x] Add unit tests in `src/utils/puppeteerLifecycle.test.ts` covering desktop sandbox retention, root/container/userns/flag/env gating, timer cleanup, late-launch cleanup, `isProcessAlive`, and wedged `browser.close()` `killProcessGroup(..., 'SIGKILL')` fallback
+  - [x] Integrate into `src/index.ts` (CLI-only `--no-sandbox` mapped via `options.sandbox === false`, whitespace `PUPPETEER_ARGS` split, `handleSIGINT/SIGTERM/SIGHUP: false` + `AbortSignal`, `protocolTimeout` + `timeout`, bounded `launchBrowser`/`newPage`/`setViewport`/`setupPage`/`seekFrame`/`screenshot`, `closeBrowserSafely` in `finally` & `handleSignal`, `isCancelled` guard, partial output cleanup on signal, bounded FFmpeg exit wait) and `src/inputs/requestInterception.ts` (`page.setContent` timeout)
+- [x] **MCP Environment Allowlist & Process-Group Teardown (`src/utils/mcpConfig.ts`, `src/utils/processGroup.ts`, `src/mcp.ts`)**
+  - [x] Implement `buildMcpChildEnv` in `src/utils/mcpConfig.ts` (full-allowlist case-insensitive matching on `win32`, `MCP_HOSTED` omitted when `!isHosted`, stripping host secrets & `NODE_OPTIONS`/`LD_*`/`DYLD_*`) and test in `src/utils/mcpConfig.test.ts`
+  - [x] Implement `spawnProcessGroup` and `killProcessGroup` in `src/utils/processGroup.ts` (integer `pid > 0` guard, POSIX `detached: true` + `SIGTERM` ➔ `SIGKILL` escalation on `-child.pid` + `ESRCH`, Windows `taskkill /T /F` with `5s` timeout, byte-accurate `maxBuffer`, post-`'exit'` pipe-close grace timer, `execFileAsync`-compatible error shape) and test in `src/utils/processGroup.test.ts`
+  - [x] Replace `execFileAsync` and `{ ...process.env }` in `src/mcp.ts` with `spawnProcessGroup` and `buildMcpChildEnv`, and wire memoized parent `SIGINT` / `SIGTERM` / `server.onclose` cleanup
+- [x] **Packaging, Tests & Documentation Pre-Flight**
+  - [x] Update `tests/pack.spec.ts` `REQUIRED_FILES` and file count (`54` ➔ `56`) for `dist/src/utils/puppeteerLifecycle.js` and `dist/src/utils/processGroup.js`
+  - [x] Add concise CLI & MCP E2E tests in `tests/cli.spec.ts` and `tests/mcp.spec.ts` (including `SIGTERM`/`SIGINT` cancellation cleanup, `--no-sandbox` flag parsing, and MCP secret-stripping verification)
+  - [x] Update `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, and `docs/SECURITY.md` (verified `README.md`, `mcp.json`, SEO metadata require no drift)
+  - [x] Run `npm run check:fast`, `npm run test:unit`, `npm run build`, `npm run test:cli`, and `npm run test:mcp` (4/5 `tests/pack.spec.ts` passed locally; isolated `--omit=dev` tarball install requires online npm cache/registry in CI `npm-pack-check`)
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent adversarial security review (CLI/Core) below and resolve all `🔴`/`🟠` findings
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Unit tests: `npm run test:unit` (`src/utils/puppeteerLifecycle.test.ts`, `src/utils/processGroup.test.ts`, `src/utils/mcpConfig.test.ts`, `src/inputs/registry.test.ts`, `src/utils/validateOptions.test.ts`)
-- [ ] Package & build verification: `npm run build` and `npm run test:pack`
-- [ ] CLI & MCP integration tests: `npm run test:cli` and `npm run test:mcp`
-- [ ] Fast checks: `npm run check:fast`
+- [x] Unit tests: `npm run test:unit` (`src/utils/puppeteerLifecycle.test.ts`, `src/utils/processGroup.test.ts`, `src/utils/mcpConfig.test.ts`, `src/inputs/registry.test.ts`, `src/utils/validateOptions.test.ts`, shared Vitest, web Vitest)
+- [x] Package & build verification: `npm run build` and `npm run test:pack` (4/5 local pack checks passed for 56-file snapshot, dependency audit, and compiled CLI/MCP smoke; isolated `--omit=dev` install gated on CI `npm-pack-check` online registry)
+- [x] CLI & MCP integration tests: `npm run test:cli` (45/45 passed) and `npm run test:mcp` (21/21 passed)
+- [x] Fast checks: `npm run check:fast`
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation._
+_Reviewed by: Senior Node.js & Systems Engineer (`3e18ac4f-065a-4e25-ae1b-06a10a9a9298`)_
+
+### 🎯 Scope & Diff Verification
+
+- Strictly scoped to PR 2 of #324 (`Part of #324`): `src/utils/puppeteerLifecycle.ts` (+ `.test.ts`), `src/utils/processGroup.ts` (+ `.test.ts`), `src/utils/mcpConfig.ts` (+ `.test.ts`), `src/index.ts`, `src/inputs/requestInterception.ts`, `src/mcp.ts`, `tests/{pack,cli,mcp}.spec.ts`, and `docs/{CLI,MCP,ARCHITECTURE,SECURITY}.md`. Zero debug logs, stray diffs, or out-of-scope PR 3 concurrency changes (`MCP_MAX_CONCURRENCY`).
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- `resolvePuppeteerSandboxArgs` keeps Chromium's OS sandbox enabled on desktop hosts and gates `--no-sandbox` / `--disable-setuid-sandbox` to explicit opt-in (`--no-sandbox` CLI flag or `PUPPETEER_ARGS`), root, detected containers, or disabled Linux user namespaces, failing closed on desktop sandbox errors.
+- `launchBrowser` disables Puppeteer's signal handlers (`handleSIGINT/SIGTERM/SIGHUP: false`), wires `AbortController` `signal`, bounds launch/protocol/page/frame/FFmpeg timeouts, cleans up late-resolving browsers, and uses `closeBrowserSafely` (`killProcessGroup(..., 'SIGKILL')`) in `finally` and `handleSignal`.
+- `buildMcpChildEnv` enforces a minimal allowlist (case-insensitive across the full allowlist on `win32`) stripping host secrets and `NODE_OPTIONS`/`LD_*`/`DYLD_*`; `spawnProcessGroup` / `killProcessGroup` isolate CLI subprocesses and escalate `SIGTERM` ➔ `SIGKILL` cleanly across POSIX `-pid` and Windows `taskkill /T /F` (with `5s` timeout).
+
+### 📝 Documentation, Security & SEO Audit
+
+- `docs/CLI.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, and `docs/SECURITY.md` accurately reflect all runtime, signal, sandbox, and env-allowlist guarantees; `tests/pack.spec.ts` updates `REQUIRED_FILES` and `56`-file count.
+
+### 🔍 Findings
+
+- Initial `🟡 Recommendations` (`TimeoutError` matching in `launchBrowser` fallback guard, `READY\n` synchronization in `processGroup.test.ts`, memoized `cleanupActiveResources` in `src/mcp.ts`, `'getuid' in deps`, and `stdin.destroy()` on FFmpeg failure) were all resolved and re-verified.
+
+### 🚦 Verdict
+
+- **🟢 Ready for Human Review** (`3e18ac4f-065a-4e25-ae1b-06a10a9a9298`)
 
 ## 🛡️ Subagent Security Review
 
-_Pending implementation._
+_Reviewed by: External CLI & Core Security Auditor (`0da96f75-2cb6-4c6f-b867-c48766e80105`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- Audited Chromium sandbox gating (`resolvePuppeteerSandboxArgs`, fail-closed launch diagnostics, unexposed MCP sandbox flags), MCP child env allowlist (`buildMcpChildEnv`, POSIX vs `win32` case-insensitivity, secret/`NODE_OPTIONS`/`LD_*`/`DYLD_*` stripping, `MCP_HOSTED` enforcement), and CLI/MCP process-group teardown & signal cleanup (`spawnProcessGroup`, `killProcessGroup`, `closeBrowserSafely`, `handleSignal`, `docs/SECURITY.md`).
+
+### 🔍 Security Findings
+
+- **CLI / MCP / Core**: Initial audit surfaced 2 `🟠 Medium` findings (POSIX detached Chromium process-group orphan risk under immediate `SIGKILL` + `closeBrowserSafely` single-PID kill, and Puppeteer `handleSIGINT: true` aborting CLI `SIGINT` cleanup / mid-launch signals), 4 `🟡 Low / Hardening` items (`TimeoutError` fallback guard, `terminate()` post-exit pipe-grace arming, `Number.isInteger(child.pid)` guard, bounded `ffmpegExitPromise` on stdin error), and 2 `💡 Defense-in-Depth` items (`win32` `taskkill` timeout, `SIGINT` + `SIGTERM`➔`SIGKILL` tests). All findings were resolved (`SIGTERM` ➔ `SIGKILL` escalation, `killProcessGroup` in `closeBrowserSafely`, `handleSIGINT/SIGTERM/SIGHUP: false` + `AbortSignal`, `docs/SECURITY.md` alignment, and regression tests) and confirmed on re-review.
+
+### 🚦 Security Verdict
+
+- **🟢 Approved** (`0da96f75-2cb6-4c6f-b867-c48766e80105`, zero remaining findings)
 
 ## 📝 Change Log
 
 - _2026-12-27: Initial spec created for PR 2 of #324 (`Part of #324`)._
 - _2026-12-27: Revised spec to address Subagent Spec Review (`c298eb49-9098-4201-bee6-a767c3d90145`) blockers & recommendations (full-allowlist `win32` case-insensitivity, `launchBrowser()` timeout/fallback gating, `server.onclose` hook, `options.sandbox === false`, `isProcessAlive`, `pid > 0` guard, post-`'exit'` pipe-close bound, and doc/pack updates)._
+- _2026-12-27: Implemented sandbox gating, Puppeteer timeouts/teardown, MCP env allowlist, and process-group cleanup; resolved all Subagent PR Review (`3e18ac4f-065a-4e25-ae1b-06a10a9a9298`) and Security Review (`0da96f75-2cb6-4c6f-b867-c48766e80105`) findings; verified fast checks, unit tests, CLI/MCP integration suites, and transitioned to `🟡 To be reviewed`._

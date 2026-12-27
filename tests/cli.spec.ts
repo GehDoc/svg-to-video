@@ -155,10 +155,16 @@ describe('CLI Functionality', { concurrency: 1 }, () => {
     }
   });
 
-  describe('Version', { concurrency: CLI_CONCURRENCY }, () => {
+  describe('Version & Help', { concurrency: CLI_CONCURRENCY }, () => {
     test('should output version', async () => {
       const result = await runCli(['--version']);
       assert.match(result.stdout, /\d+\.\d+\.\d+/);
+    });
+
+    test('should document --no-sandbox option in --help', async () => {
+      const result = await runCli(['--help']);
+      assert.strictEqual(result.status, 0);
+      assert.match(result.stdout, /--no-sandbox/);
     });
   });
 
@@ -1459,6 +1465,75 @@ describe('CLI Functionality', { concurrency: 1 }, () => {
         await renderFixtureToApng('font-face-csp-out', 'font-face-preserve', {
           duration: '0.5',
         });
+      });
+
+      test('should support explicit --no-sandbox flag and clean up partial output on SIGTERM and SIGINT', async () => {
+        const noSandboxOut = await renderFixtureToApng(
+          'no-sandbox-flag-out',
+          'loop-test',
+          { duration: '0.2', extraArgs: ['--no-sandbox'] }
+        );
+        assert.ok(fs.existsSync(noSandboxOut.outputFile));
+
+        const assertSignalCleansUp = async (
+          signal: 'SIGTERM' | 'SIGINT',
+          caseName: string
+        ) => {
+          const { inputFile, outDir, outputFile } = getIsolatedPaths(
+            caseName,
+            'loop-test',
+            '.apng'
+          );
+          await new Promise<void>((resolve, reject) => {
+            const child = spawn(
+              process.execPath,
+              [
+                tsxCliPath,
+                'src/index.ts',
+                inputFile,
+                '60',
+                outDir,
+                '-d',
+                '5',
+                '--format',
+                'apng',
+                '--force',
+              ],
+              {
+                stdio: ['ignore', 'pipe', 'pipe'],
+                env: { ...process.env, NODE_ENV: 'test' },
+              }
+            );
+
+            let signaled = false;
+            const timer = setTimeout(() => {
+              if (!signaled) {
+                signaled = true;
+                child.kill(signal);
+              }
+            }, 5000);
+
+            child.stdout?.on('data', (chunk) => {
+              if (!signaled && String(chunk).includes(LOG_RENDERING_FRAME)) {
+                signaled = true;
+                child.kill(signal);
+              }
+            });
+            child.on('error', (err) => {
+              clearTimeout(timer);
+              reject(err);
+            });
+            child.on('close', (code) => {
+              clearTimeout(timer);
+              assert.notStrictEqual(code, 0);
+              assert.strictEqual(fs.existsSync(outputFile), false);
+              resolve();
+            });
+          });
+        };
+
+        await assertSignalCleansUp('SIGTERM', 'sigterm-cleanup-out');
+        await assertSignalCleansUp('SIGINT', 'sigint-cleanup-out');
       });
     }
   );

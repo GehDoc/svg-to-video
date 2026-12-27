@@ -79,7 +79,7 @@ docker run --rm -p 8080:8080 --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" geh
 docker run -i --rm --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" gehdoc/svg-to-video mcp:stdio
 ```
 
-> **Note**: Chromium memory constraints in containerized environments require passing `--shm-size=2gb` and `-e PUPPETEER_ARGS="--no-sandbox"` to prevent browser crashes during heavy rendering. In SSE mode, the port defaults to `8080` (or dynamically matches `$PORT` if set by cloud container hosts). Docker `mcp`, `--mcp`, and `mcp:sse` automatically launch the server with `--hosted` (`MCP_HOSTED` path sandboxing), whereas `mcp:stdio` runs local stdio unless `--hosted` or `MCP_HOSTED=true` is set.
+> **Note**: Chromium memory constraints in containerized environments require passing `--shm-size=2gb`; container runtimes (`/.dockerenv`, `/run/.containerenv`, cgroups) are auto-detected for `--no-sandbox`, while `-e PUPPETEER_ARGS="--no-sandbox"` remains supported for explicit override. In SSE mode, the port defaults to `8080` (or dynamically matches `$PORT` if set by cloud container hosts). Docker `mcp`, `--mcp`, and `mcp:sse` automatically launch the server with `--hosted` (`MCP_HOSTED` path sandboxing), whereas `mcp:stdio` runs local stdio unless `--hosted` or `MCP_HOSTED=true` is set.
 
 ### 🛠 Local Development & Building (Contributors)
 

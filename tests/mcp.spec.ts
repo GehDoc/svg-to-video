@@ -528,6 +528,29 @@ describe('MCP Server Integration', () => {
     );
     assert.ok(payload.length > 0);
   });
+
+  test('should render cleanly with allowlisted child environment when host secrets are present', async () => {
+    const rawLottie = readTextFixture('lottie-dot.json');
+    await withMcpClient(
+      {
+        GITHUB_TOKEN: 'ghp_test_secret_should_be_stripped',
+        OPENAI_API_KEY: 'sk-test-secret-should-be-stripped',
+        AWS_SECRET_ACCESS_KEY: 'aws-secret-should-be-stripped',
+      },
+      async (secretEnvClient) => {
+        await assertInBandRender(
+          secretEnvClient,
+          {
+            inputContent: rawLottie,
+            fps: 10,
+            duration: 0.1,
+            format: 'apng',
+          },
+          { format: 'apng', blockType: 'image', mimeType: 'image/png' }
+        );
+      }
+    );
+  });
 });
 
 describe('MCP Server Security Sandboxing (MCP_HOSTED=true)', () => {
