@@ -115,7 +115,7 @@
     "start:cli": "node dist/src/index.js",
     "start:mcp": "node dist/src/mcp.js",
     "start:mcp:sse": "supergateway --port 8080 --stdio \"node dist/src/mcp.js\"",
-    "test:cli": "tsx --test tests/cli.spec.ts",
+    "test:cli": "tsx --test tests/cli.spec.ts tests/cli-lifecycle.spec.ts",
     "test:mcp": "tsx --test tests/mcp.spec.ts",
     "test:pack": "npm run build && tsx --test tests/pack.spec.ts",
     "test:unit": "tsx --test src/**/*.test.ts tests/**/*.test.ts && vitest run shared/ && npm run test:unit -w web",

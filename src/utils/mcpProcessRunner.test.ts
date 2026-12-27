@@ -126,4 +126,85 @@ describe('McpProcessRunner', () => {
     assert.strictEqual(flushCount, 1);
     assert.strictEqual(await trackedPromise, 'done');
   });
+
+  test('installSignalHandlers ignores duplicate/cross signals while shutting down, handles SIGTERM -> 0, and detaches cleanly', async () => {
+    const beforeSigint = process.listenerCount('SIGINT');
+    const beforeSigterm = process.listenerCount('SIGTERM');
+
+    let flushCount = 0;
+    const exitCodes: number[] = [];
+    let resolveExit!: () => void;
+    const exited = new Promise<void>((resolve) => {
+      resolveExit = resolve;
+    });
+
+    const sigintRunner = new McpProcessRunner({
+      timeoutMs: 5_000,
+      abortGraceMs: 100,
+    });
+    const detachSigint = sigintRunner.installSignalHandlers(
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        flushCount++;
+      },
+      (code) => {
+        exitCodes.push(code);
+        resolveExit();
+      }
+    );
+
+    try {
+      process.emit('SIGINT');
+      process.emit('SIGINT');
+      process.emit('SIGTERM');
+      await exited;
+
+      assert.strictEqual(sigintRunner.aborted, true);
+      assert.strictEqual(flushCount, 1);
+      assert.deepStrictEqual(exitCodes, [130]);
+    } finally {
+      detachSigint();
+    }
+
+    assert.strictEqual(process.listenerCount('SIGINT'), beforeSigint);
+    assert.strictEqual(process.listenerCount('SIGTERM'), beforeSigterm);
+
+    const sigtermExitCodes: number[] = [];
+    let resolveSigtermExit!: () => void;
+    const sigtermExited = new Promise<void>((resolve) => {
+      resolveSigtermExit = resolve;
+    });
+    const sigtermRunner = new McpProcessRunner({
+      timeoutMs: 5_000,
+      abortGraceMs: 100,
+    });
+    const detachSigterm = sigtermRunner.installSignalHandlers(
+      async () => {},
+      (code) => {
+        sigtermExitCodes.push(code);
+        resolveSigtermExit();
+      }
+    );
+    try {
+      assert.strictEqual(process.listenerCount('SIGINT'), beforeSigint + 1);
+      assert.strictEqual(process.listenerCount('SIGTERM'), beforeSigterm + 1);
+      process.emit('SIGTERM');
+      await sigtermExited;
+      assert.deepStrictEqual(sigtermExitCodes, [0]);
+    } finally {
+      detachSigterm();
+    }
+
+    assert.strictEqual(process.listenerCount('SIGINT'), beforeSigint);
+    assert.strictEqual(process.listenerCount('SIGTERM'), beforeSigterm);
+
+    const unusedRunner = new McpProcessRunner({
+      timeoutMs: 5_000,
+      abortGraceMs: 100,
+    });
+    const detachUnused = unusedRunner.installSignalHandlers(async () => {});
+    detachUnused();
+    assert.strictEqual(process.listenerCount('SIGINT'), beforeSigint);
+    assert.strictEqual(process.listenerCount('SIGTERM'), beforeSigterm);
+  });
 });

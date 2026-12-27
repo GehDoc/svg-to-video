@@ -169,4 +169,33 @@ export class McpProcessRunner {
 
     return this.shutdownPromise;
   }
+
+  /**
+   * Attaches `SIGINT` (exit `130`) and `SIGTERM` (exit `0`) handlers that run
+   * `shutdown(onAfterAbort)` once and ignore repeat signals until `detach()`.
+   */
+  installSignalHandlers(
+    onAfterAbort: () => Promise<unknown>,
+    exitFn?: (code: number) => void
+  ): () => void {
+    const exit = exitFn ?? ((code: number) => process.exit(code));
+    let signalHandled = false;
+
+    const onSignal = (code: number) => {
+      if (signalHandled) return;
+      signalHandled = true;
+      void this.shutdown(onAfterAbort).finally(() => exit(code));
+    };
+
+    const onSigint = () => onSignal(130);
+    const onSigterm = () => onSignal(0);
+
+    process.on('SIGINT', onSigint);
+    process.on('SIGTERM', onSigterm);
+
+    return () => {
+      process.removeListener('SIGINT', onSigint);
+      process.removeListener('SIGTERM', onSigterm);
+    };
+  }
 }

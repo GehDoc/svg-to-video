@@ -1095,16 +1095,7 @@ async function runMcp(): Promise<void> {
   server.onclose = () => {
     processRunner.abort();
   };
-  let signalHandled = false;
-  const onSignal = (code: number) => {
-    if (signalHandled) return;
-    signalHandled = true;
-    void processRunner
-      .shutdown(flushAnalytics)
-      .finally(() => process.exit(code));
-  };
-  process.once('SIGINT', () => onSignal(130));
-  process.once('SIGTERM', () => onSignal(0));
+  processRunner.installSignalHandlers(flushAnalytics);
   await server.connect(transport);
 }
 
