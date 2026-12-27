@@ -422,6 +422,9 @@ The Web Studio uses cookie-less [Umami Analytics](https://umami.is/) for privacy
       captureMethod: 'optimal',
       fps: 60,
       videoDurationSec: 5,
+      resolutionPreset: '1080p',
+      scale: 1,
+      dimensions: { width: 1920, height: 1080, isDimensionsDetected: false },
     },
     trackEvent
   );
