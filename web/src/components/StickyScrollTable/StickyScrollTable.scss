@@ -1,0 +1,118 @@
+@use '../../styles/mixins' as *;
+
+$table-header-slot-width: 2.5rem;
+
+.sticky-table-shell {
+  position: relative;
+  width: 100%;
+
+  &.is-measured {
+    .sticky-table-head-viewport {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .sticky-table-track {
+      margin-top: calc(-1 * var(--sticky-table-head-height, 0px) - 1px);
+
+      .sticky-table thead {
+        opacity: 0;
+        pointer-events: none;
+      }
+    }
+  }
+}
+
+.sticky-table-sticky-head {
+  position: sticky;
+  top: calc(var(--header-height, 48px) + var(--block-header-height, 0px));
+  z-index: 3;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
+  overflow: hidden;
+  pointer-events: none;
+  @include sticky-elevation;
+}
+
+.sticky-table-head-slot {
+  flex: 0 0 $table-header-slot-width;
+  width: $table-header-slot-width;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  pointer-events: auto;
+}
+
+.sticky-table-head-viewport {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.sticky-table-scroll-btn {
+  @include scroll-nav-button(26px, 24px);
+}
+
+.sticky-table-track {
+  width: 100%;
+  overflow-x: auto;
+  @include card-surface($padding: null);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+  box-sizing: border-box;
+  @include focus-ring;
+}
+
+.sticky-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  text-align: left;
+
+  &--head {
+    table-layout: fixed;
+  }
+
+  th {
+    background: var(--panel);
+    color: var(--text-h);
+    font-weight: 700;
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    box-sizing: border-box;
+  }
+
+  td {
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    vertical-align: top;
+    line-height: 1.45;
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: $table-header-slot-width;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: $table-header-slot-width;
+  }
+
+  tr:last-child td {
+    border-bottom: none;
+  }
+}

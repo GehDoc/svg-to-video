@@ -37,10 +37,10 @@ The Web Studio adopts an accessible, single-document-landmark structure combined
    - A keyboard-focusable skip-to-content link (`.skip-link`) in `Header.tsx` bypasses the fixed site navigation directly to `#main-content`.
    - The application logo in `Header.tsx` uses a semantic branding container (`<div className="header-title">`), reserving the single document `<h1>` strictly for the primary Hero headline.
 2. **Self-Contained Sticky Header & Shared Coordinator (`StickyHeader` & `stickyCoordinator`)**:
-   - Rather than parent components manually managing and coordinating arrays of DOM refs, sections simply wrap their headings in a polymorphic `<StickyHeader as="h2">` component.
-   - The shared `stickyCoordinator` automatically discovers the active scroll container (scrolling ancestor with `overflowY: auto/scroll` on desktop `ConfigPanel`, or `window` on mobile and editorial sections), dynamically reads computed CSS `top` offsets, and disables tracking cleanly when CSS specifies `position: static` (e.g. `HeroStrip` on mobile).
+   - Rather than parent components manually managing and coordinating arrays of DOM refs, sections simply wrap their headings in a polymorphic `<StickyHeader as="h2">` component (or `<StickyHeader as="div" className="render-actions">` for the mobile sticky `ConfigPanel` export action bar).
+   - The shared `stickyCoordinator` automatically discovers the active scroll container (scrolling ancestor with `overflowY: auto/scroll` on desktop `ConfigPanel`, or `window` on mobile and editorial sections), resolves past `display: contents` wrappers to the active sticky boundary (e.g. `#studio` on mobile), dynamically reads computed CSS `top` offsets, and disables tracking cleanly when CSS specifies `position: static` (e.g. `HeroStrip` on mobile or `ConfigPanel` `.render-actions` on desktop/short viewports).
    - Re-renders are strictly isolated to the `<StickyHeader>` leaf, eliminating full-tree re-renders of heavy forms or documentation during scrolling.
-   - Dynamic elevation shadows (`--sticky-shadow`) trigger only when content begins scrolling underneath the headers, supporting multi-level nested headers without hardcoded constants.
+   - Dynamic elevation shadows (`--sticky-shadow`) trigger only when content begins scrolling underneath the sticky headers, and a dedicated `BackToTopButton` pairs native `#top` CSS smooth scrolling with `IntersectionObserver`-backed footer overlap avoidance across desktop and mobile.
 
 ## 🎨 High-Fidelity SVG Rendering (Bake & Clean)
 

@@ -173,6 +173,13 @@ test.describe('SVG to Video Web Smoke Test', () => {
     // 4. Modal closes and RenderingView / preview monitor is visible
     await expect(modal).toBeHidden();
     await expect(landingView).toBeHidden();
+    const monitorBox = await page.locator('.renderer-monitor').boundingBox();
+    const overlayBox = await page.locator('.progress-overlay').boundingBox();
+    expect(monitorBox).not.toBeNull();
+    expect(overlayBox).not.toBeNull();
+    expect(Math.abs(monitorBox!.width - overlayBox!.width)).toBeLessThanOrEqual(
+      1
+    );
     const clearBtn = page.getByRole('button', {
       name: /Clear active animation and return to home screen/i,
     });
@@ -240,6 +247,17 @@ test.describe('SVG to Video Web Smoke Test', () => {
 
       const viewport = page.locator('.monitor-viewport');
       await expect(viewport).toBeVisible();
+      const mobileMonitorBox = await page
+        .locator('.renderer-monitor')
+        .boundingBox();
+      const mobileOverlayBox = await page
+        .locator('.progress-overlay')
+        .boundingBox();
+      expect(mobileMonitorBox).not.toBeNull();
+      expect(mobileOverlayBox).not.toBeNull();
+      expect(
+        Math.abs(mobileMonitorBox!.width - mobileOverlayBox!.width)
+      ).toBeLessThanOrEqual(1);
       await expect(viewport).toHaveClass(/monitor-viewport--transparent/);
       await expect(viewport).toHaveCSS(
         'background-image',

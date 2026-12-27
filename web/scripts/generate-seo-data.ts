@@ -46,6 +46,40 @@ export interface FormatComparisonItem {
   description: string;
 }
 
+export interface FormatComparisonColumn {
+  key: keyof FormatComparisonItem;
+  header: string;
+  cellClassName?: string;
+}
+
+export interface FormatComparisonCatalog {
+  columns: FormatComparisonColumn[];
+  items: FormatComparisonItem[];
+}
+
+const VALID_FORMAT_COLUMN_KEYS: ReadonlySet<keyof FormatComparisonItem> =
+  new Set([
+    'format',
+    'codec',
+    'transparency',
+    'qualityLevels',
+    'bestFor',
+    'description',
+  ]);
+
+const DEFAULT_FORMAT_COLUMNS: FormatComparisonColumn[] = [
+  { key: 'format', header: 'Format' },
+  { key: 'codec', header: 'Codec / Standard' },
+  { key: 'transparency', header: 'Alpha Transparency' },
+  { key: 'qualityLevels', header: 'Quality Presets' },
+  { key: 'bestFor', header: 'Best Used For' },
+  {
+    key: 'description',
+    header: 'Details',
+    cellClassName: 'format-table-details-col',
+  },
+];
+
 export interface PlaygroundCatalogItem {
   id: string;
   name: string;
@@ -58,6 +92,31 @@ const mdParser = unified().use(remarkParse);
 const htmlPipeline = unified()
   .use(remarkRehype, { allowDangerousHtml: false })
   .use(rehypeStringify);
+
+function decorateExternalLinks(node: {
+  type?: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  children?: unknown[];
+}): void {
+  if (
+    node.type === 'element' &&
+    node.tagName === 'a' &&
+    node.properties &&
+    typeof node.properties.href === 'string' &&
+    /^https?:\/\//i.test(node.properties.href)
+  ) {
+    node.properties.target = '_blank';
+    node.properties.rel = 'noopener noreferrer';
+  }
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) {
+      if (child && typeof child === 'object') {
+        decorateExternalLinks(child as typeof node);
+      }
+    }
+  }
+}
 
 function renderHtml(
   nodes: RootContent[] | PhrasingContent[],
@@ -73,6 +132,7 @@ function renderHtml(
   const hast = htmlPipeline.runSync(root) as {
     children?: Array<{ type: string; tagName?: string; children?: unknown[] }>;
   };
+  decorateExternalLinks(hast);
   if (
     inline &&
     hast.children?.length === 1 &&
@@ -432,6 +492,56 @@ export function isFormatComparisonArray(
   });
 }
 
+export function isFormatComparisonColumnArray(
+  data: unknown
+): data is FormatComparisonColumn[] {
+  if (!Array.isArray(data) || data.length === 0) {
+    return false;
+  }
+  const seen = new Set<string>();
+  return data.every((col) => {
+    if (
+      !isObj(col) ||
+      !isStr(col.key) ||
+      !isStr(col.header) ||
+      (col.cellClassName !== undefined && !isStr(col.cellClassName))
+    ) {
+      return false;
+    }
+    const key = col.key as keyof FormatComparisonItem;
+    if (!VALID_FORMAT_COLUMN_KEYS.has(key) || seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+}
+
+export function isFormatComparisonCatalog(
+  data: unknown
+): data is FormatComparisonCatalog {
+  return (
+    isObj(data) &&
+    isFormatComparisonColumnArray(data.columns) &&
+    isFormatComparisonArray(data.items)
+  );
+}
+
+function normalizeFormatComparisons(
+  data: unknown
+): FormatComparisonCatalog | null {
+  if (isFormatComparisonCatalog(data)) {
+    return data;
+  }
+  if (isFormatComparisonArray(data)) {
+    return {
+      columns: DEFAULT_FORMAT_COLUMNS,
+      items: data,
+    };
+  }
+  return null;
+}
+
 export function isPlaygroundCatalogArray(
   data: unknown
 ): data is PlaygroundCatalogItem[] {
@@ -467,8 +577,8 @@ export function buildSeoData({
   now?: Date;
 }) {
   if (!isHeroCopy(hero)) throw new Error('Invalid docs/data/hero.json schema');
-  if (!isFormatComparisonArray(formats))
-    throw new Error('Invalid docs/data/formats.json schema');
+  const formatCatalog = normalizeFormatComparisons(formats);
+  if (!formatCatalog) throw new Error('Invalid docs/data/formats.json schema');
   if (!isPlaygroundCatalogArray(playgrounds))
     throw new Error('Invalid docs/data/playgrounds.json schema');
 
@@ -511,7 +621,8 @@ export function buildSeoData({
     cliSection,
     mcpSection,
     mcpPlaygroundsSection,
-    formatComparisons: formats,
+    formatComparisonColumns: formatCatalog.columns,
+    formatComparisons: formatCatalog.items,
     faq,
     faqCategories,
     lastUpdated: now.toISOString(),

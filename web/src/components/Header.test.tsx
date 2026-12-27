@@ -62,7 +62,7 @@ test('Header renders title, jump links, actions and mobile burger', () => {
     within(jumpNav).getByRole('link', { name: /^studio$/i })
   ).toBeInTheDocument();
   expect(
-    within(jumpNav).getByRole('link', { name: /how it works/i })
+    within(jumpNav).getByRole('link', { name: /how to convert/i })
   ).toBeInTheDocument();
   expect(
     within(jumpNav).getByRole('link', { name: /^formats$/i })
@@ -107,7 +107,7 @@ test('Header toggles mobile drawer when clicking burger button', () => {
 
   // Click a link inside drawer
   const howLink = within(mobileNav).getByRole('link', {
-    name: /how it works/i,
+    name: /how to convert/i,
   });
   fireEvent.click(howLink);
 

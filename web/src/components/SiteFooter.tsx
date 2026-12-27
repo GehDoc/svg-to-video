@@ -1,6 +1,6 @@
 import { FaGithub, FaNpm, FaDocker, FaBug, FaCodeBranch } from 'react-icons/fa';
 import pkg from '../../package.json';
-import { ECOSYSTEM_LINKS } from '../utils/constants';
+import { BACK_TO_TOP_LABEL, ECOSYSTEM_LINKS } from '../utils/constants';
 import { trackEvent } from '../utils/analytics';
 import './SiteFooter.scss';
 
@@ -34,7 +34,7 @@ export const SiteFooter = () => {
               rel="noopener noreferrer"
               className="site-footer__version"
             >
-              {versionLabel} ↗
+              {versionLabel}
             </a>
           </span>
           <span className="site-footer__meta">
@@ -59,42 +59,42 @@ export const SiteFooter = () => {
                 rel="noopener noreferrer"
                 onClick={() => trackEvent('click-source-code')}
               >
-                <FaGithub size={14} /> GitHub ↗
+                <FaGithub size={14} /> GitHub
               </a>
               <a
                 href={ECOSYSTEM_LINKS.npm}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <FaNpm size={16} /> npm ↗
+                <FaNpm size={16} /> npm
               </a>
               <a
                 href={ECOSYSTEM_LINKS.docker}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <FaDocker size={14} /> Docker Hub ↗
+                <FaDocker size={14} /> Docker Hub
               </a>
               <a
                 href={ECOSYSTEM_LINKS.mcpDocs}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                MCP Registry ↗
+                MCP Registry
               </a>
               <a
                 href={ECOSYSTEM_LINKS.huggingface}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                HuggingFace Space ↗
+                HuggingFace Space
               </a>
               <a
                 href={ECOSYSTEM_LINKS.glama}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Glama.ai MCP ↗
+                Glama.ai MCP
               </a>
             </nav>
           </div>
@@ -113,21 +113,25 @@ export const SiteFooter = () => {
                 rel="noopener noreferrer"
                 onClick={() => trackEvent('click-issue-report')}
               >
-                <FaBug size={12} /> Bug or Suggest Improvement ↗
+                <FaBug size={12} /> Bug or Suggest Improvement
               </a>
               <a
                 href={ECOSYSTEM_LINKS.contributing}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <FaCodeBranch size={12} /> Contributing Guide ↗
+                <FaCodeBranch size={12} /> Contributing Guide
               </a>
             </nav>
           </div>
         </div>
 
-        <a href="#top" className="site-footer__top" aria-label="Back to top">
-          Back to top &uarr;
+        <a
+          href="#top"
+          className="site-footer__top"
+          aria-label={BACK_TO_TOP_LABEL}
+        >
+          {BACK_TO_TOP_LABEL} <span aria-hidden="true">&uarr;</span>
         </a>
       </div>
     </footer>

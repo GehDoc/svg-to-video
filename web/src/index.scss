@@ -137,7 +137,11 @@
 html {
   overflow-x: clip;
   scroll-behavior: smooth;
-  scroll-padding-top: var(--header-height, 48px);
+  scroll-padding-top: calc(var(--header-height, 48px) + 8px);
+
+  @media (max-width: $mobile-breakpoint) {
+    scroll-padding-bottom: 5.5rem;
+  }
 
   @media (prefers-reduced-motion: reduce) {
     scroll-behavior: auto;
@@ -219,6 +223,19 @@ h2 {
 
 p {
   margin: 0;
+}
+
+/* Uniform external-link arrow for text links opening in a new tab */
+a[target='_blank']:not(.star-button):not(.header-github-btn):not(
+    .header-sponsor-btn
+  ):not(.success-sponsor-btn):not(.sponsor-action-btn):not(.sponsor-btn):not(
+    .splash-link--icon
+  ):not(.dropdown-item):not(.dropdown-meta-link)::after {
+  content: '\00a0\2197';
+  display: inline-block;
+  font-size: 0.9em;
+  line-height: 1;
+  text-decoration: none;
 }
 
 code {

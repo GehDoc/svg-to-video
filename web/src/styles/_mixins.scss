@@ -64,27 +64,190 @@
 }
 
 @keyframes icon-celebrate-pop {
-  0% {
-    transform: scale(1);
-  }
-  35% {
-    transform: scale(1.32) rotate(-8deg);
-  }
-  65% {
-    transform: scale(1.18) rotate(6deg);
-  }
+  0%,
   100% {
     transform: scale(1) rotate(0deg);
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  20% {
+    transform: scale(1.42) rotate(-14deg);
+    filter: drop-shadow(0 0 6px currentColor);
+  }
+  42% {
+    transform: scale(1.28) rotate(12deg);
+    filter: drop-shadow(0 0 4px currentColor);
+  }
+  65% {
+    transform: scale(1.36) rotate(-6deg);
+    filter: drop-shadow(0 0 5px currentColor);
+  }
+  82% {
+    transform: scale(1.1) rotate(3deg);
+    filter: drop-shadow(0 0 2px currentColor);
   }
 }
 
-/// One-shot celebratory icon pulse triggered on render completion
+@keyframes button-celebrate-ring {
+  0% {
+    box-shadow: 0 0 0 0 var(--celebrate-ring, rgba(94, 97, 230, 0.45));
+  }
+  65% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes button-celebrate-sheen {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.55;
+  }
+  70% {
+    transform: translateX(220%) skewX(-20deg);
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateX(220%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+/// Multi-beat celebratory icon pop triggered on render completion
 @mixin icon-celebrate($delay: 0.15s) {
-  animation: icon-celebrate-pop 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) $delay 1;
+  animation: icon-celebrate-pop 0.95s cubic-bezier(0.34, 1.56, 0.64, 1) $delay 2;
   transform-origin: center;
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
+  }
+}
+
+/// Celebratory pulse ring and inner sheen sweep triggered on render completion
+@mixin button-celebrate($ring-color, $delay: 0.15s) {
+  --celebrate-ring: #{$ring-color};
+  position: relative;
+  overflow: hidden;
+  animation: button-celebrate-ring 1.05s cubic-bezier(0.22, 1, 0.36, 1) $delay 2;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 55%;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.45) 50%,
+      transparent 100%
+    );
+    pointer-events: none;
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
+    animation: button-celebrate-sheen 1.05s ease-out $delay 2;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+
+    &::after {
+      animation: none;
+      display: none;
+    }
+  }
+}
+
+/// Accessible circular directional scroll button (Carousel, HorizontalScroller, StickyScrollTable)
+@mixin scroll-nav-button($size: 32px, $mobile-size: 28px) {
+  flex-shrink: 0;
+  width: $size;
+  height: $size;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text-h);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--primary);
+    background: var(--panel);
+    color: var(--primary-text);
+  }
+
+  @include focus-ring;
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  @if $mobile-size {
+    @media (max-width: 640px) {
+      width: $mobile-size;
+      height: $mobile-size;
+    }
+  }
+}
+
+/// Consistent keyboard focus outline across interactive panels and controls
+@mixin focus-ring($offset: 2px, $radius: null) {
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: $offset;
+    @if $radius {
+      border-radius: $radius;
+    }
+  }
+}
+
+/// Shared sticky bar elevation revealed only once stuck
+@mixin sticky-elevation {
+  box-shadow: none;
+  transition: box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+
+  &.is-stuck {
+    box-shadow: var(--sticky-shadow);
+  }
+}
+
+/// Full-bleed sticky section / subsection bar inside centered 1080px documentation flow
+@mixin sticky-fullbleed-bar(
+  $top,
+  $z-index,
+  $min-height: 44px,
+  $padding-y: 0.5rem
+) {
+  display: flex;
+  align-items: center;
+  min-height: $min-height;
+  padding: $padding-y max(1.5rem, calc(50vw - 540px + 1.5rem));
+  margin-left: calc(-50vw + 50%);
+  margin-right: calc(-50vw + 50%);
+  width: 100vw;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: $top;
+  z-index: $z-index;
+  background: var(--panel);
+  @include sticky-elevation;
+
+  @media (max-width: $mobile-breakpoint) {
+    padding-left: 1rem;
+    padding-right: 1rem;
   }
 }
 

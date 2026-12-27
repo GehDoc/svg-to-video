@@ -8,6 +8,7 @@ import {
   extractDelimitedBlock,
   generateSeoDataFile,
   isFormatComparisonArray,
+  isFormatComparisonCatalog,
   isHeroCopy,
   isPlaygroundCatalogArray,
   parseCliSection,
@@ -191,6 +192,16 @@ describe('generate-seo-data AST extraction and schema validation', () => {
     expect(features[0].descriptionHtml).toContain('<a href="./docs/CLI.md">');
     expect(features[0].descriptionHtml).not.toMatch(/<\/?p>/i);
 
+    const externalSample = parseFaq(
+      `## Links\n\n### Q: Docs?\n\nSee [repo](https://github.com/GehDoc/svg-to-video) and [local](./docs/CLI.md).\n`
+    );
+    expect(externalSample.faq[0].answerHtml).toContain(
+      '<a href="https://github.com/GehDoc/svg-to-video" target="_blank" rel="noopener noreferrer">repo</a>'
+    );
+    expect(externalSample.faq[0].answerHtml).toContain(
+      '<a href="./docs/CLI.md">local</a>'
+    );
+
     const steps = parseQuickStart(
       extractDelimitedBlock(sampleReadme, 'web-studio-quickstart')
     );
@@ -240,6 +251,21 @@ describe('generate-seo-data AST extraction and schema validation', () => {
     expect(isHeroCopy({ headline: '', tagline: 'ok' })).toBe(false);
 
     expect(isFormatComparisonArray(sampleFormats)).toBe(true);
+    expect(
+      isFormatComparisonCatalog({
+        columns: [
+          { key: 'format', header: 'Format' },
+          { key: 'codec', header: 'Codec' },
+        ],
+        items: sampleFormats,
+      })
+    ).toBe(true);
+    expect(
+      isFormatComparisonCatalog({
+        columns: [{ key: 'unknown', header: 'Bad' }],
+        items: sampleFormats,
+      })
+    ).toBe(false);
     expect(
       isFormatComparisonArray([{ ...sampleFormats[0], qualityLevels: '' }])
     ).toBe(false);
@@ -293,6 +319,7 @@ describe('repository contract and idempotent file generation', () => {
       }
       expect(firstRun.data.mcpSection.configSnippet).toContain('svg-to-video');
       expect(firstRun.data.mcpPlaygroundsSection.playgrounds).toHaveLength(2);
+      expect(firstRun.data.formatComparisonColumns.length).toBe(6);
       expect(firstRun.data.formatComparisons.length).toBe(7);
       for (const item of firstRun.data.formatComparisons) {
         expect(item.qualityLevels.length).toBeGreaterThan(10);

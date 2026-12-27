@@ -68,3 +68,43 @@ test('DevCard supports tab switching and copies active tab snippet', async () =>
     expect(screen.getByText(/Copied/i)).toBeInTheDocument();
   });
 });
+
+test('DevCard renders persistent tab scroll arrows outside Copy button', () => {
+  const { container } = render(
+    <DevCard
+      tabs={[
+        { id: 'tab1', label: 'Long Tab One', snippet: 'npx very-long-command' },
+        { id: 'tab2', label: 'Long Tab Two', snippet: 'npx second-command' },
+      ]}
+    />
+  );
+
+  const track = container.querySelector('.horizontal-scroller__track');
+  expect(track).not.toBeNull();
+
+  const prevBtn = screen.getByRole('button', { name: 'Scroll tabs left' });
+  const nextBtn = screen.getByRole('button', { name: 'Scroll tabs right' });
+  expect(prevBtn).toBeDisabled();
+  expect(nextBtn).toBeDisabled();
+
+  Object.defineProperty(track!, 'clientWidth', {
+    configurable: true,
+    value: 200,
+  });
+  Object.defineProperty(track!, 'scrollWidth', {
+    configurable: true,
+    value: 500,
+  });
+  Object.defineProperty(track!, 'scrollLeft', {
+    configurable: true,
+    value: 50,
+  });
+
+  fireEvent(window, new Event('resize'));
+
+  expect(prevBtn).toBeEnabled();
+  expect(nextBtn).toBeEnabled();
+
+  const copyBtn = screen.getByRole('button', { name: 'Copy Long Tab One' });
+  expect(copyBtn.closest('.horizontal-scroller')).toBeNull();
+});

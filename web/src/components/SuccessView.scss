@@ -174,8 +174,12 @@
 .success-sponsor-btn {
   @include sponsor-pill;
 
-  .icon-heart {
-    font-size: 0.8rem;
-    @include icon-celebrate(0.25s);
+  &.is-celebrating {
+    @include button-celebrate(var(--sponsor), 0.3s);
+
+    .icon-heart {
+      font-size: 0.8rem;
+      @include icon-celebrate(0.3s);
+    }
   }
 }
