@@ -311,7 +311,7 @@ The MCP implementation (`src/mcp.ts`) bridges AI coding assistants (Claude Deskt
 ```
 
 1. **Stdio Transport**: The MCP server listens over `stdio` using `@modelcontextprotocol/sdk` (or HTTP/SSE via `supergateway` in container deployments).
-2. **Isolated Process-Group Execution (`spawn`)**: When `render_svg_to_video` is invoked, `src/mcp.ts` spawns an isolated per-render CLI subprocess (`src/index.ts` / `dist/src/index.js`) inside its own process group (`detached: true` on POSIX, `windowsHide: true` on Windows) with `--json`, `--force`, an allowlisted runtime environment (`buildMcpChildEnv`, stripping host secrets and `NODE_OPTIONS`), and an explicit `180s` process-group termination timeout (`-pid` `SIGKILL` on POSIX, `taskkill /T /F` on Windows) so timed-out or interrupted renders never orphan Chromium or FFmpeg. `--json` suppresses interactive progress logs so stdout stays clean JSON validated by `isLoggerJsonOutput`, while `--force` overwrites existing outputs cleanly in `outDir`.
+2. **Isolated Process-Group Execution (`spawn`)**: When `render_svg_to_video` is invoked, `src/mcp.ts` spawns an isolated per-render CLI subprocess (`src/index.ts` / `dist/src/index.js`) inside its own process group (`detached: true` on POSIX, `windowsHide: true` on Windows) with `--json`, `--force`, an allowlisted runtime environment (`buildMcpChildEnv`, stripping host secrets, `NODE_OPTIONS`, and `LD_*`/`DYLD_*`), and an explicit `180s` process-group termination timeout (`SIGTERM` with a `1.5s` grace window so `handleSignal` can close Puppeteer's detached Chromium group cleanly before escalating to `-pid` `SIGKILL` on POSIX, or `taskkill /T /F` on Windows) so timed-out or interrupted renders never orphan Node, Chromium, or FFmpeg. `--json` suppresses interactive progress logs so stdout stays clean JSON validated by `isLoggerJsonOutput`, while `--force` overwrites existing outputs cleanly in `outDir`.
 3. **Media Delivery Modes**:
    - **Local `outDir` (Path-Only)**: When `outDir` is provided in local mode (`!isHosted`), `src/mcp.ts` skips `fs.readFileSync` and Base64 encoding completely, returning only JSON metadata with the persisted `outputFile` path.
    - **Ephemeral / Hosted In-Band Base64**: When `outDir` is omitted (or `MCP_HOSTED=true`), `src/mcp.ts` purges the ephemeral temp directory in `finally`, omits `outputFile`, and returns Base64 `image` or `resource` (`urn:svg-to-video:media`) blocks (enforcing `MCP_HOSTED_MAX_RESPONSE_BYTES`, defaulting to `50 MiB` and configurable via `src/utils/mcpConfig.ts` with `0` to disable, in hosted mode).
@@ -329,10 +329,11 @@ The CLI and MCP server are compiled into standalone, runnable ES Modules in `dis
 
 ### Browser Execution Resolution
 
-The CLI uses standard `puppeteer.launch` with optional environment configuration:
+The CLI uses `puppeteer.launch` via `src/utils/puppeteerLifecycle.ts` with gated sandboxing, bounded timeouts, and optional environment configuration:
 
-1. **Default**: Launches Puppeteer's managed Chrome instance, falling back to `channel: 'chrome'` (system Chrome) if the managed binary is unavailable.
-2. **Environment Variable**: Respects `process.env.PUPPETEER_EXECUTABLE_PATH` if provided (e.g. for custom system Chromium binaries in CI/Docker environments).
+1. **Default & Sandbox Gating**: Keeps Chromium's OS sandbox enabled on normal desktop hosts via `resolvePuppeteerSandboxArgs()`, automatically applying `--no-sandbox` and `--disable-setuid-sandbox` only for container runtimes (`/.dockerenv`, `/run/.containerenv`, cgroups, `container`, `KUBERNETES_SERVICE_HOST`), root UID, disabled Linux user namespaces, or explicit `--no-sandbox` / `PUPPETEER_ARGS` opt-in. Desktop sandbox startup failures fail closed with an actionable hint rather than silently retrying without sandboxing.
+2. **Timeouts, Signals & System Chrome Fallback**: Bounds `launch` (`30s`, cleaning up late-resolving browsers), `protocolTimeout` (`30s`), page/setup operations (`30s`), and per-frame seek/capture (`30s`), disables Puppeteer's internal signal handlers (`handleSIGINT/SIGTERM/SIGHUP: false`) in favor of `AbortSignal` cancellation, and falls back to `channel: 'chrome'` (system Chrome) only if the managed binary fails to launch without timing out or being cancelled.
+3. **Environment Variable**: Respects `process.env.PUPPETEER_EXECUTABLE_PATH` if provided (e.g. for custom system Chromium binaries in CI/Docker environments).
 
 ### Process Signals & Telemetry Flushing
 

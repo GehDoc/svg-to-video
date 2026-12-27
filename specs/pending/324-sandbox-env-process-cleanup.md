@@ -39,13 +39,13 @@ Gate Puppeteer's `--no-sandbox` / `--disable-setuid-sandbox` flags to containeri
       - Uses `detached: true` on POSIX (`process.platform !== 'win32'`) so the CLI subprocess owns a dedicated process group (`PGID === child.pid`), and `detached: false` + `windowsHide: true` on Windows.
       - Uses `stdio: ['ignore', 'pipe', 'pipe']` so the child never reads or corrupts MCP's stdio JSON-RPC stream.
       - Buffers `stdout` and `stderr` as `Buffer[]` chunks enforcing exact byte-count `maxBuffer` (`10 MiB`), immediately stopping buffering and terminating the process group on overflow.
-      - Enforces `MCP_RENDER_TIMEOUT_MS` (`180_000` ms) via `killProcessGroup(child, 'SIGKILL')`:
+      - Enforces `MCP_RENDER_TIMEOUT_MS` (`180_000` ms) via `terminate(false)` (`SIGTERM` with `1.5s` grace so `handleSignal` can close detached Chromium before escalating via `killProcessGroup(child, 'SIGKILL')`):
         - Guards `typeof child.pid === 'number' && child.pid > 0` before signaling (never calling `process.kill(-0, ...)`!).
         - POSIX: `process.kill(-child.pid, signal)` guarding `ESRCH` with `child.kill(signal)` fallback.
         - Windows: `execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })` with `child.kill('SIGKILL')` fallback.
       - Adds a bounded post-`'exit'` pipe-close grace timer (`1_000 ms`) after `killProcessGroup` so escaped stdio descriptors cannot hang `'close'` forever, and destroys streams before settling.
       - Rejects on non-zero exit, signal, timeout, or `maxBuffer` overflow with an `Error` preserving `.stdout`, `.stderr`, `.code`, `.signal`, and `.killed` so `src/mcp.ts`'s existing JSON `--json` error extraction works seamlessly.
-      - Tracks active child processes in `src/mcp.ts` (`activeChildren` `Set`) and kills all active process groups on parent `SIGINT` / `SIGTERM` and **`server.onclose`** (not overwriting `transport.onclose` after `server.connect(transport)`), awaiting bounded child exit so `tempWorkDir` cleanup in `finally` never races live processes.
+      - Tracks active child processes in `src/mcp.ts` (`activeRenderTerminators` `Map` and `activeRenderPromises` `Set`) and terminates all active process groups on parent `SIGINT` / `SIGTERM` and **`server.onclose`** (not overwriting `transport.onclose` after `server.connect(transport)`), awaiting bounded child exit so `tempWorkDir` cleanup in `finally` never races live processes.
 - **Key Dependencies**: Existing (`puppeteer`, Node built-ins `child_process`, `fs`, `os`, `path`). No new dependencies.
 - **Scope Boundary (PR 2 of 3 for #324)**:
   - **In Scope**:
@@ -175,3 +175,4 @@ _Reviewed by: External CLI & Core Security Auditor (`0da96f75-2cb6-4c6f-b867-c48
 - _2026-12-27: Initial spec created for PR 2 of #324 (`Part of #324`)._
 - _2026-12-27: Revised spec to address Subagent Spec Review (`c298eb49-9098-4201-bee6-a767c3d90145`) blockers & recommendations (full-allowlist `win32` case-insensitivity, `launchBrowser()` timeout/fallback gating, `server.onclose` hook, `options.sandbox === false`, `isProcessAlive`, `pid > 0` guard, post-`'exit'` pipe-close bound, and doc/pack updates)._
 - _2026-12-27: Implemented sandbox gating, Puppeteer timeouts/teardown, MCP env allowlist, and process-group cleanup; resolved all Subagent PR Review (`3e18ac4f-065a-4e25-ae1b-06a10a9a9298`) and Security Review (`0da96f75-2cb6-4c6f-b867-c48766e80105`) findings; verified fast checks, unit tests, CLI/MCP integration suites, and transitioned to `🟡 To be reviewed`._
+- _2026-12-27: Addressed Documentation Review (`d59eeac5-678f-4b39-8d73-b274dba24f19`) findings across `docs/{CLI,ARCHITECTURE,MCP,SECURITY,ANALYTICS}.md`, `README.md`, `skills/svg-to-video/SKILL.md`, and spec wording._

@@ -38,7 +38,7 @@ This document outlines the security architecture, sandboxing model, and pre-flig
   - Restricts rendering input strictly to raw inline `inputContent` (or legacy `svgContent` alias), capped by `MAX_HOSTED_PAYLOAD_BYTES` (`10 MiB`), and rejects binary `.lottie`/`.tgs` archive payloads passed to `inputContent` with explicit archive-extraction guidance (`INLINE_ARCHIVE_HINT`).
   - Cleans up ephemeral `/tmp/` processing directories immediately after generating base64 in-band media responses (enforcing `MCP_HOSTED_MAX_RESPONSE_BYTES`, defaulting to `50 MiB`).
   - Telemetry logs security path rejections under the `file-load` Umami event with `rejectionReason: "path-traversal-blocked"`.
-- **Docker Sandboxing**: For cloud agents or untrusted third-party SVG processing, running `svg-to-video` inside Docker (`docker run --rm -p 8080:8080 --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" gehdoc/svg-to-video --mcp`) provides complete OS-level container isolation.
+- **Docker Sandboxing**: For cloud agents or untrusted third-party SVG processing, running `svg-to-video` inside Docker (`docker run --rm -p 8080:8080 --shm-size=2gb gehdoc/svg-to-video --mcp`) provides complete OS-level container isolation (container runtimes are auto-detected for `--no-sandbox`; `-e PUPPETEER_ARGS="--no-sandbox"` remains available as an explicit override).
 
 ---
 
@@ -53,7 +53,7 @@ Before merging any PR into `main`, ensure all new or modified code satisfies the
    - [ ] Ephemeral files must use `fs.mkdtempSync` and be cleaned up in a `finally` or `try/catch` block.
    - [ ] Path traversal vectors must be validated when resolving input/output directories.
 3. **Browser Lifecycle**:
-   - [ ] Browser contexts must close cleanly (`browser.close()`) even if rendering errors out.
+   - [ ] Browser contexts must close cleanly via `closeBrowserSafely()` (or `browser.close()` with bounded `SIGKILL` fallback) even if rendering errors out or is interrupted.
 4. **Input Validation & Types**:
    - [ ] Subprocess JSON outputs must be validated with runtime type guards (e.g., `isLoggerJsonOutput`).
 5. **Client-Side API & External Links**:

@@ -73,13 +73,13 @@ For cloud agents or sandbox environments without local Chromium or FFmpeg pre-in
 
 ```bash
 # Containerized SSE MCP Server mode (recommended for Docker)
-docker run --rm -p 8080:8080 --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" gehdoc/svg-to-video mcp
+docker run --rm -p 8080:8080 --shm-size=2gb gehdoc/svg-to-video mcp
 
 # Containerized Stdio fallback (for headless pipe/CI automation)
-docker run -i --rm --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" gehdoc/svg-to-video mcp:stdio
+docker run -i --rm --shm-size=2gb gehdoc/svg-to-video mcp:stdio
 ```
 
-> **Note**: Chromium memory constraints in containerized environments require passing `--shm-size=2gb`; container runtimes (`/.dockerenv`, `/run/.containerenv`, cgroups) are auto-detected for `--no-sandbox`, while `-e PUPPETEER_ARGS="--no-sandbox"` remains supported for explicit override. In SSE mode, the port defaults to `8080` (or dynamically matches `$PORT` if set by cloud container hosts). Docker `mcp`, `--mcp`, and `mcp:sse` automatically launch the server with `--hosted` (`MCP_HOSTED` path sandboxing), whereas `mcp:stdio` runs local stdio unless `--hosted` or `MCP_HOSTED=true` is set.
+> **Note**: Chromium memory constraints in containerized environments require passing `--shm-size=2gb`. Container runtimes (`/.dockerenv`, `/run/.containerenv`, cgroups) are auto-detected for `--no-sandbox`, while `-e PUPPETEER_ARGS="--no-sandbox"` remains supported as an optional explicit override. In SSE mode, the port defaults to `8080` (or dynamically matches `$PORT` if set by cloud container hosts). Docker `mcp`, `--mcp`, and `mcp:sse` automatically launch the server with `--hosted` (`MCP_HOSTED` path sandboxing), whereas `mcp:stdio` runs local stdio unless `--hosted` or `MCP_HOSTED=true` is set.
 
 ### 🛠 Local Development & Building (Contributors)
 
@@ -101,6 +101,7 @@ To test a local checkout of the repository as an MCP server:
 ### 🔒 Security, Telemetry & Privacy
 
 - **Stdio & SSE Transports**: The MCP server supports standard `stdio` (preferred for local shells and agents via `npx` or `node` for lightweight, zero-port execution) or containerized HTTP/SSE mode via `supergateway` (preferred for Docker to prevent stdio stream corruption, accessible at `http://localhost:8080/sse`).
+- **Process-Group & Environment Isolation**: Each `render_svg_to_video` call spawns an isolated CLI subprocess inside its own process group (`detached: true` on POSIX) with an allowlisted runtime environment (`buildMcpChildEnv`, stripping host credentials, `NODE_OPTIONS`, and dynamic-linker hooks) and a `180s` timeout (`SIGTERM` with `1.5s` grace before `SIGKILL` on `-pid` on POSIX, or `taskkill /T /F` on Windows) plus parent `SIGINT`/`SIGTERM`/disconnect cleanup so Chromium and FFmpeg processes are never orphaned. `--no-sandbox` is intentionally never exposed as an MCP tool argument and is controlled solely by host/container detection or host `PUPPETEER_ARGS`.
 - **Hosted Sandboxing (`MCP_HOSTED=true` / `--hosted`)**: Enforces path traversal and script-execution security by omitting local filesystem parameters (`inputFilePath`, `svgFilePath`, `outDir`) and `allowScripts` from tool schemas and rejecting any local path or script-opt-in arguments in multi-tenant or web environments, ensuring Base64 media delivery. Activated via `MCP_HOSTED=true` environment variable or `--hosted` CLI flag. For details, see **[docs/SECURITY.md](./SECURITY.md)**.
 - **Anonymous Telemetry**: Standard usage events (`file-load`, `conversion-start`, `conversion-success`) are reported anonymously to Umami for feature improvement without collecting file contents or PII. To opt out, set `DO_NOT_TRACK=1` in your environment. See **[docs/ANALYTICS.md](./ANALYTICS.md)** for full event schemas and opt-out details.
 
@@ -177,7 +178,7 @@ npx -y @modelcontextprotocol/inspector node dist/src/mcp.js
 ### Dockerized MCP Inspector Test
 
 ```bash
-docker run --rm -p 8080:8080 --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" gehdoc/svg-to-video --mcp &
+docker run --rm -p 8080:8080 --shm-size=2gb gehdoc/svg-to-video --mcp &
 npx -y @modelcontextprotocol/inspector
 ```
 
