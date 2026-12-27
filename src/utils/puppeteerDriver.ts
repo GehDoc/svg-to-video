@@ -3,10 +3,11 @@ import type { Browser, LaunchOptions } from 'puppeteer';
 
 export type PuppeteerLaunchFn = (options: LaunchOptions) => Promise<Browser>;
 
-export interface CliRenderDriverOptions {
+export interface PuppeteerDriverOptions {
   browserArgs: string[];
   protocolTimeoutMs: number;
   closeTimeoutMs: number;
+  signal: AbortSignal;
   executablePath?: string;
   /** Optional test injection seam overriding `puppeteer.launch`. */
   launchFn?: PuppeteerLaunchFn;
@@ -67,40 +68,38 @@ async function defaultPuppeteerLaunch(
 }
 
 /**
- * Coordinates Puppeteer launch/close lifecycles, FFmpeg attachment, and
- * `SIGINT`/`SIGTERM`/`SIGHUP` cancellation unwinding for the CLI pipeline.
+ * Manages headless Puppeteer launch, sandbox arguments, system Chrome fallback,
+ * `AbortSignal`-driven teardown, and bounded `SIGKILL` close fallback.
  */
-export class CliRenderDriver {
+export class PuppeteerDriver {
   private readonly browserArgs: string[];
   private readonly protocolTimeoutMs: number;
   private readonly closeTimeoutMs: number;
+  private readonly signal: AbortSignal;
   private readonly executablePath?: string;
   private readonly launchFn: PuppeteerLaunchFn;
-  private readonly controller = new AbortController();
   private activeBrowser: Browser | null = null;
   private closePromise: Promise<void> | null = null;
-  private activeFfmpeg: ChildProcess | null = null;
+  private abortListener: (() => void) | null = null;
 
-  constructor(options: CliRenderDriverOptions) {
+  constructor(options: PuppeteerDriverOptions) {
     this.browserArgs = options.browserArgs;
     this.protocolTimeoutMs = options.protocolTimeoutMs;
     this.closeTimeoutMs = options.closeTimeoutMs;
+    this.signal = options.signal;
     this.executablePath = options.executablePath;
     this.launchFn = options.launchFn ?? defaultPuppeteerLaunch;
-  }
-
-  get aborted(): boolean {
-    return this.controller.signal.aborted;
   }
 
   /**
    * Launches headless Chromium with bounded `protocolTimeout`, disabled internal
    * Puppeteer signal handlers, `AbortSignal` support, and system Chrome fallback.
    */
-  async launchBrowser(onSystemChromeFallback?: () => void): Promise<Browser> {
-    if (this.aborted) {
+  async launch(onSystemChromeFallback?: () => void): Promise<Browser> {
+    if (this.signal.aborted) {
       throw new Error('Conversion cancelled');
     }
+
     const launchOptions: LaunchOptions = {
       headless: true,
       args: this.browserArgs,
@@ -108,7 +107,7 @@ export class CliRenderDriver {
       handleSIGINT: false,
       handleSIGTERM: false,
       handleSIGHUP: false,
-      signal: this.controller.signal,
+      signal: this.signal,
     };
 
     if (this.executablePath) {
@@ -121,7 +120,7 @@ export class CliRenderDriver {
     } catch (initialError) {
       if (
         launchOptions.executablePath ||
-        this.aborted ||
+        this.signal.aborted ||
         (initialError instanceof Error && initialError.name === 'TimeoutError')
       ) {
         throw initialError;
@@ -135,34 +134,28 @@ export class CliRenderDriver {
     }
 
     this.activeBrowser = browser;
-    if (this.aborted) {
-      await this.closeBrowser();
+    if (this.signal.aborted) {
+      await this.close();
       throw new Error('Conversion cancelled');
     }
-    return browser;
-  }
 
-  attachFfmpeg(ffmpegProcess: ChildProcess): void {
-    this.activeFfmpeg = ffmpegProcess;
-    if (
-      this.aborted &&
-      ffmpegProcess.exitCode === null &&
-      ffmpegProcess.signalCode === null
-    ) {
-      try {
-        ffmpegProcess.kill('SIGKILL');
-      } catch {
-        // Ignore ESRCH
-      }
-      throw new Error('Conversion cancelled');
-    }
+    this.abortListener = () => {
+      void this.close();
+    };
+    this.signal.addEventListener('abort', this.abortListener, { once: true });
+    return browser;
   }
 
   /**
    * Closes the active browser once, sharing a single bounded `SIGKILL` fallback
-   * promise across cancellation and `finally` callers.
+   * promise across `AbortSignal` cancellation and `finally` callers.
    */
-  closeBrowser(): Promise<void> {
+  close(): Promise<void> {
+    if (this.abortListener) {
+      this.signal.removeEventListener('abort', this.abortListener);
+      this.abortListener = null;
+    }
+
     const browser = this.activeBrowser;
     if (!browser) return Promise.resolve();
     if (this.closePromise) return this.closePromise;
@@ -189,52 +182,5 @@ export class CliRenderDriver {
     })();
 
     return this.closePromise;
-  }
-
-  /** Aborts in-flight browser launch, kills active FFmpeg, and closes Puppeteer. */
-  abort(): void {
-    if (this.aborted) return;
-    this.controller.abort();
-    if (
-      this.activeFfmpeg &&
-      this.activeFfmpeg.exitCode === null &&
-      this.activeFfmpeg.signalCode === null
-    ) {
-      try {
-        this.activeFfmpeg.kill('SIGKILL');
-      } catch {
-        // Ignore ESRCH
-      }
-    }
-    void this.closeBrowser();
-  }
-
-  /**
-   * Registers `SIGINT`/`SIGTERM`/`SIGHUP` listeners around `work`, calling
-   * `onSignal` and `abort()` idempotently before unwinding cleanly in `finally`.
-   */
-  async runWithSignals<T>(
-    onSignal: (signal: string) => void,
-    work: () => Promise<T>
-  ): Promise<T> {
-    const handle = (signal: string) => {
-      if (this.aborted) return;
-      onSignal(signal);
-      this.abort();
-    };
-    const onSigint = () => handle('SIGINT');
-    const onSigterm = () => handle('SIGTERM');
-    const onSighup = () => handle('SIGHUP');
-
-    process.once('SIGINT', onSigint);
-    process.once('SIGTERM', onSigterm);
-    process.once('SIGHUP', onSighup);
-    try {
-      return await work();
-    } finally {
-      process.removeListener('SIGINT', onSigint);
-      process.removeListener('SIGTERM', onSigterm);
-      process.removeListener('SIGHUP', onSighup);
-    }
   }
 }

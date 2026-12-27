@@ -37,10 +37,10 @@ import { pkg } from './utils/packageInfo.js';
 import { Logger } from './utils/logger.js';
 import { trackEvent, flushAnalytics } from './utils/analytics.js';
 import {
-  CliRenderDriver,
+  PuppeteerDriver,
   parsePuppeteerArgs,
   resolveSandboxArgs,
-} from './utils/cliRenderDriver.js';
+} from './utils/puppeteerDriver.js';
 import { ConversionTracker } from '#shared/rendererTracking.js';
 
 const PUPPETEER_PROTOCOL_TIMEOUT_MS = 30_000;
@@ -402,20 +402,16 @@ async function run(
     trackEvent
   );
 
-  const driver = new CliRenderDriver({
-    browserArgs,
-    protocolTimeoutMs: PUPPETEER_PROTOCOL_TIMEOUT_MS,
-    closeTimeoutMs: BROWSER_CLOSE_TIMEOUT_MS,
-    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH,
-  });
+  let abortedBySignal = false;
 
   try {
-    await driver.runWithSignals(
+    await withAbortSignals(
       (signal) => {
+        abortedBySignal = true;
         logger.info(`\n⚠️ Received ${signal}. Cancelling conversion...`);
         tracker.cancel();
       },
-      async () => {
+      async (signal) => {
         tracker.setStage('validation');
         const { width, height } = calculateDimensions(
           options.resolution,
@@ -452,6 +448,13 @@ async function run(
         fs.mkdirSync(outDir, { recursive: true });
 
         const ffmpegPath = resolveFfmpegPath(options.ffmpegPath, logger);
+        const browserDriver = new PuppeteerDriver({
+          browserArgs,
+          protocolTimeoutMs: PUPPETEER_PROTOCOL_TIMEOUT_MS,
+          closeTimeoutMs: BROWSER_CLOSE_TIMEOUT_MS,
+          signal,
+          executablePath: process.env.PUPPETEER_EXECUTABLE_PATH,
+        });
 
         await renderAndEncodeFrames({
           source,
@@ -464,7 +467,8 @@ async function run(
           outDir,
           outputFileName,
           ffmpegPath,
-          driver,
+          browserDriver,
+          signal,
           transparent: options.transparent,
           bgColor: options.bgColor,
           keepFrames: options.keepFrames,
@@ -484,7 +488,7 @@ async function run(
       }
     );
 
-    if (driver.aborted) {
+    if (abortedBySignal) {
       await flushAnalytics();
       process.exit(130);
     }
@@ -501,7 +505,7 @@ async function run(
       transparent: options.transparent,
     });
   } catch (error) {
-    if (driver.aborted) {
+    if (abortedBySignal) {
       await flushAnalytics();
       process.exit(130);
     }
@@ -512,6 +516,36 @@ async function run(
     tracker.failed(telemetryError);
     await flushAnalytics();
     await logger.fatal('Conversion failed', errorMsg);
+  }
+}
+
+/**
+ * Bridges `SIGINT`, `SIGTERM`, and `SIGHUP` into an `AbortSignal` for the
+ * duration of `work` and cleans up all listeners on exit.
+ */
+async function withAbortSignals<T>(
+  onSignal: (signal: string) => void,
+  work: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  const controller = new AbortController();
+  const handle = (signal: string) => {
+    if (controller.signal.aborted) return;
+    onSignal(signal);
+    controller.abort();
+  };
+  const onSigint = () => handle('SIGINT');
+  const onSigterm = () => handle('SIGTERM');
+  const onSighup = () => handle('SIGHUP');
+
+  process.on('SIGINT', onSigint);
+  process.on('SIGTERM', onSigterm);
+  process.on('SIGHUP', onSighup);
+  try {
+    return await work(controller.signal);
+  } finally {
+    process.removeListener('SIGINT', onSigint);
+    process.removeListener('SIGTERM', onSigterm);
+    process.removeListener('SIGHUP', onSighup);
   }
 }
 
@@ -567,7 +601,8 @@ async function renderAndEncodeFrames(params: {
   outDir: string;
   outputFileName: string;
   ffmpegPath: string;
-  driver: CliRenderDriver;
+  browserDriver: PuppeteerDriver;
+  signal: AbortSignal;
   transparent: boolean;
   bgColor?: string;
   keepFrames: boolean;
@@ -622,7 +657,7 @@ async function renderAndEncodeFrames(params: {
   try {
     params.logger.info('🚀 Preparing Puppeteer browser...');
     params.tracker.setStage('renderer-load');
-    const browser = await params.driver.launchBrowser(() =>
+    const browser = await params.browserDriver.launch(() =>
       params.logger.info(
         '🔍 Bundled Chrome not found, attempting system Chrome...'
       )
@@ -642,13 +677,15 @@ async function renderAndEncodeFrames(params: {
     params.tracker.setStage('encoder-init');
     const args = params.generator.buildFfmpegArgs(formatOptions);
 
-    if (params.driver.aborted) {
+    if (params.signal.aborted) {
       throw new Error('Conversion cancelled');
     }
 
     params.logger.info('📦 Encoding output with FFmpeg...');
     const ffmpegProcess = child_process.spawn(params.ffmpegPath, args, {
       stdio: ['pipe', 'ignore', 'pipe'],
+      signal: params.signal,
+      killSignal: 'SIGKILL',
     });
     activeFfmpegProcess = ffmpegProcess;
 
@@ -667,18 +704,28 @@ async function renderAndEncodeFrames(params: {
       }
     });
 
-    // Track the FFmpeg exit promise separately so we can always await it in the
-    // finally block — preventing dangling rejected promises if the frame loop
-    // throws before we reach the explicit await below.
+    // Wait for `close` before rejecting on post-spawn AbortError so open output handles
+    // are released before `finally` unlinks partial files.
+    let ffmpegError: Error | null = null;
     ffmpegExitPromise = new Promise<{
       code: number | null;
       signal: NodeJS.Signals | null;
     }>((resolve, reject) => {
-      ffmpegProcess.on('error', (err) => reject(err));
-      ffmpegProcess.on('close', (code, signal) => resolve({ code, signal }));
+      ffmpegProcess.on('error', (err) => {
+        ffmpegError = err;
+        if (ffmpegProcess.pid === undefined) {
+          reject(err);
+        }
+      });
+      ffmpegProcess.on('close', (code, sig) => {
+        if (ffmpegError) {
+          reject(ffmpegError);
+        } else {
+          resolve({ code, signal: sig });
+        }
+      });
     });
     ffmpegExitPromise.catch(() => {});
-    params.driver.attachFfmpeg(ffmpegProcess);
 
     const screenshotOptions: ScreenshotOptions = {
       omitBackground: params.transparent,
@@ -689,7 +736,7 @@ async function renderAndEncodeFrames(params: {
 
     params.logger.info('📸 Rendering frames with Puppeteer...');
     for (let frame = 1; frame <= params.totalFrames; ++frame) {
-      if (params.driver.aborted) {
+      if (params.signal.aborted) {
         throw new Error('Conversion cancelled');
       }
       if (
@@ -737,7 +784,7 @@ async function renderAndEncodeFrames(params: {
     ffmpegProcess.stdin.end();
 
     const { code } = await ffmpegExitPromise;
-    if (params.driver.aborted) {
+    if (params.signal.aborted) {
       throw new Error('Conversion cancelled');
     }
     if (code !== 0) {
@@ -750,7 +797,7 @@ async function renderAndEncodeFrames(params: {
     if (params.generator.postProcess) {
       params.generator.postProcess(outputFullPath, formatOptions);
     }
-    if (params.driver.aborted) {
+    if (params.signal.aborted) {
       throw new Error('Conversion cancelled');
     }
   } catch (error) {
@@ -781,8 +828,9 @@ async function renderAndEncodeFrames(params: {
       activeFfmpegProcess.stdin.end();
     }
     await ffmpegExitPromise?.catch(() => {});
-    if (hasFailed || params.driver.aborted) {
-      // Unlink partial output only after FFmpeg has exited so open file handles are closed cross-platform
+    await params.browserDriver.close();
+    if (hasFailed || params.signal.aborted) {
+      // Unlink partial output only after FFmpeg and browser teardown settle
       const outputFullPath = path.join(params.outDir, params.outputFileName);
       if (fs.existsSync(outputFullPath)) {
         try {
@@ -792,7 +840,6 @@ async function renderAndEncodeFrames(params: {
         }
       }
     }
-    await params.driver.closeBrowser();
   }
 }
 

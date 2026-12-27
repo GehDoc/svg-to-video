@@ -73,7 +73,7 @@ To preserve architectural safety across pull requests, all contributions must ad
      fs.rmSync(tmpDir, { recursive: true, force: true });
    }
    ```
-4. **Browser & Context Lifecycles**: Ensure Puppeteer browser instances and page contexts are explicitly closed (`browser.close()`) across all success, error, and early-exit execution paths.
+4. **Browser & Context Lifecycles**: Ensure Puppeteer browser instances and page contexts are explicitly closed (`PuppeteerDriver.close()` / `browser.close()` with bounded `SIGKILL` fallback) across all success, error, and early-exit execution paths.
 
 ### 🧪 Test Fixtures & Inline Payload Standard
 

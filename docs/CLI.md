@@ -100,4 +100,4 @@ The tool creates the output file in the specified `<outDir>`. The filename match
 
 ### Process Cancellation (SIGINT / SIGTERM / SIGHUP)
 
-If execution is interrupted (e.g. via `Ctrl+C` / `SIGINT`, `SIGTERM`, or `SIGHUP`), `CliRenderDriver` cleanly aborts rendering (cancelling any in-flight browser launch), terminates FFmpeg (`SIGKILL` if still alive), closes the Puppeteer browser via `closeBrowser()` (5-second timeout with `SIGKILL` fallback so wedged CDP sockets never hang), removes any partial output file, emits a `conversion-cancel` telemetry event, flushes analytics, and exits with status code 130.
+If execution is interrupted (e.g. via `Ctrl+C` / `SIGINT`, `SIGTERM`, or `SIGHUP`), `withAbortSignals()` aborts one shared `AbortSignal` wired to both `PuppeteerDriver` (`launch` + `close()` with a 5-second timeout and `SIGKILL` fallback) and FFmpeg (`spawn(..., { signal, killSignal: 'SIGKILL' })`), removing any partial output file, emitting a `conversion-cancel` telemetry event, flushing analytics, and exiting with status code 130.

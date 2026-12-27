@@ -329,15 +329,15 @@ The CLI and MCP server are compiled into standalone, runnable ES Modules in `dis
 
 ### Browser Execution Resolution
 
-The CLI uses `CliRenderDriver` (`src/utils/cliRenderDriver.ts`) around `puppeteer.launch`, FFmpeg attachment, and Puppeteer's built-in lifecycle controls:
+The CLI delegates Puppeteer browser management to `PuppeteerDriver` (`src/utils/puppeteerDriver.ts`) using explicit sandbox flags and Puppeteer's built-in lifecycle controls:
 
 1. **Default & Explicit Sandbox Opt-Out**: Keeps Chromium's OS sandbox enabled by default via `resolveSandboxArgs()`, adding `--no-sandbox` and `--disable-setuid-sandbox` only when explicitly requested via `--no-sandbox` or `PUPPETEER_ARGS` (preconfigured in the official `Dockerfile`).
-2. **Driver Lifecycle & System Chrome Fallback**: `CliRenderDriver` configures `protocolTimeout: 30_000` (bounding CDP operations alongside Puppeteer's default `30s` launch timeout), disables Puppeteer's internal signal handlers (`handleSIGINT/SIGTERM/SIGHUP: false`) in favor of `AbortController` cancellation, and falls back to `channel: 'chrome'` (system Chrome) only if the managed binary fails to launch without timing out or aborting.
+2. **Browser Driver Lifecycle & System Chrome Fallback**: `PuppeteerDriver` configures `protocolTimeout: 30_000` (bounding CDP operations alongside Puppeteer's default `30s` launch timeout), disables Puppeteer's internal signal handlers (`handleSIGINT/SIGTERM/SIGHUP: false`), binds a shared `AbortSignal` to cancel launch or close the active browser, and falls back to `channel: 'chrome'` (system Chrome) only if the managed binary fails to launch without timing out or aborting.
 3. **Environment Variable**: Respects `process.env.PUPPETEER_EXECUTABLE_PATH` if provided (e.g. for custom system Chromium binaries in CI/Docker environments).
 
 ### Process Signals & Telemetry Flushing
 
-When the CLI completes rendering, encounters an error, or receives a process interrupt signal (`SIGINT`, `SIGTERM`, or `SIGHUP`), execution paths invoke `flushAnalytics()` in `src/utils/analytics.ts` to await active non-blocking Umami HTTP requests before process termination. Upon receiving `SIGINT`, `SIGTERM`, or `SIGHUP`, `CliRenderDriver.runWithSignals()` calls `abort()`, which aborts any in-flight `puppeteer.launch()`, terminates attached FFmpeg (`SIGKILL`), and closes the Puppeteer browser via `closeBrowser()` (`5s` timeout with `SIGKILL` fallback on `browser.process()`) so pending awaits unwind through `renderAndEncodeFrames()`'s `finally` cleanup (unlinking any partial output file), flush pending telemetry payloads, and exit cleanly with status code 130.
+When the CLI completes rendering, encounters an error, or receives a process interrupt signal (`SIGINT`, `SIGTERM`, or `SIGHUP`), execution paths invoke `flushAnalytics()` in `src/utils/analytics.ts` to await active non-blocking Umami HTTP requests before process termination. Upon receiving `SIGINT`, `SIGTERM`, or `SIGHUP`, `withAbortSignals()` in `src/index.ts` aborts one shared `AbortController` passed to both `PuppeteerDriver` and FFmpeg (`spawn(..., { signal, killSignal: 'SIGKILL' })`), so `PuppeteerDriver.close()` (`5s` timeout with `SIGKILL` fallback on `-child.pid` / `browser.process()`) and FFmpeg teardown unwind cleanly through `renderAndEncodeFrames()`'s `finally` cleanup (unlinking any partial output file), flush pending telemetry payloads, and exit cleanly with status code 130.
 
 ### CLI Render Pipeline: Pipelined Render + Encode
 
@@ -361,7 +361,7 @@ Puppeteer (headless Chrome)
 
 **Key design decisions:**
 
-1. **Puppeteer launches inside `try/finally` before FFmpeg spawns** — `launchBrowser()` and `strategy.setupPage()` initialize the browser/page inside the unified `try/finally` cleanup scope before `child_process.spawn(ffmpegPath, [..., '-f', 'image2pipe', '-i', 'pipe:0', ...])` opens the encoder pipe. If Puppeteer fails to import or launch, FFmpeg is never spawned (preventing orphaned processes or 0-byte output files).
+1. **Puppeteer launches inside `try/finally` before FFmpeg spawns** — `PuppeteerDriver.launch()` and `strategy.setupPage()` initialize the browser/page inside the unified `try/finally` cleanup scope before `child_process.spawn(ffmpegPath, [..., '-f', 'image2pipe', '-i', 'pipe:0', ...], { signal, killSignal: 'SIGKILL' })` opens the encoder pipe. If Puppeteer fails to import or launch, FFmpeg is never spawned (preventing orphaned processes or 0-byte output files).
 2. **`optimizeForSpeed: true` PNG capture** — `page.screenshot()` passes `optimizeForSpeed: true` alongside `omitBackground` to reduce per-frame Chromium zlib overhead while preserving RGBA PNG alpha and `--keep-frames` compatibility.
 3. **`-f image2pipe`** — tells FFmpeg to treat `stdin` as a stream of concatenated image files rather than a single file. Each write to `stdin` appends one complete PNG.
 4. **`writeFrameToStdin(stdin, buffer)`** — a thin wrapper around `stdin.write()`. Resolves/rejects exclusively via the write callback (the callback always fires once data is accepted, regardless of backpressure). The return value of `write()` is intentionally ignored for resolution — it is only a flow-control hint.
