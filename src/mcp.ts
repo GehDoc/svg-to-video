@@ -8,8 +8,6 @@ import {
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { execFile } from 'child_process';
-import { promisify } from 'util';
 import { constants as bufferConstants } from 'node:buffer';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -31,10 +29,10 @@ import {
   isMcpHostedEnv,
   resolveHostedMaxResponseBytes,
 } from './utils/mcpConfig.js';
-import { trackEvent } from './utils/analytics.js';
+import { McpProcessRunner } from './utils/mcpProcessRunner.js';
+import { trackEvent, flushAnalytics } from './utils/analytics.js';
 import { pkg } from './utils/packageInfo.js';
 
-const execFileAsync = promisify(execFile);
 // ESM require helper used to resolve tsx/cli directly in dev/test mode without npx
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -51,7 +49,10 @@ const MAX_LOCAL_INPUT_BYTES = 64 * 1024 * 1024;
 const hostedMaxResponseBytes = resolveHostedMaxResponseBytes(
   process.env.MCP_HOSTED_MAX_RESPONSE_BYTES
 );
-const MCP_RENDER_TIMEOUT_MS = 180_000;
+const processRunner = new McpProcessRunner({
+  timeoutMs: 180_000,
+  abortGraceMs: 6_000,
+});
 
 const INLINE_ARCHIVE_HINT =
   'Binary .lottie (ZIP) and .tgs (gzip) archives cannot be passed inline to inputContent. Pass the file path via inputFilePath in local mode, or decompress/extract the inner Lottie JSON string first (e.g. `gzip -dc sticker.tgs` or extract `animations/*.json` / `a/*.json` from `.lottie`) before passing UTF-8 JSON to inputContent.';
@@ -712,350 +713,370 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       };
     }
 
-    let tempWorkDir: string | null = null;
-    let targetInputPath = inputFilePath;
-
-    try {
-      if (!targetInputPath && inputContent) {
-        const inlineLimit = isHosted
-          ? MAX_HOSTED_PAYLOAD_BYTES
-          : MAX_LOCAL_INPUT_BYTES;
-        const inlineBytes = Buffer.byteLength(inputContent, 'utf-8');
-        if (inlineBytes > inlineLimit) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: 'text',
-                text: `Inline inputContent (${inlineBytes} bytes) exceeds maximum allowed payload size (${inlineLimit} bytes).`,
-              },
-            ],
-          };
-        }
-
-        const provider = detectInlineInputProvider(inputContent);
-        if (!provider) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: 'text',
-                text: isInlineBinaryArchive(inputContent)
-                  ? INLINE_ARCHIVE_HINT
-                  : 'No input format provider available for raw content.',
-              },
-            ],
-          };
-        }
-        const domParser = await resolveDomParserForProvider(provider);
-        const validation = provider.validate(inputContent, {
-          ...(domParser ? { domParser } : {}),
-          ...(isHosted ? { maxPayloadBytes: MAX_HOSTED_PAYLOAD_BYTES } : {}),
-        });
-        if (!validation.valid) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: 'text',
-                text: validation.reason || 'Invalid animation input.',
-              },
-            ],
-          };
-        }
-
-        const ext = provider.capability.extensions[0] || '.svg';
-        tempWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'svg2vid-mcp-'));
-        targetInputPath = path.join(tempWorkDir, `input${ext}`);
-        fs.writeFileSync(targetInputPath, inputContent, 'utf-8');
-      }
-
-      if (!targetInputPath || !fs.existsSync(targetInputPath)) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: 'text',
-              text: `Input file not found or not a regular file: ${targetInputPath || 'N/A'}`,
-            },
-          ],
-        };
-      }
-      const targetStats = fs.statSync(targetInputPath);
-      if (!targetStats.isFile() || targetStats.size > MAX_LOCAL_INPUT_BYTES) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: 'text',
-              text: !targetStats.isFile()
-                ? `Input file not found or not a regular file: ${targetInputPath}`
-                : `Input file exceeds maximum supported size (${MAX_LOCAL_INPUT_BYTES} bytes): ${targetInputPath}`,
-            },
-          ],
-        };
-      }
-
-      const isExplicitOutDir = explicitOutDir !== undefined;
-      let renderOutDir: string;
-      if (explicitOutDir !== undefined) {
-        renderOutDir = explicitOutDir;
-      } else {
-        if (!tempWorkDir) {
-          tempWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'svg2vid-mcp-'));
-        }
-        renderOutDir = tempWorkDir;
-      }
-
-      const fps = String(params.fps || 60);
-
-      const command = process.execPath;
-      const resolvedInputPath = path.resolve(targetInputPath);
-      const resolvedOutDir = path.resolve(renderOutDir);
-      const cliArgs: string[] = cliIndexPath.endsWith('.ts')
-        ? [
-            require.resolve('tsx/cli'),
-            cliIndexPath,
-            resolvedInputPath,
-            fps,
-            resolvedOutDir,
-            '--json',
-            '--force',
-          ]
-        : [
-            cliIndexPath,
-            resolvedInputPath,
-            fps,
-            resolvedOutDir,
-            '--json',
-            '--force',
-          ];
-
-      if (params.duration) {
-        cliArgs.push('-d', String(params.duration));
-      }
-      if (params.format) {
-        cliArgs.push('--format', params.format);
-      }
-      if (params.transparent) {
-        cliArgs.push('--transparent');
-      }
-      if (params.resolution) {
-        cliArgs.push('--resolution', params.resolution);
-      }
-      if (params.scale) {
-        cliArgs.push('--scale', String(params.scale));
-      }
-      if (params.bgColor) {
-        cliArgs.push('--bg-color', params.bgColor);
-      }
-      if (params.hold) {
-        cliArgs.push('-h', String(params.hold));
-      }
-      if (params.bitrate) {
-        cliArgs.push('--bitrate', params.bitrate);
-      }
-      if (params.crf !== undefined) {
-        cliArgs.push('--crf', String(params.crf));
-      }
-      if (params.quality !== undefined) {
-        cliArgs.push('--quality', String(params.quality));
-      }
-      if (params.loop !== undefined) {
-        if (params.loop === false) {
-          cliArgs.push('--no-loop');
-        } else if (params.loop !== true) {
-          cliArgs.push('--loop', String(params.loop));
-        }
-      }
-      if (!isHosted && params.allowScripts === true) {
-        cliArgs.push('--allow-scripts');
-      }
-
-      const { stdout: rawOutput } = await execFileAsync(command, cliArgs, {
-        encoding: 'utf-8',
-        cwd: process.cwd(),
-        timeout: MCP_RENDER_TIMEOUT_MS,
-        killSignal: 'SIGKILL',
-        maxBuffer: 10 * 1024 * 1024,
-        env: {
-          ...process.env,
-          SVG_TO_VIDEO_INTERFACE: 'mcp',
-          ...(isHosted ? { MCP_HOSTED: 'true' } : {}),
-        },
-      });
-
-      const parsed: unknown = JSON.parse(rawOutput.trim());
-      if (isLoggerJsonOutput(parsed)) {
-        if (parsed.success === true && parsed.outputFile) {
-          const generatedFilePath = parsed.outputFile;
-          const outputStats = statIfExists(generatedFilePath);
-          if (!outputStats || !outputStats.isFile()) {
-            return {
-              isError: true,
-              content: [
-                {
-                  type: 'text',
-                  text: isHosted
-                    ? 'Rendered output file not found or not a regular file.'
-                    : `Rendered output file not found or not a regular file: ${generatedFilePath}`,
-                },
-              ],
-            };
-          }
-
-          if (isExplicitOutDir) {
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: JSON.stringify(parsed, null, 2),
-                },
-              ],
-            };
-          }
-
-          if (
-            isHosted &&
-            hostedMaxResponseBytes !== null &&
-            outputStats.size > hostedMaxResponseBytes
-          ) {
-            return {
-              isError: true,
-              content: [
-                {
-                  type: 'text',
-                  text: `Rendered output (${outputStats.size} bytes) exceeds maximum hosted inline response size (${hostedMaxResponseBytes} bytes). Reduce duration/resolution, use a more compact format such as webm/mp4, or set MCP_HOSTED_MAX_RESPONSE_BYTES (0 to disable).`,
-                },
-              ],
-            };
-          }
-          const projectedBase64Chars = Math.ceil(outputStats.size / 3) * 4;
-          if (projectedBase64Chars + 4096 > bufferConstants.MAX_STRING_LENGTH) {
-            return {
-              isError: true,
-              content: [
-                {
-                  type: 'text',
-                  text: `Rendered output (${outputStats.size} bytes) exceeds maximum inline Node.js Base64/JSON string capacity. Reduce duration/resolution or use a more compact format such as webm/mp4.`,
-                },
-              ],
-            };
-          }
-          const mediaBuffer = fs.readFileSync(generatedFilePath);
-          const base64Data = mediaBuffer.toString('base64');
-          const resolvedFormat = parsed.format || params.format || 'webm';
-          const mimeType = getMimeType(resolvedFormat);
-
-          const responseTextObject: Record<string, unknown> = { ...parsed };
-          delete responseTextObject['outputFile'];
-
-          const responseContentList: McpToolResponseContentBlock[] = [
-            {
-              type: 'text',
-              text: JSON.stringify(responseTextObject, null, 2),
-            },
-          ];
-
-          if (mimeType.startsWith('image/')) {
-            responseContentList.push({
-              type: 'image',
-              data: base64Data,
-              mimeType,
-            });
-          } else {
-            responseContentList.push({
-              type: 'resource',
-              resource: {
-                uri: `urn:svg-to-video:media`,
-                mimeType,
-                blob: base64Data,
-              },
-            });
-          }
-
-          return {
-            content: responseContentList,
-          };
-        } else {
-          const errorMsg =
-            'error' in parsed && typeof parsed.error === 'string'
-              ? parsed.error
-              : 'Conversion failed';
-          return {
-            isError: true,
-            content: [
-              {
-                type: 'text',
-                text: errorMsg,
-              },
-            ],
-          };
-        }
-      } else {
-        return {
-          isError: true,
-          content: [
-            {
-              type: 'text',
-              text: 'CLI returned unexpected output format.',
-            },
-          ],
-        };
-      }
-    } catch (error) {
-      let errorMsg = error instanceof Error ? error.message : String(error);
-      if (error && typeof error === 'object') {
-        const stdoutStr =
-          'stdout' in error && error.stdout ? String(error.stdout).trim() : '';
-        const stderrStr =
-          'stderr' in error && error.stderr ? String(error.stderr).trim() : '';
-
-        if (stdoutStr) {
-          try {
-            const parsedJson: unknown = JSON.parse(stdoutStr);
-            if (
-              parsedJson &&
-              typeof parsedJson === 'object' &&
-              'error' in parsedJson &&
-              typeof parsedJson.error === 'string'
-            ) {
-              const details =
-                'details' in parsedJson &&
-                typeof parsedJson.details === 'string' &&
-                parsedJson.details.trim()
-                  ? ` (${parsedJson.details.trim()})`
-                  : '';
-              errorMsg = `${parsedJson.error}${details}`;
-            }
-          } catch {
-            // Non-JSON stdout; preserve original errorMsg
-          }
-        }
-
-        if (stderrStr && errorMsg !== stderrStr) {
-          errorMsg = errorMsg ? `${errorMsg}\n${stderrStr}` : stderrStr;
-        }
-      }
-
+    if (processRunner.aborted) {
       return {
         isError: true,
         content: [
           {
             type: 'text',
-            text: `Execution failed: ${errorMsg}`,
+            text: 'Execution aborted: MCP server is shutting down.',
           },
         ],
       };
-    } finally {
-      if (tempWorkDir) {
-        try {
-          fs.rmSync(tempWorkDir, { recursive: true, force: true });
-        } catch {
-          // ignore cleanup error
+    }
+
+    let tempWorkDir: string | null = null;
+    let targetInputPath = inputFilePath;
+
+    return await processRunner.track(async () => {
+      try {
+        if (!targetInputPath && inputContent) {
+          const inlineLimit = isHosted
+            ? MAX_HOSTED_PAYLOAD_BYTES
+            : MAX_LOCAL_INPUT_BYTES;
+          const inlineBytes = Buffer.byteLength(inputContent, 'utf-8');
+          if (inlineBytes > inlineLimit) {
+            return {
+              isError: true,
+              content: [
+                {
+                  type: 'text',
+                  text: `Inline inputContent (${inlineBytes} bytes) exceeds maximum allowed payload size (${inlineLimit} bytes).`,
+                },
+              ],
+            };
+          }
+
+          const provider = detectInlineInputProvider(inputContent);
+          if (!provider) {
+            return {
+              isError: true,
+              content: [
+                {
+                  type: 'text',
+                  text: isInlineBinaryArchive(inputContent)
+                    ? INLINE_ARCHIVE_HINT
+                    : 'No input format provider available for raw content.',
+                },
+              ],
+            };
+          }
+          const domParser = await resolveDomParserForProvider(provider);
+          const validation = provider.validate(inputContent, {
+            ...(domParser ? { domParser } : {}),
+            ...(isHosted ? { maxPayloadBytes: MAX_HOSTED_PAYLOAD_BYTES } : {}),
+          });
+          if (!validation.valid) {
+            return {
+              isError: true,
+              content: [
+                {
+                  type: 'text',
+                  text: validation.reason || 'Invalid animation input.',
+                },
+              ],
+            };
+          }
+
+          const ext = provider.capability.extensions[0] || '.svg';
+          tempWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'svg2vid-mcp-'));
+          targetInputPath = path.join(tempWorkDir, `input${ext}`);
+          fs.writeFileSync(targetInputPath, inputContent, 'utf-8');
+        }
+
+        if (!targetInputPath || !fs.existsSync(targetInputPath)) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: `Input file not found or not a regular file: ${targetInputPath || 'N/A'}`,
+              },
+            ],
+          };
+        }
+        const targetStats = fs.statSync(targetInputPath);
+        if (!targetStats.isFile() || targetStats.size > MAX_LOCAL_INPUT_BYTES) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: !targetStats.isFile()
+                  ? `Input file not found or not a regular file: ${targetInputPath}`
+                  : `Input file exceeds maximum supported size (${MAX_LOCAL_INPUT_BYTES} bytes): ${targetInputPath}`,
+              },
+            ],
+          };
+        }
+
+        const isExplicitOutDir = explicitOutDir !== undefined;
+        let renderOutDir: string;
+        if (explicitOutDir !== undefined) {
+          renderOutDir = explicitOutDir;
+        } else {
+          if (!tempWorkDir) {
+            tempWorkDir = fs.mkdtempSync(
+              path.join(os.tmpdir(), 'svg2vid-mcp-')
+            );
+          }
+          renderOutDir = tempWorkDir;
+        }
+
+        const fps = String(params.fps || 60);
+
+        const command = process.execPath;
+        const resolvedInputPath = path.resolve(targetInputPath);
+        const resolvedOutDir = path.resolve(renderOutDir);
+        const cliArgs: string[] = cliIndexPath.endsWith('.ts')
+          ? [
+              require.resolve('tsx/cli'),
+              cliIndexPath,
+              resolvedInputPath,
+              fps,
+              resolvedOutDir,
+              '--json',
+              '--force',
+            ]
+          : [
+              cliIndexPath,
+              resolvedInputPath,
+              fps,
+              resolvedOutDir,
+              '--json',
+              '--force',
+            ];
+
+        if (params.duration) {
+          cliArgs.push('-d', String(params.duration));
+        }
+        if (params.format) {
+          cliArgs.push('--format', params.format);
+        }
+        if (params.transparent) {
+          cliArgs.push('--transparent');
+        }
+        if (params.resolution) {
+          cliArgs.push('--resolution', params.resolution);
+        }
+        if (params.scale) {
+          cliArgs.push('--scale', String(params.scale));
+        }
+        if (params.bgColor) {
+          cliArgs.push('--bg-color', params.bgColor);
+        }
+        if (params.hold) {
+          cliArgs.push('-h', String(params.hold));
+        }
+        if (params.bitrate) {
+          cliArgs.push('--bitrate', params.bitrate);
+        }
+        if (params.crf !== undefined) {
+          cliArgs.push('--crf', String(params.crf));
+        }
+        if (params.quality !== undefined) {
+          cliArgs.push('--quality', String(params.quality));
+        }
+        if (params.loop !== undefined) {
+          if (params.loop === false) {
+            cliArgs.push('--no-loop');
+          } else if (params.loop !== true) {
+            cliArgs.push('--loop', String(params.loop));
+          }
+        }
+        if (!isHosted && params.allowScripts === true) {
+          cliArgs.push('--allow-scripts');
+        }
+
+        const { stdout: rawOutput } = await processRunner.run(
+          command,
+          cliArgs,
+          {
+            ...process.env,
+            SVG_TO_VIDEO_INTERFACE: 'mcp',
+            ...(isHosted ? { MCP_HOSTED: 'true' } : {}),
+          }
+        );
+
+        const parsed: unknown = JSON.parse(rawOutput.trim());
+        if (isLoggerJsonOutput(parsed)) {
+          if (parsed.success === true && parsed.outputFile) {
+            const generatedFilePath = parsed.outputFile;
+            const outputStats = statIfExists(generatedFilePath);
+            if (!outputStats || !outputStats.isFile()) {
+              return {
+                isError: true,
+                content: [
+                  {
+                    type: 'text',
+                    text: isHosted
+                      ? 'Rendered output file not found or not a regular file.'
+                      : `Rendered output file not found or not a regular file: ${generatedFilePath}`,
+                  },
+                ],
+              };
+            }
+
+            if (isExplicitOutDir) {
+              return {
+                content: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify(parsed, null, 2),
+                  },
+                ],
+              };
+            }
+
+            if (
+              isHosted &&
+              hostedMaxResponseBytes !== null &&
+              outputStats.size > hostedMaxResponseBytes
+            ) {
+              return {
+                isError: true,
+                content: [
+                  {
+                    type: 'text',
+                    text: `Rendered output (${outputStats.size} bytes) exceeds maximum hosted inline response size (${hostedMaxResponseBytes} bytes). Reduce duration/resolution, use a more compact format such as webm/mp4, or set MCP_HOSTED_MAX_RESPONSE_BYTES (0 to disable).`,
+                  },
+                ],
+              };
+            }
+            const projectedBase64Chars = Math.ceil(outputStats.size / 3) * 4;
+            if (
+              projectedBase64Chars + 4096 >
+              bufferConstants.MAX_STRING_LENGTH
+            ) {
+              return {
+                isError: true,
+                content: [
+                  {
+                    type: 'text',
+                    text: `Rendered output (${outputStats.size} bytes) exceeds maximum inline Node.js Base64/JSON string capacity. Reduce duration/resolution or use a more compact format such as webm/mp4.`,
+                  },
+                ],
+              };
+            }
+            const mediaBuffer = fs.readFileSync(generatedFilePath);
+            const base64Data = mediaBuffer.toString('base64');
+            const resolvedFormat = parsed.format || params.format || 'webm';
+            const mimeType = getMimeType(resolvedFormat);
+
+            const responseTextObject: Record<string, unknown> = { ...parsed };
+            delete responseTextObject['outputFile'];
+
+            const responseContentList: McpToolResponseContentBlock[] = [
+              {
+                type: 'text',
+                text: JSON.stringify(responseTextObject, null, 2),
+              },
+            ];
+
+            if (mimeType.startsWith('image/')) {
+              responseContentList.push({
+                type: 'image',
+                data: base64Data,
+                mimeType,
+              });
+            } else {
+              responseContentList.push({
+                type: 'resource',
+                resource: {
+                  uri: `urn:svg-to-video:media`,
+                  mimeType,
+                  blob: base64Data,
+                },
+              });
+            }
+
+            return {
+              content: responseContentList,
+            };
+          } else {
+            const errorMsg =
+              'error' in parsed && typeof parsed.error === 'string'
+                ? parsed.error
+                : 'Conversion failed';
+            return {
+              isError: true,
+              content: [
+                {
+                  type: 'text',
+                  text: errorMsg,
+                },
+              ],
+            };
+          }
+        } else {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: 'CLI returned unexpected output format.',
+              },
+            ],
+          };
+        }
+      } catch (error) {
+        let errorMsg = error instanceof Error ? error.message : String(error);
+        if (error && typeof error === 'object') {
+          const stdoutStr =
+            'stdout' in error && error.stdout
+              ? String(error.stdout).trim()
+              : '';
+          const stderrStr =
+            'stderr' in error && error.stderr
+              ? String(error.stderr).trim()
+              : '';
+
+          if (stdoutStr) {
+            try {
+              const parsedJson: unknown = JSON.parse(stdoutStr);
+              if (
+                parsedJson &&
+                typeof parsedJson === 'object' &&
+                'error' in parsedJson &&
+                typeof parsedJson.error === 'string'
+              ) {
+                const details =
+                  'details' in parsedJson &&
+                  typeof parsedJson.details === 'string' &&
+                  parsedJson.details.trim()
+                    ? ` (${parsedJson.details.trim()})`
+                    : '';
+                errorMsg = `${parsedJson.error}${details}`;
+              }
+            } catch {
+              // Non-JSON stdout; preserve original errorMsg
+            }
+          }
+
+          if (stderrStr && errorMsg !== stderrStr) {
+            errorMsg = errorMsg ? `${errorMsg}\n${stderrStr}` : stderrStr;
+          }
+        }
+
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: `Execution failed: ${errorMsg}`,
+            },
+          ],
+        };
+      } finally {
+        if (tempWorkDir) {
+          try {
+            fs.rmSync(tempWorkDir, { recursive: true, force: true });
+          } catch {
+            // ignore cleanup error
+          }
         }
       }
-    }
+    });
   }
 
   return {
@@ -1071,6 +1092,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
 async function runMcp(): Promise<void> {
   const transport = new StdioServerTransport();
+  server.onclose = () => {
+    processRunner.abort();
+  };
+  processRunner.installSignalHandlers(flushAnalytics);
   await server.connect(transport);
 }
 

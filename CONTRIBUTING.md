@@ -38,6 +38,14 @@ Key project documentation and resources:
 - **Single-Concern Components**: Keep React components focused on a single, clear responsibility. Do not embed reusable interactive mechanics (such as carousels, modals, dropdowns, buttons, or format previews) directly inside container or page-level views (`LandingView`, `Studio`, `SeoContent`).
 - **Dedicated Component Bundles**: Extract each standalone UI component into its own directory or module (`web/src/components/<ComponentName>/`) with its dedicated stylesheet (`<ComponentName>.scss`), unit tests (`<ComponentName>.test.tsx`), and Storybook stories (`<ComponentName>.stories.tsx`).
 
+### 📐 Interface & Optionality Discipline
+
+Carefully decide what should be required versus optional in constructors, helpers, and configuration interfaces:
+
+- **Keep Contract Bounds & Invariants Required**: Make SLAs, timeouts, safety limits, and core dependencies non-optional parameters when callers must own them, rather than hiding assumptions behind `?:` and silent default fallbacks (`?? DEFAULT_...`).
+- **Avoid Speculative Config Bags**: Do not expose internal constants or unused tuning knobs as optional `options?: { ... }` properties when only one value is ever needed; keep fixed limits as internal constants until a real caller needs to vary them.
+- **Reserve Optionality for Genuine Defaults & Test Seams**: Use `?:` only when omitting the value is a valid, deliberate runtime default in the public API, or for narrow dependency-injection hooks needed by unit tests (such as `execFileFn?: ExecFileFn`).
+
 ### 🛡️ Security & Sandboxing Standards
 
 To preserve architectural safety across pull requests, all contributions must adhere strictly to the security rules in **[docs/SECURITY.md](./docs/SECURITY.md)**:
@@ -65,7 +73,7 @@ To preserve architectural safety across pull requests, all contributions must ad
      fs.rmSync(tmpDir, { recursive: true, force: true });
    }
    ```
-4. **Browser & Context Lifecycles**: Ensure Puppeteer browser instances and page contexts are explicitly closed (`browser.close()`) across all success, error, and early-exit execution paths.
+4. **Browser & Context Lifecycles**: Ensure Puppeteer browser instances and page contexts are explicitly closed (`PuppeteerDriver.close()` / `browser.close()` with bounded `SIGKILL` fallback) across all success, error, and early-exit execution paths.
 
 ### 🧪 Test Fixtures & Inline Payload Standard
 
@@ -146,28 +154,28 @@ Whenever adding, updating, or removing **npm packages** (`package.json`, `web/pa
 
 #### Project-wide Orchestration (Run from Root)
 
-| Command                 | Description                                                                |
-| :---------------------- | :------------------------------------------------------------------------- |
-| `npm run check`         | Runs full verification suite (lint, format, type-check, unit & e2e tests). |
-| `npm run check:fast`    | Runs fast validation checks only (lint, format, type-check).               |
-| `npm run build`         | Compiles CLI TypeScript source into ES Modules in `dist/`.                 |
-| `npm run fix`           | Auto-fixes linting and formatting issues across all packages.              |
-| `npm run lint`          | Lints CLI and Web Studio code.                                             |
-| `npm run lint:fix`      | Fixes linting errors across CLI and Web Studio.                            |
-| `npm run format`        | Checks formatting compliance using Prettier.                               |
-| `npm run format:fix`    | Formats files with Prettier.                                               |
-| `npm run test`          | Runs all unit, integration, visual regression, and package snapshot tests. |
-| `npm run cli`           | Runs CLI TypeScript source directly (`tsx src/index.ts`).                  |
-| `npm run mcp`           | Runs MCP Stdio server TypeScript source directly (`tsx src/mcp.ts`).       |
-| `npm run mcp:sse`       | Runs MCP SSE server via `supergateway` wrapper on port 8080.               |
-| `npm run start:cli`     | Runs compiled CLI production build (`node dist/src/index.js`).             |
-| `npm run start:mcp:sse` | Runs compiled MCP SSE production server via `supergateway` on port 8080.   |
-| `npm run start:mcp`     | Runs compiled MCP Stdio production server (`node dist/src/mcp.js`).        |
-| `npm run test:cli`      | Runs CLI integration test suite (`tests/cli.spec.ts`).                     |
-| `npm run test:mcp`      | Runs MCP Server integration test suite (`tests/mcp.spec.ts`).              |
-| `npm run test:pack`     | Validates npm tarball file snapshot (`npm pack --dry-run`).                |
-| `npm run test:unit`     | Runs unit tests with Vitest and Node test runner.                          |
-| `npm run type-check`    | Performs TypeScript type checking across root CLI and Web workspace.       |
+| Command                 | Description                                                                            |
+| :---------------------- | :------------------------------------------------------------------------------------- |
+| `npm run check`         | Runs full verification suite (lint, format, type-check, unit & e2e tests).             |
+| `npm run check:fast`    | Runs fast validation checks only (lint, format, type-check).                           |
+| `npm run build`         | Compiles CLI TypeScript source into ES Modules in `dist/`.                             |
+| `npm run fix`           | Auto-fixes linting and formatting issues across all packages.                          |
+| `npm run lint`          | Lints CLI and Web Studio code.                                                         |
+| `npm run lint:fix`      | Fixes linting errors across CLI and Web Studio.                                        |
+| `npm run format`        | Checks formatting compliance using Prettier.                                           |
+| `npm run format:fix`    | Formats files with Prettier.                                                           |
+| `npm run test`          | Runs all unit, integration, visual regression, and package snapshot tests.             |
+| `npm run cli`           | Runs CLI TypeScript source directly (`tsx src/index.ts`).                              |
+| `npm run mcp`           | Runs MCP Stdio server TypeScript source directly (`tsx src/mcp.ts`).                   |
+| `npm run mcp:sse`       | Runs MCP SSE server via `supergateway` wrapper on port 8080.                           |
+| `npm run start:cli`     | Runs compiled CLI production build (`node dist/src/index.js`).                         |
+| `npm run start:mcp:sse` | Runs compiled MCP SSE production server via `supergateway` on port 8080.               |
+| `npm run start:mcp`     | Runs compiled MCP Stdio production server (`node dist/src/mcp.js`).                    |
+| `npm run test:cli`      | Runs CLI integration test suites (`tests/cli.spec.ts`, `tests/cli-lifecycle.spec.ts`). |
+| `npm run test:mcp`      | Runs MCP Server integration test suite (`tests/mcp.spec.ts`).                          |
+| `npm run test:pack`     | Validates npm tarball file snapshot (`npm pack --dry-run`).                            |
+| `npm run test:unit`     | Runs unit tests with Vitest and Node test runner.                                      |
+| `npm run type-check`    | Performs TypeScript type checking across root CLI and Web workspace.                   |
 
 #### Remote vs. Local CLI & MCP Execution
 
@@ -239,7 +247,7 @@ We employ a comprehensive multi-tiered testing strategy (following our [Test Fix
 2. **Visual Regression Tests (`*.spec.[ts|tsx]`)**: Validate component-level rendering and pixel-perfect output against baseline images (`web/src/components/**/__screenshots__/`) in real headless Chromium.
    - **Command**: `npm run test:visual`
    - **Baseline Updates**: Run `npm run test:visual:update -w web` to refresh baseline snapshots after approved UI changes.
-3. **CLI Integration Tests (`tests/cli.spec.ts`)**: Test CLI options (`--format`, `--transparent`, `--duration`, `--fps`), file output creation, and FFmpeg pipeline processing.
+3. **CLI Integration Tests (`tests/cli.spec.ts`, `tests/cli-lifecycle.spec.ts`)**: Test CLI options (`--format`, `--transparent`, `--duration`, `--fps`), file output creation, FFmpeg pipeline processing, sandbox flags, and signal cleanup.
    - **Command**: `npm run test:cli`
 4. **MCP Server Integration Tests (`tests/mcp.spec.ts`)**: Validate Model Context Protocol JSON-RPC stdio transport, tool definitions (`render_svg_to_video`, `inspect_svg_animation`), and LLM invocation schemas.
    - **Command**: `npm run test:mcp`
@@ -260,7 +268,7 @@ We employ a comprehensive multi-tiered testing strategy (following our [Test Fix
 
 To keep `test:cli` and `test:mcp` fast, deterministic, and Docker-hermetic as new features land:
 
-1. **No `npx` / `npm exec` in Tests or Internal Spawners**: Invoke `.ts` entrypoints via `process.execPath` and `createRequire(import.meta.url).resolve('tsx/cli')` (since `tsx` lives in `dependencies` and survives Docker `npm prune --omit=dev`). In `tests/cli.spec.ts`, route every CLI call through the shared async `runCli()` helper so `NODE_ENV: 'test'` and concurrency bounds apply uniformly.
+1. **No `npx` / `npm exec` in Tests or Internal Spawners**: Invoke `.ts` entrypoints via `process.execPath` and `createRequire(import.meta.url).resolve('tsx/cli')` (since `tsx` lives in `dependencies` and survives Docker `npm prune --omit=dev`). Share CLI runner and path helpers in `tests/helpers/cli.ts` (`runCli()`, `CLI_CONCURRENCY`), and route standard CLI calls in `tests/cli.spec.ts` and `tests/cli-lifecycle.spec.ts` through `runCli()` so `NODE_ENV: 'test'` and concurrency bounds apply uniformly.
 2. **Minimal Frame & Explicit Fast-Format Budget**: Tests that verify flags, dimensions, metadata, or cleanup—rather than WebM/VP9 encoding or long-duration playback—**must** pass an explicit fast format (e.g., `--format mp4` or `--format apng`) and minimal frame counts (`1–5` frames) instead of relying on the default format (`webm` / `libvpx-vp9`) or `24` fps × `1s`. Keep exhaustive invalid-option permutations in unit tests (`*.test.ts`) with only minimal smoke checks in E2E.
 3. **Isolated Per-Test Output Directories & Local-Capped Concurrency**: Never write E2E outputs to shared root filenames in `out-dir-test`; assign a unique subdirectory (`path.join(outputDir, '<test-slug>')`) per test, use async `spawn` (never blocking `spawnSync`), and match Playwright's local resource cap (`1` worker when `!process.env.CI`, bounded parallel workers in `CI` within Docker `shm_size: 2gb`).
 4. **Performance Verification Gate**: Whenever a PR changes default output formats/encoders or adds E2E tests, measure `time npm run test:cli && time npm run test:mcp` (and run `npm run benchmark:ci` on CI) in the Verification Plan.
@@ -414,6 +422,9 @@ The Web Studio uses cookie-less [Umami Analytics](https://umami.is/) for privacy
       captureMethod: 'optimal',
       fps: 60,
       videoDurationSec: 5,
+      resolutionPreset: '1080p',
+      scale: 1,
+      dimensions: { width: 1920, height: 1080, isDimensionsDetected: false },
     },
     trackEvent
   );

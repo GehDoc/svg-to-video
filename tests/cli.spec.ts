@@ -1,9 +1,6 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert';
-import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   OUTPUT_DIR_RELATIVE as outputDir,
@@ -15,118 +12,29 @@ import {
   getPixelRGBA,
   isPixelTransparent,
 } from './helpers/e2e.js';
-
-const require = createRequire(import.meta.url);
-const tsxCliPath = require.resolve('tsx/cli');
-
-// Match Playwright's local resource cap (1 worker) while bounding CI parallelism within Docker shm_size=2gb.
-const CLI_CONCURRENCY = process.env.CI
-  ? Math.min(2, Math.max(1, os.availableParallelism()))
-  : 1;
-
-const LOG_STARTING_CONVERSION = '🚀 Starting conversion:';
-const LOG_RENDERING_FRAME = '📸 Rendering frame';
-
-interface CliResult {
-  status: number | null;
-  stdout: string;
-  stderr: string;
-}
-
-let activeCliProcesses = 0;
-const cliWaitQueue: Array<() => void> = [];
-
-async function acquireCliSlot(): Promise<void> {
-  if (activeCliProcesses < CLI_CONCURRENCY) {
-    activeCliProcesses++;
-    return;
-  }
-  await new Promise<void>((resolve) => cliWaitQueue.push(resolve));
-}
-
-function releaseCliSlot(): void {
-  const next = cliWaitQueue.shift();
-  if (next) {
-    next();
-  } else {
-    activeCliProcesses--;
-  }
-}
-
-async function runCli(
-  args: string[],
-  options: { env?: Record<string, string | undefined> } = {}
-): Promise<CliResult> {
-  await acquireCliSlot();
-  try {
-    return await new Promise<CliResult>((resolve, reject) => {
-      const child = spawn(
-        process.execPath,
-        [tsxCliPath, 'src/index.ts', ...args],
-        {
-          stdio: ['ignore', 'pipe', 'pipe'],
-          env: {
-            ...process.env,
-            NODE_ENV: 'test',
-            ...options.env,
-          },
-        }
-      );
-
-      let stdout = '';
-      let stderr = '';
-      child.stdout?.on('data', (chunk) => {
-        stdout += String(chunk);
-      });
-      child.stderr?.on('data', (chunk) => {
-        stderr += String(chunk);
-      });
-      child.on('error', reject);
-      child.on('close', (status) => {
-        resolve({ status, stdout, stderr });
-      });
-    });
-  } finally {
-    releaseCliSlot();
-  }
-}
+import {
+  CLI_CONCURRENCY,
+  LOG_RENDERING_FRAME,
+  LOG_STARTING_CONVERSION,
+  getIsolatedCliPaths,
+  renderFixtureToApng as renderFixtureApngInDir,
+  runCli,
+} from './helpers/cli.js';
 
 function getIsolatedPaths(
   caseName: string,
   fixtureName: string,
   extension = '.mp4'
 ) {
-  const caseOutDir = path.join(outputDir, caseName);
-  return {
-    inputFile: getFixturePath(`${fixtureName}.svg`),
-    outDir: caseOutDir,
-    outputFile: path.join(caseOutDir, `${fixtureName}${extension}`),
-  };
+  return getIsolatedCliPaths(outputDir, caseName, fixtureName, extension);
 }
 
-async function renderFixtureToApng(
+function renderFixtureToApng(
   caseName: string,
   fixtureName: string,
-  options: { duration?: string; fps?: string; extraArgs?: string[] } = {}
-): Promise<{ outDir: string; outputFile: string }> {
-  const { inputFile, outDir, outputFile } = getIsolatedPaths(
-    caseName,
-    fixtureName,
-    '.apng'
-  );
-  const res = await runCli([
-    inputFile,
-    options.fps ?? '10',
-    outDir,
-    ...(options.duration ? ['-d', options.duration] : []),
-    '--format',
-    'apng',
-    ...(options.extraArgs ?? []),
-    '--force',
-  ]);
-  assert.strictEqual(res.status, 0, res.stderr);
-  assert.ok(fs.existsSync(outputFile));
-  return { outDir, outputFile };
+  options: { duration: string; extraArgs?: string[] }
+) {
+  return renderFixtureApngInDir(outputDir, caseName, fixtureName, options);
 }
 
 function sampleApngPixel(
@@ -155,7 +63,7 @@ describe('CLI Functionality', { concurrency: 1 }, () => {
     }
   });
 
-  describe('Version', { concurrency: CLI_CONCURRENCY }, () => {
+  describe('Version & Help', { concurrency: CLI_CONCURRENCY }, () => {
     test('should output version', async () => {
       const result = await runCli(['--version']);
       assert.match(result.stdout, /\d+\.\d+\.\d+/);

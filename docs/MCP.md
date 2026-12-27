@@ -73,13 +73,13 @@ For cloud agents or sandbox environments without local Chromium or FFmpeg pre-in
 
 ```bash
 # Containerized SSE MCP Server mode (recommended for Docker)
-docker run --rm -p 8080:8080 --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" gehdoc/svg-to-video mcp
+docker run --rm -p 8080:8080 --shm-size=2gb gehdoc/svg-to-video mcp
 
 # Containerized Stdio fallback (for headless pipe/CI automation)
-docker run -i --rm --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" gehdoc/svg-to-video mcp:stdio
+docker run -i --rm --shm-size=2gb gehdoc/svg-to-video mcp:stdio
 ```
 
-> **Note**: Chromium memory constraints in containerized environments require passing `--shm-size=2gb` and `-e PUPPETEER_ARGS="--no-sandbox"` to prevent browser crashes during heavy rendering. In SSE mode, the port defaults to `8080` (or dynamically matches `$PORT` if set by cloud container hosts). Docker `mcp`, `--mcp`, and `mcp:sse` automatically launch the server with `--hosted` (`MCP_HOSTED` path sandboxing), whereas `mcp:stdio` runs local stdio unless `--hosted` or `MCP_HOSTED=true` is set.
+> **Note**: Chromium memory constraints in containerized environments require passing `--shm-size=2gb`. The official Docker image preconfigures `PUPPETEER_ARGS="--no-sandbox --disable-setuid-sandbox"` at the container boundary, and `-e PUPPETEER_ARGS="..."` overrides the container's default flags (include `--no-sandbox` if specifying custom flags in Docker). In SSE mode, the port defaults to `8080` (or dynamically matches `$PORT` if set by cloud container hosts). Docker `mcp`, `--mcp`, and `mcp:sse` automatically launch the server with `--hosted` (`MCP_HOSTED` path sandboxing), whereas `mcp:stdio` runs local stdio unless `--hosted` or `MCP_HOSTED=true` is set.
 
 ### 🛠 Local Development & Building (Contributors)
 
@@ -101,6 +101,7 @@ To test a local checkout of the repository as an MCP server:
 ### 🔒 Security, Telemetry & Privacy
 
 - **Stdio & SSE Transports**: The MCP server supports standard `stdio` (preferred for local shells and agents via `npx` or `node` for lightweight, zero-port execution) or containerized HTTP/SSE mode via `supergateway` (preferred for Docker to prevent stdio stream corruption, accessible at `http://localhost:8080/sse`).
+- **Process Cleanup & Sandbox Control**: Each `render_svg_to_video` call spawns an isolated CLI subprocess (`execFile`) with an explicit `180s` `SIGTERM` timeout and parent `AbortSignal` (`SIGINT`/`SIGTERM`/client disconnect) so the CLI cleans up Chromium, FFmpeg, and any partial outputs cleanly. `--no-sandbox` is intentionally never exposed as an MCP tool argument and is controlled solely by host `PUPPETEER_ARGS` (preconfigured in the official `Dockerfile`).
 - **Hosted Sandboxing (`MCP_HOSTED=true` / `--hosted`)**: Enforces path traversal and script-execution security by omitting local filesystem parameters (`inputFilePath`, `svgFilePath`, `outDir`) and `allowScripts` from tool schemas and rejecting any local path or script-opt-in arguments in multi-tenant or web environments, ensuring Base64 media delivery. Activated via `MCP_HOSTED=true` environment variable or `--hosted` CLI flag. For details, see **[docs/SECURITY.md](./SECURITY.md)**.
 - **Anonymous Telemetry**: Standard usage events (`file-load`, `conversion-start`, `conversion-success`) are reported anonymously to Umami for feature improvement without collecting file contents or PII. To opt out, set `DO_NOT_TRACK=1` in your environment. See **[docs/ANALYTICS.md](./ANALYTICS.md)** for full event schemas and opt-out details.
 
@@ -114,7 +115,7 @@ The MCP server respects the following environment variables (defined in `mcp.jso
 | `MCP_HOSTED`                    | `boolean`  | Set to `true` or `1` (or pass `--hosted` CLI flag) to enforce path traversal security sandboxing.                                                                                                                   | `false`               |
 | `MCP_HOSTED_MAX_RESPONSE_BYTES` | `number`   | Maximum rendered file size in bytes allowed for hosted inline Base64 responses (`0` disables the application-level cap, subject to Node.js `buffer.constants.MAX_STRING_LENGTH` and proxy/container memory limits). | `52428800` (`50 MiB`) |
 | `PUPPETEER_EXECUTABLE_PATH`     | `filepath` | Custom file path to a system Chromium or Chrome binary.                                                                                                                                                             | —                     |
-| `PUPPETEER_ARGS`                | `string`   | Additional command-line flags to pass to Puppeteer Chromium (e.g., `--no-sandbox`).                                                                                                                                 | —                     |
+| `PUPPETEER_ARGS`                | `string`   | Additional command-line flags to pass to Puppeteer Chromium (e.g., `--no-sandbox`; preconfigured to `--no-sandbox --disable-setuid-sandbox` in the official Docker image).                                          | —                     |
 | `FFMPEG_PATH`                   | `filepath` | Custom file path to an FFmpeg binary executable (overrides system `PATH`; CLI also checks `FFMPEG_EXECUTABLE_PATH`).                                                                                                | —                     |
 
 ---
@@ -177,7 +178,7 @@ npx -y @modelcontextprotocol/inspector node dist/src/mcp.js
 ### Dockerized MCP Inspector Test
 
 ```bash
-docker run --rm -p 8080:8080 --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" gehdoc/svg-to-video --mcp &
+docker run --rm -p 8080:8080 --shm-size=2gb gehdoc/svg-to-video --mcp &
 npx -y @modelcontextprotocol/inspector
 ```
 

@@ -45,6 +45,6 @@ When asked to generate a video or GIF from an SVG, Lottie `.json`, `.lottie`, or
 
 3. **Option C: Via Docker (Containerized SSE Server)**:
    ```bash
-   docker run --rm -p 8080:8080 --shm-size=2gb -e PUPPETEER_ARGS="--no-sandbox" gehdoc/svg-to-video mcp
+   docker run --rm -p 8080:8080 --shm-size=2gb gehdoc/svg-to-video mcp
    ```
    Connect your MCP client to `http://localhost:8080/sse`. Both `mcp` and `--mcp` flags are supported.

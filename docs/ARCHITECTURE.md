@@ -238,7 +238,7 @@ Animated image formats (`webp`, `gif`, `apng`) declare `supportsLoop: true` in `
   - **Streaming Palette Quantization ($O(1)$ Frame RAM) & Byte Cap**: Rather than buffering all decoded RGBA frames in memory, `GifEncoder` quantizes and encodes each frame incrementally during `addFrame()` (`MAX_GIF_BUFFER_BYTES = 256 MiB` encoded byte cap), accumulating frame durations in 10ms centisecond units (`targetMs` / `emittedCentiseconds`) to eliminate fractional-FPS drift. When transparency is enabled, opaque pixels ($\alpha \ge 128$) for the current frame are quantized using `rgb565` into the active preset's color budget clamped to 255 (`Math.min(maxColors, 255)` across `64/128/192/256`), reserving index 0 for fully transparent `rgba(0,0,0,0)`. Transparent pixels ($\alpha < 128$) map directly to index 0, eliminating intermediate semi-transparent alpha pollution and edge flickering. Frame 0 writes the Global Color Table while subsequent frames attach per-frame Local Color Tables using a fresh per-frame `colorCache`.
   - **Deterministic Bayer Ordered Dithering**: `GifEncoder` implements `applyBayerPalette` using an 8x8 Bayer dithering matrix and RGB memoization cache to smooth subtle gradients without frame-to-frame noise.
   - **CLI Parity & Streaming Fallback**: CLI FFmpeg rendering mirrors this exact temporal stability via `paletteuse=dither=bayer:bayer_scale=3`. When estimated raw decoded GIF frames (`width * height * 4 * (totalFrames + totalHoldFrames)`) exceed `MAX_CLI_GIF_GLOBAL_PALETTE_BYTES` (`256 MiB`), `GifFormatGenerator` automatically switches from global `palettegen` to streaming `palettegen=stats_mode=single` + `paletteuse=new=1` so FFmpeg RAM remains $O(1)$ per frame.
-- **Renderer Script**: The internal renderer iframe must clear the canvas (`ctx.clearRect`) instead of filling it when `isTransparent` is true.
+- **Renderer Script**: The internal renderer iframe clears the capture canvas (`ctx.clearRect`) unconditionally before drawing each SVG frame, while background filling, matte blending, and color keying happen downstream during frame compositing in the Encoding Worker / `MainThreadEncodingSession`.
 
 ### Verification of Transparency
 
@@ -311,7 +311,7 @@ The MCP implementation (`src/mcp.ts`) bridges AI coding assistants (Claude Deskt
 ```
 
 1. **Stdio Transport**: The MCP server listens over `stdio` using `@modelcontextprotocol/sdk` (or HTTP/SSE via `supergateway` in container deployments).
-2. **Isolated Subprocess Execution (`execFile`)**: When `render_svg_to_video` is invoked, `src/mcp.ts` spawns an isolated per-render CLI subprocess (`src/index.ts` / `dist/src/index.js`) with `--json`, `--force`, and an explicit `180s` `SIGKILL` timeout (preserving full browser/process isolation across requests without sharing a warm Chromium browser pool). `--json` suppresses interactive progress logs so stdout stays clean JSON validated by `isLoggerJsonOutput`, while `--force` overwrites existing outputs cleanly in `outDir`.
+2. **Isolated Subprocess Execution (`McpProcessRunner` / `execFile`)**: When `render_svg_to_video` is invoked, `src/mcp.ts` spawns an isolated per-render CLI subprocess (`src/index.ts` / `dist/src/index.js`) via `McpProcessRunner` (`src/utils/mcpProcessRunner.ts`, `MCP_MAX_BUFFER_BYTES = 10 MiB` stdout/stderr cap) with `--json`, `--force`, an explicit `180s` `SIGTERM` timeout, `processRunner.track()` for active task/temp-dir cleanup tracking, `server.onclose` abort handling, and `installSignalHandlers(flushAnalytics)` (`SIGINT` ➔ `130`, `SIGTERM` ➔ `0` with bounded `6s` `SIGKILL` grace fallback and a `7s` (`abortGraceMs + 1_000`) outer `shutdown()` settle bound) so timed-out or interrupted renders trigger `src/index.ts`'s signal handler to close Chromium and FFmpeg cleanly (preserving full process isolation across requests without sharing a warm Chromium browser pool). `--json` suppresses interactive progress logs so stdout stays clean JSON validated by `isLoggerJsonOutput`, while `--force` overwrites existing outputs cleanly in `outDir`.
 3. **Media Delivery Modes**:
    - **Local `outDir` (Path-Only)**: When `outDir` is provided in local mode (`!isHosted`), `src/mcp.ts` skips `fs.readFileSync` and Base64 encoding completely, returning only JSON metadata with the persisted `outputFile` path.
    - **Ephemeral / Hosted In-Band Base64**: When `outDir` is omitted (or `MCP_HOSTED=true`), `src/mcp.ts` purges the ephemeral temp directory in `finally`, omits `outputFile`, and returns Base64 `image` or `resource` (`urn:svg-to-video:media`) blocks (enforcing `MCP_HOSTED_MAX_RESPONSE_BYTES`, defaulting to `50 MiB` and configurable via `src/utils/mcpConfig.ts` with `0` to disable, in hosted mode).
@@ -329,14 +329,15 @@ The CLI and MCP server are compiled into standalone, runnable ES Modules in `dis
 
 ### Browser Execution Resolution
 
-The CLI uses standard `puppeteer.launch` with optional environment configuration:
+The CLI delegates Puppeteer browser management to `PuppeteerDriver` (`src/utils/puppeteerDriver.ts`) using explicit sandbox flags and Puppeteer's built-in lifecycle controls:
 
-1. **Default**: Launches Puppeteer's managed Chrome instance, falling back to `channel: 'chrome'` (system Chrome) if the managed binary is unavailable.
-2. **Environment Variable**: Respects `process.env.PUPPETEER_EXECUTABLE_PATH` if provided (e.g. for custom system Chromium binaries in CI/Docker environments).
+1. **Default & Explicit Sandbox Opt-Out**: Keeps Chromium's OS sandbox enabled by default via `resolveSandboxArgs()`, adding `--no-sandbox` and `--disable-setuid-sandbox` only when explicitly requested via `--no-sandbox` or `PUPPETEER_ARGS` (preconfigured in the official `Dockerfile`).
+2. **Browser Driver Lifecycle & System Chrome Fallback**: `PuppeteerDriver` configures `protocolTimeout: 30_000` (bounding CDP operations alongside Puppeteer's default `30s` launch timeout), disables Puppeteer's internal signal handlers (`handleSIGINT/SIGTERM/SIGHUP: false`), binds a shared `AbortSignal` to cancel launch or close the active browser, and falls back to `channel: 'chrome'` (system Chrome) only if the managed binary fails to launch without timing out or aborting.
+3. **Environment Variable**: Respects `process.env.PUPPETEER_EXECUTABLE_PATH` if provided (e.g. for custom system Chromium binaries in CI/Docker environments).
 
 ### Process Signals & Telemetry Flushing
 
-When the CLI completes rendering, encounters an error, or receives a process interrupt signal (`SIGINT` / `SIGTERM`), execution paths invoke `flushAnalytics()` in `src/utils/analytics.ts` to await active non-blocking Umami HTTP requests before process termination. Upon receiving `SIGINT` or `SIGTERM`, signal listeners kill the active FFmpeg process (`SIGKILL`), close the Puppeteer browser, flush pending telemetry payloads, and exit cleanly with status code 130.
+When the CLI completes rendering, encounters an error, or receives a process interrupt signal (`SIGINT`, `SIGTERM`, or `SIGHUP`), execution paths invoke `flushAnalytics()` in `src/utils/analytics.ts` to await active non-blocking Umami HTTP requests before process termination. Upon receiving `SIGINT`, `SIGTERM`, or `SIGHUP`, `withAbortSignals()` (`src/utils/processSignals.ts`) aborts one shared `AbortController` passed to both `PuppeteerDriver` and FFmpeg (`spawn(..., { signal, killSignal: 'SIGKILL' })`), so `PuppeteerDriver.close()` (`5s` timeout with `SIGKILL` fallback on `-child.pid` / `browser.process()`) and FFmpeg teardown unwind cleanly through `renderAndEncodeFrames()`'s `finally` cleanup (unlinking any partial output file), flush pending telemetry payloads, and exit cleanly with status code 130.
 
 ### CLI Render Pipeline: Pipelined Render + Encode
 
@@ -346,7 +347,7 @@ The CLI rendering pipeline uses a **single-pass pipelined architecture** where P
 Puppeteer (headless Chrome)
   │  screenshot() → Buffer (in-memory PNG)
   │
-  ├──► [--keep-frames] → fs.writeFileSync() → outDir/00001.png, 00002.png …
+  ├──► [--keep-frames] → fs.writeFileSync() → outDir/01.png, 02.png … (dynamic zero-padding)
   │
   └──► stdin.write(buffer)
               │
@@ -360,18 +361,18 @@ Puppeteer (headless Chrome)
 
 **Key design decisions:**
 
-1. **Puppeteer launches inside `try/finally` before FFmpeg spawns** — `launchBrowser()` and `strategy.setupPage()` initialize the browser/page inside the unified `try/finally` cleanup scope before `child_process.spawn(ffmpegPath, [..., '-f', 'image2pipe', '-i', 'pipe:0', ...])` opens the encoder pipe. If Puppeteer fails to import or launch, FFmpeg is never spawned (preventing orphaned processes or 0-byte output files).
+1. **Puppeteer launches inside `try/finally` before FFmpeg spawns** — `PuppeteerDriver.launch()` and `strategy.setupPage()` initialize the browser/page inside the unified `try/finally` cleanup scope before `child_process.spawn(ffmpegPath, [..., '-f', 'image2pipe', '-i', 'pipe:0', ...], { signal, killSignal: 'SIGKILL' })` opens the encoder pipe. If Puppeteer fails to import or launch, FFmpeg is never spawned (preventing orphaned processes or 0-byte output files).
 2. **`optimizeForSpeed: true` PNG capture** — `page.screenshot()` passes `optimizeForSpeed: true` alongside `omitBackground` to reduce per-frame Chromium zlib overhead while preserving RGBA PNG alpha and `--keep-frames` compatibility.
 3. **`-f image2pipe`** — tells FFmpeg to treat `stdin` as a stream of concatenated image files rather than a single file. Each write to `stdin` appends one complete PNG.
 4. **`writeFrameToStdin(stdin, buffer)`** — a thin wrapper around `stdin.write()`. Resolves/rejects exclusively via the write callback (the callback always fires once data is accepted, regardless of backpressure). The return value of `write()` is intentionally ignored for resolution — it is only a flow-control hint.
 5. **`stdin.end()`** after the loop — signals EOF to FFmpeg, causing it to finalize the output container and exit cleanly.
-6. **`--keep-frames` flag** — when set, each frame buffer is _also_ written to `outDir/%05d.png` before being piped to FFmpeg. This preserves the previous behavior for debugging. On failure, any partially written frames are left on disk (intentional — useful as a debugging aid).
-7. **`postProcess` hook** — called after FFmpeg exits cleanly (exit code 0). Used by `GifFormatGenerator` (`injectGifMetadata`), `ApngFormatGenerator` (`injectApngMetadata`), and `WebpFormatGenerator` (`injectWebpMetadata`) to inject attribution metadata and loop configuration.
+6. **`--keep-frames` flag** — when set, each frame buffer is _also_ written via `getFrameFilename()` using dynamic zero-padding (`padWidth = Math.floor(Math.log10(totalFrames)) + 1`, e.g., `outDir/01.png` for 10 frames or `outDir/001.png` for 100 frames) before being piped to FFmpeg. On failure, any partially written frames are left on disk as a debugging aid.
+7. **`postProcess` hook** — called after FFmpeg exits cleanly (exit code 0). Loop flags (`-loop` / `-plays`) are configured up front in `buildFfmpegArgs()`, while `postProcess()` is used by `GifFormatGenerator` (`injectGifMetadata`), `ApngFormatGenerator` (`injectApngMetadata`), and `WebpFormatGenerator` (`injectWebpMetadata`) to inject attribution metadata (`Title`, `Comment`, `Description`).
 
 > [!NOTE]
 > **FFmpeg Resolution Architecture**: Executable resolution follows a Puppeteer-style priority:
 >
-> 1. Explicit CLI `--ffmpeg-path <path>` or `process.env.FFMPEG_PATH` override.
+> 1. Explicit CLI `--ffmpeg-path <path>` or `process.env.FFMPEG_PATH` / `process.env.FFMPEG_EXECUTABLE_PATH` override.
 > 2. System FFmpeg binary discovered on `$PATH` (`ffmpeg -version`).
 > 3. Bundled static binary fallback via `ffmpeg-static` optional dependency.
 >    In Docker and CI, high-performance static binaries are provisioned directly from `mwader/static-ffmpeg` (see `Dockerfile` and `.github/actions/setup/action.yml`).
