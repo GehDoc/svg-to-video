@@ -29,6 +29,7 @@ When asked to generate a video or GIF from an SVG, Lottie `.json`, `.lottie`, or
    - For inline or hosted (`MCP_HOSTED=true`) calls, pass raw SVG XML or Lottie JSON UTF-8 strings via `inputContent` (`svgContent` alias). If you only have a binary `.lottie` (ZIP) or `.tgs` (gzip) file in hosted/inline-only mode, extract/decompress the inner Lottie JSON string first (e.g. `gzip -dc sticker.tgs`, or extract `animations/*.json` / `a/*.json` from `.lottie`) before passing it to `inputContent`.
    - Set `transparent: true` and `format: "webm"`, `"webp"`, or `"gif"` if a transparent overlay or sticker is requested.
    - Set custom `resolution: "1080x1920"` for specific video aspect ratios (e.g. square 1080x1080, vertical 1080x1920).
+   - SVG `<script>` tags and `on*` handlers are blocked by default. Only in **local** mode (never in `MCP_HOSTED=true`) for trusted SVGs that procedurally generate DOM/CSS/SMIL on mount, pass `allowScripts: true` to `render_svg_to_video` (or `--allow-scripts` in the CLI; `requestAnimationFrame` loops are not scrubbed frame-by-frame and external network/script URLs remain blocked).
 
 2. **Option B: Via CLI Command**:
 
