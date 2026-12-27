@@ -104,6 +104,44 @@ function getIsolatedPaths(
   };
 }
 
+async function renderFixtureToApng(
+  caseName: string,
+  fixtureName: string,
+  options: { duration?: string; fps?: string; extraArgs?: string[] } = {}
+): Promise<{ outDir: string; outputFile: string }> {
+  const { inputFile, outDir, outputFile } = getIsolatedPaths(
+    caseName,
+    fixtureName,
+    '.apng'
+  );
+  const res = await runCli([
+    inputFile,
+    options.fps ?? '10',
+    outDir,
+    ...(options.duration ? ['-d', options.duration] : []),
+    '--format',
+    'apng',
+    ...(options.extraArgs ?? []),
+    '--force',
+  ]);
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.ok(fs.existsSync(outputFile));
+  return { outDir, outputFile };
+}
+
+function sampleApngPixel(
+  outDir: string,
+  outputFile: string,
+  frameName: string,
+  timeSec: number,
+  x: number,
+  y: number
+) {
+  const framePath = path.join(outDir, frameName);
+  extractFrame(outputFile, framePath, timeSec);
+  return getPixelRGBA(framePath, x, y);
+}
+
 describe('CLI Functionality', { concurrency: 1 }, () => {
   before(() => {
     if (!fs.existsSync(outputDir)) {
@@ -1311,6 +1349,116 @@ describe('CLI Functionality', { concurrency: 1 }, () => {
         const parsed = JSON.parse(res.stdout.trim());
         assert.strictEqual(parsed.duration, 1.2);
         assert.ok(fs.existsSync(parsed.outputFile));
+      });
+
+      test('should block infinite JS loops, onload handlers, meta-refresh, and DOCTYPE leakage under strict CLI SVG CSP', async () => {
+        const { outDir, outputFile } = await renderFixtureToApng(
+          'svg-csp-hardening-out',
+          'svg-csp-hardening',
+          { duration: '0.2' }
+        );
+        const pixel = sampleApngPixel(
+          outDir,
+          outputFile,
+          'frame.png',
+          0,
+          50,
+          50
+        );
+        assert.ok(
+          pixel.g > 200 && pixel.r < 50 && pixel.b < 50,
+          `Expected green pixel (scripts & meta-refresh blocked), got ${JSON.stringify(pixel)}`
+        );
+      });
+
+      test('should block SVG scripts by default and execute them only when --allow-scripts is passed locally', async () => {
+        const defaultOut = await renderFixtureToApng(
+          'svg-script-default-out',
+          'svg-script-optin',
+          { duration: '0.2' }
+        );
+        const defaultPixel = sampleApngPixel(
+          defaultOut.outDir,
+          defaultOut.outputFile,
+          'frame.png',
+          0,
+          50,
+          50
+        );
+        assert.ok(
+          defaultPixel.r > 200 && defaultPixel.g < 50,
+          `Expected red pixel when scripts disabled, got ${JSON.stringify(defaultPixel)}`
+        );
+
+        const optInOut = await renderFixtureToApng(
+          'svg-script-optin-out',
+          'svg-script-optin',
+          { duration: '0.2', extraArgs: ['--allow-scripts'] }
+        );
+        const optInPixel = sampleApngPixel(
+          optInOut.outDir,
+          optInOut.outputFile,
+          'frame.png',
+          0,
+          50,
+          50
+        );
+        assert.ok(
+          optInPixel.g > 200 && optInPixel.r < 50,
+          `Expected green pixel when --allow-scripts is enabled, got ${JSON.stringify(optInPixel)}`
+        );
+      });
+
+      test('should preserve CSS/SMIL frame seeking and data: @font-face rendering under strict script-src none CSP', async () => {
+        const smilOut = await renderFixtureToApng(
+          'smil-css-csp-out',
+          'smil-css-resilience',
+          { duration: '1' }
+        );
+        assert.ok(
+          sampleApngPixel(
+            smilOut.outDir,
+            smilOut.outputFile,
+            'start.png',
+            0,
+            30,
+            30
+          ).r > 200
+        );
+        assert.ok(
+          sampleApngPixel(
+            smilOut.outDir,
+            smilOut.outputFile,
+            'end.png',
+            0.9,
+            170,
+            30
+          ).r > 200
+        );
+        assert.ok(
+          sampleApngPixel(
+            smilOut.outDir,
+            smilOut.outputFile,
+            'start.png',
+            0,
+            30,
+            75
+          ).g > 200
+        );
+        assert.ok(
+          sampleApngPixel(
+            smilOut.outDir,
+            smilOut.outputFile,
+            'end.png',
+            0.9,
+            170,
+            75
+          ).g > 200
+        );
+
+        await renderFixtureToApng('font-face-csp-out', 'font-face-preserve', {
+          duration: '0.5',
+        });
       });
     }
   );

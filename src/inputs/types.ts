@@ -6,6 +6,7 @@ export interface CLISetupOptions {
   height: number;
   transparent: boolean;
   bgColor?: string;
+  allowScripts?: boolean;
 }
 
 export interface CLIRendererStrategy {

@@ -1,15 +1,11 @@
 import type { Page } from 'puppeteer';
 import { seekAnimations } from '#shared/animation-engine.js';
 import { assertCanvasDimensions } from '#shared/dimensionUtils.js';
-import {
-  SAFE_FONT_DATA_URI_RE,
-  SAFE_RASTER_DATA_URI_RE,
-  type InputSource,
-} from '#shared/inputFormats/index.js';
+import type { InputSource } from '#shared/inputFormats/index.js';
+import { mountSanitizedSvg } from '#shared/svgSecurity.js';
+import { isMcpHostedEnv } from '../utils/mcpConfig.js';
+import { loadSandboxedCliShell } from './requestInterception.js';
 import type { CLIRendererStrategy, CLISetupOptions } from './types.js';
-
-const SAFE_SVG_DATA_URI_RE =
-  /^data:image\/svg\+xml(?:;[a-z0-9=_-]+)*(?:;base64)?,/i;
 
 export class SvgCLIStrategy implements CLIRendererStrategy {
   readonly formatId = 'svg';
@@ -27,29 +23,25 @@ export class SvgCLIStrategy implements CLIRendererStrategy {
       requireInteger: true,
     });
 
-    // Block external network/file requests inside headless Chromium as defense-in-depth
-    await page.setRequestInterception(true);
-    page.on('request', (request) => {
-      if (request.isInterceptResolutionHandled()) return;
-      const url = request.url();
-      if (
-        url === 'about:blank' ||
-        SAFE_RASTER_DATA_URI_RE.test(url) ||
-        SAFE_FONT_DATA_URI_RE.test(url) ||
-        SAFE_SVG_DATA_URI_RE.test(url)
-      ) {
-        void request.continue();
-      } else {
-        void request.abort('blockedbyclient');
-      }
+    const allowScripts = Boolean(options.allowScripts);
+    if (allowScripts && isMcpHostedEnv()) {
+      throw new Error(
+        'Script execution in SVG rendering is forbidden when MCP_HOSTED is enabled.'
+      );
+    }
+
+    await loadSandboxedCliShell(page, {
+      cspOptions: { allowScripts, allowBlobImages: false },
+      allowSvgDataUri: true,
     });
 
-    await page.setContent(source.data, { waitUntil: 'domcontentloaded' });
-
-    const hasSvgElement = await page.evaluate(() =>
-      Boolean(document.querySelector('svg'))
+    const mounted = await page.evaluate(
+      mountSanitizedSvg,
+      null,
+      source.data,
+      allowScripts
     );
-    if (!hasSvgElement) {
+    if (!mounted) {
       throw new Error(
         'Rendered SVG document does not contain a root <svg> element.'
       );
@@ -62,33 +54,72 @@ export class SvgCLIStrategy implements CLIRendererStrategy {
       `.trim(),
     });
 
-    if (options.transparent) {
-      await page.evaluate(() => {
-        document.documentElement.style.setProperty(
-          'background',
-          'transparent',
-          'important'
-        );
-        document.body?.style.setProperty(
-          'background',
-          'transparent',
-          'important'
-        );
-      });
-    } else if (options.bgColor) {
-      await page.evaluate((bgColor: string) => {
-        document.documentElement.style.setProperty(
-          'background-color',
-          bgColor,
-          'important'
-        );
-        document.body?.style.setProperty(
-          'background-color',
-          bgColor,
-          'important'
-        );
-      }, options.bgColor);
+    const bgStyle = options.transparent
+      ? { prop: 'background', value: 'transparent' }
+      : options.bgColor
+        ? { prop: 'background-color', value: options.bgColor }
+        : null;
+    if (bgStyle) {
+      await page.evaluate(({ prop, value }) => {
+        document.documentElement.style.setProperty(prop, value, 'important');
+        document.body?.style.setProperty(prop, value, 'important');
+      }, bgStyle);
     }
+
+    // Settle layout, CDP-intercepted data: fonts/images, and initial paint frame
+    await page.evaluate(async () => {
+      void document.documentElement?.getBoundingClientRect();
+
+      if (document.fonts?.ready) {
+        let fontsTimer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          document.fonts.ready.catch(() => {}),
+          new Promise<void>((resolve) => {
+            fontsTimer = setTimeout(resolve, 1000);
+          }),
+        ]);
+        if (fontsTimer !== undefined) {
+          clearTimeout(fontsTimer);
+        }
+      }
+
+      const imagePromises: Promise<unknown>[] = [];
+      document.querySelectorAll('img, image').forEach((el) => {
+        const maybeDecode = (el as { decode?: () => Promise<void> }).decode;
+        if (typeof maybeDecode === 'function') {
+          imagePromises.push(maybeDecode.call(el).catch(() => {}));
+        }
+      });
+      if (imagePromises.length > 0) {
+        let imgTimer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          Promise.all(imagePromises).catch(() => {}),
+          new Promise<void>((resolve) => {
+            imgTimer = setTimeout(resolve, 1000);
+          }),
+        ]);
+        if (imgTimer !== undefined) {
+          clearTimeout(imgTimer);
+        }
+      }
+
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const timerId = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+        }, 100);
+        requestAnimationFrame(() => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timerId);
+            resolve();
+          }
+        });
+      });
+    });
   }
 
   async seekFrame(page: Page, timeMs: number): Promise<void> {

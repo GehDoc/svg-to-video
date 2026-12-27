@@ -443,4 +443,47 @@ describe('validateOptions', () => {
       /Total frame count \(240000\) exceeds maximum supported limit \(216000\)/
     );
   });
+
+  test('should validate allowScripts type and reject allowScripts when MCP_HOSTED is enabled', () => {
+    assert.doesNotThrow(() =>
+      validateOptions({
+        scale: 1,
+        resolution: 'original',
+        transparent: false,
+        allowScripts: true,
+      })
+    );
+
+    assert.throws(
+      () =>
+        validateOptions({
+          scale: 1,
+          resolution: 'original',
+          transparent: false,
+          allowScripts: 'true' as unknown as boolean,
+        }),
+      /allowScripts must be a boolean/
+    );
+
+    const prevHosted = process.env.MCP_HOSTED;
+    process.env.MCP_HOSTED = ' TRUE ';
+    try {
+      assert.throws(
+        () =>
+          validateOptions({
+            scale: 1,
+            resolution: 'original',
+            transparent: false,
+            allowScripts: true,
+          }),
+        /--allow-scripts is forbidden when MCP_HOSTED/
+      );
+    } finally {
+      if (prevHosted === undefined) {
+        delete process.env.MCP_HOSTED;
+      } else {
+        process.env.MCP_HOSTED = prevHosted;
+      }
+    }
+  });
 });

@@ -44,3 +44,14 @@ export {
   unpackTgs,
   unpackTgsSummary,
 } from './lottieContainer.js';
+export {
+  computeClampedLottieFrame,
+  extractLottieRuntimeError,
+  initLottieCanvasPlayer,
+  parseAndPrepareLottieAnimationData,
+  waitForLottieAnimationLoaded,
+  type LottieAnimationDataPayload,
+  type LottieCanvasAnimationItem,
+  type LottieCanvasInitOptions,
+  type LottieCanvasPlayerApi,
+} from './lottiePlayerUtils.js';

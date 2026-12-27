@@ -1,4 +1,5 @@
 import { seekAnimations } from '@shared/animation-engine';
+import { buildSvgSandboxCsp, mountSanitizedSvg } from '@shared/svgSecurity';
 import {
   extractSafeFontFaceRules,
   parsePixelDimension,
@@ -35,14 +36,16 @@ export const SVG_MESSAGE_TIMEOUT_MS = 45000;
 
 function generateCspNonce(): string {
   if (
-    typeof globalThis.crypto !== 'undefined' &&
-    typeof globalThis.crypto.getRandomValues === 'function'
+    typeof globalThis.crypto === 'undefined' ||
+    typeof globalThis.crypto.getRandomValues !== 'function'
   ) {
-    const bytes = new Uint8Array(16);
-    globalThis.crypto.getRandomValues(bytes);
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    throw new Error(
+      'Cryptographically secure random generator is required for SVG sandbox CSP nonce.'
+    );
   }
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 type CaptureOutcome =
@@ -114,6 +117,7 @@ export class SvgEngine implements AnimationRendererHandle {
         collectSafeFontFaceRules,
         bakeComputedStyles,
         snapshotSmilAnimations,
+        mountSanitizedSvg,
       ],
     });
 
@@ -146,11 +150,16 @@ export class SvgEngine implements AnimationRendererHandle {
     );
 
     const nonce = generateCspNonce();
+    const cspContent = buildSvgSandboxCsp({
+      scriptNonce: nonce,
+      allowBlobImages: true,
+    });
     const safeScriptBody = rendererBundle.replace(
       /<\/script/gi,
       '\\x3c/script'
     );
     const html = rendererTemplate
+      .replace(/RENDERER_CSP_PLACEHOLDER/g, () => cspContent)
       .replace(/RENDERER_NONCE_PLACEHOLDER/g, () => nonce)
       .replace('// RENDERER_SCRIPT_PLACEHOLDER', () => safeScriptBody);
     const blob = new Blob([html], { type: 'text/html' });

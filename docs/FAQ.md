@@ -53,3 +53,9 @@ No. The CLI automatically uses system FFmpeg if present on your `$PATH`, or fall
 **CLI & MCP (Video):** Tune target bitrate with `--bitrate <rate>` (e.g. `5M`, `2000k`) or Constant Rate Factor with `--crf <0-63>` (`20` default, `18` near-lossless, `28` compact).
 
 **CLI & MCP (Animated Images):** Pass `--quality <1-100>` to control WebP compression (`85` lossy default, `100` lossless RGBA), GIF palette quantization, and aPNG zlib compression.
+
+### Q: Does SVG to Video execute `<script>` tags inside SVGs?
+
+No by default. For security, **Web Studio**, **CLI**, and **Hosted MCP** (`MCP_HOSTED=true`) strip `<script>` tags and inline `on*` event handlers and enforce a strict `script-src 'none'` (or nonce-isolated) Content Security Policy.
+
+**Local Power Users (CLI & MCP):** Pass `--allow-scripts` in the **CLI** or `allowScripts: true` in **local MCP** to run trusted inline `<script>` blocks on DOM mount (for example, to procedurally generate DOM, CSS, or SMIL nodes). Forbidden in Hosted MCP and unavailable in Web Studio; external `<script src>`, network requests, `DOMContentLoaded`/`window.onload`, and frame-accurate scrubbing of `requestAnimationFrame` loops are not supported.

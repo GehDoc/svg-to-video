@@ -27,7 +27,10 @@ import {
   validateTotalFrames,
 } from './utils/validateOptions.js';
 import { resolveDomParserForProvider } from './utils/domParser.js';
-import { resolveHostedMaxResponseBytes } from './utils/mcpConfig.js';
+import {
+  isMcpHostedEnv,
+  resolveHostedMaxResponseBytes,
+} from './utils/mcpConfig.js';
 import { trackEvent } from './utils/analytics.js';
 import { pkg } from './utils/packageInfo.js';
 
@@ -41,10 +44,7 @@ const cliJsPath = path.join(__dirname, 'index.js');
 const cliTsPath = path.join(__dirname, 'index.ts');
 const cliIndexPath = fs.existsSync(cliJsPath) ? cliJsPath : cliTsPath;
 
-const isHosted =
-  process.env.MCP_HOSTED === 'true' ||
-  process.env.MCP_HOSTED === '1' ||
-  process.argv.includes('--hosted');
+const isHosted = isMcpHostedEnv() || process.argv.includes('--hosted');
 
 const MAX_HOSTED_PAYLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_LOCAL_INPUT_BYTES = 64 * 1024 * 1024;
@@ -272,6 +272,16 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               description:
                 'Loop control for animated formats (WebP, aPNG, GIF). Accepts an integer loop count (0 = infinite [default], 1 or -1 = play once, N = loop count) or boolean (false = play once, true = infinite).',
             },
+            ...(isHosted
+              ? {}
+              : {
+                  allowScripts: {
+                    type: 'boolean',
+                    description:
+                      'Allow inline <script> and event handlers inside SVG inputs during local rendering (disabled by default for security; forbidden in hosted mode).',
+                    default: false,
+                  },
+                }),
           },
           ...(isHosted
             ? {
@@ -569,13 +579,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       crf?: number;
       quality?: number;
       loop?: number | boolean;
+      allowScripts?: unknown;
     };
 
     if (
       isHosted &&
       (params.inputFilePath !== undefined ||
         params.svgFilePath !== undefined ||
-        params.outDir !== undefined)
+        params.outDir !== undefined ||
+        params.allowScripts !== undefined)
     ) {
       trackSecurityRejection();
       return {
@@ -583,7 +595,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         content: [
           {
             type: 'text',
-            text: 'Providing inputFilePath/svgFilePath or custom outDir is forbidden when MCP_HOSTED security sandboxing is enabled. Use raw inputContent and rely on Base64 media delivery.',
+            text: 'Providing inputFilePath/svgFilePath, custom outDir, or allowScripts is forbidden when MCP_HOSTED security sandboxing is enabled. Use raw inputContent without script execution and rely on Base64 media delivery.',
           },
         ],
       };
@@ -606,6 +618,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       (params.bitrate !== undefined && typeof params.bitrate !== 'string') ||
       (params.transparent !== undefined &&
         typeof params.transparent !== 'boolean') ||
+      (params.allowScripts !== undefined &&
+        typeof params.allowScripts !== 'boolean') ||
       (params.fps !== undefined && typeof params.fps !== 'number') ||
       (params.duration !== undefined && typeof params.duration !== 'number') ||
       (params.hold !== undefined && typeof params.hold !== 'number') ||
@@ -674,6 +688,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         crf: params.crf,
         quality: params.quality,
         loop: params.loop,
+        allowScripts: params.allowScripts as boolean | undefined,
       });
       if (params.duration !== undefined) {
         validateTotalFrames(
@@ -853,6 +868,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           cliArgs.push('--loop', String(params.loop));
         }
       }
+      if (!isHosted && params.allowScripts === true) {
+        cliArgs.push('--allow-scripts');
+      }
 
       const { stdout: rawOutput } = await execFileAsync(command, cliArgs, {
         encoding: 'utf-8',
@@ -863,6 +881,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         env: {
           ...process.env,
           SVG_TO_VIDEO_INTERFACE: 'mcp',
+          ...(isHosted ? { MCP_HOSTED: 'true' } : {}),
         },
       });
 

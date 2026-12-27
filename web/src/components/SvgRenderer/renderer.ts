@@ -38,7 +38,12 @@ export function getRendererScript(
     svg: Element,
     svgElements: Element[],
     cloneElements: Element[]
-  ) => void
+  ) => void,
+  mountSanitizedSvg: (
+    container: HTMLElement | null,
+    svgContent: string,
+    allowScripts: boolean
+  ) => boolean
 ): void {
   const STRIPPED_TAGS = [
     'animate',
@@ -197,7 +202,7 @@ export function getRendererScript(
     }
     const loadToken = ++activeLoadToken;
     isReady = false;
-    svgContainer.innerHTML = svgContent;
+    mountSanitizedSvg(svgContainer, svgContent, false);
     svgContainer.style.width = normWidth + 'px';
     svgContainer.style.height = normHeight + 'px';
     svgContainer.style.backgroundColor = 'transparent';
