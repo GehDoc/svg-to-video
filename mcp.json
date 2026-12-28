@@ -53,6 +53,26 @@
           "format": "number"
         },
         {
+          "name": "MCP_MAX_CONCURRENCY",
+          "description": "Maximum concurrent render_svg_to_video executions (defaults to 2 in hosted mode and unlimited locally unless set; set to 0 to disable).",
+          "isRequired": false,
+          "format": "number"
+        },
+        {
+          "name": "MCP_MAX_QUEUE_SIZE",
+          "description": "Maximum number of queued render_svg_to_video requests when concurrency slots are full (defaults to 4; set to 0 to fail fast without queueing).",
+          "default": "4",
+          "isRequired": false,
+          "format": "number"
+        },
+        {
+          "name": "MCP_QUEUE_TIMEOUT_MS",
+          "description": "Maximum wait time in milliseconds for a queued render_svg_to_video request before timing out (defaults to 30000; 1-2147483647).",
+          "default": "30000",
+          "isRequired": false,
+          "format": "number"
+        },
+        {
           "name": "PUPPETEER_EXECUTABLE_PATH",
           "description": "Custom file path to a system Chromium or Chrome binary.",
           "isRequired": false,
@@ -116,6 +136,26 @@
           "name": "MCP_HOSTED_MAX_RESPONSE_BYTES",
           "description": "Maximum rendered file size in bytes allowed for hosted inline Base64 responses (defaults to 52428800 / 50 MiB; set to 0 to disable the application-level cap).",
           "default": "52428800",
+          "isRequired": false,
+          "format": "number"
+        },
+        {
+          "name": "MCP_MAX_CONCURRENCY",
+          "description": "Maximum concurrent render_svg_to_video executions (defaults to 2 in hosted mode and unlimited locally unless set; set to 0 to disable).",
+          "isRequired": false,
+          "format": "number"
+        },
+        {
+          "name": "MCP_MAX_QUEUE_SIZE",
+          "description": "Maximum number of queued render_svg_to_video requests when concurrency slots are full (defaults to 4; set to 0 to fail fast without queueing).",
+          "default": "4",
+          "isRequired": false,
+          "format": "number"
+        },
+        {
+          "name": "MCP_QUEUE_TIMEOUT_MS",
+          "description": "Maximum wait time in milliseconds for a queued render_svg_to_video request before timing out (defaults to 30000; 1-2147483647).",
+          "default": "30000",
           "isRequired": false,
           "format": "number"
         },

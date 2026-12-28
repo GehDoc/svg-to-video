@@ -1,7 +1,7 @@
 {
   "name": "@gehdoc/svg-to-video",
   "mcpName": "io.github.GehDoc/svg-to-video",
-  "version": "0.53.2",
+  "version": "0.54.0",
   "type": "module",
   "description": "Professional animated SVG (CSS & SMIL) and Lottie (.json, .lottie, .tgs) to Video (WebM/MP4/MKV/MOV) and Animated Image (WebP/aPNG/GIF) converter featuring frame-accurate rendering, CLI automation, Model Context Protocol (MCP) server integration, and a serverless Web Studio.",
   "imports": {
@@ -115,8 +115,8 @@
     "start:cli": "node dist/src/index.js",
     "start:mcp": "node dist/src/mcp.js",
     "start:mcp:sse": "supergateway --port 8080 --stdio \"node dist/src/mcp.js\"",
-    "test:cli": "tsx --test --test-concurrency=1 tests/cli.spec.ts tests/cli-formats.spec.ts tests/cli-inputs.spec.ts tests/cli-security.spec.ts tests/cli-lifecycle.spec.ts",
-    "test:mcp": "tsx --test tests/mcp.spec.ts",
+    "test:cli": "tsx --test --test-concurrency=1 \"tests/cli*.spec.ts\"",
+    "test:mcp": "tsx --test \"tests/mcp*.spec.ts\"",
     "test:pack": "npm run build && tsx --test tests/pack.spec.ts",
     "test:unit": "tsx --test src/**/*.test.ts tests/**/*.test.ts && vitest run shared/ && npm run test:unit -w web",
     "test:storybook:all": "npm run test:storybook:all -w web",
