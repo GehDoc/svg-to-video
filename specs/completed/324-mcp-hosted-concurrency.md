@@ -1,7 +1,7 @@
 # Spec: 324 - Hosted MCP Concurrency Limit & Queueing
 
 **GitHub Issue**: [Closes #324](https://github.com/GehDoc/svg-to-video/issues/324) (PR 3 of 3)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -174,3 +174,4 @@ _Reviewed by: External Adversarial CLI & Core Security Auditor (`e405d84a-1f0c-4
 - _2026-12-28: Kickoff approved by developer; transitioned `🟠 Pending` ➔ `🔵 In Progress` and added `src/utils/mcpRenderHelpers.ts` concern extraction to keep `src/mcp.ts` concise._
 - _2026-12-28: Implemented concurrency config, `RenderSemaphore`, `McpProcessRunner.signal`, `mcpRenderHelpers`, `src/mcp.ts`, `mcp.json`, tests, and docs; addressed PR (`7b7ee5a8-2135-49af-b67c-880e614c32ca`) and Security (`e405d84a-1f0c-4e62-a44c-b70ab467b333`) review hardening items, re-verified `check:fast`, `test:unit`, `build`, and `test:mcp` (`26/26`), and transitioned to `🟡 To be reviewed`._
 - _2026-12-28: Addressed PR #366 review feedback (`test:cli` and `test:mcp` simplified to quoted `"tests/cli*.spec.ts"` and `"tests/mcp*.spec.ts"` globs in `package.json`; retained zero-dependency `RenderSemaphore` with rationale)._
+- _2026-12-28: PR #366 approved; bumped version to `0.54.0` and archived spec to `specs/completed/324-mcp-hosted-concurrency.md` (`🟢 Completed`)._
