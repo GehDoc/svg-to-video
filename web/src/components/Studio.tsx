@@ -55,11 +55,13 @@ export const Studio = () => {
     setIsDragging,
     setSupportError,
     setUploadError,
+    syncDiscoveredFormats,
   } = useStudioState();
 
   const {
     source,
     config,
+    discoveredFormats: stateDiscoveredFormats,
     renderedUrl,
     fileSize,
     isSampleModalOpen,
@@ -100,6 +102,10 @@ export const Studio = () => {
   const discoveredFormats = useDiscoveredFormats(targetDim);
 
   useEffect(() => {
+    syncDiscoveredFormats(discoveredFormats);
+  }, [discoveredFormats, syncDiscoveredFormats]);
+
+  useEffect(() => {
     if (!inputSource) {
       return;
     }
@@ -128,15 +134,18 @@ export const Studio = () => {
       return;
     }
 
-    const currentFormatObj = discoveredFormats.find((f) => f.id === format);
+    const currentFormatObj = stateDiscoveredFormats.find(
+      (f) => f.id === format
+    );
     if (currentFormatObj) {
       setSupportError(
-        currentFormatObj.isSupported
+        currentFormatObj.isSupported ||
+          stateDiscoveredFormats.some((f) => f.isSupported)
           ? null
           : `The selected format is not supported at ${width}x${height} in this browser.`
       );
     }
-  }, [discoveredFormats, format, targetDim, inputSource, setSupportError]);
+  }, [stateDiscoveredFormats, format, targetDim, inputSource, setSupportError]);
 
   const validationError = useMemo(() => {
     if (!inputSource) return supportError;
@@ -155,7 +164,7 @@ export const Studio = () => {
     if (Math.ceil(duration * fps) + Math.ceil(hold * fps) > MAX_TOTAL_FRAMES) {
       return `Total frame count exceeds limit (${MAX_TOTAL_FRAMES})`;
     }
-    const activeFormat = discoveredFormats.find((f) => f.id === format);
+    const activeFormat = stateDiscoveredFormats.find((f) => f.id === format);
     if (
       isTransparent &&
       activeFormat?.needsColorKeying &&
@@ -171,7 +180,7 @@ export const Studio = () => {
     hold,
     fps,
     isTransparent,
-    discoveredFormats,
+    stateDiscoveredFormats,
     format,
     backgroundColor,
     supportError,
@@ -507,7 +516,7 @@ export const Studio = () => {
               onClearSvg={() => handleHome('config-source')}
               onUploadError={setUploadError}
               sourceWarnings={source.sourceWarnings}
-              discoveredFormats={discoveredFormats}
+              discoveredFormats={stateDiscoveredFormats}
             />
             <MonitorPanel
               inputSource={inputSource}

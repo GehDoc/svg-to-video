@@ -12,9 +12,19 @@ import '@testing-library/jest-dom/vitest';
 import { Studio } from './Studio';
 import { Providers } from './Providers';
 import { QueryClient } from '@tanstack/react-query';
-import { makeTestFile } from '../test/fixtures';
+import { makeSafariDiscoveredFormats, makeTestFile } from '../test/fixtures';
+import * as discoverFormatsModule from '../utils/discoverFormats';
 import lottieWarningsFixture from '@fixtures/lottie-warnings.json?raw';
 import smilBasicSvg from '@fixtures/smil-basic.svg?raw';
+
+vi.mock('../utils/discoverFormats', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../utils/discoverFormats')>();
+  return {
+    ...actual,
+    discoverFormats: vi.fn((res) => actual.discoverFormats(res)),
+  };
+});
 
 const TEST_SVG_RECT = '<svg><rect /></svg>';
 const TEST_SVG_CIRCLE = '<svg><circle /></svg>';
@@ -70,7 +80,15 @@ vi.mock('./SvgRenderer', () => ({
   ),
 }));
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  const actual = await vi.importActual<
+    typeof import('../utils/discoverFormats')
+  >('../utils/discoverFormats');
+  vi.mocked(discoverFormatsModule.discoverFormats).mockImplementation((res) =>
+    actual.discoverFormats(res)
+  );
+});
 
 test('Studio triggers preview on SvgRenderer when svgContent is set via upload', async () => {
   renderStudio();
@@ -412,4 +430,54 @@ test('Studio persists selected quality across format switches and resets to high
     expect(qualitySelect).toBeDisabled();
   });
   expect(qualitySelect.value).toBe('high');
+});
+
+test('Studio auto-selects MP4 on Safari mount, preserves transparency on Loading Spinner fallback, and never flashes supportError', async () => {
+  const safariFormats = makeSafariDiscoveredFormats();
+  vi.mocked(discoverFormatsModule.discoverFormats).mockResolvedValue(
+    safariFormats
+  );
+
+  renderStudio();
+
+  const formatSelect = screen.getByLabelText(/^Output Format$/i, {
+    selector: 'select',
+  }) as HTMLSelectElement;
+
+  // 1. Mount settles directly on MP4 with WebM disabled and no alert/error
+  await waitFor(() => {
+    expect(formatSelect.value).toBe('mp4');
+    expect(screen.getByRole('button', { name: /Export MP4/i })).toBeDisabled();
+  });
+  expect(formatSelect.querySelector('option[value="webm"]')).toBeDisabled();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+  // 2. Loading transparent WebM sample ("Loading Spinner") falls back to aPNG while keeping transparency
+  const spinnerCard = screen
+    .getByRole('heading', { name: 'Loading Spinner' })
+    .closest('.sample-card') as HTMLElement;
+  fireEvent.click(
+    within(spinnerCard).getByRole('button', { name: /Try This Sample/i })
+  );
+
+  await waitFor(() => {
+    expect(screen.getByTestId('mock-svg-renderer')).toBeInTheDocument();
+    expect(formatSelect.value).toBe('apng');
+  });
+  expect(screen.getByLabelText(/Transparent Background/i)).toBeChecked();
+  expect(screen.getByRole('button', { name: /Export APNG/i })).toBeEnabled();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+  // 3. Clear File returns to Safari default MP4 without transient error
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: /clear active animation and return to home screen/i,
+    })
+  );
+
+  await waitFor(() => {
+    expect(formatSelect.value).toBe('mp4');
+    expect(screen.getByRole('button', { name: /Export MP4/i })).toBeDisabled();
+  });
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

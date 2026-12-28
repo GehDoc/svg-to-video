@@ -499,7 +499,7 @@ test('ConfigPanel derives output fileName via provider.getBaseName on file uploa
   }
 });
 
-test('ConfigPanel disables transparency, resets isTransparent, and shows uniform hint when discovered format lacks alpha support', async () => {
+test('ConfigPanel disables transparency and shows uniform hint when discovered format lacks alpha support', async () => {
   const onIsTransparentChange = vi.fn();
   vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
     makeDiscoveredFormat({
@@ -524,7 +524,7 @@ test('ConfigPanel disables transparency, resets isTransparent, and shows uniform
   });
 
   expect(screen.getByLabelText(/Transparent Background/i)).toBeDisabled();
-  expect(onIsTransparentChange).toHaveBeenCalledWith(false);
+  expect(onIsTransparentChange).not.toHaveBeenCalled();
   expect(
     screen.getByText(
       /Transparency only supported for formats with alpha channel support\./i

@@ -77,3 +77,68 @@ export function makeTestFile(
 ): File {
   return new File([content], fileName, { type });
 }
+
+export function makeSafariDiscoveredFormats(): DiscoveredVideoFormat[] {
+  return [
+    makeDiscoveredFormat({
+      id: 'mp4',
+      label: 'MP4',
+      extension: '.mp4',
+      mimeType: 'video/mp4',
+      supportsAlpha: false,
+      isSupported: true,
+    }),
+    makeDiscoveredFormat({
+      id: 'webm',
+      label: 'WebM',
+      extension: '.webm',
+      mimeType: 'video/webm',
+      supportsAlpha: false,
+      isSupported: false,
+    }),
+    makeDiscoveredFormat({
+      id: 'mkv',
+      label: 'MKV',
+      extension: '.mkv',
+      mimeType: 'video/x-matroska',
+      supportsAlpha: false,
+      isSupported: true,
+    }),
+    makeDiscoveredFormat({
+      id: 'mov',
+      label: 'MOV',
+      extension: '.mov',
+      mimeType: 'video/quicktime',
+      supportsAlpha: false,
+      isSupported: true,
+    }),
+    makeDiscoveredFormat({
+      id: 'webp',
+      label: 'WebP',
+      extension: '.webp',
+      mimeType: 'image/webp',
+      supportsAlpha: true,
+      supportsLoop: true,
+      isSupported: false,
+    }),
+    makeDiscoveredFormat({
+      id: 'apng',
+      label: 'aPNG',
+      extension: '.png',
+      mimeType: 'image/png',
+      supportsAlpha: true,
+      supportsLoop: true,
+      isSupported: true,
+    }),
+    makeDiscoveredFormat({
+      id: 'gif',
+      label: 'GIF',
+      extension: '.gif',
+      mimeType: 'image/gif',
+      supportsAlpha: true,
+      supportsLoop: true,
+      needsColorKeying: true,
+      isSupported: true,
+    }),
+  ];
+}

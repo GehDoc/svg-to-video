@@ -1,10 +1,5 @@
-import {
-  useEffect,
-  useRef,
-  useMemo,
-  type ChangeEvent,
-  useCallback,
-} from 'react';
+import { useMemo, type ChangeEvent, useCallback } from 'react';
+import { replaceFileExtension } from '../hooks/useStudioState';
 import {
   calculateFinalDimensions,
   type ResolutionPreset,
@@ -86,7 +81,7 @@ interface ConfigPanelProps {
   onClearSvg?: () => void;
   onUploadError?: (error: string | null) => void;
   sourceWarnings?: readonly string[];
-  discoveredFormats?: DiscoveredVideoFormat[];
+  discoveredFormats?: readonly DiscoveredVideoFormat[];
 }
 
 export const ConfigPanel = ({
@@ -133,8 +128,6 @@ export const ConfigPanel = ({
   sourceWarnings,
   discoveredFormats,
 }: ConfigPanelProps) => {
-  const formatsRef = useRef<DiscoveredVideoFormat[]>([]);
-
   const isRenderingOrSuccess = state.isRendering || !!renderedUrl;
   const hasSource = Boolean(inputSource);
   const isOptionsDisabled = isRenderingOrSuccess || !hasSource;
@@ -260,41 +253,18 @@ export const ConfigPanel = ({
 
   const handleFormatChange = useCallback(
     (newFormatId: string) => {
-      const discovered = formatsRef.current.find((f) => f.id === newFormatId);
+      const discovered = formats.find((f) => f.id === newFormatId);
       const formatInfo = discovered ?? getFormatById(newFormatId);
       onFormatChange(newFormatId);
       if (formatInfo) {
-        const newName = fileName.replace(/\.[^/.]+$/, formatInfo.extension);
-        onFileNameChange(newName);
+        onFileNameChange(replaceFileExtension(fileName, formatInfo.extension));
       }
       if (discovered && !discovered.supportsAlpha) {
         onIsTransparentChange(false);
       }
     },
-    [fileName, onFileNameChange, onFormatChange, onIsTransparentChange]
+    [formats, fileName, onFileNameChange, onFormatChange, onIsTransparentChange]
   );
-
-  useEffect(() => {
-    formatsRef.current = formats;
-    const currentFormatObj = formats.find((f) => f.id === format);
-    if (!currentFormatObj) return;
-    if (!currentFormatObj.isSupported) {
-      const firstSupported = formats.find((f) => f.isSupported);
-      if (firstSupported) {
-        handleFormatChange(firstSupported.id);
-        return;
-      }
-    }
-    if (!currentFormatObj.supportsAlpha && isTransparent) {
-      onIsTransparentChange(false);
-    }
-  }, [
-    formats,
-    format,
-    handleFormatChange,
-    isTransparent,
-    onIsTransparentChange,
-  ]);
 
   return (
     <aside className="config-panel">

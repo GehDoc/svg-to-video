@@ -2,7 +2,7 @@ import { type ChangeEvent } from 'react';
 import type { DiscoveredVideoFormat } from '../../utils/discoverFormats';
 
 interface FormatSelectorProps {
-  formats: DiscoveredVideoFormat[];
+  formats: readonly DiscoveredVideoFormat[];
   value: string;
   onChange: (formatId: string) => void;
   disabled?: boolean;

@@ -1,7 +1,7 @@
 # Spec: 328 - Safari Format Fallback Ownership, Transparency Preservation & Coverage
 
 **GitHub Issue**: [#328](https://github.com/GehDoc/svg-to-video/issues/328) _(Scoped strictly to Bullet 2 per developer direction; Bullets 1 & 3 are out of scope.)_
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -24,7 +24,7 @@ Centralize browser-capability format fallback inside Web Studio's state reducer 
     - `selectSupportedFallbackFormat(formats, preferAlpha)`:
       - When `preferAlpha` is `true`, returns the first `DiscoveredVideoFormat` with `isSupported && supportsAlpha` (e.g., `apng` on Safari), falling back to `formats.find((f) => f.isSupported)` only when no alpha-capable supported format exists.
       - When `preferAlpha` is `false`, returns `formats.find((f) => f.isSupported)`.
-    - `replaceFileExtension(fileName, extension)`: normalizes empty/whitespace names to `'animation'`, replaces trailing extensions including trailing dots (`/\.[^/.]*$/`), and appends the normalized `.ext` when dotless (reused by both `useStudioState.ts` and `ConfigPanel.tsx`'s `handleFormatChange`). Note: `apng.extension` in `shared/formatCapabilities.ts` is `'.png'`.
+    - `replaceFileExtension(fileName, extension)`: normalizes empty/whitespace names to `'animation'`, uses `lastIndexOf('.')` (`lastDot > 0`) to replace trailing extensions (including trailing dots) while preserving leading-dot names (e.g., `.hidden` ➔ `.hidden.mp4`), and appends the normalized `.ext` when dotless (reused by both `useStudioState.ts` and `ConfigPanel.tsx`'s `handleFormatChange`). Note: `apng.extension` in `shared/formatCapabilities.ts` is `'.png'`.
     - `reconcileFormatWithDiscovered(config, source, discoveredFormats)`:
       - If `discoveredFormats` is empty or `config.format` is not yet in `discoveredFormats`, returns unchanged.
       - If `!currentFormat.isSupported`, picks `fallback = selectSupportedFallbackFormat(discoveredFormats, config.isTransparent)`. If found, atomically updates `config.format = fallback.id`, `source.fileName = replaceFileExtension(source.fileName, fallback.extension)`, and sets `config.isTransparent = false` only when `!fallback.supportsAlpha`.
@@ -78,36 +78,58 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`0eea4066-1d73-4018-b4b1-7d6
 
 - [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above (`0eea4066-1d73-4018-b4b1-7d6cb935449f`)
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Core Logic & State Management**
-  - [ ] Implement `selectSupportedFallbackFormat`, `replaceFileExtension`, `reconcileFormatWithDiscovered`, `discoveredFormats` tracking, and `SYNC_DISCOVERED_FORMATS` in `web/src/hooks/useStudioState.ts`
-  - [ ] Apply format reconciliation atomically in `SYNC_DISCOVERED_FORMATS`, `LOAD_SAMPLE`, `LOAD_SOURCE`, and `RESET_STUDIO`
-  - [ ] Wire `syncDiscoveredFormats` (outside `!inputSource` guard), pass `studioState.discoveredFormats`, and update `supportError` guard in `web/src/components/Studio.tsx`
-  - [ ] Remove child-to-parent fallback `useEffect` and `formatsRef` from `web/src/components/ConfigPanel.tsx`, reusing `replaceFileExtension` in event-driven `handleFormatChange`
-- [ ] **Testing & Coverage**
-  - [ ] Add unit tests in `web/src/hooks/useStudioState.test.ts` covering Safari-profile mount fallback (`webm` ➔ `mp4`), `LOAD_SOURCE` before discovery followed by `SYNC_DISCOVERED_FORMATS` (`clip.webm` ➔ `clip.mp4`), transparent sample fallback (`loading-spinner` `webm` + `isTransparent: true` ➔ `apng` keeping transparency & `.png`), opaque fallback when no alpha format is supported, resolution-change fallback, and `RESET_STUDIO` retaining reconciled default
-  - [ ] Update `web/src/components/ConfigPanel.test.tsx` (align standalone `ConfigPanel` test with reducer-owned auto-sync while verifying disabled transparency UI + hint and user-initiated `handleFormatChange`)
-  - [ ] Add integration tests in `web/src/components/Studio.spec.tsx` simulating a Safari capability profile (`webm`/`webp` unsupported, `mkv` alpha unsupported, mocked via `importOriginal`) across mount (`Export MP4`), `loading-spinner` sample load (`apng` + transparency preserved), Clear File reset (`Export MP4`), and zero transient `.validation-error` / alert flashes
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Audit `README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/ANALYTICS.md`, SEO files (`web/src/app/layout.tsx`, `SeoFallback.tsx`, `package.json`, `mcp.json`) — confirm N/A (no format matrix, CLI/MCP, security, analytics, or dependency changes)
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] State atomicity verified (single source of truth in `useStudioState`, atomic reset, no child `useEffect` setter bounce)
-  - [ ] Verification tests passing cleanly (`npm run check:fast`, `npm run test:unit -w web`, `npm run test:visual -w web -- src/components/Studio.spec.tsx`)
-- [ ] **Subagent PR Review & Handover**
-  - [ ] Complete independent subagent PR review (`git diff main`)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Core Logic & State Management**
+  - [x] Implement `selectSupportedFallbackFormat`, `replaceFileExtension`, `reconcileFormatWithDiscovered`, `discoveredFormats` tracking, and `SYNC_DISCOVERED_FORMATS` in `web/src/hooks/useStudioState.ts`
+  - [x] Apply format reconciliation atomically in `SYNC_DISCOVERED_FORMATS`, `LOAD_SAMPLE`, `LOAD_SOURCE`, and `RESET_STUDIO`
+  - [x] Wire `syncDiscoveredFormats` (outside `!inputSource` guard), pass `studioState.discoveredFormats`, and update `supportError` guard in `web/src/components/Studio.tsx`
+  - [x] Remove child-to-parent fallback `useEffect` and `formatsRef` from `web/src/components/ConfigPanel.tsx`, reusing `replaceFileExtension` in event-driven `handleFormatChange`
+- [x] **Testing & Coverage**
+  - [x] Add unit tests in `web/src/hooks/useStudioState.test.ts` covering Safari-profile mount fallback (`webm` ➔ `mp4`), `LOAD_SOURCE` before discovery followed by `SYNC_DISCOVERED_FORMATS` (`clip.webm` ➔ `clip.mp4`), transparent sample fallback (`loading-spinner` `webm` + `isTransparent: true` ➔ `apng` keeping transparency & `.png`), opaque fallback when no alpha format is supported, resolution-change fallback, and `RESET_STUDIO` retaining reconciled default
+  - [x] Update `web/src/components/ConfigPanel.test.tsx` (align standalone `ConfigPanel` test with reducer-owned auto-sync while verifying disabled transparency UI + hint and user-initiated `handleFormatChange`)
+  - [x] Add integration tests in `web/src/components/Studio.spec.tsx` simulating a Safari capability profile (`webm`/`webp` unsupported, `mkv` alpha unsupported, mocked via `importOriginal`) across mount (`Export MP4`), `loading-spinner` sample load (`apng` + transparency preserved), Clear File reset (`Export MP4`), and zero transient `.validation-error` / alert flashes
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Audit `README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/ANALYTICS.md`, SEO files (`web/src/app/layout.tsx`, `SeoFallback.tsx`, `package.json`, `mcp.json`) — confirm N/A (no format matrix, CLI/MCP, security, analytics, or dependency changes)
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] State atomicity verified (single source of truth in `useStudioState`, atomic reset, no child `useEffect` setter bounce)
+  - [x] Verification tests passing cleanly (`npm run check:fast`, `npm run test:unit -w web`, `npm run test:visual -w web -- src/components/Studio.spec.tsx`)
+- [x] **Subagent PR Review & Handover**
+  - [x] Complete independent subagent PR review (`git diff main`)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Verify whether release sync applies (no public CLI/MCP/format-matrix changes; audit N/A items if released)
 
 ## 🧪 Verification Plan
 
-- [ ] Unit Tests: `npm run test:unit -w web` (`useStudioState.test.ts`, `ConfigPanel.test.tsx`, `discoverFormats.test.ts`)
-- [ ] Browser Component Integration Tests: `npm run test:visual -w web -- src/components/Studio.spec.tsx`
-- [ ] Build & Fast Checks: `npm run check:fast` and `npm run build -w web`
+- [x] Unit Tests: `npm run test:unit -w web` (`useStudioState.test.ts`, `ConfigPanel.test.tsx`, `discoverFormats.test.ts`)
+- [x] Browser Component Integration Tests: `npm run test:visual -w web -- src/components/Studio.spec.tsx`
+- [x] Build & Fast Checks: `npm run check:fast` and `npm run build -w web`
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: [Pending]_
+_Reviewed by: Senior Frontend & WebCodecs Engineer (`50d89be2-424a-48e8-bf15-ea5191e7a51f`)_
+
+### 🎯 Scope & Diff Verification
+
+- Verified `git diff main` across 9 files strictly matches Issue #328 Bullet 2 scope, with zero debug logs (`console.*`) and zero stray diffs (`web/next-env.d.ts` restored).
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- Confirmed atomic reducer reconciliation across `SYNC_DISCOVERED_FORMATS`, `LOAD_SAMPLE`, `LOAD_SOURCE`, and `RESET_STUDIO` (preserving `discoveredFormats` across resets, no-op short-circuit when `discoveredFormats` is empty), linear-time `lastIndexOf('.')` in `replaceFileExtension`, and safe Chromium ESM `importOriginal` mocking in `Studio.spec.tsx`.
+
+### 📝 Documentation, Security & SEO Audit
+
+- Confirmed N/A across `README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/ANALYTICS.md`, and SEO metadata files (no format matrix, CLI/MCP, dependency, telemetry, or security boundary changes).
+
+### 🔍 Findings
+
+- **🔴 Action Required**: _None._
+- **🟡 Recommendation (Applied)**: Added a unit test in `web/src/hooks/useStudioState.test.ts` covering the supported-but-opaque branch (`mkv` with `isTransparent: true` cleared to `false` while keeping `format` and `fileName` intact).
+- **💡 Suggestion (Applied)**: Added an empty-array no-op guard in `SYNC_DISCOVERED_FORMATS` (`useStudioState.ts`) and updated the `replaceFileExtension` description in this spec to match `lastIndexOf('.')`.
+
+### 🚦 Verdict
+
+- **🟢 Ready for Human Review**
 
 ## 🎨 Subagent UI/UX Review
 
@@ -121,3 +143,4 @@ _N/A — no untrusted input parsing, archives, renderers, previews, CSP, CLI sub
 
 - _2026-12-28: Initial spec created for Issue #328 Bullet 2 (Option B: atomic reducer format reconciliation, transparency-preserving fallback, and Safari-profile test coverage)._
 - _2026-12-28: Incorporated Subagent Spec Review (`0eea4066-1d73-4018-b4b1-7d6cb935449f`) recommendations (`replaceFileExtension`, `studioState.discoveredFormats` atomic propagation, `supportError` clearing guard, Chromium ESM mock strategy, and edge-case tests)._
+- _2026-12-28: Implemented Option B, passed checks and tests, completed Subagent PR Review (`50d89be2-424a-48e8-bf15-ea5191e7a51f`, `🟢 Ready for Human Review`), applied review recommendation/suggestions, and transitioned status to `🟡 To be reviewed`._
