@@ -1,7 +1,7 @@
 # Spec: 324 - Hosted MCP Concurrency Limit & Queueing
 
 **GitHub Issue**: [Closes #324](https://github.com/GehDoc/svg-to-video/issues/324) (PR 3 of 3)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -46,9 +46,10 @@ Prevent unbounded Chromium and FFmpeg process spawning (`OOM` / `/dev/shm` exhau
       - Nest `renderSemaphore.run(executeRender, renderSignal)` (when configured) outside `processRunner.track(...)` via a shared execution helper, inside which `tempWorkDir` is created (if needed), `targetInputPath` is re-stat'd, the CLI subprocess runs via `processRunner.run(...)`, output is read/encoded, and `tempWorkDir` is purged in `finally` before releasing the semaphore slot.
       - Surface `RenderConcurrencyError` and abort errors cleanly as `{ isError: true, content: [{ type: 'text', text: err.message }] }` (without `"Execution failed: "` subprocess-crash wrapping) and without leaking temp directories or spawning Chromium/FFmpeg.
     - Keep `inspect_svg_animation` unqueued (in-process inspection already bounded by `MAX_HOSTED_PAYLOAD_BYTES` / `MAX_LOCAL_INPUT_BYTES`).
+    - Extract focused `render_svg_to_video` helpers (`mcpTextError`, `prepareRenderInput`, `buildRenderCliArgs`, `buildRenderSuccessResponse`, `formatCliExecutionError`, `combineAbortSignals`) into `src/utils/mcpRenderHelpers.ts` (with unit tests in `src/utils/mcpRenderHelpers.test.ts`) so `src/mcp.ts` stays concise and focused on MCP server wiring rather than growing further.
   - **Manifest, Packaging & Documentation (`mcp.json`, `tests/pack.spec.ts`, `docs/MCP.md`, `docs/SECURITY.md`, `docs/ARCHITECTURE.md`)**:
     - Add `MCP_MAX_CONCURRENCY` (omitting `default` on `mcp.json` since `npm` stdio defaults to unlimited locally while `oci` `--hosted` defaults to `2`, matching `PUPPETEER_ARGS` while documenting both in `description`), `MCP_MAX_QUEUE_SIZE` (`default: "4"`), and `MCP_QUEUE_TIMEOUT_MS` (`default: "30000"`) to both `npm` and `oci` `environmentVariables` in `mcp.json`.
-    - Update `tests/pack.spec.ts` (`REQUIRED_FILES` and exact package file count `57` ➔ `58` for `dist/src/utils/renderSemaphore.js`).
+    - Update `tests/pack.spec.ts` (`REQUIRED_FILES` and exact package file count `57` ➔ `59` for `dist/src/utils/renderSemaphore.js` and `dist/src/utils/mcpRenderHelpers.js`).
     - Document concurrency limiting, queueing, busy/timeout behavior, and env vars in `docs/MCP.md`, `docs/SECURITY.md`, and `docs/ARCHITECTURE.md`.
 - **Key Dependencies**: Existing (`@modelcontextprotocol/sdk`, Node.js built-ins). No new dependencies.
 - **UI, Interaction & Motion Budget**: Not applicable — no Web Studio UI components or styles are modified.
@@ -85,26 +86,27 @@ _Reviewed by: Senior Node.js & Systems Engineer and CLI/Core Security Reviewer (
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Configuration & Bounded Semaphore (`src/utils/`)**
-  - [ ] Refactor integer env parsing (`parseStrictIntegerEnv`) and add `resolveMcpMaxConcurrency`, `resolveMcpMaxQueueSize`, and `resolveMcpQueueTimeoutMs` (with `2_147_483_647` ms ceiling) in `src/utils/mcpConfig.ts`
-  - [ ] Add unit tests in `src/utils/mcpConfig.test.ts`
-  - [ ] Create `src/utils/renderSemaphore.ts` (`RenderSemaphore`, `RenderConcurrencyError`, `activeCount`/`queuedCount` getters, explicit `removeEventListener` cleanup) and unit tests in `src/utils/renderSemaphore.test.ts`
-  - [ ] Expose `signal` getter on `McpProcessRunner` in `src/utils/mcpProcessRunner.ts`
-- [ ] **MCP Server & Manifest Integration (`src/mcp.ts`, `mcp.json`)**
-  - [ ] Wire startup config validation, `try/catch` pre-slot validation, `AbortSignal.any([processRunner.signal, extra.signal])`, `RenderSemaphore`, and clean `isError: true` busy/timeout/abort responses in `src/mcp.ts`
-  - [ ] Add `MCP_MAX_CONCURRENCY`, `MCP_MAX_QUEUE_SIZE`, and `MCP_QUEUE_TIMEOUT_MS` to `mcp.json`
-- [ ] **Tests, Packaging & Documentation**
-  - [ ] Update `tests/pack.spec.ts` (`REQUIRED_FILES` and file count `57` ➔ `58` for `dist/src/utils/renderSemaphore.js`)
-  - [ ] Add E2E concurrency, queue, busy-rejection, queue-timeout, isolated-`TMPDIR` leak check, fail-fast startup, and `mcp.json` parity tests in `tests/mcp.spec.ts`
-  - [ ] Update `docs/MCP.md`, `docs/SECURITY.md`, and `docs/ARCHITECTURE.md` (and verify `docs/ANALYTICS.md`, `README.md`, and `web/` SEO metadata require no changes)
-  - [ ] Verify `npm run check:fast`, `npm run test:unit`, `npm run test:pack`, and `npm run test:mcp`
-- [ ] **Subagent PR, Security & Documentation Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Complete independent adversarial security review below (CLI/Core auditor) and resolve all `🔴`/`🟠` findings
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Configuration & Bounded Semaphore (`src/utils/`)**
+  - [x] Refactor integer env parsing (`parseStrictIntegerEnv`) and add `resolveMcpMaxConcurrency`, `resolveMcpMaxQueueSize`, and `resolveMcpQueueTimeoutMs` (with `2_147_483_647` ms ceiling) in `src/utils/mcpConfig.ts`
+  - [x] Add unit tests in `src/utils/mcpConfig.test.ts`
+  - [x] Create `src/utils/renderSemaphore.ts` (`RenderSemaphore`, `RenderConcurrencyError`, `activeCount`/`queuedCount` getters, explicit `removeEventListener` cleanup) and unit tests in `src/utils/renderSemaphore.test.ts`
+  - [x] Expose `signal` getter on `McpProcessRunner` in `src/utils/mcpProcessRunner.ts`
+- [x] **MCP Server & Manifest Integration (`src/mcp.ts`, `mcp.json`)**
+  - [x] Extract `render_svg_to_video` pre-flight, CLI arg builder, response/error formatting, and signal helpers into `src/utils/mcpRenderHelpers.ts` (with unit tests in `src/utils/mcpRenderHelpers.test.ts`) to keep `src/mcp.ts` concise
+  - [x] Wire startup config validation, `try/catch` pre-slot validation, `AbortSignal.any([processRunner.signal, extra.signal])`, `RenderSemaphore`, and clean `isError: true` busy/timeout/abort responses in `src/mcp.ts`
+  - [x] Add `MCP_MAX_CONCURRENCY`, `MCP_MAX_QUEUE_SIZE`, and `MCP_QUEUE_TIMEOUT_MS` to `mcp.json`
+- [x] **Tests, Packaging & Documentation**
+  - [x] Update `tests/pack.spec.ts` (`REQUIRED_FILES` and file count `57` ➔ `59` for `dist/src/utils/renderSemaphore.js` and `dist/src/utils/mcpRenderHelpers.js`)
+  - [x] Add E2E concurrency, queue, busy-rejection, queue-timeout, isolated-`TMPDIR` leak check, fail-fast startup, and `mcp.json` parity tests in `tests/mcp-concurrency.spec.ts` & `tests/mcp.spec.ts` (with shared helpers in `tests/helpers/mcp.ts`)
+  - [x] Update `docs/MCP.md`, `docs/SECURITY.md`, and `docs/ARCHITECTURE.md` (and verify `docs/ANALYTICS.md`, `README.md`, and `web/` SEO metadata require no changes)
+  - [x] Verify `npm run check:fast`, `npm run test:unit`, `npm run test:pack` (4/5 local checks passing with 59 tarball files; isolated `--omit=dev` install hits offline cache miss on `supergateway@^4.5.0`, verified by CI `npm-pack-check`), and `npm run test:mcp` (26/26)
+- [x] **Subagent PR, Security & Documentation Reviews and Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent adversarial security review below (CLI/Core auditor) and resolve all `🔴`/`🟠` findings
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Description, About URL & Topics (propose 1-for-1 topic swaps if at 20-topic cap)
   - [ ] Draft updated Docker Hub Short Description (`<= 100` chars) & Overview Markdown
@@ -112,20 +114,62 @@ _Reviewed by: Senior Node.js & Systems Engineer and CLI/Core Security Reviewer (
 
 ## 🧪 Verification Plan
 
-- [ ] Unit tests: `npm run test:unit` (`src/utils/mcpConfig.test.ts`, `src/utils/renderSemaphore.test.ts`, `src/utils/mcpProcessRunner.test.ts`, and full unit suite)
-- [ ] Package verification: `rm -rf dist && npm run test:pack`
-- [ ] MCP E2E tests: `npm run test:mcp`
-- [ ] Fast checks: `npm run check:fast`
+- [x] Unit tests: `npm run test:unit` (`117/117` Node tests including `mcpConfig.test.ts`, `renderSemaphore.test.ts`, `mcpRenderHelpers.test.ts`, `mcpProcessRunner.test.ts`; `19/19` shared Vitest files; `46/46` web Vitest files / `250/250` tests)
+- [x] Package verification: `rm -rf dist && npm run test:pack` (`4/5` local checks passing, `59` tarball files verified; isolated `--omit=dev` install hits local offline cache miss for `supergateway@^4.5.0`, deferred to CI `npm-pack-check`)
+- [x] MCP E2E tests: `npm run test:mcp` (`26/26` passing across `tests/mcp.spec.ts` and `tests/mcp-concurrency.spec.ts`)
+- [x] Fast checks: `npm run check:fast` (`eslint`, `prettier --check`, `tsc --noEmit` passing across root & `web`)
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation._
+_Reviewed by: Senior Node.js & Systems Engineer (`7b7ee5a8-2135-49af-b67c-880e614c32ca`)_
+
+### 🎯 Scope & Diff Verification
+
+- All changes across `src/utils/{mcpConfig,renderSemaphore,mcpProcessRunner,mcpRenderHelpers}.{ts,test.ts}`, `src/mcp.ts`, `mcp.json`, `package.json`, `tests/{helpers/mcp,mcp,mcp-concurrency,pack}.*`, and `docs/{MCP,SECURITY,ARCHITECTURE}.md` match `specs/pending/324-mcp-hosted-concurrency.md` (PR 3 of #324) with zero debug logs or stray edits; concern extraction reduced `src/mcp.ts` and `tests/mcp.spec.ts` size cleanly.
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- Confirmed shared `parseStrictIntegerEnv()` startup validation, non-optional `RenderSemaphore` invariants, one-shot `release()` in `finally`, FIFO slot transfer without dropping `_activeCount`, explicit `clearTimeout` + `removeEventListener` cleanup, pre-slot `prepareRenderInput()`, and `tests/mcp-concurrency.spec.ts` `TMPDIR`-isolated assertions.
+
+### 📝 Documentation, Security & SEO Audit
+
+- Verified `mcp.json` (`npm` and `oci` `environmentVariables` + `tests/mcp.spec.ts` `expectedEnvs`), `tests/pack.spec.ts` (`59` files), `docs/MCP.md`, `docs/SECURITY.md`, and `docs/ARCHITECTURE.md` synchronization.
+
+### 🔍 Findings
+
+- `🔴 Action Required`: None.
+- `🟡 Recommendation` (resolved): Replaced `fs.existsSync` + `fs.statSync` with `statIfExists` in `validateFilePathInput` (`src/utils/mcpRenderHelpers.ts`) and `explicitOutDir` (`src/mcp.ts`) to eliminate TOCTOU/double-syscall.
+- `💡 Suggestions` (adopted): Forwarded per-request `extra?.signal` into `McpProcessRunner.run()` so client `notifications/cancelled` aborts active CLI subprocesses as well as queued waiters.
+
+### 🚦 Verdict
+
+- **🟢 Ready for Human Review** (`7b7ee5a8-2135-49af-b67c-880e614c32ca`)
 
 ## 🛡️ Subagent Security Review
 
-_Pending implementation._
+_Reviewed by: External Adversarial CLI & Core Security Auditor (`e405d84a-1f0c-4e62-a44c-b70ab467b333`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- Verified pre-slot vs post-acquire trust boundary (no `tempWorkDir` allocation or subprocess spawning for rejected, busy, or timed-out requests), hosted defaults (`MCP_MAX_CONCURRENCY=2`, `MCP_MAX_QUEUE_SIZE=4`, `MCP_QUEUE_TIMEOUT_MS=30000`, `2_147_483_647` ms ceiling), double-release & listener-leak protections, unqueued `inspect_svg_animation` limits, and `docs/SECURITY.md` claim parity.
+
+### 🔍 Security Findings
+
+- **CLI / MCP / Core**:
+  - `🔴 Critical / High`: None.
+  - `🟠 Medium`: None.
+  - `🟡 Low / Hardening`:
+    1. _Microtask-adjacent cancellation & in-flight cancellation gap_ (**resolved**): Added `if (renderSignal.aborted)` check at the top of `executeRender()` before `fs.mkdtempSync`, forwarded `extra?.signal` into `McpProcessRunner.run()` (combined with `this.controller.signal`), added unit test in `src/utils/mcpProcessRunner.test.ts`, and added `notifications/cancelled` E2E test in `tests/mcp-concurrency.spec.ts`.
+    2. _Pre-slot & unqueued JSDOM/JSON CPU parsing under flood_: Noted as future optimization (not a concurrency/memory bypass).
+  - `💡 Defense-in-Depth`: Replaced `existsSync` + `statSync` on `explicitOutDir` with `statIfExists` and added `notifications/cancelled` E2E coverage (both **resolved**).
+
+### 🚦 Security Verdict
+
+- **🟡 Approved with Hardening** (`e405d84a-1f0c-4e62-a44c-b70ab467b333`; `🔴 Critical / High`: None, `🟠 Medium`: None; Finding 1 and E2E cancellation coverage resolved and verified)
 
 ## 📝 Change Log
 
 - _2026-12-28: Initial spec created for PR 3 of #324 (`Closes #324`)._
 - _2026-12-28: Incorporated Subagent Spec Review (`49e56e83-ec78-4df5-add8-25f668e4554c`) recommendations and suggestions (`32-bit setTimeout` cap, explicit `removeEventListener` cleanup, pre-flight `try/catch` & `AbortSignal.any`, `mcp.json` defaults, and `TMPDIR`-isolated E2E assertions)._
+- _2026-12-28: Kickoff approved by developer; transitioned `🟠 Pending` ➔ `🔵 In Progress` and added `src/utils/mcpRenderHelpers.ts` concern extraction to keep `src/mcp.ts` concise._
+- _2026-12-28: Implemented concurrency config, `RenderSemaphore`, `McpProcessRunner.signal`, `mcpRenderHelpers`, `src/mcp.ts`, `mcp.json`, tests, and docs; addressed PR (`7b7ee5a8-2135-49af-b67c-880e614c32ca`) and Security (`e405d84a-1f0c-4e62-a44c-b70ab467b333`) review hardening items, re-verified `check:fast`, `test:unit`, `build`, and `test:mcp` (`26/26`), and transitioned to `🟡 To be reviewed`._

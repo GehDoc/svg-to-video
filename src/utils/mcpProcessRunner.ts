@@ -47,6 +47,10 @@ export class McpProcessRunner {
     return this.controller.signal.aborted;
   }
 
+  get signal(): AbortSignal {
+    return this.controller.signal;
+  }
+
   /**
    * Registers an async work unit so `shutdown()` waits for its `finally`
    * cleanup (such as temporary directory removal) before exiting.
@@ -63,17 +67,23 @@ export class McpProcessRunner {
 
   /**
    * Executes a CLI subprocess via `execFile` (`killSignal: 'SIGTERM'`) wired to
-   * this runner's `AbortSignal` with a `SIGKILL` grace fallback.
+   * this runner's `AbortSignal` (and optional per-request `requestSignal`)
+   * with a `SIGKILL` grace fallback.
    */
   run(
     command: string,
     args: readonly string[],
-    env: NodeJS.ProcessEnv = process.env
+    env: NodeJS.ProcessEnv = process.env,
+    requestSignal?: AbortSignal
   ): Promise<{ stdout: string }> {
-    const { signal } = this.controller;
+    const signal = requestSignal
+      ? AbortSignal.any([this.controller.signal, requestSignal])
+      : this.controller.signal;
     if (signal.aborted) {
       return Promise.reject(
-        new Error('Execution aborted: MCP server is shutting down.')
+        new Error(
+          'Execution aborted: render cancelled or MCP server shutting down.'
+        )
       );
     }
 

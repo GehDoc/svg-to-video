@@ -51,6 +51,58 @@ describe('McpProcessRunner', () => {
     assert.strictEqual(spawnCount, countBeforeAbortedRun);
   });
 
+  test('per-call requestSignal aborts an active or pre-cancelled child without aborting runner', async () => {
+    const signals: Array<NodeJS.Signals | number | undefined> = [];
+    let finishChild: (() => void) | undefined;
+
+    const mockExecFile: ExecFileFn = (
+      _command,
+      _args,
+      _options,
+      callback
+    ): ChildProcess => {
+      const child = {
+        exitCode: null as number | null,
+        signalCode: null as NodeJS.Signals | null,
+        kill(signal?: NodeJS.Signals | number) {
+          signals.push(signal);
+          return true;
+        },
+      };
+      finishChild = () => {
+        child.signalCode = 'SIGTERM';
+        callback(new Error('cancelled') as ExecFileException, '', '');
+      };
+      return child as unknown as ChildProcess;
+    };
+
+    const runner = new McpProcessRunner({
+      timeoutMs: 5_000,
+      abortGraceMs: 50,
+      execFileFn: mockExecFile,
+    });
+
+    const reqController = new AbortController();
+    const runPromise = runner.run(
+      'node',
+      ['work'],
+      process.env,
+      reqController.signal
+    );
+    reqController.abort();
+    assert.deepStrictEqual(signals, ['SIGTERM']);
+    assert.strictEqual(runner.aborted, false);
+    finishChild?.();
+    await assert.rejects(runPromise, /cancelled/);
+
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await assert.rejects(
+      runner.run('node', ['work'], process.env, preAborted.signal),
+      /shutting down/i
+    );
+  });
+
   test('abort() sends SIGTERM and escalates to SIGKILL after abortGraceMs if child stays alive', async () => {
     const signals: Array<NodeJS.Signals | number | undefined> = [];
     let finishChild: (() => void) | undefined;
