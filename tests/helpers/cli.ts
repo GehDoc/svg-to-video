@@ -5,6 +5,8 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import type { FormatId } from '../../shared/formatCapabilities.js';
+import { mergeMetadataComments } from '../../shared/metadata.js';
+import { pkg } from '../../src/utils/packageInfo.js';
 import {
   OUTPUT_DIR_RELATIVE,
   extractFrame,
@@ -257,20 +259,6 @@ export async function assertCliFailure(
   return result;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-export function buildAttributionRegex(
-  inputLabel: string,
-  commentPrefix?: string
-): RegExp {
-  const prefix = commentPrefix ? `${escapeRegExp(commentPrefix)} \\| ` : '';
-  return new RegExp(
-    `^${prefix}Converted from ${escapeRegExp(inputLabel)} by svg-to-video v\\d+\\.\\d+\\.\\d+ \\(https://gehdoc\\.github\\.io/svg-to-video/\\)$`
-  );
-}
-
 export function expectAttributionComment(
   metadata: Record<string, string>,
   inputLabel: string,
@@ -281,5 +269,8 @@ export function expectAttributionComment(
     metadata['TAG:COMMENT'] ??
     metadata['TAG:description'] ??
     '';
-  assert.match(actual, buildAttributionRegex(inputLabel, commentPrefix));
+  assert.strictEqual(
+    actual,
+    mergeMetadataComments(commentPrefix, pkg.version, inputLabel)
+  );
 }

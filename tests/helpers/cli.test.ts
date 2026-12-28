@@ -3,8 +3,9 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { mergeMetadataComments } from '../../shared/metadata.js';
+import { pkg } from '../../src/utils/packageInfo.js';
 import {
-  buildAttributionRegex,
   buildCliRenderArgs,
   cleanSuiteOutputDir,
   expectAttributionComment,
@@ -77,30 +78,35 @@ describe('CLI helper functions', () => {
   });
 
   test('expectAttributionComment normalizes container tag keys and user comment prefixes', () => {
-    assert.match(
-      'Converted from SVG by svg-to-video v0.53.1 (https://gehdoc.github.io/svg-to-video/)',
-      buildAttributionRegex('SVG')
-    );
     expectAttributionComment(
       {
-        'TAG:COMMENT':
-          'Test Comment | Converted from SVG by svg-to-video v0.53.1 (https://gehdoc.github.io/svg-to-video/)',
+        'TAG:COMMENT': mergeMetadataComments(
+          'Test Comment',
+          pkg.version,
+          'SVG'
+        ),
       },
       'SVG',
       'Test Comment'
     );
     expectAttributionComment(
       {
-        'TAG:description':
-          'aPNG Comment | Converted from SVG by svg-to-video v0.53.1 (https://gehdoc.github.io/svg-to-video/)',
+        'TAG:description': mergeMetadataComments(
+          'aPNG Comment',
+          pkg.version,
+          'SVG'
+        ),
       },
       'SVG',
       'aPNG Comment'
     );
     expectAttributionComment(
       {
-        'TAG:comment':
-          'Converted from Lottie JSON by svg-to-video v0.53.1 (https://gehdoc.github.io/svg-to-video/)',
+        'TAG:comment': mergeMetadataComments(
+          undefined,
+          pkg.version,
+          'Lottie JSON'
+        ),
       },
       'Lottie JSON'
     );
