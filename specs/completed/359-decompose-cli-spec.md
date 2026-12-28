@@ -1,7 +1,7 @@
 # Spec: 359 - Decompose cli.spec.ts with Shared CLI Render/Probe Helpers
 
 **GitHub Issue**: [#359](https://github.com/GehDoc/svg-to-video/issues/359)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -175,3 +175,4 @@ _Reviewed by: N/A — Test-suite decomposition only; no production runtime code,
 - _2026-12-28: Rephrased spec to drop `os.tmpdir()` output-location migration and `tests/cli-lifecycle.spec.ts` changes; keep suites under `./out-dir-test/<suite>` (`OUTPUT_DIR_RELATIVE`) matching `tests/mcp.spec.ts` and `web/tests/`._
 - _2026-12-28: Completed implementation, decomposed 43 tests across `tests/cli.spec.ts` (19), `tests/cli-formats.spec.ts` (17), `tests/cli-inputs.spec.ts` (3), and `tests/cli-security.spec.ts` (4), added `tests/helpers/cli.test.ts`, completed Subagent PR Review (`8b22451a-be79-47de-af02-3c02ad51a83b`), and transitioned to `🟡 To be reviewed`._
 - _2026-12-28: Addressed PR #360 review comments by replacing `escapeRegExp` / `buildAttributionRegex` in `tests/helpers/cli.ts` with `mergeMetadataComments(commentPrefix, pkg.version, inputLabel)` from `shared/metadata.ts` and `src/utils/packageInfo.ts`._
+- _2026-12-28: PR #360 approved; bumped version to 0.53.2 and archived spec to `specs/completed/359-decompose-cli-spec.md`._
