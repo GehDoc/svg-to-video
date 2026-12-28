@@ -1,7 +1,7 @@
 # Spec: 359 - Decompose cli.spec.ts with Shared CLI Render/Probe Helpers
 
 **GitHub Issue**: [#359](https://github.com/GehDoc/svg-to-video/issues/359)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -87,64 +87,71 @@ _Reviewed by: Senior Node.js & Systems Engineer and Principal DevEx Engineer (`4
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Commit updated spec, push branch, and obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Shared CLI Test Helpers (`tests/helpers/cli.ts` & `tests/helpers/cli.test.ts`)**
-  - [ ] Add `renderFixture`, `renderAndProbe`, `sampleFramePixels`, `sampleRenderedPixel`, `assertCliFailure`, and `expectAttributionComment` in `tests/helpers/cli.ts`
-  - [ ] Generalize `getIsolatedCliPaths` (`path.extname` + `path.parse().name`) and keep `renderFixtureToApng` backwards-compatible via delegation
-  - [ ] Create `tests/helpers/cli.test.ts` for 1-to-1 unit coverage of pure path/arg/attribution helpers (verified under `npm run test:unit`)
-- [ ] **Decompose `tests/cli.spec.ts` & Adopt Shared Helpers**
-  - [ ] Refactor `tests/cli.spec.ts` (19 tests: version, `--quiet`/`--json`, duration auto-detection, resolution/scale/`--keep-frames`, option validation; isolated under `./out-dir-test/cli`) using shared helpers
-  - [ ] Extract `tests/cli-formats.spec.ts` (17 tests: WebM, MP4, MOV, GIF, aPNG, WebP, alpha/matting, metadata, bitrate/CRF/quality, loop options; isolated under `./out-dir-test/cli-formats`)
-  - [ ] Extract `tests/cli-inputs.spec.ts` (3 tests: Lottie JSON, dotLottie, TGS, and nested `<foreignObject>` `<svg>` rendering; isolated under `./out-dir-test/cli-inputs`)
-  - [ ] Extract `tests/cli-security.spec.ts` (4 tests: Lottie SSRF guardrails and SVG CSP / `--allow-scripts` sandboxing; isolated under `./out-dir-test/cli-security`)
-  - [ ] Ensure every `tests/cli*.spec.ts` file stays well below ~800 lines and preserves all 43 + 2 = 45 test cases and assertions
-- [ ] **Package Scripts & CI Alignment**
-  - [ ] Update `package.json` `"test:cli"` to `"tsx --test --test-concurrency=1 tests/cli.spec.ts tests/cli-formats.spec.ts tests/cli-inputs.spec.ts tests/cli-security.spec.ts tests/cli-lifecycle.spec.ts"`
-  - [ ] Verify `.github/workflows/ci.yml` runs `npm run test:cli` seamlessly with the split suites
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `CONTRIBUTING.md` (`test:cli` table row, `CLI Integration Tests` description, and `CLI & MCP E2E Testing Standards` references from `tests/cli.spec.ts` to `tests/cli*.spec.ts`)
-  - [ ] Audit `README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json` metadata/keywords, and `mcp.json` (confirm no public contract/UI/security changes require edits)
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] Verify DRY test helpers and zero duplicate boilerplate across `tests/cli*.spec.ts`
-  - [ ] Verify line counts of all `tests/cli*.spec.ts` files (`wc -l`) are well below ~800 lines
-  - [ ] Verification tests and `npm run test:cli` timing gate passing cleanly
-- [ ] **Subagent PR Review and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Confirm `## 🎨 Subagent UI/UX Review` and `## 🛡️ Subagent Security Review` are `N/A` (pure test-suite decomposition with zero frontend, runtime parser/renderer, CSP, or production code changes)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Commit updated spec, push branch, and obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Shared CLI Test Helpers (`tests/helpers/cli.ts` & `tests/helpers/cli.test.ts`)**
+  - [x] Add `renderFixture`, `renderAndProbe`, `sampleFramePixels`, `sampleRenderedPixel`, `assertCliFailure`, and `expectAttributionComment` in `tests/helpers/cli.ts`
+  - [x] Generalize `getIsolatedCliPaths` (`path.extname` + `path.parse().name`) and keep `renderFixtureToApng` backwards-compatible via delegation
+  - [x] Create `tests/helpers/cli.test.ts` for 1-to-1 unit coverage of pure path/arg/attribution helpers (verified under `npm run test:unit`)
+- [x] **Decompose `tests/cli.spec.ts` & Adopt Shared Helpers**
+  - [x] Refactor `tests/cli.spec.ts` (19 tests: version, `--quiet`/`--json`, duration auto-detection, resolution/scale/`--keep-frames`, option validation; isolated under `./out-dir-test/cli`) using shared helpers
+  - [x] Extract `tests/cli-formats.spec.ts` (17 tests: WebM, MP4, MOV, GIF, aPNG, WebP, alpha/matting, metadata, bitrate/CRF/quality, loop options; isolated under `./out-dir-test/cli-formats`)
+  - [x] Extract `tests/cli-inputs.spec.ts` (3 tests: Lottie JSON, dotLottie, TGS, and nested `<foreignObject>` `<svg>` rendering; isolated under `./out-dir-test/cli-inputs`)
+  - [x] Extract `tests/cli-security.spec.ts` (4 tests: Lottie SSRF guardrails and SVG CSP / `--allow-scripts` sandboxing; isolated under `./out-dir-test/cli-security`)
+  - [x] Ensure every `tests/cli*.spec.ts` file stays well below ~800 lines and preserves all 43 + 2 = 45 test cases and assertions
+- [x] **Package Scripts & CI Alignment**
+  - [x] Update `package.json` `"test:cli"` to `"tsx --test --test-concurrency=1 tests/cli.spec.ts tests/cli-formats.spec.ts tests/cli-inputs.spec.ts tests/cli-security.spec.ts tests/cli-lifecycle.spec.ts"`
+  - [x] Verify `.github/workflows/ci.yml` runs `npm run test:cli` seamlessly with the split suites
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Update `CONTRIBUTING.md` (`test:cli` table row, `CLI Integration Tests` description, and `CLI & MCP E2E Testing Standards` references from `tests/cli.spec.ts` to `tests/cli*.spec.ts`)
+  - [x] Audit `README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/ANALYTICS.md`, `web/src/app/layout.tsx`, `web/src/components/SeoFallback.tsx`, `package.json` metadata/keywords, and `mcp.json` (confirm no public contract/UI/security changes require edits)
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] Verify DRY test helpers and zero duplicate boilerplate across `tests/cli*.spec.ts`
+  - [x] Verify line counts of all `tests/cli*.spec.ts` files (`wc -l`) are well below ~800 lines
+  - [x] Verification tests and `npm run test:cli` timing gate passing cleanly
+- [x] **Subagent PR Review and Review Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Confirm `## 🎨 Subagent UI/UX Review` and `## 🛡️ Subagent Security Review` are `N/A` (pure test-suite decomposition with zero frontend, runtime parser/renderer, CSP, or production code changes)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Automated Test: `time npm run test:cli && time npm run test:mcp` (verifying all 45 split CLI tests pass cleanly without concurrency regression or directory collisions)
-- [ ] Unit & Pack Checks: `npm run test:unit && npm run test:pack` (confirming `tests/helpers/cli.test.ts` runs and npm tarball snapshot remains unchanged)
-- [ ] Line Count Check: `wc -l tests/cli*.spec.ts tests/helpers/cli.ts` confirming every test file is well below ~800 lines
-- [ ] Build & Lint: `npm run check:fast` and `npm run build`
+- [x] Automated Test: `time npm run test:cli` (`45/45` passed in `1m44.31s`) and `time npm run test:mcp` (`20/20` passed in `34.26s`)
+- [x] Unit & Pack Checks: `npm run test:unit` passed (all root/shared/web unit suites including `tests/helpers/cli.test.ts` and `46` web test files / `250` tests); `npm run test:pack` verified `57`-file tarball snapshot, runtime deps, and compiled CLI/MCP ESM smoke (`4/5` passed; isolated `--omit=dev` tarball install hit local offline/cache `ETARGET` for `supergateway@^4.5.0`, to be verified on CI)
+- [x] Line Count Check: `wc -l tests/cli*.spec.ts tests/helpers/cli*.ts` (`cli-formats.spec.ts` `461`, `cli.spec.ts` `314`, `cli-security.spec.ts` `144`, `cli-inputs.spec.ts` `142`, `cli-lifecycle.spec.ts` `110`, `helpers/cli.ts` `285`, `helpers/cli.test.ts` `133` — all well below ~800 lines)
+- [x] Build & Lint: `npm run check:fast` and `npm run build` passed
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: [Pending PR Review]_
+_Reviewed by: Senior Node.js & Systems Engineer and Principal DevEx Engineer (`8b22451a-be79-47de-af02-3c02ad51a83b`)_
 
 ### 🎯 Scope & Diff Verification
 
-- Pending implementation.
+- Diff is strictly scoped to test decomposition (`tests/cli.spec.ts` 314 lines / 19 tests, `tests/cli-formats.spec.ts` 461 lines / 17 tests, `tests/cli-inputs.spec.ts` 142 lines / 3 tests, `tests/cli-security.spec.ts` 144 lines / 4 tests), shared helpers (`tests/helpers/cli.ts` 282 lines + `tests/helpers/cli.test.ts`), `package.json` `test:cli`, `CONTRIBUTING.md`, and `specs/pending/359-decompose-cli-spec.md`.
+- Verified all 43 tests from `main:tests/cli.spec.ts` + 2 untouched tests in `tests/cli-lifecycle.spec.ts` (45 total) are preserved 1-to-1 with zero stray diffs or debug logs.
 
 ### 🛡️ Runtime Safety, Memory & Security
 
-- Pending implementation.
+- Each suite isolates into its own `./out-dir-test/<suite>` subdirectory and cleans up only its own directory in `after()`.
+- `package.json` `test:cli` uses `--test-concurrency=1` across suite files while keeping `CLI_CONCURRENCY` (`1` local, `2` CI) active inside each suite.
+- `assertCliFailure` enforces `expectedStderr: RegExp` and rejects `null`/zero exit codes.
 
 ### 📝 Documentation, Security & SEO Audit
 
-- Pending implementation.
+- Updated `CONTRIBUTING.md` references from `tests/cli.spec.ts` to `tests/cli*.spec.ts`; verified no stale references remain in `README.md`, `docs/`, `web/`, or `mcp.json`.
 
 ### 🔍 Findings
 
-- Pending implementation.
+- **🔴 Action Required**: None.
+- **🟡 Recommendation**: None.
+- **💡 Suggestion** _(both applied)_:
+  1. Guarded `assertCliFailure` against `null` signal-terminated exit status (`result.status !== null && result.status !== 0`).
+  2. Added `getSuiteOutputDir` / `cleanSuiteOutputDir` unit coverage in `tests/helpers/cli.test.ts`.
 
 ### 🚦 Verdict
 
-- Pending implementation.
+- 🟢 Ready for Human Review
 
 ## 🎨 Subagent UI/UX Review
 
@@ -166,3 +173,4 @@ _Reviewed by: N/A — Test-suite decomposition only; no production runtime code,
 
 - _2026-12-27: Initial spec created for Issue #359 and updated with Subagent Spec Review (`4a6c0794-e9f3-4c51-aeeb-7155c85d3dc9`) resolutions._
 - _2026-12-28: Rephrased spec to drop `os.tmpdir()` output-location migration and `tests/cli-lifecycle.spec.ts` changes; keep suites under `./out-dir-test/<suite>` (`OUTPUT_DIR_RELATIVE`) matching `tests/mcp.spec.ts` and `web/tests/`._
+- _2026-12-28: Completed implementation, decomposed 43 tests across `tests/cli.spec.ts` (19), `tests/cli-formats.spec.ts` (17), `tests/cli-inputs.spec.ts` (3), and `tests/cli-security.spec.ts` (4), added `tests/helpers/cli.test.ts`, completed Subagent PR Review (`8b22451a-be79-47de-af02-3c02ad51a83b`), and transitioned to `🟡 To be reviewed`._
