@@ -5,7 +5,7 @@
 
 ## 🎯 Objective
 
-Resolve the remaining Bullet 3 items of Issue #328 by adding bounding-box delta-frame cropping and identical/hold-frame collapsing to `shared/webpMuxer.ts` and `WebpEncoder`, aligning Web Studio's hold-frame final pose timestamp with CLI's `tpad=stop_mode=clone` frame, and documenting the intentional `720p`/`1080p` proportional-fit vs. 16:9 sizing and WebP quality parity across Web Studio and CLI/MCP.
+Resolve the remaining Bullet 3 items of Issue #328 by adding bounding-box delta-frame cropping and identical/hold-frame collapsing to `shared/webpMuxer.ts` and `WebpEncoder`, aligning Web Studio's hold-frame final pose timestamp with CLI's `tpad=stop_mode=clone` frame, aligning CLI/MCP `720p`/`1080p` resolution presets with Web Studio's proportional aspect-ratio-preserving height fit, and documenting WebP quality parity across Web Studio and CLI/MCP.
 
 ## 🛠 Technical Strategy
 
@@ -75,12 +75,19 @@ Resolve the remaining Bullet 3 items of Issue #328 by adding bounding-box delta-
     ```
 - This matches CLI's `((totalFrames - 1) / fps) * 1000` final animation pose cloned by FFmpeg's `tpad=stop_mode=clone`, preventing CSS animations without `animation-fill-mode: forwards`, SMIL animations without `fill="freeze"`, or looping animations from snapping back to `t = 0` at exact `t = duration * 1000`.
 
-### 4. Resolution Preset & WebP Quality Documentation Parity
+### 4. Resolution Preset Alignment & WebP Quality Parity (`shared/dimensionUtils.ts`, `src/index.ts`, `src/mcp.ts`, Docs)
 
-- Document the intentional `720p` / `1080p` preset distinction in `shared/dimensionUtils.ts` JSDoc, `src/mcp.ts` (`resolution` schema description), `docs/CLI.md`, `docs/MCP.md`, and `docs/ARCHITECTURE.md`:
-  - **Web Studio**: `720p (Fit)` and `1080p (Fit)` scale proportionally preserving the input aspect ratio (height = `720` or `1080`, floored to even integers `>= 2`), because Web Studio exposes preset/scale controls rather than arbitrary `WIDTHxHEIGHT` entry.
-  - **CLI & MCP**: `--resolution 720p` (`1280x720`) and `--resolution 1080p` (`1920x1080`) preserve fixed 16:9 standard video dimensions, while `--resolution WIDTHxHEIGHT` (e.g., `1080x1080`, `1080x1920`) and `--resolution original --scale N` cover custom and aspect-preserving outputs.
-- Document WebP delta-frame cropping (`computeWebpDeltaRect`, even `frameX`/`frameY`, `DISPOSE_NONE | NO_BLEND` `0x02` flags on delta frames vs. `0x03` default for full-canvas `muxAnimatedWebp` callers, identical/hold collapsing, and the negligible lossy VP8 boundary quantization tradeoff), hold-frame pose alignment (`((totalFrames - 1) / fps) * 1000`), and Web Studio quality factors (`0.60`–`0.98`) vs. CLI `--quality 1..99` / `100` lossless BGRA in `docs/ARCHITECTURE.md` and `docs/SECURITY.md`.
+- **Align CLI/MCP `720p` / `1080p` with Web Studio Proportional Fit (`shared/dimensionUtils.ts`)**:
+  - Extract a single shared helper `computeScaledPresetDimensions(origWidth, origHeight, preset, scale)` used by both `resolveWebOutputDimensions()` and `resolveCliOutputDimensions()` so `720p` and `1080p` behave identically across Web Studio, CLI, and MCP:
+    - `720p` scales proportionally preserving input aspect ratio (`width = origWidth * (720 / origHeight)`, `height = 720` assigned directly to avoid IEEE-754 float underflow such as `49 * (720 / 49) < 720` flooring to `718`; e.g., `1:1` -> `720x720`, `500x300` -> `1200x720`, `1280x720` -> `1280x720`).
+    - `1080p` scales proportionally preserving input aspect ratio (`width = origWidth * (1080 / origHeight)`, `height = 1080` assigned directly; e.g., `1:1` -> `1080x1080`, `500x300` -> `1800x1080`, `1920x1080` -> `1920x1080`).
+    - Scope `scale` validation (`!Number.isFinite(scale) || scale <= 0`) strictly to `preset === 'original'` so `720p`/`1080p` callers passing arbitrary `scale` values preserve existing behavior; non-positive or non-finite `origWidth` / `origHeight` (or `scale <= 0` for `original`) returns `0x0` consistently across both resolvers.
+  - When `requireEven` is `true` in `resolveCliOutputDimensions()` (for `mp4`, `webm`, `webp`, `mkv`, opaque `mov`), apply `evenDimensionFloor(rawWidth, MIN_VIDEO_DIMENSION)` directly on the unrounded scaled float (and compare against `Math.max(MIN_FRAME_DIMENSION, Math.round(rawWidth))` for `adjustedForCodec`) so even-constrained CLI outputs match `resolveWebOutputDimensions()` pixel-for-pixel across every aspect ratio; when `requireEven` is `false` (`gif`, `apng`, transparent `mov`), use `Math.max(MIN_FRAME_DIMENSION, Math.round(rawWidth))`.
+  - Preserve custom explicit `WIDTHxHEIGHT` support in `resolveCliOutputDimensions()` (e.g., `--resolution 1920x1080`, `--resolution 1080x1080`, `--resolution 1080x1920`) for users who want fixed dimensions regardless of input aspect ratio.
+  - Update `src/index.ts` (`calculateDimensions` fallback warning when `!probeResult.isDimensionsDetected` for any non-`WxH` preset, plus `--resolution` CLI help text), `src/mcp.ts` (`resolution` schema description), `shared/dimensionUtils.test.ts`, and `tests/cli.spec.ts` (`font-test.svg` `500x300` at `--resolution 1080p` -> `1800x1080`).
+- **Documentation**:
+  - Update `docs/CLI.md` and `docs/MCP.md` to document `720p`/`1080p` proportional height-fit matching Web Studio alongside custom `WIDTHxHEIGHT`.
+  - Document WebP delta-frame cropping (`computeWebpDeltaRect`, even `frameX`/`frameY`, `DISPOSE_NONE | NO_BLEND` `0x02` flags on delta frames vs. `0x03` default for full-canvas `muxAnimatedWebp` callers, identical/hold collapsing, and the negligible lossy VP8 boundary quantization tradeoff), hold-frame pose alignment (`((totalFrames - 1) / fps) * 1000`), unified proportional `720p`/`1080p` sizing, and Web Studio quality factors (`0.60`–`0.98`) vs. CLI `--quality 1..99` / `100` lossless BGRA in `docs/ARCHITECTURE.md` and `docs/SECURITY.md`.
 
 ### State Architecture, UI & Security Boundaries
 
@@ -117,7 +124,7 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer + Security Auditor (`4e2aca87
 
 ### 🚦 Verdict
 
-- **🟢 Approved** _(Re-verified by `4e2aca87-03c3-4a75-a19e-d67f6bd2c9e4`: all blockers, recommendations, and suggestions incorporated; ready for PR submission and developer kickoff approval.)_
+- **🟢 Approved** _(Re-verified by `4e2aca87-03c3-4a75-a19e-d67f6bd2c9e4`, including §4 CLI/MCP `720p`/`1080p` proportional sizing alignment: confirmed caller/test impact across `shared/dimensionUtils.test.ts`, `tests/cli.spec.ts`, `src/index.ts`, and `src/mcp.ts`, plus direct `720`/`1080` height assignment and `original`-scoped `scale` validation; ready for developer kickoff approval.)_
 
 ## ✅ Task List
 
@@ -125,20 +132,21 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer + Security Auditor (`4e2aca87
   - [x] Complete independent subagent spec review above (`4e2aca87-03c3-4a75-a19e-d67f6bd2c9e4`)
   - [ ] Commit spec, push branch `feat/328-webp-delta-and-parity`, and open PR (`Closes #328` / `Part of #328`)
   - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Shared WebP Muxer & Dimension Documentation**
+- [ ] **Shared WebP Muxer & Resolution Parity**
   - [ ] Add `MAX_WEBP_FRAME_DURATION_MS`, `WebpCropRect`, `ParsedWebpFrameInfo`, `computeWebpDeltaRect()`, `ANMF` frame rect/flags support + validation in `muxAnimatedWebp()`, and hardened `ANMF` / `VP8 ` / `VP8L` / post-loop `VP8X` bounds checks + `frames` inspection in `parseWebpInfo()` (`shared/webpMuxer.ts`)
-  - [ ] Clarify Web Studio proportional fit vs. CLI 16:9 preset semantics in `shared/dimensionUtils.ts` JSDoc and `src/mcp.ts` `resolution` description
+  - [ ] Align `resolveCliOutputDimensions()` `720p`/`1080p` presets with `resolveWebOutputDimensions()` via shared `computeScaledPresetDimensions()` in `shared/dimensionUtils.ts`, and update fallback warning + `--resolution` descriptions in `src/index.ts` and `src/mcp.ts`
 - [ ] **Web Studio Encoder & Hold-Frame Pose Alignment**
   - [ ] Implement bounding-box delta cropping, `extendLastFrameDuration()` overflow splitting, `computeAccumulatedDurationMs()`, `prepareHold()` / `addHoldFrame()`, environment-safe `scratchCanvas` + unconditional `clearRect()`, and lifecycle cleanup in `web/src/utils/encoders/WebpEncoder.ts`
   - [ ] Align Web Studio animation loop and hold-frame seek timestamps in `web/src/hooks/useRenderer.ts` to `((frame - 1) / settings.fps) * 1000` and `((totalAnimationFrames - 1) / settings.fps) * 1000`
 - [ ] **Tests & E2E Coverage**
+  - [ ] Update unit tests in `shared/dimensionUtils.test.ts` and E2E assertion in `tests/cli.spec.ts` (`font-test.svg` `500x300` at `--resolution 1080p` -> `1800x1080`, `720p` proportional fit, explicit `1920x1080` custom dimensions, and non-positive input guards)
   - [ ] Add unit tests in `shared/webpMuxer.test.ts` covering `computeWebpDeltaRect()`, custom `ANMF` rect/flags muxing & `frames` parsing, odd offset / out-of-bounds rejection, `< 16`-byte `ANMF`, `VP8 ` subchunk bounds, and out-of-order `ANMF` before `VP8X` rejection
   - [ ] Add unit tests in `web/src/utils/encoders/WebpEncoder.test.ts` covering pixel-level delta-frame cropping, transparent zero-alpha equality, identical-frame collapsing, `prepareHold()`/`addHoldFrame()` duration extension & overflow splitting (with `MAX_WEBP_BUFFER_BYTES` enforcement), and `init()`/`finalize()`/`cancel()` scratch canvas cleanup
   - [ ] Add unit test in `web/src/hooks/useRenderer.hook.test.ts` verifying hold-frame pose seek timestamp matches `((totalAnimationFrames - 1) / fps) * 1000`
   - [ ] Update & verify `web/tests/rendering-transparency.spec.ts` (update stale `DISPOSE_BG` comment, assert `parseWebpInfo().frames` delta rects, and verify `ImageDecoder` pixel accuracy across `0 -> last -> 0` loop restart and hold frames)
 - [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `docs/ARCHITECTURE.md` (dimension preset parity, hold-frame pose parity, WebP delta cropping `0x02` vs. `0x03`, lossy delta tradeoff & quality notes)
-  - [ ] Update `docs/CLI.md` and `docs/MCP.md` (`720p`/`1080p` fixed 16:9 vs. `WIDTHxHEIGHT` / Web Studio fit)
+  - [ ] Update `docs/ARCHITECTURE.md` (unified proportional `720p`/`1080p` sizing, hold-frame pose parity, WebP delta cropping `0x02` vs. `0x03`, lossy delta tradeoff & quality notes)
+  - [ ] Update `docs/CLI.md` and `docs/MCP.md` (`720p`/`1080p` proportional height-fit matching Web Studio vs. custom `WIDTHxHEIGHT`)
   - [ ] Audit `docs/SECURITY.md` (`ANMF` frame rectangle bounds, `VP8 `/`VP8L` subchunk bounds, and `MAX_WEBP_FRAME_DURATION_MS` / `MAX_WEBP_BUFFER_BYTES` enforcement)
   - [ ] Audit `README.md`, `docs/FAQ.md`, `docs/ANALYTICS.md`, SEO files (`web/src/app/layout.tsx`, `SeoFallback.tsx`, `package.json`, `mcp.json`) — update only if applicable
 - [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
@@ -173,3 +181,4 @@ _Pending implementation._
 
 - _2026-12-29: Initial spec created for Issue #328 Bullet 3 (WebP delta-frame cropping & hold-frame collapsing in `shared/webpMuxer.ts` / `WebpEncoder.ts`, hold-frame pose timestamp alignment in `useRenderer.ts`, and Web/CLI resolution & quality parity documentation)._
 - _2026-12-29: Incorporated Subagent Spec Review (`4e2aca87-03c3-4a75-a19e-d67f6bd2c9e4`) blockers (`extendLastFrameDuration` overflow splitting for identical frames and `< 16`-byte `ANMF` / `VP8 ` subchunk / post-loop `VP8X` validation in `parseWebpInfo()`) and recommendations._
+- _2026-12-29: Per developer direction, updated §4 to align CLI/MCP `720p`/`1080p` presets with Web Studio's proportional aspect-ratio-preserving height fit via shared `computeScaledPresetDimensions()`, re-verified by `4e2aca87-03c3-4a75-a19e-d67f6bd2c9e4` (`🟢 Approved`)._
