@@ -16,7 +16,7 @@ _One-sentence summary of the user value and technical goal._
 - **Key Dependencies**: (e.g., mediabunny, vite)
 - **Scope Budget & Non-Goals**:
   - Target surfaces and expected files to modify.
-  - Explicit non-goals (out-of-scope refactors, unreachable edge cases already bounded by `MAX_DURATION_SECONDS`/`MAX_CANVAS_DIMENSION`/`MAX_TOTAL_FRAMES`, and internal/test-only helpers intentionally left lightweight).
+  - Explicit non-goals (out-of-scope refactors, unreachable edge cases already bounded by `MAX_DURATION_SECONDS`/`MAX_CANVAS_DIMENSION`/`MAX_CANVAS_PIXELS`/`MAX_TOTAL_FRAMES` or upstream validators, and internal/test-only helpers intentionally left lightweight).
 - **State Architecture & Source of Truth** (if applicable):
   - Declare the single source of truth (e.g., immutable `DEFAULT_*` constant, reducer / dedicated hook ownership).
   - Atomic reset contract: Centralized reset handler/action; no loose duplicate setters or inline default literals.
@@ -36,9 +36,9 @@ _Reviewed by: [Selected Persona (`conversationId`)]_
 
 - [Assessment of approach, modularity, shared contract symmetry, and alignment with project mandates]
 
-### 🔍 Identified Blindspots & Recommendations
+### 🔍 Identified Blindspots, Findings & YAGNI Triage
 
-- [Categorized items: 🔴 Blocker / 🟡 Recommendation / 💡 Suggestion]
+- [Categorized items (`🔴 Blocker` / `🟡 Recommendation` / `💡 Suggestion`) with explicit triage disposition: `Adopted` vs `Skipped (YAGNI)` + brief rationale]
 
 ### 🚦 Verdict
 
@@ -75,9 +75,9 @@ _Reviewed by: [Selected Persona (`conversationId`)]_
   - [ ] UI stability & motion verified (no layout shifting, no unprompted hover transforms)
   - [ ] Verification tests passing cleanly
 - [ ] **Subagent PR, UI/UX & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review below (`git diff main`)
-  - [ ] Complete independent subagent UI/UX review below (only if adding/modifying frontend components or user-facing content; inspect desktop/mobile rendered screenshots alongside TSX/SCSS/content diff and resolve all `🔴` findings)
-  - [ ] Complete independent adversarial security review(s) below (split CLI/Core and Web Studio auditors if crossing untrusted-input, archive/decompression, file-upload, preview/sample, renderer/sandbox, CSP/header, CLI resource-limit, subprocess, or IPC boundaries — excluding pure internal output muxers or test-only inspection helpers unless they cross a trust boundary; resolve all `🔴`/`🟠` findings)
+  - [ ] Complete independent subagent PR review below (`git diff main`; resolve `🔴`, evaluate `🟡` via YAGNI, skip `💡` unless strictly required)
+  - [ ] Complete independent subagent UI/UX review below (only if adding/modifying frontend components or user-facing content; inspect desktop/mobile rendered screenshots alongside TSX/SCSS/content diff; resolve `🔴`, evaluate `🟡` via YAGNI, skip `💡` unless strictly required)
+  - [ ] Complete independent adversarial security review(s) below (split CLI/Core and Web Studio auditors if crossing untrusted-input, archive/decompression, file-upload, preview/sample, renderer/sandbox, CSP/header, CLI resource-limit, subprocess, or IPC boundaries — excluding pure internal output muxers or test-only inspection helpers unless they cross a trust boundary; resolve `🔴`/`🟠`, evaluate `🟡` via YAGNI, skip `💡` unless strictly required)
   - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Description, About URL & Topics (propose 1-for-1 topic swaps if at 20-topic cap)
@@ -98,7 +98,7 @@ _Reviewed by: [Selected Persona (`conversationId`)]_
 
 ### 🎯 Scope & Diff Verification
 
-- [Assessment of `git diff main`, ensuring changes match approved spec and no debug logs or stray diffs remain]
+- [Assessment of `git diff main`, verifying `Scope Budget & Non-Goals`, `?:` optionality, `[]` returns, `shared/` math extraction, and absence of unreachable branches, test bloat, debug logs, or stray diffs]
 
 ### 🛡️ Runtime Safety, Memory & Security
 
@@ -108,9 +108,9 @@ _Reviewed by: [Selected Persona (`conversationId`)]_
 
 - [Verify affected docs, architecture diagrams, security rules, and SEO metadata are synchronized]
 
-### 🔍 Findings
+### 🔍 Findings & YAGNI Triage
 
-- [Categorized items: 🔴 Action Required / 🟡 Recommendation / 💡 Suggestion]
+- [Categorized items (`🔴 Action Required` / `🟡 Recommendation` / `💡 Suggestion`) with triage disposition (`Adopted` vs `Skipped (YAGNI)`) + rationale]
 
 ### 🚦 Verdict
 
@@ -126,9 +126,9 @@ _Reviewed by: Senior Frontend UI/UX & Accessibility Designer-Engineer (`conversa
 
 - [Evaluate rendered desktop/mobile screenshots (light/dark) and TSX/SCSS diff: box-model & alignment parity, sticky/scroll ergonomics, DOM/tab order, `:focus-visible` clearance, contrast, overflow/wrapping, and motion pacing]
 
-### 🔍 UI/UX Findings
+### 🔍 UI/UX Findings & YAGNI Triage
 
-- [Categorized items: 🔴 Action Required / 🟡 Recommendation / 💡 Suggestion]
+- [Categorized items (`🔴 Action Required` / `🟡 Recommendation` / `💡 Suggestion`) with triage disposition (`Adopted` vs `Skipped (YAGNI)`) + rationale]
 
 ### 🚦 UI/UX Verdict
 
@@ -142,10 +142,10 @@ _Reviewed by: [External Security Auditor Persona(s) (`conversationId`)]_
 
 - [Evaluate CLI/MCP/Core and/or Web Studio ingest bounds, preview/sample/player isolation, CSP, subprocess timeouts, and `docs/SECURITY.md` claim verification]
 
-### 🔍 Security Findings
+### 🔍 Security Findings & YAGNI Triage
 
-- **CLI / MCP / Core**: [🔴 Critical / High | 🟠 Medium | 🟡 Low / Hardening | 💡 Defense-in-Depth]
-- **Web Studio (Import, Previews, Player)**: [🔴 Critical / High | 🟠 Medium | 🟡 Low / Hardening | 💡 Defense-in-Depth]
+- **CLI / MCP / Core**: [🔴 Critical / High | 🟠 Medium | 🟡 Low / Hardening | 💡 Defense-in-Depth — include `Adopted` vs `Skipped (YAGNI)` disposition]
+- **Web Studio (Import, Previews, Player)**: [🔴 Critical / High | 🟠 Medium | 🟡 Low / Hardening | 💡 Defense-in-Depth — include `Adopted` vs `Skipped (YAGNI)` disposition]
 
 ### 🚦 Security Verdict
 
