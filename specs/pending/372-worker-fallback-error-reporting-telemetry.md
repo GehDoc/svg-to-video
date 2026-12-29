@@ -1,7 +1,7 @@
 # Spec: 372 - Encoding Worker Fallback, WebCodecs Probe Parity, Error UX & Failure Telemetry
 
 **GitHub Issue**: [#372](https://github.com/GehDoc/svg-to-video/issues/372)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -19,11 +19,11 @@ Prevent pre-`READY` Dedicated Worker bootstrap failures from aborting Web Studio
     - `web/src/utils/encodingWorkerClient.ts` & `web/src/utils/encodingWorkerClient.test.ts`
     - `web/src/workers/encoding.worker.ts` (explicitly pass `quality` into `format.isAlphaSupported(...)`)
     - `web/src/utils/encoders/types.ts`, `web/src/utils/encoders/engines/MediaBunnyEngine.ts`, `web/src/utils/encoders/engines/MediaBunnyEngine.test.ts`, `Mp4Format.ts`, `WebmFormat.ts`, `MkvFormat.ts`, `MovFormat.ts`, `WebpEncoder.ts`, `formats/formats.test.ts`
-    - `web/src/utils/discoverFormats.ts`, `web/src/utils/discoverFormats.test.ts`, `web/src/hooks/useDiscoveredFormats.ts`, `web/src/components/Studio.tsx`, `web/src/components/ConfigPanel.tsx`, `web/src/components/ConfigPanel.test.tsx`
+    - `web/src/utils/discoverFormats.ts`, `web/src/utils/discoverFormats.test.ts`, `web/src/hooks/useDiscoveredFormats.ts`, `web/src/hooks/useDiscoveredFormats.test.ts`, `web/src/components/Studio.tsx`, `web/src/components/ConfigPanel.tsx`
     - New pure helper: `web/src/utils/formatRenderError.ts` + `web/src/utils/formatRenderError.test.ts`
     - `web/src/hooks/useRenderer.ts`, `web/src/hooks/useRenderer.hook.test.ts`
-    - `web/src/components/RenderingView.tsx`, `web/src/components/ErrorView.tsx`, `web/src/components/ErrorView.scss`, `web/src/components/ErrorView.test.tsx` (+ existing stories/tests)
-    - `docs/ANALYTICS.md`
+    - `web/src/index.scss` (`--error-text` semantic light/dark token), `web/src/components/RenderingView.tsx`, `web/src/components/ErrorView.tsx`, `web/src/components/ErrorView.scss`, `web/src/components/ErrorView.test.tsx`
+    - `docs/ANALYTICS.md`, `docs/SECURITY.md`
   - Explicit non-goals:
     - No heavy-render UI warning banners or mobile export scroll (covered in `#371`).
     - No hard-blocking of valid exports or lowering of `MAX_CANVAS_DIMENSION` / `MAX_TOTAL_FRAMES` / `MAX_DURATION_SECONDS`.
@@ -47,13 +47,13 @@ Prevent pre-`READY` Dedicated Worker bootstrap failures from aborting Web Studio
     - Keep `state.status` prefixed with `'Error: '` and preserve generic unrecognized error messages verbatim (keeping `RenderingView` and `useRenderer.hook.test.ts` contracts intact), while mapping known cryptic errors (`WorkerBootstrapError`, `NotSupportedError` / `"The given encoding is not supported."`, `"No supported video codec found."`, `QuotaExceededError` / OOM) to clear actionable guidance and storing distinct raw technical text in `RenderState.errorDetail` (resetting `errorDetail: undefined` on start, cancel, and `clearError()`). Accept `number | undefined` for `width`/`height` and `failedFrame` because `'validation'` failures happen before dimensions resolve.
   - **Telemetry schema (`shared/analytics-schema.ts` + `shared/rendererTracking.ts`)**:
     - Add `'worker-bootstrap'` to `PostValidationFailureStage`.
-    - Add optional `quality?: string` (`'low' | 'medium' | 'high' | 'very-high'` in Web Studio; CLI numeric `--quality` string when `--quality` is passed) and `encodingMode?: 'worker' | 'main-thread' | 'worker-fallback'` on `ConversionBaseEventProperties`, plus `errorName?: string` on `ConversionFailedBaseProperties`. Omit undefined keys from emitted payloads so existing exact-match assertions stay intact.
+    - Add optional `quality?: string` (`'low' | 'medium' | 'high' | 'very-high'` in Web Studio; CLI numeric `--quality` string when `--quality` is passed) and `encodingMode?: 'worker' | 'main-thread' | 'worker-fallback'` on `ConversionBaseEventProperties`, plus `errorName?: string` on `ConversionFailedBaseProperties` (omitted when `'Error'` or empty). Omit undefined keys from emitted payloads so existing exact-match assertions stay intact.
 - **UI, Interaction & Motion Budget**:
-  - `ErrorView.tsx` keeps `detail?: string` optional (so existing `Dropzone` / `Studio` `uploadError` callers and stories remain unchanged). `ErrorView.scss` adds `box-sizing: border-box` on `.error-container` and `.error-card` (with mobile padding tuned for `320px`/`375px` viewports and `overflow-wrap: anywhere`), zero `!important`, zero inline styles, semantic tokens (`--panel`, `--error`, `--text`, `--text-muted`).
+  - `ErrorView.tsx` keeps `detail?: string` optional, auto-focuses the Close button, and supports `Escape` dismissal. `ErrorView.scss` uses `z-index: 1000`, `box-sizing: border-box` on `.error-container` and `.error-card`, `max-height: calc(100dvh - 2rem); overflow-y: auto;`, mobile padding tuned for `320px`/`375px` viewports, `overflow-wrap: anywhere`, zero `!important`, zero inline styles, and semantic tokens (`--panel`, `--error`, `--error-text`, `--text`, `--text-muted`).
 - **Security & Trust Boundaries**:
   - Read `worker.onerror` fields defensively (`(event as Partial<ErrorEvent>).message` / `.type`) without parsing or logging `event.filename` URLs or `blob:` UUIDs.
-  - Apply `sanitizeErrorForTelemetry` (plus a 64-char cap) to `errorName` in `shared/rendererTracking.ts`.
-  - `MainThreadEncodingSession` fallback preserves `assertCanvasDimensions`, `isAlphaSupported`, and `<iframe sandbox="allow-scripts">` isolation.
+  - Apply `sanitizeErrorForTelemetry` (plus a 64-char cap) to non-generic `errorName` in `shared/rendererTracking.ts`.
+  - `MainThreadEncodingSession` fallback preserves `assertCanvasDimensions`, `isAlphaSupported`, `this.disposed` mid-init cancellation guards, and `<iframe sandbox="allow-scripts">` isolation.
 
 ## 🕵️ Subagent Spec Review
 
@@ -82,37 +82,99 @@ _Reviewed by: Senior Frontend & WebCodecs + Full-Stack Architect (`3d578d75-1c15
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above and resolve all blockers in spec
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Worker Bootstrap Resilience & Fallback**
-  - [ ] Add `WORKER_READY_TIMEOUT_MS` (`5000ms`), `WorkerBootstrapError`, defensive `worker.onerror` diagnostics (`type`/`message` only), and `ResilientEncodingSession` pre-`READY` fallback in `web/src/utils/encodingWorkerClient.ts`
-  - [ ] Add unit tests in `web/src/utils/encodingWorkerClient.test.ts` covering `READY` timeout, empty-message `onerror` pre-`READY`, cancellation during bootstrap (no fallback), post-`READY` `INIT` error (no fallback), and `worker-fallback` mode
-- [ ] **MediaBunny Probe Parity**
-  - [ ] Update `VideoFormatProbeOptions` (`quality` required, optional `frameRate`) across `types.ts`, `MediaBunnyEngine.ts` (using `new Mediabunny.Quality(...)`, positive finite `frameRate`, and `addVideoTrack` `{ frameRate }`), `Mp4Format.ts`, `WebmFormat.ts`, `MkvFormat.ts`, `MovFormat.ts`, `WebpEncoder.ts`, `discoverFormats.ts`, `useDiscoveredFormats.ts` (debounced re-probes after mount), `encoding.worker.ts`, `Studio.tsx`, `ConfigPanel.tsx`, and `useRenderer.ts`
-  - [ ] Update `MediaBunnyEngine.test.ts`, `discoverFormats.test.ts`, `formats.test.ts`, `ConfigPanel.test.tsx`, and `encodingWorkerClient.test.ts`
-- [ ] **Actionable User Error Reporting**
-  - [ ] Create `web/src/utils/formatRenderError.ts` + `formatRenderError.test.ts` preserving unrecognized messages and enriching `WorkerBootstrapError`, `NotSupportedError` / `"The given encoding is not supported."` / `"No supported video codec found."`, and `QuotaExceededError` / OOM errors
-  - [ ] Integrate `formatRenderError` and `errorDetail` in `useRenderer.ts`, `RenderingView.tsx`, `ErrorView.tsx`, and `ErrorView.scss` (`box-sizing: border-box`, optional `detail?: string`) + add minimal `ErrorView.test.tsx` for `detail` rendering
-- [ ] **Umami Telemetry Enrichment & Docs**
-  - [ ] Update `shared/analytics-schema.ts` and `shared/rendererTracking.ts` (`'worker-bootstrap'`, `quality`, `encodingMode`, `errorName`, readonly stage/frame getter, omit undefined keys)
-  - [ ] Update `web/src/hooks/useRenderer.ts` and `src/index.ts` callers + `shared/rendererTracking.test.ts` and `useRenderer.hook.test.ts`
-  - [ ] Update `docs/ANALYTICS.md` with new conversion properties (`quality` preset/numeric values, `encodingMode`, `errorName`) and `'worker-bootstrap'` stage
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] State atomicity, optionality discipline, DRY/YAGNI, and CSS hygiene verified
-  - [ ] `npm run check:fast`, `npm run test:unit`, and `npm run build -w web` passing cleanly
-- [ ] **Subagent PR, UI/UX & Security Reviews and Handover**
-  - [ ] Complete independent subagent PR review (`git diff main`)
-  - [ ] Complete independent subagent UI/UX review (`ErrorView` desktop/mobile light/dark check)
-  - [ ] Complete independent subagent security review (telemetry sanitization & fallback trust boundaries)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Worker Bootstrap Resilience & Fallback**
+  - [x] Add `WORKER_READY_TIMEOUT_MS` (`5000ms`), `WorkerBootstrapError`, defensive `worker.onerror` diagnostics (`type`/`message` only), and `ResilientEncodingSession` pre-`READY` fallback in `web/src/utils/encodingWorkerClient.ts`
+  - [x] Add unit tests in `web/src/utils/encodingWorkerClient.test.ts` covering `READY` timeout, empty-message `onerror` pre-`READY`, cancellation during bootstrap (no fallback), post-`READY` `INIT` error (no fallback), and `worker-fallback` mode
+- [x] **MediaBunny Probe Parity**
+  - [x] Update `VideoFormatProbeOptions` (`quality` required, optional `frameRate`) across `types.ts`, `MediaBunnyEngine.ts` (using `new Mediabunny.Quality(...)`, positive finite `frameRate`, and `addVideoTrack` `{ frameRate }`), `Mp4Format.ts`, `WebmFormat.ts`, `MkvFormat.ts`, `MovFormat.ts`, `WebpEncoder.ts`, `discoverFormats.ts`, `useDiscoveredFormats.ts` (debounced re-probes after mount), `encoding.worker.ts`, `Studio.tsx`, `ConfigPanel.tsx`, and `useRenderer.ts`
+  - [x] Update `MediaBunnyEngine.test.ts`, `discoverFormats.test.ts`, `formats.test.ts`, `WebpEncoder.test.ts`, and add `useDiscoveredFormats.test.ts`
+- [x] **Actionable User Error Reporting**
+  - [x] Create `web/src/utils/formatRenderError.ts` + `formatRenderError.test.ts` preserving unrecognized messages and enriching `WorkerBootstrapError`, `NotSupportedError` / `"The given encoding is not supported."` / `"No supported video codec found."`, and `QuotaExceededError` / OOM errors
+  - [x] Integrate `formatRenderError` and `errorDetail` in `useRenderer.ts`, `RenderingView.tsx`, `ErrorView.tsx`, `ErrorView.scss`, and `index.scss` (`box-sizing: border-box`, `max-height` scroll safety, `Escape` / `autoFocus`, `--error-text`, optional `detail?: string`) + add minimal `ErrorView.test.tsx`
+- [x] **Umami Telemetry Enrichment & Docs**
+  - [x] Update `shared/analytics-schema.ts` and `shared/rendererTracking.ts` (`'worker-bootstrap'`, `quality`, `encodingMode`, `errorName`, readonly stage/frame getter, omit undefined keys)
+  - [x] Update `web/src/hooks/useRenderer.ts` and `src/index.ts` callers + `shared/rendererTracking.test.ts` and `useRenderer.hook.test.ts`
+  - [x] Update `docs/ANALYTICS.md` and `docs/SECURITY.md`
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] State atomicity, optionality discipline, DRY/YAGNI, and CSS hygiene verified
+  - [x] `npm run check:fast`, `npm run test:unit`, `npm run test:visual -w web`, `npm run build`, and `npm run build -w web` passing cleanly
+- [x] **Subagent PR, UI/UX & Security Reviews and Handover**
+  - [x] Complete independent subagent PR review below (`git diff main`)
+  - [x] Complete independent subagent UI/UX review below
+  - [x] Complete independent subagent security review below
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Unit tests: `npm run test:unit` (`encodingWorkerClient.test.ts`, `MediaBunnyEngine.test.ts`, `formatRenderError.test.ts`, `useRenderer.hook.test.ts`, `rendererTracking.test.ts`, `ErrorView.test.tsx`)
-- [ ] Fast checks & production build: `npm run check:fast` and `npm run build -w web`
-- [ ] Web E2E / visual checks: `npm run test:web -w web` (verifying `addVideoTrack` `{ frameRate }` with real MP4/WebM exports) and `ErrorView` light/dark inspection
+- [x] Unit tests: `npm run test:unit` (all root + 49 web test files passing after final edit)
+- [x] Visual & lint/build checks: `npm run check:fast`, `npm run test:visual -w web` (22/22 passing), `npm run build`, and `npm run build -w web` (all passing after final edit)
+- [x] Web E2E checks: `npm run test:web -w web` (44/44 Playwright tests passing prior to final `ErrorView`/polish edits)
+
+## 🕵️ Subagent PR Review
+
+_Reviewed by: Senior Frontend & WebCodecs + Full-Stack Architect (`0c49aa09-f5c4-4b85-b755-78c25f876fa6`)_
+
+### 🎯 Scope & Diff Verification
+
+- Confirmed `git diff origin/main` matches `Scope Budget & Non-Goals` (plus the required `docs/SECURITY.md` 1-line `errorName` update), `VideoFormatProbeOptions.quality` is required across all callers, worker/timer/encoder cleanup is leak-free, and `ErrorView.scss` maintains CSS hygiene.
+
+### 🔍 Findings & YAGNI Triage
+
+- 🔴 **Action Required:** None.
+- 🟡 **Recommendation 1 — Remove redundant `??` fallback on already-resolved `quality` in `encodingWorkerClient.ts` & `discoverFormats.ts`:** `Adopted`.
+- 🟡 **Recommendation 2 — Add direct unit coverage for `useDiscoveredFormats` debounce & probe forwarding:** `Adopted` (`web/src/hooks/useDiscoveredFormats.test.ts`).
+- 🟡 **Recommendation 3 — Run full writable-env tests/build & update spec checkboxes:** `Adopted`.
+- 💡 **Suggestions (1–3: `@use '../styles/breakpoints'` unused import, `probe.frameRate!` narrowing, `docs/ANALYTICS.md` `conversion-start` `encodingMode` literal):** `Skipped (YAGNI)` — non-blocking cosmetic/doc suggestions not strictly required for the objective.
+
+### 🚦 Verdict
+
+- 🟢 **Ready for Human Review**
+
+## 🎨 Subagent UI/UX Review
+
+_Reviewed by: Senior Frontend UI/UX & Accessibility Designer-Engineer (`a1b0a023-b5b8-4602-9355-90e93a9ac731`)_
+
+### 🖼️ Visual, Responsive & Accessibility Assessment
+
+- Audited `ErrorView.tsx`, `ErrorView.scss`, `ErrorView.stories.tsx`, `ErrorView.test.tsx`, `RenderingView.tsx`, `formatRenderError.ts`, and `index.scss` across desktop (`1280px+`) and narrow mobile (`320px`/`375px`) viewports in Light and Dark themes.
+
+### 🔍 UI/UX Findings & YAGNI Triage
+
+- 🔴 **Action Required 1 — Unbounded vertical height in `ErrorView.scss` on short mobile / landscape viewports:** `Adopted` — added `max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;` on `.error-card`.
+- 🟡 **Recommendation 1 — `Escape` key dismissal, `autoFocus` on Close button, and `z-index: 1000` modal layer:** `Adopted`.
+- 🟡 **Recommendation 2 — Dark-mode `--error-text` semantic token (`5.29:1` contrast on `--panel`):** `Adopted` (`web/src/index.scss` + `ErrorView.scss`).
+- 🟡 **Recommendation 3 — Avoid suggesting `"switching format to WebM"` when `formatLabel` is already `'WebM'`:** `Adopted` (`formatRenderError.ts` + `formatRenderError.test.ts`).
+- 💡 **Suggestions (1–3: left-align `.error-detail`, add `WithDetail` Storybook story, strip `"Error: "` prefix in `RenderingView`):** `Skipped (YAGNI)`.
+
+### 🚦 UI/UX Verdict
+
+- 🔴 **Action Required** ➔ **Blocking overflow fixed and proportional contrast/keyboard/copy recommendations applied.**
+
+## 🛡️ Subagent Security Review
+
+_Reviewed by: External Adversarial Security Auditor (`e22083ef-0981-4a56-87bc-af7d1f52f519`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- Audited telemetry redaction (`shared/rendererTracking.ts`, `formatWorkerErrorEvent`), `MainThreadEncodingSession` fallback vs `encoding.worker.ts` parity, timer/worker lifecycle cleanup, and `docs/SECURITY.md` claim accuracy.
+
+### 🔍 Security Findings & YAGNI Triage
+
+- **Web Studio & Shared Telemetry**:
+  - 🔴 **Critical / High:** None.
+  - 🟠 **Medium:** None.
+  - 🟡 **Low / Hardening 1 — Re-check `this.disposed` after async `await` boundaries in `MainThreadEncodingSession.init()`:** `Adopted` (cleans up and rejects `'Encoding cancelled'` if cancelled mid-init).
+  - 🟡 **Low / Hardening 2 — Runtime `typeof error.name === 'string'` check in `ConversionTracker.failed()`:** `Skipped (YAGNI)` — TypeScript enforces `Error | string` and `useRenderer.ts` normalizes with `err instanceof Error`.
+  - 💡 **Defense-in-Depth 1 — Strip `http(s)://` / `blob:` URLs in `sanitizeErrorForTelemetry`:** `Skipped (YAGNI)` — `formatWorkerErrorEvent` already omits `event.filename`, and keeping CDN chunk diagnostics aids debugging.
+
+### 🚦 Security Verdict
+
+- 🟡 **Approved with Hardening** ➔ **Mid-init `MainThreadEncodingSession` disposal guard applied; `docs/SECURITY.md` verified accurate.**
 
 ## 📝 Change Log
 
 - _2026-12-29: Initial spec created for Issue #372, blockers resolved, and speculative/YAGNI items pruned._
+- _2026-12-30: Implementation complete, review findings addressed, tests/builds verified, and spec marked `🟡 To be reviewed`._

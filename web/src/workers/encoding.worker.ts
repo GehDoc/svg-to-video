@@ -122,6 +122,8 @@ export function createEncodingWorkerHandler(
             !(await format.isAlphaSupported({
               width: normalizedOptions.width,
               height: normalizedOptions.height,
+              quality: resolveVideoQuality(normalizedOptions.quality),
+              frameRate: normalizedOptions.fps,
             }))
           ) {
             throw new Error(

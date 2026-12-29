@@ -155,7 +155,9 @@ export const ConfigPanel = ({
 
   const localDiscoveredFormats = useDiscoveredFormats(
     effectiveTargetDim,
-    !discoveredFormats
+    !discoveredFormats,
+    resolveVideoQuality(quality),
+    fps
   );
   const formats = discoveredFormats ?? localDiscoveredFormats;
 

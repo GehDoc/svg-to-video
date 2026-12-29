@@ -26,9 +26,11 @@ import {
   type ResolutionPreset,
 } from '@shared/dimensionUtils';
 import {
-  createEncodingSession,
+  canUseEncodingWorker,
+  createResilientEncodingSession,
   type EncodingSession,
 } from '../utils/encodingWorkerClient';
+import { formatRenderError } from '../utils/formatRenderError';
 
 export type { ResolutionPreset };
 export type CaptureMethod = 'optimal' | 'high-fidelity';
@@ -52,6 +54,7 @@ export interface RenderState {
   isRendering: boolean;
   progress: number;
   status: string;
+  errorDetail?: string;
   meta?: {
     originalSize: string;
     finalSize: string;
@@ -230,6 +233,10 @@ export const useRenderer = (
         );
       }
 
+      const resolvedQuality = resolveVideoQuality(settings.quality);
+      const initialEncodingMode = canUseEncodingWorker()
+        ? 'worker'
+        : 'main-thread';
       const tracker = new ConversionTracker(
         {
           format: settings.format,
@@ -243,21 +250,35 @@ export const useRenderer = (
           videoDurationSec,
           resolutionPreset: settings.preset,
           scale: settings.scale,
+          quality: resolvedQuality,
+          encodingMode: initialEncodingMode,
         },
         trackEvent
       );
       activeTrackerRef.current = tracker;
 
-      setState({ isRendering: true, progress: 0, status: 'Initializing...' });
+      setState({
+        isRendering: true,
+        progress: 0,
+        status: 'Initializing...',
+        errorDetail: undefined,
+      });
 
       let session: EncodingSession | null = null;
+      let resolvedWidth: number | undefined;
+      let resolvedHeight: number | undefined;
       const handleCancellation = () => {
         session?.cancel();
         if (activeTrackerRef.current === tracker) {
           tracker.cancel();
           activeTrackerRef.current = null;
         }
-        setState({ isRendering: false, progress: 0, status: 'Cancelled' });
+        setState({
+          isRendering: false,
+          progress: 0,
+          status: 'Cancelled',
+          errorDetail: undefined,
+        });
       };
 
       try {
@@ -274,6 +295,8 @@ export const useRenderer = (
           origHeight,
           settings
         );
+        resolvedWidth = width;
+        resolvedHeight = height;
         tracker.updateDimensions({ width, height, isDimensionsDetected });
 
         if (
@@ -298,7 +321,13 @@ export const useRenderer = (
         }
 
         tracker.setStage('format-check');
-        const isSupported = await format.isSupported({ width, height });
+        const probeOptions = {
+          width,
+          height,
+          quality: resolvedQuality,
+          frameRate: settings.fps,
+        };
+        const isSupported = await format.isSupported(probeOptions);
         if (!isSupported) {
           throw new Error(
             `The selected format ${format.label} is not supported at ${width}x${height} resolution in this browser.`
@@ -307,7 +336,7 @@ export const useRenderer = (
 
         if (
           settings.isTransparent &&
-          !(await format.isAlphaSupported({ width, height }))
+          !(await format.isAlphaSupported(probeOptions))
         ) {
           throw new Error(formatAlphaUnsupportedError(settings.format));
         }
@@ -322,24 +351,33 @@ export const useRenderer = (
           return;
         }
 
-        tracker.setStage('encoder-init');
-        session = createEncodingSession();
-        activeSessionRef.current = session;
-
-        await session.init({
-          width,
-          height,
-          fps: settings.fps,
-          duration: settings.duration,
-          backgroundColor: settings.backgroundColor,
-          isTransparent: settings.isTransparent,
-          metadata: settings.metadata,
-          format: settings.format,
-          mimeType: format.mimeType,
-          loop: settings.loop,
-          quality: resolveVideoQuality(settings.quality),
-          sourceLabel: inputProvider.capability.label,
+        tracker.setStage('worker-bootstrap');
+        const resilientSession = createResilientEncodingSession(() => {
+          tracker.setEncodingMode('worker-fallback');
+          tracker.setStage('encoder-init');
         });
+        session = resilientSession;
+        activeSessionRef.current = resilientSession;
+
+        await resilientSession.init(
+          {
+            width,
+            height,
+            fps: settings.fps,
+            duration: settings.duration,
+            backgroundColor: settings.backgroundColor,
+            isTransparent: settings.isTransparent,
+            metadata: settings.metadata,
+            format: settings.format,
+            mimeType: format.mimeType,
+            loop: settings.loop,
+            quality: resolvedQuality,
+            sourceLabel: inputProvider.capability.label,
+          },
+          () => {
+            tracker.setStage('encoder-init');
+          }
+        );
 
         setState((s) => ({
           ...s,
@@ -494,11 +532,21 @@ export const useRenderer = (
         }
 
         session?.dispose();
-        const error = err as Error;
+        const error = err instanceof Error ? err : new Error(String(err));
+        const stageInfo = tracker.getStageInfo();
+        const formatted = formatRenderError(error, {
+          formatLabel: format.label,
+          width: resolvedWidth,
+          height: resolvedHeight,
+          stage: stageInfo.stage,
+          failedFrame: stageInfo.frame,
+          totalFrames,
+        });
         setState({
           isRendering: false,
           progress: 0,
-          status: `Error: ${error.message}`,
+          status: formatted.summary,
+          errorDetail: formatted.detail,
         });
 
         tracker.failed(error);
@@ -525,11 +573,16 @@ export const useRenderer = (
       activeTrackerRef.current.cancel();
       activeTrackerRef.current = null;
     }
-    setState({ isRendering: false, progress: 0, status: 'Ready' });
+    setState({
+      isRendering: false,
+      progress: 0,
+      status: 'Ready',
+      errorDetail: undefined,
+    });
   }, []);
 
   const clearError = useCallback(() => {
-    setState((s) => ({ ...s, status: 'Ready' }));
+    setState((s) => ({ ...s, status: 'Ready', errorDetail: undefined }));
   }, []);
 
   return { render, cancel, clearError, state };

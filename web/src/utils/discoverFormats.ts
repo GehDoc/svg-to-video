@@ -1,4 +1,9 @@
 import { formatRegistry } from './encoders/Registry';
+import {
+  resolveVideoQuality,
+  type VideoFormatProbeOptions,
+  type VideoQualityPreset,
+} from './encoders/types';
 import { Mp4Format } from './encoders/formats/Mp4Format';
 import { WebmFormat } from './encoders/formats/WebmFormat';
 import { MkvFormat } from './encoders/formats/MkvFormat';
@@ -72,22 +77,30 @@ export const isImageMimeType = (mimeType: string): boolean => {
   return !!mimeType && mimeType.startsWith('image/');
 };
 
-export const discoverFormats = async (resolution?: {
+export const discoverFormats = async (probe?: {
   width: number;
   height: number;
+  quality?: VideoQualityPreset;
+  frameRate?: number;
 }): Promise<DiscoveredVideoFormat[]> => {
   registerFormats();
   const formats = formatRegistry.getAllFormats();
-  const res =
-    resolution && resolution.width > 0 && resolution.height > 0
-      ? resolution
-      : { width: 1920, height: 1080 };
+  const probeOptions: VideoFormatProbeOptions = {
+    width: probe && probe.width > 0 ? probe.width : 1920,
+    height: probe && probe.height > 0 ? probe.height : 1080,
+    quality: resolveVideoQuality(probe?.quality),
+    ...(probe?.frameRate !== undefined &&
+    Number.isFinite(probe.frameRate) &&
+    probe.frameRate > 0
+      ? { frameRate: probe.frameRate }
+      : {}),
+  };
 
   return Promise.all(
     formats.map(async (f) => {
       const [isSupported, supportsAlpha] = await Promise.all([
-        f.isSupported(res).catch(() => false),
-        f.isAlphaSupported(res).catch(() => false),
+        f.isSupported(probeOptions).catch(() => false),
+        f.isAlphaSupported(probeOptions).catch(() => false),
       ]);
       return {
         id: f.id,

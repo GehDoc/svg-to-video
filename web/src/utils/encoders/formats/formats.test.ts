@@ -14,7 +14,7 @@ vi.mock('../engines/MediaBunnyEngine', () => ({
 }));
 
 describe('VideoFormat classes', () => {
-  const resolution = { width: 1280, height: 720 };
+  const probe = { width: 1280, height: 720, quality: 'high' as const };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -26,15 +26,15 @@ describe('VideoFormat classes', () => {
     expect(mp4.id).toBe('mp4');
     expect(mp4.supportsAlpha).toBe(false);
 
-    await expect(mp4.isSupported(resolution)).resolves.toBe(true);
+    await expect(mp4.isSupported(probe)).resolves.toBe(true);
     expect(canEncodeWithMediaBunny).toHaveBeenCalledWith(
       { container: 'mp4', alphaCodecs: [] },
-      resolution,
+      probe,
       false
     );
 
     vi.clearAllMocks();
-    await expect(mp4.isAlphaSupported(resolution)).resolves.toBe(false);
+    await expect(mp4.isAlphaSupported(probe)).resolves.toBe(false);
     expect(canEncodeWithMediaBunny).not.toHaveBeenCalled();
 
     mp4.createEncoder();
@@ -48,17 +48,17 @@ describe('VideoFormat classes', () => {
     const webm = new WebmFormat();
     expect(webm.id).toBe('webm');
 
-    await expect(webm.isSupported(resolution)).resolves.toBe(true);
+    await expect(webm.isSupported(probe)).resolves.toBe(true);
     expect(canEncodeWithMediaBunny).toHaveBeenCalledWith(
       { container: 'webm' },
-      resolution,
+      probe,
       false
     );
 
-    await expect(webm.isAlphaSupported(resolution)).resolves.toBe(true);
+    await expect(webm.isAlphaSupported(probe)).resolves.toBe(true);
     expect(canEncodeWithMediaBunny).toHaveBeenLastCalledWith(
       { container: 'webm' },
-      resolution,
+      probe,
       true
     );
 
@@ -70,10 +70,10 @@ describe('VideoFormat classes', () => {
     const mkv = new MkvFormat();
     expect(mkv.id).toBe('mkv');
 
-    await expect(mkv.isAlphaSupported(resolution)).resolves.toBe(true);
+    await expect(mkv.isAlphaSupported(probe)).resolves.toBe(true);
     expect(canEncodeWithMediaBunny).toHaveBeenCalledWith(
       { container: 'mkv', alphaCodecs: ['vp9', 'av1', 'vp8'] },
-      resolution,
+      probe,
       true
     );
 
@@ -90,10 +90,10 @@ describe('VideoFormat classes', () => {
     expect(mov.supportsAlpha).toBe(true);
 
     vi.mocked(canEncodeWithMediaBunny).mockResolvedValueOnce(false);
-    await expect(mov.isAlphaSupported(resolution)).resolves.toBe(false);
+    await expect(mov.isAlphaSupported(probe)).resolves.toBe(false);
     expect(canEncodeWithMediaBunny).toHaveBeenCalledWith(
       { container: 'mov', alphaCodecs: ['prores'] },
-      resolution,
+      probe,
       true
     );
 

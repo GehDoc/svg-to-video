@@ -102,7 +102,12 @@ export const Studio = () => {
     });
   }, [originalDim, effectivePreset, scale]);
 
-  const discoveredFormats = useDiscoveredFormats(targetDim);
+  const discoveredFormats = useDiscoveredFormats(
+    targetDim,
+    true,
+    resolveVideoQuality(quality),
+    fps
+  );
 
   useEffect(() => {
     syncDiscoveredFormats(discoveredFormats);

@@ -5,6 +5,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   WorkerEncodingSession,
   MainThreadEncodingSession,
+  ResilientEncodingSession,
+  WorkerBootstrapError,
   createEncodingSession,
 } from './encodingWorkerClient';
 import { createEncodingWorkerHandler } from '../workers/encoding.worker';
@@ -471,6 +473,135 @@ describe('encodingWorkerClient & worker protocol', () => {
         'Worker crashed'
       );
       expect(errWorker.terminate).toHaveBeenCalledTimes(1);
+
+      const emptyErrWorker = new MockWorker();
+      queueMicrotask(() =>
+        emptyErrWorker.onerror?.({ type: 'error' } as ErrorEvent)
+      );
+      const emptyErrSession = new WorkerEncodingSession(
+        () => emptyErrWorker as unknown as Worker
+      );
+      await expect(emptyErrSession.init(baseOptions)).rejects.toThrow(
+        'Encoding worker failed unexpectedly (error)'
+      );
+      expect(emptyErrWorker.terminate).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('ResilientEncodingSession & pre-READY fallback', () => {
+    it('throws WorkerBootstrapError on pre-READY timeout and terminates worker', async () => {
+      vi.useFakeTimers();
+      try {
+        const mockWorker = new MockWorker();
+        const session = new WorkerEncodingSession(
+          () => mockWorker as unknown as Worker,
+          250
+        );
+
+        const initPromise = session.init(baseOptions);
+        const assertion =
+          expect(initPromise).rejects.toThrow(WorkerBootstrapError);
+        await vi.advanceTimersByTimeAsync(250);
+
+        await assertion;
+        expect(mockWorker.terminate).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('falls back to MainThreadEncodingSession on pre-READY WorkerBootstrapError and invokes onFallback', async () => {
+      const workerSession = {
+        needsColorKeying: false,
+        init: vi
+          .fn()
+          .mockRejectedValue(
+            new WorkerBootstrapError('Encoding worker failed unexpectedly')
+          ),
+        addFrame: vi.fn(),
+        addFramePixels: vi.fn(),
+        prepareHold: vi.fn(),
+        prepareHoldPixels: vi.fn(),
+        addHoldFrame: vi.fn(),
+        finalize: vi.fn(),
+        cancel: vi.fn(),
+        dispose: vi.fn(),
+      };
+      const mainSession = {
+        ...workerSession,
+        needsColorKeying: true,
+        init: vi.fn().mockResolvedValue({ needsColorKeying: true }),
+        finalize: vi
+          .fn()
+          .mockResolvedValue(new Blob(['ok'], { type: 'image/gif' })),
+      };
+
+      const onFallback = vi.fn();
+      const session = new ResilientEncodingSession(
+        onFallback,
+        () => workerSession,
+        () => mainSession,
+        () => true
+      );
+
+      expect(session.encodingMode).toBe('worker');
+      const res = await session.init(baseOptions);
+      expect(res.needsColorKeying).toBe(true);
+      expect(session.encodingMode).toBe('worker-fallback');
+      expect(onFallback).toHaveBeenCalledTimes(1);
+      expect(workerSession.dispose).toHaveBeenCalledTimes(1);
+
+      const blob = await session.finalize();
+      expect(blob.type).toBe('image/gif');
+    });
+
+    it('does not fall back when cancelled during bootstrap or when post-READY INIT fails', async () => {
+      const mockWorker = new MockWorker();
+      const workerSession = new WorkerEncodingSession(
+        () => mockWorker as unknown as Worker
+      );
+      const mainInitSpy = vi.fn();
+      const mainSession = {
+        needsColorKeying: false,
+        init: mainInitSpy,
+        addFrame: vi.fn(),
+        addFramePixels: vi.fn(),
+        prepareHold: vi.fn(),
+        prepareHoldPixels: vi.fn(),
+        addHoldFrame: vi.fn(),
+        finalize: vi.fn(),
+        cancel: vi.fn(),
+        dispose: vi.fn(),
+      };
+
+      const session = new ResilientEncodingSession(
+        undefined,
+        () => workerSession,
+        () => mainSession,
+        () => true
+      );
+
+      const initPromise = session.init(baseOptions);
+      session.cancel();
+      await expect(initPromise).rejects.toThrow('Encoding cancelled');
+      expect(mainInitSpy).not.toHaveBeenCalled();
+
+      const postReadyWorker = {
+        ...mainSession,
+        init: vi
+          .fn()
+          .mockRejectedValue(new Error('No supported video codec found.')),
+      };
+      const session2 = new ResilientEncodingSession(
+        undefined,
+        () => postReadyWorker,
+        () => mainSession,
+        () => true
+      );
+      await expect(session2.init(baseOptions)).rejects.toThrow(
+        'No supported video codec found.'
+      );
+      expect(mainInitSpy).not.toHaveBeenCalled();
     });
   });
 
