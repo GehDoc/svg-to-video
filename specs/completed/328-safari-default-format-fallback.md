@@ -1,7 +1,7 @@
 # Spec: 328 - Safari Format Fallback Ownership, Transparency Preservation & Coverage
 
 **GitHub Issue**: [#328](https://github.com/GehDoc/svg-to-video/issues/328) _(Scoped strictly to Bullet 2 per developer direction; Bullets 1 & 3 are out of scope.)_
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -147,3 +147,4 @@ _N/A — no untrusted input parsing, archives, renderers, previews, CSP, CLI sub
 - _2026-12-28: Initial spec created for Issue #328 Bullet 2 (Option B: atomic reducer format reconciliation, transparency-preserving fallback, and Safari-profile test coverage)._
 - _2026-12-28: Incorporated Subagent Spec Review (`0eea4066-1d73-4018-b4b1-7d6cb935449f`) recommendations (`replaceFileExtension`, `studioState.discoveredFormats` atomic propagation, `supportError` clearing guard, Chromium ESM mock strategy, and edge-case tests)._
 - _2026-12-29: Addressed PR #367 review feedback (`PRRC_kwDORjxKz88AAAABLvyDhg`): replaced premature `source.fileName` storage and `replaceFileExtension` rewriting with pure `deriveOutputFileName` derivation in `Studio.tsx` / `useStudioState.ts`, removed `fileName`/`onFileNameChange` from `ConfigPanel.tsx`, completed Subagent PR Review (`3a4fafa0-c091-4bef-9e23-eda58392e80d`, `🟢 Ready for Human Review`), and transitioned status to `🟡 To be reviewed`._
+- _2026-12-29: PR #367 approved by developer; bumped version to `0.54.1` and archived spec (`🟡 To be reviewed` ➔ `🟢 Completed`)._
