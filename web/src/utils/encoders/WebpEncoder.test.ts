@@ -283,4 +283,140 @@ describe('WebpEncoder & WebpFormat', () => {
     ).toBe(false);
     expect(MAX_WEBP_BUFFER_BYTES).toBe(256 * 1024 * 1024);
   });
+
+  it('delta-crops changed regions, collapses identical/hold frames, and cleans up scratch canvas', async () => {
+    const width = 16;
+    const height = 16;
+    const createdScratch: Array<{
+      width: number;
+      height: number;
+      clearRect: ReturnType<typeof vi.fn>;
+      drawImage: ReturnType<typeof vi.fn>;
+      convertToBlob: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    class MockDeltaOffscreenCanvas {
+      width: number;
+      height: number;
+      clearRect = vi.fn();
+      drawImage = vi.fn();
+      convertToBlob = vi.fn(
+        async () =>
+          new Blob([makeMockWebpBlobBytes(this.width, this.height, true)], {
+            type: 'image/webp',
+          })
+      );
+      constructor(w: number, h: number) {
+        this.width = w;
+        this.height = h;
+        createdScratch.push(this);
+      }
+      getContext() {
+        return { clearRect: this.clearRect, drawImage: this.drawImage };
+      }
+    }
+    vi.stubGlobal('OffscreenCanvas', MockDeltaOffscreenCanvas);
+
+    const p0 = new Uint8ClampedArray(width * height * 4);
+    p0[0] = 10;
+    p0[3] = 255;
+
+    const p1 = new Uint8ClampedArray(p0);
+    p1[4] = 99; // zero-alpha noise only -> visually identical
+
+    const p2 = new Uint8ClampedArray(p0);
+    const a = (3 * width + 3) * 4;
+    const c = (7 * width + 6) * 4;
+    p2[a] = p2[a + 3] = 255;
+    p2[c + 2] = p2[c + 3] = 255; // dirty box (3,3)..(6,7) -> even crop (2,2, 5x6)
+
+    const getImageData = vi
+      .fn()
+      .mockReturnValueOnce({ data: p0 })
+      .mockReturnValueOnce({ data: p1 })
+      .mockReturnValueOnce({ data: p2 })
+      .mockReturnValueOnce({ data: p2 });
+
+    const mainConvertToBlob = vi.fn(
+      async () =>
+        new Blob([makeMockWebpBlobBytes(width, height, true)], {
+          type: 'image/webp',
+        })
+    );
+    const mainCanvas = {
+      width,
+      height,
+      getContext: vi.fn().mockReturnValue({ getImageData }),
+      convertToBlob: mainConvertToBlob,
+    } as unknown as OffscreenCanvas;
+
+    const encoder = new WebpEncoder();
+    await encoder.init(
+      makeWebpEncoderOptions({ width, height, fps: 10, duration: 0.4 }),
+      mainCanvas
+    );
+
+    await encoder.addFrame(0, 100);
+    await encoder.addFrame(100, 100);
+    await encoder.addFrame(200, 100);
+    encoder.prepareHold();
+    await encoder.addHoldFrame(300, 100);
+    await encoder.addHoldFrame(400, 200);
+
+    expect(mainConvertToBlob).toHaveBeenCalledTimes(1);
+    expect(createdScratch).toHaveLength(1);
+    expect(createdScratch[0].convertToBlob).toHaveBeenCalledTimes(1);
+    expect(createdScratch[0].clearRect).toHaveBeenCalledWith(0, 0, 5, 6);
+    expect(createdScratch[0].drawImage).toHaveBeenCalledWith(
+      mainCanvas,
+      2,
+      2,
+      5,
+      6,
+      0,
+      0,
+      5,
+      6
+    );
+    expect(getImageData).toHaveBeenCalledTimes(4);
+
+    const blob = await encoder.finalize();
+    expect(createdScratch[0].width).toBe(0);
+    expect(createdScratch[0].height).toBe(0);
+
+    const info = parseWebpInfo(new Uint8Array(await blob.arrayBuffer()));
+    expect(info.frameCount).toBe(2);
+    expect(info.frames).toEqual([
+      {
+        x: 0,
+        y: 0,
+        width: 16,
+        height: 16,
+        durationMs: 200,
+        disposeToBackground: false,
+        blend: false,
+      },
+      {
+        x: 2,
+        y: 2,
+        width: 5,
+        height: 6,
+        durationMs: 400,
+        disposeToBackground: false,
+        blend: false,
+      },
+    ]);
+
+    // cancel() also shrinks scratch canvas back to 0x0
+    await encoder.init(makeWebpEncoderOptions({ width, height }), mainCanvas);
+    getImageData
+      .mockReturnValueOnce({ data: p0 })
+      .mockReturnValueOnce({ data: p2 });
+    await encoder.addFrame(0, 100);
+    await encoder.addFrame(100, 100);
+    expect(createdScratch[1].width).toBe(5);
+    encoder.cancel();
+    expect(createdScratch[1].width).toBe(0);
+    expect(createdScratch[1].height).toBe(0);
+  });
 });

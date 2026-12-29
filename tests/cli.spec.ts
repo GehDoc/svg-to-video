@@ -119,7 +119,7 @@ describe('CLI Core, Validation & Dimensions', { concurrency: 1 }, () => {
     'Resolution, Scaling & Frame Files',
     { concurrency: CLI_CONCURRENCY },
     () => {
-      test('should render font-test.svg with explicit 1080p resolution', async () => {
+      test('should render font-test.svg with explicit 1080p proportional resolution', async () => {
         const { metadata } = await renderAndProbe({
           baseOutDir: suiteOutDir,
           caseName: 'res-1080p',
@@ -128,6 +128,20 @@ describe('CLI Core, Validation & Dimensions', { concurrency: 1 }, () => {
           duration: '0.3',
           format: 'mp4',
           extraArgs: ['--resolution', '1080p'],
+        });
+        assert.strictEqual(metadata.width, '1800');
+        assert.strictEqual(metadata.height, '1080');
+      });
+
+      test('should render font-test.svg with explicit 1920x1080 custom resolution', async () => {
+        const { metadata } = await renderAndProbe({
+          baseOutDir: suiteOutDir,
+          caseName: 'res-1920x1080',
+          fixture: 'font-test.svg',
+          fps: '10',
+          duration: '0.3',
+          format: 'mp4',
+          extraArgs: ['--resolution', '1920x1080'],
         });
         assert.strictEqual(metadata.width, '1920');
         assert.strictEqual(metadata.height, '1080');

@@ -14,6 +14,8 @@ import { trackEvent } from '../utils/analytics';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
 import { getMaxInputBytesForProvider } from '../utils/inputFiles';
 import {
+  getFinalPoseTimeMs,
+  getFrameTimeMs,
   MAX_CANVAS_DIMENSION,
   MAX_CANVAS_PIXELS,
   MAX_DURATION_SECONDS,
@@ -360,7 +362,7 @@ export const useRenderer = (
             return;
           }
 
-          const timeMs = (frame - 1) * frameDuration;
+          const timeMs = getFrameTimeMs(frame, settings.fps);
           tracker.setStage('seek', frame);
           await rendererRef.current.seek(timeMs);
           tracker.setStage('capture', frame);
@@ -407,8 +409,12 @@ export const useRenderer = (
         // 2. Hold Frames Loop
         if (totalHoldFrames > 0) {
           const holdFrameMarker = totalAnimationFrames + 1;
+          const finalPoseTimeMs = getFinalPoseTimeMs(
+            totalAnimationFrames,
+            settings.fps
+          );
           tracker.setStage('seek', holdFrameMarker);
-          await rendererRef.current.seek(settings.duration * 1000);
+          await rendererRef.current.seek(finalPoseTimeMs);
           tracker.setStage('capture', holdFrameMarker);
           const finalCaptured = await captureValidatedFrame(
             rendererRef.current,
@@ -438,7 +444,7 @@ export const useRenderer = (
               return;
             }
             const currentFrame = totalAnimationFrames + frame;
-            const timeMs = (currentFrame - 1) * frameDuration;
+            const timeMs = getFrameTimeMs(currentFrame, settings.fps);
 
             tracker.setStage('encode', currentFrame);
             await session.addHoldFrame(timeMs, frameDuration);

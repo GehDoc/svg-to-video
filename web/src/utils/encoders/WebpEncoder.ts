@@ -1,16 +1,20 @@
 import {
   BaseFormat,
   EncoderCanvas,
+  EncoderCanvasContext,
   EncoderOptions,
   resolveVideoQuality,
   VideoEncoder,
   type VideoQualityPreset,
 } from './types';
 import {
+  computeWebpDeltaRect,
   extractWebpFramePayload,
   MAX_WEBP_DIMENSION,
+  MAX_WEBP_FRAME_DURATION_MS,
   muxAnimatedWebp,
   type MuxWebpFrameInput,
+  type WebpCropRect,
 } from '@shared/webpMuxer';
 import pkg from '../../../../package.json';
 
@@ -108,14 +112,42 @@ export class WebpEncoder implements VideoEncoder {
   private frames: MuxWebpFrameInput[] = [];
   private options: EncoderOptions | null = null;
   private canvas: EncoderCanvas | null = null;
+  private ctx: EncoderCanvasContext | null = null;
+  private scratchCanvas: EncoderCanvas | null = null;
+  private scratchCtx: EncoderCanvasContext | null = null;
+  private prevFramePixels: Uint8ClampedArray | null = null;
   private iccpChunk: Uint8Array | undefined;
   private anyFrameHasAlpha = false;
   private totalPayloadBytes = 0;
   private targetMs = 0;
   private emittedMs = 0;
+  private holdFrameCaptured = false;
   private qualityFactor = DEFAULT_WEBP_QUALITY;
 
+  private resetState(): void {
+    if (this.scratchCanvas) {
+      this.scratchCanvas.width = 0;
+      this.scratchCanvas.height = 0;
+    }
+    this.frames = [];
+    this.options = null;
+    this.canvas = null;
+    this.ctx = null;
+    this.scratchCanvas = null;
+    this.scratchCtx = null;
+    this.prevFramePixels = null;
+    this.iccpChunk = undefined;
+    this.anyFrameHasAlpha = false;
+    this.totalPayloadBytes = 0;
+    this.targetMs = 0;
+    this.emittedMs = 0;
+    this.holdFrameCaptured = false;
+    this.qualityFactor = DEFAULT_WEBP_QUALITY;
+  }
+
   async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
+    this.resetState();
+
     if (
       !Number.isInteger(options.width) ||
       !Number.isInteger(options.height) ||
@@ -129,29 +161,160 @@ export class WebpEncoder implements VideoEncoder {
       );
     }
 
-    const ctx = canvas.getContext('2d', { alpha: options.isTransparent });
+    const ctx = canvas.getContext('2d', {
+      alpha: options.isTransparent,
+    }) as EncoderCanvasContext | null;
     if (!ctx) {
       throw new Error('Could not get 2D context');
     }
 
     this.options = options;
     this.canvas = canvas;
-    this.frames = [];
-    this.iccpChunk = undefined;
-    this.anyFrameHasAlpha = false;
-    this.totalPayloadBytes = 0;
-    this.targetMs = 0;
-    this.emittedMs = 0;
+    this.ctx = ctx;
     this.qualityFactor = WEBP_QUALITY_MAP[resolveVideoQuality(options.quality)];
+  }
+
+  private nextFrameDurationMs(durationMs: number, commit = true): number {
+    if (!Number.isFinite(durationMs) || durationMs <= 0) {
+      throw new Error(`Invalid WebP frame duration: ${durationMs}`);
+    }
+    const nextTargetMs = this.targetMs + durationMs;
+    const frameDurationMs = Math.max(
+      1,
+      Math.round(nextTargetMs) - this.emittedMs
+    );
+    if (commit) {
+      this.targetMs = nextTargetMs;
+      this.emittedMs += frameDurationMs;
+    }
+    return frameDurationMs;
+  }
+
+  private cropToScratch(
+    rect: WebpCropRect,
+    isTransparent: boolean
+  ): EncoderCanvas {
+    if (!this.scratchCanvas) {
+      if (
+        this.canvas &&
+        'convertToBlob' in this.canvas &&
+        typeof OffscreenCanvas !== 'undefined'
+      ) {
+        this.scratchCanvas = new OffscreenCanvas(rect.width, rect.height);
+      } else {
+        const el = document.createElement('canvas');
+        el.width = rect.width;
+        el.height = rect.height;
+        this.scratchCanvas = el;
+      }
+    } else if (
+      this.scratchCanvas.width !== rect.width ||
+      this.scratchCanvas.height !== rect.height
+    ) {
+      this.scratchCanvas.width = rect.width;
+      this.scratchCanvas.height = rect.height;
+    }
+
+    if (!this.scratchCtx) {
+      this.scratchCtx = this.scratchCanvas.getContext('2d', {
+        alpha: isTransparent,
+      }) as EncoderCanvasContext | null;
+      if (!this.scratchCtx) {
+        this.scratchCanvas.width = 0;
+        this.scratchCanvas.height = 0;
+        this.scratchCanvas = null;
+        throw new Error('Could not get WebP scratch 2D context');
+      }
+    }
+
+    this.scratchCtx.clearRect(0, 0, rect.width, rect.height);
+    (this.scratchCtx as CanvasRenderingContext2D).drawImage(
+      this.canvas as CanvasImageSource,
+      rect.x,
+      rect.y,
+      rect.width,
+      rect.height,
+      0,
+      0,
+      rect.width,
+      rect.height
+    );
+    return this.scratchCanvas;
+  }
+
+  private tryExtendLastFrame(durationMs: number): boolean {
+    const lastFrame = this.frames[this.frames.length - 1];
+    if (
+      !lastFrame ||
+      lastFrame.durationMs + durationMs > MAX_WEBP_FRAME_DURATION_MS
+    ) {
+      return false;
+    }
+    lastFrame.durationMs += durationMs;
+    return true;
   }
 
   async addFrame(_timestampMs: number, durationMs: number): Promise<void> {
     if (!this.canvas || !this.options) return;
-    if (!Number.isFinite(durationMs) || durationMs <= 0) {
-      throw new Error(`Invalid WebP frame duration: ${durationMs}`);
+    this.holdFrameCaptured = false;
+
+    const frameDurationMs = this.nextFrameDurationMs(durationMs);
+    const { width, height, isTransparent } = this.options;
+
+    let targetCanvas: EncoderCanvas = this.canvas;
+    let frameMetadata: Pick<
+      MuxWebpFrameInput,
+      'x' | 'y' | 'width' | 'height' | 'disposeToBackground' | 'blend'
+    > = {
+      x: 0,
+      y: 0,
+      width,
+      height,
+      disposeToBackground: true,
+      blend: false,
+    };
+    let currentPixels: Uint8ClampedArray | null = null;
+
+    if (
+      this.ctx &&
+      typeof (this.ctx as Partial<CanvasRenderingContext2D>).getImageData ===
+        'function'
+    ) {
+      currentPixels = this.ctx.getImageData(0, 0, width, height).data;
+      const cropRect = computeWebpDeltaRect(
+        this.prevFramePixels,
+        currentPixels,
+        width,
+        height,
+        isTransparent
+      );
+
+      if (cropRect === null && this.tryExtendLastFrame(frameDurationMs)) {
+        this.prevFramePixels = currentPixels;
+        return;
+      }
+
+      const rect = cropRect ?? { x: 0, y: 0, width, height };
+      if (
+        rect.x !== 0 ||
+        rect.y !== 0 ||
+        rect.width !== width ||
+        rect.height !== height
+      ) {
+        targetCanvas = this.cropToScratch(rect, isTransparent);
+      }
+
+      frameMetadata = {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        disposeToBackground: false,
+        blend: false,
+      };
     }
 
-    const blob = await encodeCanvasToWebpBlob(this.canvas, this.qualityFactor);
+    const blob = await encodeCanvasToWebpBlob(targetCanvas, this.qualityFactor);
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const extracted = extractWebpFramePayload(bytes);
 
@@ -175,17 +338,37 @@ export class WebpEncoder implements VideoEncoder {
       );
     }
 
-    this.targetMs += durationMs;
-    const frameDurationMs = Math.max(
-      1,
-      Math.round(this.targetMs) - this.emittedMs
-    );
-    this.emittedMs += frameDurationMs;
+    if (currentPixels) {
+      this.prevFramePixels = currentPixels;
+    }
 
     this.frames.push({
       payload: extracted.payload,
       durationMs: frameDurationMs,
+      ...frameMetadata,
     });
+  }
+
+  prepareHold(): void {
+    this.holdFrameCaptured = false;
+  }
+
+  async addHoldFrame(timestampMs: number, durationMs: number): Promise<void> {
+    if (!this.canvas || !this.options) return;
+
+    if (!this.holdFrameCaptured || this.frames.length === 0) {
+      await this.addFrame(timestampMs, durationMs);
+      this.holdFrameCaptured = true;
+      return;
+    }
+
+    const projectedDurationMs = this.nextFrameDurationMs(durationMs, false);
+    if (this.tryExtendLastFrame(projectedDurationMs)) {
+      this.nextFrameDurationMs(durationMs, true);
+      return;
+    }
+    await this.addFrame(timestampMs, durationMs);
+    this.holdFrameCaptured = true;
   }
 
   async finalize(): Promise<Blob> {
@@ -207,12 +390,7 @@ export class WebpEncoder implements VideoEncoder {
     const hasAlpha = this.anyFrameHasAlpha || isTransparent;
 
     // Release instance references before allocating final container buffer
-    this.frames = [];
-    this.iccpChunk = undefined;
-    this.canvas = null;
-    this.options = null;
-    this.totalPayloadBytes = 0;
-    this.qualityFactor = DEFAULT_WEBP_QUALITY;
+    this.resetState();
 
     let buffer: Uint8Array<ArrayBuffer>;
     try {
@@ -237,14 +415,7 @@ export class WebpEncoder implements VideoEncoder {
   }
 
   cancel(): void {
-    this.frames = [];
-    this.iccpChunk = undefined;
-    this.canvas = null;
-    this.options = null;
-    this.totalPayloadBytes = 0;
-    this.targetMs = 0;
-    this.emittedMs = 0;
-    this.qualityFactor = DEFAULT_WEBP_QUALITY;
+    this.resetState();
   }
 
   get needsColorKeying(): boolean {

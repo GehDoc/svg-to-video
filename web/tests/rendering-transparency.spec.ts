@@ -9,6 +9,7 @@ import {
   getVideoColorSpaceMetadata,
   ensureOutputDir,
 } from '../../tests/helpers/e2e.js';
+import { parseWebpInfo } from '../../shared/webpMuxer.js';
 import {
   getTestOutputPath,
   exportStudioVideo,
@@ -302,11 +303,30 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
     extractFrame(outputPath, framePath);
     expect(isPixelTransparent(framePath, 10, 10)).toBe(true);
 
-    // Verify end-to-end decoding of both the first and final frames via Chromium's ImageDecoder.
-    // Checking fLast proves multi-frame ANMF disposal (`DISPOSE_BG`) clears the circle's starting
-    // position (50, 50) without ghosting and renders its progressed position (t = 0.4s -> cx = 110).
+    // Verify end-to-end decoding of first, final, and loop-restart frames via Chromium's ImageDecoder.
+    // Checking fLast and fLoopBack proves delta-cropped ANMF frames (`DISPOSE_NONE | NO_BLEND`)
+    // overwrite the circle's prior position (50, 50) without ghosting, render its progressed
+    // position (t = 0.4s -> cx = 110), and cleanly reset the full canvas on loop restart.
     const fs = await import('node:fs');
-    const webpBase64 = fs.readFileSync(outputPath).toString('base64');
+    const webpBytes = fs.readFileSync(outputPath);
+    const webpInfo = parseWebpInfo(webpBytes);
+    expect(webpInfo.width).toBe(400);
+    expect(webpInfo.height).toBe(100);
+    expect(webpInfo.frames[0]).toMatchObject({
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 100,
+      disposeToBackground: false,
+      blend: false,
+    });
+    expect(
+      webpInfo.frames
+        .slice(1)
+        .some((f) => f.width < 400 || f.height < 100 || f.x > 0 || f.y > 0)
+    ).toBe(true);
+
+    const webpBase64 = webpBytes.toString('base64');
     const decoded = await page.evaluate(async (b64) => {
       const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       const decoder = new ImageDecoder({ data: bytes, type: 'image/webp' });
@@ -329,12 +349,15 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
 
       const f0 = await decoder.decode({ frameIndex: 0 });
       const fLast = await decoder.decode({ frameIndex: track.frameCount - 1 });
+      const fLoopRestart = await decoder.decode({ frameIndex: 0 });
       const first = sampleFrame(f0.image);
       const last = sampleFrame(fLast.image);
+      const loopRestart = sampleFrame(fLoopRestart.image);
       f0.image.close();
       fLast.image.close();
+      fLoopRestart.image.close();
       decoder.close();
-      return { frameCount: track.frameCount, first, last };
+      return { frameCount: track.frameCount, first, last, loopRestart };
     }, webpBase64);
 
     expect(decoded.frameCount).toBe(5);
@@ -343,6 +366,8 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
     expect(decoded.last.outer[3]).toBeLessThanOrEqual(5);
     expect(decoded.last.startCenter[3]).toBeLessThanOrEqual(5);
     expect(decoded.last.progressedCenter[3]).toBeGreaterThan(240);
+    expect(decoded.loopRestart.startCenter[3]).toBeGreaterThan(240);
+    expect(decoded.loopRestart.progressedCenter[3]).toBeLessThanOrEqual(5);
   });
 
   test('should successfully render an SVG into an opaque WebP (with background backfilling)', async ({
