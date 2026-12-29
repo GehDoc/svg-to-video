@@ -1,7 +1,7 @@
 # Spec: 328 - Web/CLI Parity, Hold-Frame Pose Alignment & WebP Delta-Frame Cropping
 
 **GitHub Issue**: [#328](https://github.com/GehDoc/svg-to-video/issues/328) _(Scoped strictly to Bullet 3 per developer direction; Bullet 1 was intentionally skipped and Bullet 2 was completed in #367 / `v0.54.1`.)_
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
