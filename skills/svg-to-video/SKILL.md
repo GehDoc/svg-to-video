@@ -25,6 +25,7 @@ This skill enables AI agents to render animated vector graphics (SVGs with CSS a
 When asked to generate a video or GIF from an SVG, Lottie `.json`, `.lottie`, or `.tgs` animation:
 
 1. **Option A: Via MCP Tools (Recommended)**:
+   - Call `inspect_svg_animation` first when examining an unfamiliar input so you can confirm its intrinsic dimensions, duration, native FPS, and loop behavior before rendering.
    - In local mode, pass `.svg`, `.json`, `.lottie`, or `.tgs` directly via `inputFilePath` (`svgFilePath` remains supported), and pass `outDir` when writing to disk to receive path-only JSON metadata (`outputFile`) without Base64 payload bloat (omit `outDir` to receive in-band Base64 media instead).
    - For inline or hosted (`MCP_HOSTED=true`) calls, pass raw SVG XML or Lottie JSON UTF-8 strings via `inputContent` (`svgContent` alias). If you only have a binary `.lottie` (ZIP) or `.tgs` (gzip) file in hosted/inline-only mode, extract/decompress the inner Lottie JSON string first (e.g. `gzip -dc sticker.tgs`, or extract `animations/*.json` / `a/*.json` from `.lottie`) before passing it to `inputContent`.
    - Set `transparent: true` and `format: "webm"`, `"webp"`, or `"gif"` if a transparent overlay or sticker is requested.
@@ -47,4 +48,4 @@ When asked to generate a video or GIF from an SVG, Lottie `.json`, `.lottie`, or
    ```bash
    docker run --rm -p 8080:8080 --shm-size=2gb gehdoc/svg-to-video mcp
    ```
-   Connect your MCP client to `http://localhost:8080/sse`. Both `mcp` and `--mcp` flags are supported.
+   Connect your MCP client to `http://localhost:8080/sse`. Both `mcp` and `--mcp` flags are supported (the Docker entrypoint runs MCP in `--hosted` mode, so pass inline `inputContent` — or the deprecated `svgContent` alias — rather than host file paths).

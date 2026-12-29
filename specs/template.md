@@ -14,6 +14,9 @@ _One-sentence summary of the user value and technical goal._
 - **Core Technologies**: (e.g., Mediabunny, WebCodecs, Web Workers, Puppeteer)
 - **Architecture**: (e.g., Serverless Web Studio, CLI, MCP, Shared Contracts)
 - **Key Dependencies**: (e.g., mediabunny, vite)
+- **Scope Budget & Non-Goals**:
+  - Target surfaces and expected files to modify.
+  - Explicit non-goals (out-of-scope refactors, unreachable edge cases already bounded by `MAX_DURATION_SECONDS`/`MAX_CANVAS_DIMENSION`/`MAX_TOTAL_FRAMES`, and internal/test-only helpers intentionally left lightweight).
 - **State Architecture & Source of Truth** (if applicable):
   - Declare the single source of truth (e.g., immutable `DEFAULT_*` constant, reducer / dedicated hook ownership).
   - Atomic reset contract: Centralized reset handler/action; no loose duplicate setters or inline default literals.
@@ -66,13 +69,15 @@ _Reviewed by: [Selected Persona (`conversationId`)]_
   - [ ] Update package.json keywords
 - [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
   - [ ] State atomicity verified (single source of truth, atomic reset, no loose duplicate setters)
+  - [ ] Interface & optionality discipline verified (every new `?:` field is a genuine public default or test seam; no redundant `??`/`?.`/`= DEFAULT` fallbacks on internal invariants; empty arrays return `[]`; cross-surface formulas shared in `shared/`)
+  - [ ] Scope & YAGNI proportionality verified (no unreachable defensive branches, no redundant internal/test-helper validators, concise test mocks)
   - [ ] CSS hygiene verified (zero `!important`, semantic variables from `index.scss`)
   - [ ] UI stability & motion verified (no layout shifting, no unprompted hover transforms)
   - [ ] Verification tests passing cleanly
 - [ ] **Subagent PR, UI/UX & Security Reviews and Review Handover**
   - [ ] Complete independent subagent PR review below (`git diff main`)
   - [ ] Complete independent subagent UI/UX review below (only if adding/modifying frontend components or user-facing content; inspect desktop/mobile rendered screenshots alongside TSX/SCSS/content diff and resolve all `🔴` findings)
-  - [ ] Complete independent adversarial security review(s) below (split CLI/Core and Web Studio auditors if touching untrusted input, archives, previews, players, CSP, subprocesses, or sandboxing; resolve all `🔴`/`🟠` findings)
+  - [ ] Complete independent adversarial security review(s) below (split CLI/Core and Web Studio auditors if crossing untrusted-input, archive/decompression, file-upload, preview/sample, renderer/sandbox, CSP/header, CLI resource-limit, subprocess, or IPC boundaries — excluding pure internal output muxers or test-only inspection helpers unless they cross a trust boundary; resolve all `🔴`/`🟠` findings)
   - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
   - [ ] Sync GitHub Repository Description, About URL & Topics (propose 1-for-1 topic swaps if at 20-topic cap)

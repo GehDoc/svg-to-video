@@ -13,8 +13,10 @@
 
 ## Documentation & Guides
 
-- [README Documentation](https://raw.githubusercontent.com/GehDoc/svg-to-video/main/README.md): Complete usage guide, CLI arguments, and options.
+- [README Documentation](https://raw.githubusercontent.com/GehDoc/svg-to-video/main/README.md): Project overview, Web Studio capabilities, and quick-start links.
+- [CLI Reference](https://github.com/GehDoc/svg-to-video/blob/main/docs/CLI.md): Complete CLI flags, format presets, metadata options, and examples.
 - [MCP Integration Guide](https://github.com/GehDoc/svg-to-video/blob/main/docs/MCP.md): How to connect the agent skill to Claude Desktop or Cursor.
+- [Agent Skill Instructions](https://github.com/GehDoc/svg-to-video/blob/main/skills/svg-to-video/SKILL.md): Concise usage instructions for AI coding agents via MCP, CLI, or Docker.
 
 ## Key Capabilities
 
@@ -24,5 +26,5 @@
 - Full alpha-channel transparency support for WebM, MKV, WebP, aPNG, and GIF (plus transparent ProRes 4444 MOV via CLI/MCP).
 - Granular quality and bitrate control (uniform Web Studio `Low`/`Medium`/`High`/`Very High` presets across all formats, plus CLI/MCP bitrate, CRF, and quality levels).
 - Frame-accurate Web Animations API (CSS), SVG DOM (SMIL), and sandboxed Lottie canvas scrubbing.
-- Metadata injection (Title and Comment) into exported video files.
+- Metadata injection (Title and Comment) into exported videos and animated images.
 - 100% serverless, client-side rendering privacy in the browser.
