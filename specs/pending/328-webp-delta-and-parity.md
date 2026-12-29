@@ -1,7 +1,7 @@
 # Spec: 328 - Web/CLI Parity, Hold-Frame Pose Alignment & WebP Delta-Frame Cropping
 
 **GitHub Issue**: [#328](https://github.com/GehDoc/svg-to-video/issues/328) _(Scoped strictly to Bullet 3 per developer direction; Bullet 1 was intentionally skipped and Bullet 2 was completed in #367 / `v0.54.1`.)_
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -128,46 +128,71 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer + Security Auditor (`4e2aca87
 
 ## ✅ Task List
 
-- [ ] **Subagent Spec Review & Kickoff Preparation**
+- [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above (`4e2aca87-03c3-4a75-a19e-d67f6bd2c9e4`)
-  - [ ] Commit spec, push branch `feat/328-webp-delta-and-parity`, and open PR (`Closes #328` / `Part of #328`)
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Shared WebP Muxer & Resolution Parity**
-  - [ ] Add `MAX_WEBP_FRAME_DURATION_MS`, `WebpCropRect`, `ParsedWebpFrameInfo`, `computeWebpDeltaRect()`, `ANMF` frame rect/flags support + validation in `muxAnimatedWebp()`, and hardened `ANMF` / `VP8 ` / `VP8L` / post-loop `VP8X` bounds checks + `frames` inspection in `parseWebpInfo()` (`shared/webpMuxer.ts`)
-  - [ ] Align `resolveCliOutputDimensions()` `720p`/`1080p` presets with `resolveWebOutputDimensions()` via shared `computeScaledPresetDimensions()` in `shared/dimensionUtils.ts`, and update fallback warning + `--resolution` descriptions in `src/index.ts` and `src/mcp.ts`
-- [ ] **Web Studio Encoder & Hold-Frame Pose Alignment**
-  - [ ] Implement bounding-box delta cropping, `extendLastFrameDuration()` overflow splitting, `computeAccumulatedDurationMs()`, `prepareHold()` / `addHoldFrame()`, environment-safe `scratchCanvas` + unconditional `clearRect()`, and lifecycle cleanup in `web/src/utils/encoders/WebpEncoder.ts`
-  - [ ] Align Web Studio animation loop and hold-frame seek timestamps in `web/src/hooks/useRenderer.ts` to `((frame - 1) / settings.fps) * 1000` and `((totalAnimationFrames - 1) / settings.fps) * 1000`
-- [ ] **Tests & E2E Coverage**
-  - [ ] Update unit tests in `shared/dimensionUtils.test.ts` and E2E assertion in `tests/cli.spec.ts` (`font-test.svg` `500x300` at `--resolution 1080p` -> `1800x1080`, `720p` proportional fit, explicit `1920x1080` custom dimensions, and non-positive input guards)
-  - [ ] Add unit tests in `shared/webpMuxer.test.ts` covering `computeWebpDeltaRect()`, custom `ANMF` rect/flags muxing & `frames` parsing, odd offset / out-of-bounds rejection, `< 16`-byte `ANMF`, `VP8 ` subchunk bounds, and out-of-order `ANMF` before `VP8X` rejection
-  - [ ] Add unit tests in `web/src/utils/encoders/WebpEncoder.test.ts` covering pixel-level delta-frame cropping, transparent zero-alpha equality, identical-frame collapsing, `prepareHold()`/`addHoldFrame()` duration extension & overflow splitting (with `MAX_WEBP_BUFFER_BYTES` enforcement), and `init()`/`finalize()`/`cancel()` scratch canvas cleanup
-  - [ ] Add unit test in `web/src/hooks/useRenderer.hook.test.ts` verifying hold-frame pose seek timestamp matches `((totalAnimationFrames - 1) / fps) * 1000`
-  - [ ] Update & verify `web/tests/rendering-transparency.spec.ts` (update stale `DISPOSE_BG` comment, assert `parseWebpInfo().frames` delta rects, and verify `ImageDecoder` pixel accuracy across `0 -> last -> 0` loop restart and hold frames)
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `docs/ARCHITECTURE.md` (unified proportional `720p`/`1080p` sizing, hold-frame pose parity, WebP delta cropping `0x02` vs. `0x03`, lossy delta tradeoff & quality notes)
-  - [ ] Update `docs/CLI.md` and `docs/MCP.md` (`720p`/`1080p` proportional height-fit matching Web Studio vs. custom `WIDTHxHEIGHT`)
-  - [ ] Audit `docs/SECURITY.md` (`ANMF` frame rectangle bounds, `VP8 `/`VP8L` subchunk bounds, and `MAX_WEBP_FRAME_DURATION_MS` / `MAX_WEBP_BUFFER_BYTES` enforcement)
-  - [ ] Audit `README.md`, `docs/FAQ.md`, `docs/ANALYTICS.md`, SEO files (`web/src/app/layout.tsx`, `SeoFallback.tsx`, `package.json`, `mcp.json`) — update only if applicable
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] Code quality, buffer cleanup, and test fixture standards verified
-  - [ ] Verification tests passing cleanly
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review (`git diff main`)
-  - [ ] Complete independent adversarial security review (Web Studio & Shared RIFF WebP parser/muxer bounds)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Commit spec, push branch `feat/328-webp-delta-and-parity`, and open PR (`Closes #328` / `Part of #328`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Shared WebP Muxer & Resolution Parity**
+  - [x] Add `MAX_WEBP_FRAME_DURATION_MS`, `WebpCropRect`, `ParsedWebpFrameInfo`, `computeWebpDeltaRect()`, `ANMF` frame rect/flags support + validation in `muxAnimatedWebp()`, and hardened `ANMF` / `VP8 ` / `VP8L` / post-loop `VP8X` bounds checks + `frames` inspection in `parseWebpInfo()` (`shared/webpMuxer.ts`)
+  - [x] Align `resolveCliOutputDimensions()` `720p`/`1080p` presets with `resolveWebOutputDimensions()` via shared `computeScaledPresetDimensions()` in `shared/dimensionUtils.ts`, and update fallback warning + `--resolution` descriptions in `src/index.ts` and `src/mcp.ts`
+- [x] **Web Studio Encoder & Hold-Frame Pose Alignment**
+  - [x] Implement bounding-box delta cropping, `extendLastFrameDuration()` overflow splitting, `computeAccumulatedDurationMs()`, `prepareHold()` / `addHoldFrame()`, environment-safe `scratchCanvas` + unconditional `clearRect()`, and lifecycle cleanup in `web/src/utils/encoders/WebpEncoder.ts`
+  - [x] Align Web Studio animation loop and hold-frame seek timestamps in `web/src/hooks/useRenderer.ts` to `((frame - 1) / settings.fps) * 1000` and `((totalAnimationFrames - 1) / settings.fps) * 1000`
+- [x] **Tests & E2E Coverage**
+  - [x] Update unit tests in `shared/dimensionUtils.test.ts` and E2E assertion in `tests/cli.spec.ts` (`font-test.svg` `500x300` at `--resolution 1080p` -> `1800x1080`, `720p` proportional fit, explicit `1920x1080` custom dimensions, and non-positive input guards)
+  - [x] Add unit tests in `shared/webpMuxer.test.ts` covering `computeWebpDeltaRect()`, custom `ANMF` rect/flags muxing & `frames` parsing, odd offset / out-of-bounds rejection, `< 16`-byte `ANMF`, `VP8 ` subchunk bounds, and out-of-order `ANMF` before `VP8X` rejection
+  - [x] Add unit tests in `web/src/utils/encoders/WebpEncoder.test.ts` covering pixel-level delta-frame cropping, transparent zero-alpha equality, identical-frame collapsing, `prepareHold()`/`addHoldFrame()` duration extension & overflow splitting (with `MAX_WEBP_BUFFER_BYTES` enforcement), and `init()`/`finalize()`/`cancel()` scratch canvas cleanup
+  - [x] Add unit test in `web/src/hooks/useRenderer.hook.test.ts` verifying hold-frame pose seek timestamp matches `((totalAnimationFrames - 1) / fps) * 1000`
+  - [x] Update & verify `web/tests/rendering-transparency.spec.ts` (update stale `DISPOSE_BG` comment, assert `parseWebpInfo().frames` delta rects, and verify `ImageDecoder` pixel accuracy across `0 -> last -> 0` loop restart; hold frames covered in `WebpEncoder.test.ts` and `useRenderer.hook.test.ts`)
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Update `docs/ARCHITECTURE.md` (unified proportional `720p`/`1080p` sizing, hold-frame pose parity, WebP delta cropping `0x02` vs. `0x03`, lossy delta tradeoff & quality notes)
+  - [x] Update `docs/CLI.md` and `docs/MCP.md` (`720p`/`1080p` proportional height-fit matching Web Studio vs. custom `WIDTHxHEIGHT`)
+  - [x] Audit `docs/SECURITY.md` (`ANMF` frame rectangle bounds, `VP8 `/`VP8L` subchunk bounds, and `MAX_WEBP_FRAME_DURATION_MS` / `MAX_WEBP_BUFFER_BYTES` enforcement)
+  - [x] Audit `README.md`, `docs/FAQ.md`, `docs/ANALYTICS.md`, SEO files (`web/src/app/layout.tsx`, `SeoFallback.tsx`, `package.json`, `mcp.json`) — update only if applicable
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] Code quality, buffer cleanup, and test fixture standards verified
+  - [x] Verification tests passing cleanly
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review (`git diff main`)
+  - [x] Complete independent adversarial security review (Web Studio & Shared RIFF WebP parser/muxer bounds)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Fast checks: `npm run check:fast`
-- [ ] Unit tests: `npm run test:unit`
-- [ ] Web Studio E2E tests: `npm run test:web -w web -- tests/rendering-transparency.spec.ts tests/metadata-integrity.spec.ts`
-- [ ] CLI WebP & resolution tests: `npm run test:cli`
-- [ ] Build: `npm run build && npm run build -w web`
+- [x] Fast checks: `npm run check:fast`
+- [x] Unit tests: `npm run test:unit`
+- [x] Web Studio E2E tests: `npm run test:web -w web -- tests/rendering-transparency.spec.ts tests/metadata-integrity.spec.ts`
+- [x] CLI & MCP integration tests: `npm run test:cli && npm run test:mcp`
+- [x] Build: `npm run build && npm run build -w web`
 
 ## 🕵️ Subagent PR Review
 
-_Pending implementation._
+_Reviewed by: Staff Full-Stack Architect + Senior WebCodecs Engineer (`d9652d71-9f36-4649-abc8-5ef23f9061eb`)_
+
+### 🎯 Scope & Diff Verification
+
+- Verified `git diff main` across 17 files strictly implements Issue #328 Bullet 3 with zero stray diffs, zero lockfile edits, and zero debug `console.log` statements.
+- Confirmed `computeScaledPresetDimensions()`, `((frame - 1) / settings.fps) * 1000` hold-frame pose alignment, and hermetic tests adhere to all repository standards.
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- Verified `WebpEncoder` `resetState()` (`0x0` scratch canvas teardown across `init()`/`finalize()`/`cancel()`), `ensureScratchSurface()` unconditional `clearRect()`, `extendLastFrameDuration()` overflow splitting + `MAX_WEBP_BUFFER_BYTES` accounting, and `shared/webpMuxer.ts` `ANMF`/`VP8 `/`VP8L`/`VP8X` bounds checks.
+
+### 📝 Documentation, Security & SEO Audit
+
+- Verified `docs/ARCHITECTURE.md`, `docs/CLI.md`, `docs/MCP.md`, and `docs/SECURITY.md` synchronization, and confirmed `README.md`, `docs/FAQ.md`, `docs/ANALYTICS.md`, SEO metadata, `package.json`, and `mcp.json` require no edits.
+
+### 🔍 Findings
+
+- **🔴 Action Required**: _None._
+- **🟡 Recommendation (Applied)**:
+  1. Switched `computeScaledPresetDimensions()` (`shared/dimensionUtils.ts`) to multiply-first `(origWidth * 720) / origHeight` and `(origWidth * 1080) / origHeight` (eliminating IEEE-754 underflow such as `39x39` flooring to `718x720`), with regression tests in `shared/dimensionUtils.test.ts`.
+  2. Added explicit `MAX_WEBP_BUFFER_BYTES` overflow-rejection and `cancel()` scratch-canvas `0x0` assertions in `web/src/utils/encoders/WebpEncoder.test.ts`.
+- **💡 Suggestion (Applied)**: Aligned E2E checklist wording (`0 -> last -> 0` loop restart in `web/tests/rendering-transparency.spec.ts`; hold-frame tests in `WebpEncoder.test.ts` and `useRenderer.hook.test.ts`).
+
+### 🚦 Verdict
+
+- **🟢 Ready for Human Review**
 
 ## 🎨 Subagent UI/UX Review
 
@@ -175,10 +200,29 @@ _N/A — no UI components, layouts, styles, or user-facing Web Studio copy are a
 
 ## 🛡️ Subagent Security Review
 
-_Pending implementation._
+_Reviewed by: External Adversarial Security Auditor (`aee69bfe-28aa-4ab7-8ba3-0d176e623160`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- Audited `shared/webpMuxer.ts` (`RIFF`, `VP8X`, `ANMF`, `VP8 `, `VP8L`, `computeWebpDeltaRect`), `web/src/utils/encoders/WebpEncoder.ts`, `shared/dimensionUtils.ts`, `src/index.ts`, `useRenderer.ts`, `encoding.worker.ts`, and `docs/SECURITY.md` line-for-line.
+- Confirmed zero integer overflows, zero out-of-bounds RIFF/ANMF reads, post-loop `VP8X` containment enforcement regardless of chunk order, ultra-wide scaled-dimension clamping (`7680` / `7680x4320`), and exact `docs/SECURITY.md` parity.
+
+### 🔍 Security Findings
+
+- **🔴 Critical / High**: _None._
+- **🟠 Medium**: _None._
+- **🟡 Low / Hardening (Applied)**:
+  1. Added fail-fast `assertFrameCountBudget()` (`MAX_WEBP_CHUNKS - 4`) in `WebpEncoder` before pushing frames in `addFrame()` and `extendLastFrameDuration()`.
+  2. Rejected duplicate `VP8X` chunks in `parseWebpInfo()` (`shared/webpMuxer.ts`) with unit test coverage in `shared/webpMuxer.test.ts`.
+- **💡 Defense-in-Depth (Applied)**: Moved `this.resetState()` to the start of `WebpEncoder.init()` so a failed re-initialization never leaves stale buffers behind.
+
+### 🚦 Security Verdict
+
+- **🟢 Approved**
 
 ## 📝 Change Log
 
 - _2026-12-29: Initial spec created for Issue #328 Bullet 3 (WebP delta-frame cropping & hold-frame collapsing in `shared/webpMuxer.ts` / `WebpEncoder.ts`, hold-frame pose timestamp alignment in `useRenderer.ts`, and Web/CLI resolution & quality parity documentation)._
 - _2026-12-29: Incorporated Subagent Spec Review (`4e2aca87-03c3-4a75-a19e-d67f6bd2c9e4`) blockers (`extendLastFrameDuration` overflow splitting for identical frames and `< 16`-byte `ANMF` / `VP8 ` subchunk / post-loop `VP8X` validation in `parseWebpInfo()`) and recommendations._
 - _2026-12-29: Per developer direction, updated §4 to align CLI/MCP `720p`/`1080p` presets with Web Studio's proportional aspect-ratio-preserving height fit via shared `computeScaledPresetDimensions()`, re-verified by `4e2aca87-03c3-4a75-a19e-d67f6bd2c9e4` (`🟢 Approved`)._
+- _2026-12-29: Completed implementation, tests, and docs; incorporated Subagent PR Review (`d9652d71-9f36-4649-abc8-5ef23f9061eb`, `🟢 Ready for Human Review`) and Adversarial Security Review (`aee69bfe-28aa-4ab7-8ba3-0d176e623160`, `🟢 Approved`) hardening items, and transitioned status to `🟡 To be reviewed`._

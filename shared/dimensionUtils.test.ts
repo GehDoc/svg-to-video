@@ -50,6 +50,15 @@ describe('dimensionUtils', () => {
       resolveWebOutputDimensions(500, 300, { preset: '1080p', scale: 1 })
     ).toEqual({ width: 1800, height: 1080 });
     expect(
+      resolveWebOutputDimensions(49, 49, { preset: '720p', scale: 1 })
+    ).toEqual({ width: 720, height: 720 });
+    expect(
+      resolveWebOutputDimensions(39, 39, { preset: '720p', scale: 1 })
+    ).toEqual({ width: 720, height: 720 });
+    expect(
+      resolveWebOutputDimensions(535, 535, { preset: '1080p', scale: 1 })
+    ).toEqual({ width: 1080, height: 1080 });
+    expect(
       resolveWebOutputDimensions(1, 1, { preset: 'original', scale: 1 })
     ).toEqual({ width: 2, height: 2 });
     expect(
@@ -65,7 +74,7 @@ describe('dimensionUtils', () => {
     ).toEqual({ width: 0, height: 0 });
   });
 
-  it('preserves CLI fixed preset semantics and normalizes even dimensions when required', () => {
+  it('aligns CLI 720p/1080p presets with Web Studio proportional fit and supports custom WxH', () => {
     expect(
       resolveCliOutputDimensions({
         resolutionPreset: '1080p',
@@ -73,7 +82,57 @@ describe('dimensionUtils', () => {
         origHeight: 300,
         scaleFactor: 1,
       })
+    ).toEqual({ width: 1800, height: 1080, adjustedForCodec: false });
+
+    expect(
+      resolveCliOutputDimensions({
+        resolutionPreset: '720p',
+        origWidth: 100,
+        origHeight: 100,
+        scaleFactor: 1,
+      })
+    ).toEqual({ width: 720, height: 720, adjustedForCodec: false });
+
+    expect(
+      resolveCliOutputDimensions({
+        resolutionPreset: '720p',
+        origWidth: 301,
+        origHeight: 700,
+        scaleFactor: 1,
+        requireEven: true,
+      })
+    ).toEqual({
+      ...resolveWebOutputDimensions(301, 700, { preset: '720p', scale: 1 }),
+      adjustedForCodec: true,
+    });
+
+    expect(
+      resolveCliOutputDimensions({
+        resolutionPreset: '720p',
+        origWidth: 301,
+        origHeight: 700,
+        scaleFactor: 1,
+        requireEven: false,
+      })
+    ).toEqual({ width: 310, height: 720, adjustedForCodec: false });
+
+    expect(
+      resolveCliOutputDimensions({
+        resolutionPreset: '1920x1080',
+        origWidth: 500,
+        origHeight: 300,
+        scaleFactor: 1,
+      })
     ).toEqual({ width: 1920, height: 1080, adjustedForCodec: false });
+
+    expect(
+      resolveCliOutputDimensions({
+        resolutionPreset: '1080p',
+        origWidth: 0,
+        origHeight: 0,
+        scaleFactor: 1,
+      })
+    ).toEqual({ width: 0, height: 0, adjustedForCodec: false });
 
     expect(
       resolveCliOutputDimensions({

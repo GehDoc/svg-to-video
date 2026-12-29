@@ -140,7 +140,7 @@ Resources:
     )
     .option(
       '--resolution <preset>',
-      'resolution preset (720p, 1080p, original) or custom dimensions (e.g. 1080x1080, 1080x1920)',
+      'resolution preset (720p, 1080p proportional height-fit, original) or custom dimensions (e.g. 1080x1080, 1080x1920)',
       'original'
     )
     .option(
@@ -534,7 +534,10 @@ function calculateDimensions(
   transparent: boolean,
   logger: Logger
 ): { width: number; height: number } {
-  if (resolutionPreset === 'original' && !probeResult.isDimensionsDetected) {
+  if (
+    !/^\d+x\d+$/i.test(resolutionPreset) &&
+    !probeResult.isDimensionsDetected
+  ) {
     logger.warn(
       `⚠️ Warning: Could not detect input dimensions. Defaulting to ${DEFAULT_FALLBACK_DIMENSIONS.width}x${DEFAULT_FALLBACK_DIMENSIONS.height}.`
     );

@@ -193,7 +193,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             resolution: {
               type: 'string',
               description:
-                'Resolution preset (original, 1080p, 720p) or formatted dimension string (e.g. 1080x1080, 1080x1920). Default: original.',
+                'Resolution preset (original, 1080p, 720p — aspect-ratio-preserving height fit) or formatted dimension string (e.g. 1080x1080, 1080x1920, 1920x1080). Default: original.',
               default: 'original',
             },
             scale: {

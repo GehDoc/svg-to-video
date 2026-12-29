@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
+  computeWebpDeltaRect,
   extractWebpFramePayload,
   injectWebpMetadata,
   muxAnimatedWebp,
   parseWebpInfo,
   MAX_WEBP_DIMENSION,
+  MAX_WEBP_FRAME_DURATION_MS,
 } from './webpMuxer.js';
 
 function makeRiffWebp(
@@ -319,5 +321,208 @@ describe('shared webpMuxer', () => {
       title: 'Hello\uFFFE\uFFFFWorld',
     });
     expect(parseWebpInfo(injected).xmpTitle).toBe('HelloWorld');
+  });
+
+  it('computes even-origin delta bounding boxes, collapses identical frames, and validates frame buffers', () => {
+    const w = 10;
+    const h = 10;
+    const makeRgba = (fill?: (buf: Uint8ClampedArray) => void) => {
+      const buf = new Uint8ClampedArray(w * h * 4);
+      fill?.(buf);
+      return buf;
+    };
+
+    const frame0 = makeRgba((buf) => {
+      // Zero-alpha pixel with non-zero RGB
+      buf[0] = 255;
+      buf[3] = 0;
+    });
+    expect(computeWebpDeltaRect(null, frame0, w, h, true)).toEqual({
+      x: 0,
+      y: 0,
+      width: 10,
+      height: 10,
+    });
+
+    // Zero-alpha pixels with differing RGB are visually identical when transparent
+    const frame0AltRgb = makeRgba((buf) => {
+      buf[0] = 12;
+      buf[1] = 34;
+      buf[3] = 0;
+    });
+    expect(computeWebpDeltaRect(frame0, frame0AltRgb, w, h, true)).toBeNull();
+    expect(computeWebpDeltaRect(frame0, frame0AltRgb, w, h, false)).toEqual({
+      x: 0,
+      y: 0,
+      width: 1,
+      height: 1,
+    });
+
+    // Changed pixels at odd coordinates (3,3) and (6,7) snap minX/minY down to even (2,2)
+    const frame1 = makeRgba((buf) => {
+      const p1 = (3 * w + 3) * 4;
+      buf[p1] = 200;
+      buf[p1 + 3] = 255;
+      const p2 = (7 * w + 6) * 4;
+      buf[p2 + 1] = 150;
+      buf[p2 + 3] = 255;
+    });
+    expect(computeWebpDeltaRect(frame0, frame1, w, h, true)).toEqual({
+      x: 2,
+      y: 2,
+      width: 5,
+      height: 6,
+    });
+
+    expect(() =>
+      computeWebpDeltaRect(null, new Uint8ClampedArray(4), w, h, true)
+    ).toThrow(/does not match 10x10 RGBA/);
+    expect(() =>
+      computeWebpDeltaRect(new Uint8ClampedArray(4), frame0, w, h, true)
+    ).toThrow(/does not match 10x10 RGBA/);
+  });
+
+  it('muxes and validates ANMF delta rectangles, subchunks, and out-of-order VP8X bounds', () => {
+    const f0 = extractWebpFramePayload(
+      makeRiffWebp([{ fourcc: 'VP8L', payload: makeFakeVp8l(32, 32, true) }])
+    );
+    const f1 = extractWebpFramePayload(
+      makeRiffWebp([{ fourcc: 'VP8L', payload: makeFakeVp8l(10, 12, true) }])
+    );
+
+    const out = muxAnimatedWebp(
+      [
+        {
+          payload: f0.payload,
+          durationMs: 50,
+          x: 0,
+          y: 0,
+          width: 32,
+          height: 32,
+          disposeToBackground: false,
+          blend: false,
+        },
+        {
+          payload: f1.payload,
+          durationMs: MAX_WEBP_FRAME_DURATION_MS,
+          x: 4,
+          y: 6,
+          width: 10,
+          height: 12,
+          disposeToBackground: false,
+          blend: false,
+        },
+      ],
+      { width: 32, height: 32, transparent: true, hasAlpha: true }
+    );
+
+    const info = parseWebpInfo(out);
+    expect(info.frameCount).toBe(2);
+    expect(info.frames).toEqual([
+      {
+        x: 0,
+        y: 0,
+        width: 32,
+        height: 32,
+        durationMs: 50,
+        disposeToBackground: false,
+        blend: false,
+      },
+      {
+        x: 4,
+        y: 6,
+        width: 10,
+        height: 12,
+        durationMs: MAX_WEBP_FRAME_DURATION_MS,
+        disposeToBackground: false,
+        blend: false,
+      },
+    ]);
+
+    // Odd ANMF offsets and out-of-bounds rectangles are rejected by muxAnimatedWebp
+    expect(() =>
+      muxAnimatedWebp(
+        [
+          {
+            payload: f1.payload,
+            durationMs: 50,
+            x: 3,
+            y: 0,
+            width: 10,
+            height: 10,
+          },
+        ],
+        { width: 32, height: 32 }
+      )
+    ).toThrow(/even non-negative integers/);
+    expect(() =>
+      muxAnimatedWebp(
+        [
+          {
+            payload: f1.payload,
+            durationMs: 50,
+            x: 24,
+            y: 0,
+            width: 10,
+            height: 10,
+          },
+        ],
+        { width: 32, height: 32 }
+      )
+    ).toThrow(/exceeds canvas 32x32/);
+
+    // Truncated < 16-byte ANMF header rejected
+    const vp8x32 = new Uint8Array(10);
+    vp8x32[0] = 0x02;
+    vp8x32[4] = 31;
+    vp8x32[7] = 31;
+    expect(() =>
+      parseWebpInfo(
+        makeRiffWebp([
+          { fourcc: 'VP8X', payload: vp8x32 },
+          { fourcc: 'ANMF', payload: new Uint8Array(8) },
+        ])
+      )
+    ).toThrow(/header smaller than 16 bytes/);
+
+    // VP8 subchunk larger than ANMF rect rejected
+    const oversizedSubAnmf = new Uint8Array(16 + 8 + 12);
+    oversizedSubAnmf[6] = 7; // frameW = 8
+    oversizedSubAnmf[9] = 7; // frameH = 8
+    oversizedSubAnmf.set([0x56, 0x50, 0x38, 0x20], 16); // 'VP8 '
+    new DataView(oversizedSubAnmf.buffer).setUint32(20, 12, true);
+    oversizedSubAnmf.set(makeFakeVp8Keyframe(16, 8), 24);
+    expect(() =>
+      parseWebpInfo(
+        makeRiffWebp([
+          { fourcc: 'VP8X', payload: vp8x32 },
+          { fourcc: 'ANMF', payload: oversizedSubAnmf },
+        ])
+      )
+    ).toThrow(/VP8 bitstream \(16x8\) exceeds frame bounds \(8x8\)/);
+
+    // Out-of-order ANMF appearing before VP8X is still validated against VP8X bounds
+    const oobAnmf = new Uint8Array(16);
+    oobAnmf[0] = 10; // x = 20
+    oobAnmf[6] = 15; // w = 16 -> 20 + 16 = 36 > 32
+    oobAnmf[9] = 7; // h = 8
+    expect(() =>
+      parseWebpInfo(
+        makeRiffWebp([
+          { fourcc: 'ANMF', payload: oobAnmf },
+          { fourcc: 'VP8X', payload: vp8x32 },
+        ])
+      )
+    ).toThrow(/exceeds VP8X canvas 32x32/);
+
+    // Duplicate VP8X chunks rejected
+    expect(() =>
+      parseWebpInfo(
+        makeRiffWebp([
+          { fourcc: 'VP8X', payload: vp8x32 },
+          { fourcc: 'VP8X', payload: vp8x32 },
+        ])
+      )
+    ).toThrow(/duplicate VP8X chunk/);
   });
 });

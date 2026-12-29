@@ -360,7 +360,7 @@ export const useRenderer = (
             return;
           }
 
-          const timeMs = (frame - 1) * frameDuration;
+          const timeMs = ((frame - 1) / settings.fps) * 1000;
           tracker.setStage('seek', frame);
           await rendererRef.current.seek(timeMs);
           tracker.setStage('capture', frame);
@@ -407,8 +407,12 @@ export const useRenderer = (
         // 2. Hold Frames Loop
         if (totalHoldFrames > 0) {
           const holdFrameMarker = totalAnimationFrames + 1;
+          const finalPoseTimeMs =
+            totalAnimationFrames > 0
+              ? ((totalAnimationFrames - 1) / settings.fps) * 1000
+              : 0;
           tracker.setStage('seek', holdFrameMarker);
-          await rendererRef.current.seek(settings.duration * 1000);
+          await rendererRef.current.seek(finalPoseTimeMs);
           tracker.setStage('capture', holdFrameMarker);
           const finalCaptured = await captureValidatedFrame(
             rendererRef.current,
@@ -438,7 +442,7 @@ export const useRenderer = (
               return;
             }
             const currentFrame = totalAnimationFrames + frame;
-            const timeMs = (currentFrame - 1) * frameDuration;
+            const timeMs = ((currentFrame - 1) / settings.fps) * 1000;
 
             tracker.setStage('encode', currentFrame);
             await session.addHoldFrame(timeMs, frameDuration);

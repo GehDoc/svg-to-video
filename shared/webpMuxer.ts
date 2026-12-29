@@ -2,6 +2,7 @@ import { mergeMetadataComments } from './metadata.js';
 
 export const MAX_WEBP_DIMENSION = 16_383;
 export const MAX_WEBP_CHUNKS = 100_000;
+export const MAX_WEBP_FRAME_DURATION_MS = 0xffffff;
 const MAX_WEBP_CHUNK_PAYLOAD = 0xffffffff;
 const MAX_WEBP_METADATA_TEXT_CHARS = 16_384;
 const MAX_WEBP_XMP_PARSE_BYTES = 1_048_576;
@@ -26,9 +27,38 @@ export interface ExtractedWebpFrame {
   iccpChunk?: Uint8Array;
 }
 
+export interface WebpCropRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface ParsedWebpFrameInfo {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly durationMs: number;
+  readonly disposeToBackground: boolean;
+  readonly blend: boolean;
+}
+
 export interface MuxWebpFrameInput {
   payload: Uint8Array;
   durationMs: number;
+  /** Even horizontal offset within the canvas (defaults to 0). */
+  x?: number;
+  /** Even vertical offset within the canvas (defaults to 0). */
+  y?: number;
+  /** Frame rectangle width in pixels (defaults to options.width - x). */
+  width?: number;
+  /** Frame rectangle height in pixels (defaults to options.height - y). */
+  height?: number;
+  /** True to clear rectangle to ANIM background before next frame (defaults to true). */
+  disposeToBackground?: boolean;
+  /** True to alpha-blend over canvas, false to overwrite rectangle (defaults to false). */
+  blend?: boolean;
 }
 
 export interface MuxAnimatedWebpOptions {
@@ -52,6 +82,7 @@ export interface ParsedWebpInfo {
   isAnimated: boolean;
   loopCount?: number;
   frameCount: number;
+  frames?: ParsedWebpFrameInfo[];
   hasXmp: boolean;
   xmpTitle?: string;
   xmpComment?: string;
@@ -414,6 +445,76 @@ export function extractWebpFramePayload(bytes: Uint8Array): ExtractedWebpFrame {
 }
 
 /**
+ * Compute the minimal WebP `ANMF` bounding rectangle covering all changed pixels
+ * between `prevRgba` and `currRgba`. Returns full canvas for frame 0 (`prevRgba === null`),
+ * `null` when both frames are visually identical, or an even-origin crop rect `(x, y, width, height)`.
+ */
+export function computeWebpDeltaRect(
+  prevRgba: Uint8ClampedArray | Uint8Array | null,
+  currRgba: Uint8ClampedArray | Uint8Array,
+  width: number,
+  height: number,
+  isTransparent: boolean
+): WebpCropRect | null {
+  assertValidDimensions(width, height);
+  const expectedBytes = width * height * 4;
+  if (currRgba.length !== expectedBytes) {
+    throw new Error(
+      `WebP delta current frame byteLength (${currRgba.length}) does not match ${width}x${height} RGBA (${expectedBytes})`
+    );
+  }
+  if (prevRgba === null) {
+    return { x: 0, y: 0, width, height };
+  }
+  if (prevRgba.length !== expectedBytes) {
+    throw new Error(
+      `WebP delta previous frame byteLength (${prevRgba.length}) does not match ${width}x${height} RGBA (${expectedBytes})`
+    );
+  }
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let py = 0; py < height; py++) {
+    const rowOffset = py * width * 4;
+    for (let px = 0; px < width; px++) {
+      const idx = rowOffset + px * 4;
+      const a0 = prevRgba[idx + 3];
+      const a1 = currRgba[idx + 3];
+      if (isTransparent && a0 === 0 && a1 === 0) {
+        continue;
+      }
+      if (
+        prevRgba[idx] !== currRgba[idx] ||
+        prevRgba[idx + 1] !== currRgba[idx + 1] ||
+        prevRgba[idx + 2] !== currRgba[idx + 2] ||
+        a0 !== a1
+      ) {
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      }
+    }
+  }
+
+  if (maxX < minX || maxY < minY) {
+    return null;
+  }
+
+  const x = minX & ~1;
+  const y = minY & ~1;
+  return {
+    x,
+    y,
+    width: maxX - x + 1,
+    height: maxY - y + 1,
+  };
+}
+
+/**
  * Mux single-frame WebP payloads into an animated RIFF WebP container in one pass,
  * writing directly into a single pre-sized allocation to avoid multi-x heap spikes.
  */
@@ -475,6 +576,16 @@ export function muxAnimatedWebp(
     paddedChunkLength(6) + // ANIM
     (xmpPayload ? paddedChunkLength(xmpPayload.length) : 0);
 
+  const resolvedFrames: Array<{
+    payload: Uint8Array;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    durationMs: number;
+    flags: number;
+  }> = [];
+
   for (let i = 0; i < frames.length; i++) {
     const frame = frames[i];
     if (!Number.isFinite(frame.durationMs)) {
@@ -482,11 +593,51 @@ export function muxAnimatedWebp(
         `Invalid non-finite WebP duration at frame ${i}: ${frame.durationMs}`
       );
     }
+    const frameX = frame.x ?? 0;
+    const frameY = frame.y ?? 0;
+    const frameW = frame.width ?? options.width - frameX;
+    const frameH = frame.height ?? options.height - frameY;
+    if (
+      !Number.isInteger(frameX) ||
+      !Number.isInteger(frameY) ||
+      frameX < 0 ||
+      frameY < 0 ||
+      (frameX & 1) !== 0 ||
+      (frameY & 1) !== 0
+    ) {
+      throw new Error(
+        `Invalid WebP ANMF offset (${frameX}, ${frameY}) at frame ${i}: must be even non-negative integers`
+      );
+    }
+    assertValidDimensions(frameW, frameH);
+    if (frameX + frameW > options.width || frameY + frameH > options.height) {
+      throw new Error(
+        `WebP ANMF frame ${i} rect (${frameX},${frameY} ${frameW}x${frameH}) exceeds canvas ${options.width}x${options.height}`
+      );
+    }
+
     const anmfPayloadSize = 16 + frame.payload.length;
     if (anmfPayloadSize > MAX_WEBP_CHUNK_PAYLOAD) {
       throw new Error(`WebP ANMF frame ${i} exceeds 4 GiB payload limit`);
     }
     payloadTotal += paddedChunkLength(anmfPayloadSize);
+
+    const disposeToBg = frame.disposeToBackground ?? true;
+    const blend = frame.blend ?? false;
+    resolvedFrames.push({
+      payload: frame.payload,
+      x: frameX,
+      y: frameY,
+      width: frameW,
+      height: frameH,
+      durationMs: Math.max(
+        1,
+        Math.min(MAX_WEBP_FRAME_DURATION_MS, Math.round(frame.durationMs))
+      ),
+      flags:
+        (disposeToBg ? ANMF_FLAG_DISPOSE_BG : 0) |
+        (blend ? 0 : ANMF_FLAG_NO_BLEND),
+    });
   }
 
   if (payloadTotal > MAX_WEBP_CHUNK_PAYLOAD) {
@@ -528,19 +679,16 @@ export function muxAnimatedWebp(
   offset += paddedChunkLength(6);
 
   // ANMF frames written directly in-place without intermediate per-frame copies
-  for (const frame of frames) {
-    const durationMs = Math.max(
-      1,
-      Math.min(0xffffff, Math.round(frame.durationMs))
-    );
+  for (const frame of resolvedFrames) {
     const anmfPayloadSize = 16 + frame.payload.length;
     writeFourCC(out, offset, 'ANMF');
     view.setUint32(offset + 4, anmfPayloadSize, true);
-    // frameX = 0, frameY = 0 already zero-initialized
-    writeUint24LE(out, offset + 14, options.width - 1);
-    writeUint24LE(out, offset + 17, options.height - 1);
-    writeUint24LE(out, offset + 20, durationMs);
-    out[offset + 23] = ANMF_FLAG_NO_BLEND | ANMF_FLAG_DISPOSE_BG;
+    writeUint24LE(out, offset + 8, frame.x >>> 1);
+    writeUint24LE(out, offset + 11, frame.y >>> 1);
+    writeUint24LE(out, offset + 14, frame.width - 1);
+    writeUint24LE(out, offset + 17, frame.height - 1);
+    writeUint24LE(out, offset + 20, frame.durationMs);
+    out[offset + 23] = frame.flags;
     out.set(frame.payload, offset + 24);
     offset += paddedChunkLength(anmfPayloadSize);
   }
@@ -652,16 +800,23 @@ export function parseWebpInfo(webpBytes: Uint8Array): ParsedWebpInfo {
   let width = 0;
   let height = 0;
   let sawPrimaryDimensions = false;
+  let hasVp8x = false;
+  let vp8xWidth = 0;
+  let vp8xHeight = 0;
   let hasAlpha = false;
   let isAnimated = false;
   let loopCount: number | undefined;
   let frameCount = 0;
+  const parsedFrames: ParsedWebpFrameInfo[] = [];
   let hasXmp = false;
   let xmpTitle: string | undefined;
   let xmpComment: string | undefined;
 
   for (const chunk of chunks) {
     if (chunk.fourcc === 'VP8X') {
+      if (hasVp8x) {
+        throw new Error('Invalid WebP container: duplicate VP8X chunk');
+      }
       if (chunk.payload.length !== 10) {
         throw new Error(
           `Invalid WebP container: VP8X chunk must be 10 bytes (got ${chunk.payload.length})`
@@ -674,6 +829,9 @@ export function parseWebpInfo(webpBytes: Uint8Array): ParsedWebpInfo {
       width = readUint24LE(chunk.payload, 4) + 1;
       height = readUint24LE(chunk.payload, 7) + 1;
       assertValidDimensions(width, height);
+      hasVp8x = true;
+      vp8xWidth = width;
+      vp8xHeight = height;
       sawPrimaryDimensions = true;
     } else if (chunk.fourcc === 'ANIM' && chunk.payload.length >= 6) {
       isAnimated = true;
@@ -683,7 +841,38 @@ export function parseWebpInfo(webpBytes: Uint8Array): ParsedWebpInfo {
         chunk.payload.byteLength
       ).getUint16(4, true);
     } else if (chunk.fourcc === 'ANMF') {
+      if (chunk.payload.length < 16) {
+        throw new Error(
+          `Invalid WebP ANMF frame: header smaller than 16 bytes (got ${chunk.payload.length})`
+        );
+      }
+      const frameX = readUint24LE(chunk.payload, 0) * 2;
+      const frameY = readUint24LE(chunk.payload, 3) * 2;
+      const frameW = readUint24LE(chunk.payload, 6) + 1;
+      const frameH = readUint24LE(chunk.payload, 9) + 1;
+      const durationMs = readUint24LE(chunk.payload, 12);
+      const anmfFlags = chunk.payload[15];
+      assertValidDimensions(frameW, frameH);
+      if (
+        frameX + frameW > MAX_WEBP_DIMENSION ||
+        frameY + frameH > MAX_WEBP_DIMENSION
+      ) {
+        throw new Error(
+          `Invalid WebP ANMF frame rect (${frameX},${frameY} ${frameW}x${frameH}) exceeds ${MAX_WEBP_DIMENSION}px limit`
+        );
+      }
+
       frameCount++;
+      parsedFrames.push({
+        x: frameX,
+        y: frameY,
+        width: frameW,
+        height: frameH,
+        durationMs,
+        disposeToBackground: (anmfFlags & ANMF_FLAG_DISPOSE_BG) !== 0,
+        blend: (anmfFlags & ANMF_FLAG_NO_BLEND) === 0,
+      });
+
       if (chunk.payload.length > 16) {
         const subBytes = chunk.payload.subarray(16);
         const subView = new DataView(
@@ -717,11 +906,26 @@ export function parseWebpInfo(webpBytes: Uint8Array): ParsedWebpInfo {
               throw new Error('Invalid WebP ANMF frame: empty ALPH subchunk');
             }
             hasAlpha = true;
+          } else if (sf === 'VP8 ') {
+            const vp8 = parseVp8Dimensions(
+              subBytes.subarray(subPayloadStart, subPayloadStart + ss)
+            );
+            assertValidDimensions(vp8.width, vp8.height);
+            if (vp8.width > frameW || vp8.height > frameH) {
+              throw new Error(
+                `Invalid WebP ANMF frame: VP8 bitstream (${vp8.width}x${vp8.height}) exceeds frame bounds (${frameW}x${frameH})`
+              );
+            }
           } else if (sf === 'VP8L') {
             const vp8l = parseVp8lHeader(
               subBytes.subarray(subPayloadStart, subPayloadStart + ss)
             );
             assertValidDimensions(vp8l.width, vp8l.height);
+            if (vp8l.width > frameW || vp8l.height > frameH) {
+              throw new Error(
+                `Invalid WebP ANMF frame: VP8L bitstream (${vp8l.width}x${vp8l.height}) exceeds frame bounds (${frameW}x${frameH})`
+              );
+            }
             if (vp8l.hasAlpha) {
               hasAlpha = true;
             }
@@ -758,6 +962,19 @@ export function parseWebpInfo(webpBytes: Uint8Array): ParsedWebpInfo {
     }
   }
 
+  if (hasVp8x) {
+    for (const frame of parsedFrames) {
+      if (
+        frame.x + frame.width > vp8xWidth ||
+        frame.y + frame.height > vp8xHeight
+      ) {
+        throw new Error(
+          `Invalid WebP ANMF frame rect (${frame.x},${frame.y} ${frame.width}x${frame.height}) exceeds VP8X canvas ${vp8xWidth}x${vp8xHeight}`
+        );
+      }
+    }
+  }
+
   return {
     width,
     height,
@@ -765,6 +982,7 @@ export function parseWebpInfo(webpBytes: Uint8Array): ParsedWebpInfo {
     isAnimated,
     loopCount,
     frameCount,
+    ...(parsedFrames.length > 0 ? { frames: parsedFrames } : {}),
     hasXmp,
     xmpTitle,
     xmpComment,
