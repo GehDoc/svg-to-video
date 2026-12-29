@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useMemo,
-  type ChangeEvent,
-  useCallback,
-} from 'react';
+import { useMemo, type ChangeEvent, useCallback } from 'react';
 import {
   calculateFinalDimensions,
   type ResolutionPreset,
@@ -40,11 +34,8 @@ interface ConfigPanelProps {
   inputSource: InputSource | null;
   onInputSourceChange: (
     source: InputSource,
-    fileName: string,
     method: 'file-picker' | 'drag-and-drop'
   ) => void;
-  fileName: string;
-  onFileNameChange: (name: string) => void;
   duration: number;
   onDurationChange: (d: number) => void;
   hold: number;
@@ -86,14 +77,12 @@ interface ConfigPanelProps {
   onClearSvg?: () => void;
   onUploadError?: (error: string | null) => void;
   sourceWarnings?: readonly string[];
-  discoveredFormats?: DiscoveredVideoFormat[];
+  discoveredFormats?: readonly DiscoveredVideoFormat[];
 }
 
 export const ConfigPanel = ({
   inputSource,
   onInputSourceChange,
-  fileName,
-  onFileNameChange,
   duration,
   onDurationChange,
   hold,
@@ -133,8 +122,6 @@ export const ConfigPanel = ({
   sourceWarnings,
   discoveredFormats,
 }: ConfigPanelProps) => {
-  const formatsRef = useRef<DiscoveredVideoFormat[]>([]);
-
   const isRenderingOrSuccess = state.isRendering || !!renderedUrl;
   const hasSource = Boolean(inputSource);
   const isOptionsDisabled = isRenderingOrSuccess || !hasSource;
@@ -224,15 +211,12 @@ export const ConfigPanel = ({
         );
         return;
       }
-      const baseName = provider.getBaseName(file.name);
-      const outExt = currentFormatInfo?.extension ?? '.webm';
       onInputSourceChange(
         {
           formatId: provider.capability.id,
           data: result,
           fileName: file.name,
         },
-        `${baseName}${outExt}`,
         method
       );
     };
@@ -260,41 +244,14 @@ export const ConfigPanel = ({
 
   const handleFormatChange = useCallback(
     (newFormatId: string) => {
-      const discovered = formatsRef.current.find((f) => f.id === newFormatId);
-      const formatInfo = discovered ?? getFormatById(newFormatId);
+      const discovered = formats.find((f) => f.id === newFormatId);
       onFormatChange(newFormatId);
-      if (formatInfo) {
-        const newName = fileName.replace(/\.[^/.]+$/, formatInfo.extension);
-        onFileNameChange(newName);
-      }
       if (discovered && !discovered.supportsAlpha) {
         onIsTransparentChange(false);
       }
     },
-    [fileName, onFileNameChange, onFormatChange, onIsTransparentChange]
+    [formats, onFormatChange, onIsTransparentChange]
   );
-
-  useEffect(() => {
-    formatsRef.current = formats;
-    const currentFormatObj = formats.find((f) => f.id === format);
-    if (!currentFormatObj) return;
-    if (!currentFormatObj.isSupported) {
-      const firstSupported = formats.find((f) => f.isSupported);
-      if (firstSupported) {
-        handleFormatChange(firstSupported.id);
-        return;
-      }
-    }
-    if (!currentFormatObj.supportsAlpha && isTransparent) {
-      onIsTransparentChange(false);
-    }
-  }, [
-    formats,
-    format,
-    handleFormatChange,
-    isTransparent,
-    onIsTransparentChange,
-  ]);
 
   return (
     <aside className="config-panel">

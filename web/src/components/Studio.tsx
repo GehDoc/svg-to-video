@@ -39,7 +39,7 @@ import { BACK_TO_TOP_LABEL, STUDIO_SECTIONS } from '../utils/constants';
 import { ErrorView } from './ErrorView';
 import { trackEvent } from '../utils/analytics';
 import { trackFileLoad } from '../utils/tracking/fileTracking';
-import { useStudioState } from '../hooks/useStudioState';
+import { deriveOutputFileName, useStudioState } from '../hooks/useStudioState';
 
 export const Studio = () => {
   const rendererRef = useRef<AnimationRendererHandle>(null);
@@ -47,7 +47,6 @@ export const Studio = () => {
     state: studioState,
     resetStudio,
     updateConfig,
-    setFileName,
     loadSource,
     loadSample,
     setRenderResult,
@@ -55,11 +54,13 @@ export const Studio = () => {
     setIsDragging,
     setSupportError,
     setUploadError,
+    syncDiscoveredFormats,
   } = useStudioState();
 
   const {
     source,
     config,
+    discoveredFormats: stateDiscoveredFormats,
     renderedUrl,
     fileSize,
     isSampleModalOpen,
@@ -67,7 +68,7 @@ export const Studio = () => {
     supportError,
     uploadError,
   } = studioState;
-  const { inputSource, fileName, originalDim } = source;
+  const { inputSource, originalDim } = source;
   const {
     duration,
     hold,
@@ -86,6 +87,10 @@ export const Studio = () => {
   const { render, cancel, clearError, state } = useRenderer(rendererRef);
 
   const mimeType = useMemo(() => getMimeTypeById(format), [format]);
+  const outputFileName = useMemo(
+    () => deriveOutputFileName(inputSource, format, stateDiscoveredFormats),
+    [inputSource, format, stateDiscoveredFormats]
+  );
 
   const effectivePreset = !originalDim.isDimensionsDetected
     ? DEFAULT_FALLBACK_PRESET
@@ -98,6 +103,10 @@ export const Studio = () => {
   }, [originalDim, effectivePreset, scale]);
 
   const discoveredFormats = useDiscoveredFormats(targetDim);
+
+  useEffect(() => {
+    syncDiscoveredFormats(discoveredFormats);
+  }, [discoveredFormats, syncDiscoveredFormats]);
 
   useEffect(() => {
     if (!inputSource) {
@@ -128,15 +137,18 @@ export const Studio = () => {
       return;
     }
 
-    const currentFormatObj = discoveredFormats.find((f) => f.id === format);
+    const currentFormatObj = stateDiscoveredFormats.find(
+      (f) => f.id === format
+    );
     if (currentFormatObj) {
       setSupportError(
-        currentFormatObj.isSupported
+        currentFormatObj.isSupported ||
+          stateDiscoveredFormats.some((f) => f.isSupported)
           ? null
           : `The selected format is not supported at ${width}x${height} in this browser.`
       );
     }
-  }, [discoveredFormats, format, targetDim, inputSource, setSupportError]);
+  }, [stateDiscoveredFormats, format, targetDim, inputSource, setSupportError]);
 
   const validationError = useMemo(() => {
     if (!inputSource) return supportError;
@@ -155,7 +167,7 @@ export const Studio = () => {
     if (Math.ceil(duration * fps) + Math.ceil(hold * fps) > MAX_TOTAL_FRAMES) {
       return `Total frame count exceeds limit (${MAX_TOTAL_FRAMES})`;
     }
-    const activeFormat = discoveredFormats.find((f) => f.id === format);
+    const activeFormat = stateDiscoveredFormats.find((f) => f.id === format);
     if (
       isTransparent &&
       activeFormat?.needsColorKeying &&
@@ -171,7 +183,7 @@ export const Studio = () => {
     hold,
     fps,
     isTransparent,
-    discoveredFormats,
+    stateDiscoveredFormats,
     format,
     backgroundColor,
     supportError,
@@ -233,10 +245,10 @@ export const Studio = () => {
       });
       const a = document.createElement('a');
       a.href = renderedUrl;
-      a.download = fileName;
+      a.download = outputFileName;
       a.click();
     }
-  }, [renderedUrl, fileName, format, inputSource, isTransparent]);
+  }, [renderedUrl, outputFileName, format, inputSource, isTransparent]);
 
   const handleBack = useCallback(() => {
     trackEvent('back-to-studio', { format, isTransparent });
@@ -370,11 +382,7 @@ export const Studio = () => {
   }, []);
 
   const handleInputSourceChange = useCallback(
-    (
-      nextSource: InputSource,
-      name: string,
-      method: 'file-picker' | 'drag-and-drop'
-    ) => {
+    (nextSource: InputSource, method: 'file-picker' | 'drag-and-drop') => {
       const provider = inputFormatRegistry.get(nextSource.formatId);
       if (!provider) {
         setUploadError(`Unsupported input format: ${nextSource.formatId}`);
@@ -436,7 +444,6 @@ export const Studio = () => {
       );
       loadSource(
         nextSource,
-        name,
         dim,
         detectedDuration,
         detectedFps,
@@ -464,8 +471,6 @@ export const Studio = () => {
             <ConfigPanel
               inputSource={inputSource}
               onInputSourceChange={handleInputSourceChange}
-              fileName={fileName}
-              onFileNameChange={setFileName}
               duration={duration}
               onDurationChange={(d) => updateConfig({ duration: d })}
               hold={hold}
@@ -507,13 +512,13 @@ export const Studio = () => {
               onClearSvg={() => handleHome('config-source')}
               onUploadError={setUploadError}
               sourceWarnings={source.sourceWarnings}
-              discoveredFormats={discoveredFormats}
+              discoveredFormats={stateDiscoveredFormats}
             />
             <MonitorPanel
               inputSource={inputSource}
               renderedUrl={renderedUrl}
               state={state}
-              fileName={fileName}
+              fileName={outputFileName}
               fileSize={fileSize}
               onDownload={handleDownload}
               onBack={handleBack}

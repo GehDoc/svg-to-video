@@ -5,14 +5,109 @@ import {
   type StudioConfig,
   type StudioSourceState,
 } from '../types/studio';
-import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
+import {
+  extractInputBaseName,
+  inputFormatRegistry,
+  type InputSource,
+} from '@shared/inputFormats';
 import type { SamplePreset } from '../utils/samples';
 import { DEFAULT_FALLBACK_PRESET } from '@shared/dimensionUtils';
 import { resolveVideoQuality } from '../utils/encoders/types';
+import {
+  getFormatById,
+  type DiscoveredVideoFormat,
+} from '../utils/discoverFormats';
+
+/**
+ * Derives the target download filename on demand from the active input source
+ * and resolved output format so format fallbacks never require rewriting stale names.
+ */
+export function deriveOutputFileName(
+  inputSource: InputSource | null,
+  formatId: string,
+  discoveredFormats: readonly DiscoveredVideoFormat[] = []
+): string {
+  let baseName = 'animation';
+  if (inputSource?.fileName) {
+    const provider = inputFormatRegistry.get(inputSource.formatId);
+    const extracted = provider
+      ? provider.getBaseName(inputSource.fileName)
+      : extractInputBaseName(inputSource.fileName);
+    if (extracted.trim()) {
+      baseName = extracted.trim();
+    }
+  }
+
+  const formatInfo =
+    discoveredFormats.find((f) => f.id === formatId) ?? getFormatById(formatId);
+  const extension = formatInfo?.extension ?? `.${formatId}`;
+  return `${baseName}${extension}`;
+}
+
+/**
+ * Selects the best supported fallback format, preferring alpha-capable
+ * formats when transparency is requested.
+ */
+export function selectSupportedFallbackFormat(
+  formats: readonly DiscoveredVideoFormat[],
+  preferAlpha: boolean
+): DiscoveredVideoFormat | undefined {
+  if (preferAlpha) {
+    const alphaSupported = formats.find(
+      (f) => f.isSupported && f.supportsAlpha
+    );
+    if (alphaSupported) {
+      return alphaSupported;
+    }
+  }
+  return formats.find((f) => f.isSupported);
+}
+
+function reconcileFormatWithDiscovered(
+  config: StudioConfig,
+  discoveredFormats: readonly DiscoveredVideoFormat[]
+): StudioConfig {
+  if (discoveredFormats.length === 0) {
+    return config;
+  }
+
+  const currentFormat = discoveredFormats.find((f) => f.id === config.format);
+  if (!currentFormat) {
+    return config;
+  }
+
+  if (!currentFormat.isSupported) {
+    const fallback = selectSupportedFallbackFormat(
+      discoveredFormats,
+      config.isTransparent
+    );
+    if (!fallback) {
+      return config;
+    }
+    const nextIsTransparent = fallback.supportsAlpha
+      ? config.isTransparent
+      : false;
+    return {
+      ...config,
+      format: fallback.id,
+      isTransparent: nextIsTransparent,
+    };
+  }
+
+  if (!currentFormat.supportsAlpha && config.isTransparent) {
+    return {
+      ...config,
+      isTransparent: false,
+    };
+  }
+
+  return config;
+}
 
 export interface StudioState {
   source: StudioSourceState;
   config: StudioConfig;
+  discoveredFormats: readonly DiscoveredVideoFormat[];
   renderedUrl: string | null;
   fileSize: string | null;
   isSampleModalOpen: boolean;
@@ -24,11 +119,9 @@ export interface StudioState {
 type StudioAction =
   | { type: 'RESET_STUDIO' }
   | { type: 'UPDATE_CONFIG'; patch: Partial<StudioConfig> }
-  | { type: 'SET_FILE_NAME'; fileName: string }
   | {
       type: 'LOAD_SOURCE';
       inputSource: InputSource;
-      fileName: string;
       detectedDuration?: number;
       detectedFps?: number;
       sourceWarnings?: readonly string[];
@@ -52,11 +145,16 @@ type StudioAction =
   | { type: 'SET_SAMPLE_MODAL'; open: boolean }
   | { type: 'SET_DRAGGING'; isDragging: boolean }
   | { type: 'SET_SUPPORT_ERROR'; error: string | null }
-  | { type: 'SET_UPLOAD_ERROR'; error: string | null };
+  | { type: 'SET_UPLOAD_ERROR'; error: string | null }
+  | {
+      type: 'SYNC_DISCOVERED_FORMATS';
+      formats: readonly DiscoveredVideoFormat[];
+    };
 
 const initialStudioState: StudioState = {
   source: { ...DEFAULT_SOURCE_STATE },
   config: { ...DEFAULT_STUDIO_CONFIG },
+  discoveredFormats: Object.freeze([]),
   renderedUrl: null,
   fileSize: null,
   isSampleModalOpen: false,
@@ -67,10 +165,14 @@ const initialStudioState: StudioState = {
 
 function studioReducer(state: StudioState, action: StudioAction): StudioState {
   switch (action.type) {
-    case 'RESET_STUDIO':
+    case 'RESET_STUDIO': {
       return {
         source: { ...DEFAULT_SOURCE_STATE },
-        config: { ...DEFAULT_STUDIO_CONFIG },
+        config: reconcileFormatWithDiscovered(
+          { ...DEFAULT_STUDIO_CONFIG },
+          state.discoveredFormats
+        ),
+        discoveredFormats: state.discoveredFormats,
         renderedUrl: null,
         fileSize: null,
         isSampleModalOpen: false,
@@ -78,6 +180,7 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         supportError: null,
         uploadError: null,
       };
+    }
 
     case 'UPDATE_CONFIG':
       return {
@@ -88,15 +191,6 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
           ...('quality' in action.patch
             ? { quality: resolveVideoQuality(action.patch.quality) }
             : {}),
-        },
-      };
-
-    case 'SET_FILE_NAME':
-      return {
-        ...state,
-        source: {
-          ...state.source,
-          fileName: action.fileName,
         },
       };
 
@@ -113,26 +207,30 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
             !state.source.originalDim.isDimensionsDetected
           ? 'original'
           : state.config.preset;
+      const nextSource: StudioSourceState = {
+        inputSource: action.inputSource,
+        detectedDuration: action.detectedDuration,
+        sourceWarnings: action.sourceWarnings
+          ? Object.freeze([...action.sourceWarnings])
+          : DEFAULT_SOURCE_STATE.sourceWarnings,
+        originalDim: action.originalDim,
+      };
+      const nextConfig: StudioConfig = {
+        ...state.config,
+        duration:
+          action.detectedDuration && action.detectedDuration > 0
+            ? action.detectedDuration
+            : state.config.duration,
+        fps: resolvedFps,
+        preset: resolvedPreset,
+      };
       return {
         ...state,
-        source: {
-          inputSource: action.inputSource,
-          fileName: action.fileName,
-          detectedDuration: action.detectedDuration,
-          sourceWarnings: action.sourceWarnings
-            ? Object.freeze([...action.sourceWarnings])
-            : DEFAULT_SOURCE_STATE.sourceWarnings,
-          originalDim: action.originalDim,
-        },
-        config: {
-          ...state.config,
-          duration:
-            action.detectedDuration && action.detectedDuration > 0
-              ? action.detectedDuration
-              : state.config.duration,
-          fps: resolvedFps,
-          preset: resolvedPreset,
-        },
+        source: nextSource,
+        config: reconcileFormatWithDiscovered(
+          nextConfig,
+          state.discoveredFormats
+        ),
         renderedUrl: null,
         fileSize: null,
         supportError: null,
@@ -145,32 +243,36 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
       const inputExt =
         inputFormatRegistry.get(sample.formatId)?.capability.extensions[0] ??
         `.${sample.formatId}`;
+      const nextSource: StudioSourceState = {
+        inputSource: {
+          formatId: sample.formatId,
+          data: sample.data,
+          fileName: `${sample.id}${inputExt}`,
+        },
+        detectedDuration: sample.duration,
+        sourceWarnings: action.sourceWarnings
+          ? Object.freeze([...action.sourceWarnings])
+          : DEFAULT_SOURCE_STATE.sourceWarnings,
+        originalDim,
+      };
+      const nextConfig: StudioConfig = {
+        ...state.config,
+        duration: sample.duration,
+        fps: sample.fps,
+        format: sample.format,
+        isTransparent: sample.isTransparent,
+        preset: !originalDim.isDimensionsDetected
+          ? DEFAULT_FALLBACK_PRESET
+          : (sample.preset ?? 'original'),
+        scale: sample.scale ?? 1,
+      };
       return {
         ...state,
-        source: {
-          inputSource: {
-            formatId: sample.formatId,
-            data: sample.data,
-            fileName: `${sample.id}${inputExt}`,
-          },
-          fileName: `${sample.id}.${sample.format}`,
-          detectedDuration: sample.duration,
-          sourceWarnings: action.sourceWarnings
-            ? Object.freeze([...action.sourceWarnings])
-            : DEFAULT_SOURCE_STATE.sourceWarnings,
-          originalDim,
-        },
-        config: {
-          ...state.config,
-          duration: sample.duration,
-          fps: sample.fps,
-          format: sample.format,
-          isTransparent: sample.isTransparent,
-          preset: !originalDim.isDimensionsDetected
-            ? DEFAULT_FALLBACK_PRESET
-            : (sample.preset ?? 'original'),
-          scale: sample.scale ?? 1,
-        },
+        source: nextSource,
+        config: reconcileFormatWithDiscovered(
+          nextConfig,
+          state.discoveredFormats
+        ),
         renderedUrl: null,
         fileSize: null,
         isSampleModalOpen: false,
@@ -210,6 +312,18 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         uploadError: action.error,
       };
 
+    case 'SYNC_DISCOVERED_FORMATS': {
+      if (action.formats.length === 0 && state.discoveredFormats.length === 0) {
+        return state;
+      }
+      const nextDiscovered = Object.freeze([...action.formats]);
+      return {
+        ...state,
+        discoveredFormats: nextDiscovered,
+        config: reconcileFormatWithDiscovered(state.config, nextDiscovered),
+      };
+    }
+
     default:
       return state;
   }
@@ -224,14 +338,9 @@ export function useStudioState() {
       dispatch({ type: 'UPDATE_CONFIG', patch }),
     []
   );
-  const setFileName = useCallback(
-    (fileName: string) => dispatch({ type: 'SET_FILE_NAME', fileName }),
-    []
-  );
   const loadSource = useCallback(
     (
       inputSource: InputSource,
-      fileName: string,
       originalDim: {
         width: number;
         height: number;
@@ -244,7 +353,6 @@ export function useStudioState() {
       dispatch({
         type: 'LOAD_SOURCE',
         inputSource,
-        fileName,
         originalDim,
         detectedDuration,
         detectedFps,
@@ -285,12 +393,16 @@ export function useStudioState() {
     (error: string | null) => dispatch({ type: 'SET_UPLOAD_ERROR', error }),
     []
   );
+  const syncDiscoveredFormats = useCallback(
+    (formats: readonly DiscoveredVideoFormat[]) =>
+      dispatch({ type: 'SYNC_DISCOVERED_FORMATS', formats }),
+    []
+  );
 
   return {
     state,
     resetStudio,
     updateConfig,
-    setFileName,
     loadSource,
     loadSample,
     setRenderResult,
@@ -298,5 +410,6 @@ export function useStudioState() {
     setIsDragging,
     setSupportError,
     setUploadError,
+    syncDiscoveredFormats,
   };
 }

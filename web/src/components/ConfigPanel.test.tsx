@@ -31,8 +31,6 @@ vi.mock('../utils/discoverFormats', () => ({
 const defaultProps = {
   inputSource: null,
   onInputSourceChange: vi.fn(),
-  fileName: 'animation.webm',
-  onFileNameChange: vi.fn(),
   duration: 5,
   onDurationChange: vi.fn(),
   hold: 0,
@@ -441,7 +439,7 @@ test('ConfigPanel disables Capture Method when active input format has supportsC
   }
 });
 
-test('ConfigPanel derives output fileName via provider.getBaseName on file upload', () => {
+test('ConfigPanel passes InputSource with original fileName on file upload', () => {
   const onInputSourceChange = vi.fn();
   const originalFileReader = globalThis.FileReader;
 
@@ -455,16 +453,6 @@ test('ConfigPanel derives output fileName via provider.getBaseName on file uploa
       } as ProgressEvent<FileReader>);
     }
   }
-
-  vi.mocked(discoverFormats.getFormatById).mockReturnValue({
-    id: 'webm',
-    label: 'WebM',
-    extension: '.webm',
-    mimeType: 'video/webm',
-    supportsMetadata: true,
-    supportsLoop: false,
-    needsColorKeying: false,
-  });
 
   vi.stubGlobal('FileReader', MockFileReader);
   try {
@@ -491,7 +479,6 @@ test('ConfigPanel derives output fileName via provider.getBaseName on file uploa
         data: '<svg width="10" height="10"></svg>',
         fileName: 'My.Hero.SVG',
       },
-      'My.Hero.webm',
       'file-picker'
     );
   } finally {
@@ -499,7 +486,7 @@ test('ConfigPanel derives output fileName via provider.getBaseName on file uploa
   }
 });
 
-test('ConfigPanel disables transparency, resets isTransparent, and shows uniform hint when discovered format lacks alpha support', async () => {
+test('ConfigPanel disables transparency and shows uniform hint when discovered format lacks alpha support', async () => {
   const onIsTransparentChange = vi.fn();
   vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
     makeDiscoveredFormat({
@@ -524,7 +511,7 @@ test('ConfigPanel disables transparency, resets isTransparent, and shows uniform
   });
 
   expect(screen.getByLabelText(/Transparent Background/i)).toBeDisabled();
-  expect(onIsTransparentChange).toHaveBeenCalledWith(false);
+  expect(onIsTransparentChange).not.toHaveBeenCalled();
   expect(
     screen.getByText(
       /Transparency only supported for formats with alpha channel support\./i
@@ -534,7 +521,6 @@ test('ConfigPanel disables transparency, resets isTransparent, and shows uniform
 
 test('ConfigPanel resets transparency when user switches to discovered opaque format without re-probing', async () => {
   const onFormatChange = vi.fn();
-  const onFileNameChange = vi.fn();
   const onIsTransparentChange = vi.fn();
   vi.mocked(discoverFormats.discoverFormats).mockResolvedValue([
     makeDiscoveredFormat({
@@ -561,7 +547,6 @@ test('ConfigPanel resets transparency when user switches to discovered opaque fo
         format="webm"
         isTransparent={true}
         onFormatChange={onFormatChange}
-        onFileNameChange={onFileNameChange}
         onIsTransparentChange={onIsTransparentChange}
       />
     ));
@@ -572,7 +557,6 @@ test('ConfigPanel resets transparency when user switches to discovered opaque fo
   });
 
   expect(onFormatChange).toHaveBeenCalledWith('mov');
-  expect(onFileNameChange).toHaveBeenCalledWith('animation.mov');
   expect(onIsTransparentChange).toHaveBeenCalledWith(false);
 
   // Simulate Studio passing fresh inline callbacks at unchanged resolution
@@ -584,7 +568,6 @@ test('ConfigPanel resets transparency when user switches to discovered opaque fo
         format="mov"
         isTransparent={false}
         onFormatChange={(f) => onFormatChange(f)}
-        onFileNameChange={(name) => onFileNameChange(name)}
         onIsTransparentChange={(t) => onIsTransparentChange(t)}
       />
     );
