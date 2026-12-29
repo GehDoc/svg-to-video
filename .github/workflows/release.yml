@@ -118,7 +118,7 @@ jobs:
           test -s "$TMP_DIR/out/smoke.mp4"
 
   publish-mcp:
-    name: Publish to MCP Registry (modelcontext.io)
+    name: Publish to MCP Registry (modelcontextprotocol.io)
     needs: [publish-npm, publish-docker, verify-docker-arm64]
     runs-on: ubuntu-latest
     steps:
