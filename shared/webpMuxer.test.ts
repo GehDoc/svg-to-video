@@ -1,11 +1,31 @@
 import { describe, it, expect } from 'vitest';
 import {
+  computeWebpDeltaRect,
   extractWebpFramePayload,
   injectWebpMetadata,
   muxAnimatedWebp,
   parseWebpInfo,
   MAX_WEBP_DIMENSION,
+  type MuxWebpFrameInput,
 } from './webpMuxer.js';
+
+function makeFullFrame(
+  payload: Uint8Array,
+  durationMs: number,
+  width: number,
+  height: number
+): MuxWebpFrameInput {
+  return {
+    payload,
+    durationMs,
+    x: 0,
+    y: 0,
+    width,
+    height,
+    disposeToBackground: true,
+    blend: false,
+  };
+}
 
 function makeRiffWebp(
   chunks: Array<{ fourcc: string; payload: Uint8Array }>
@@ -117,8 +137,8 @@ describe('shared webpMuxer', () => {
 
     const out = muxAnimatedWebp(
       [
-        { payload: f1.payload, durationMs: 42 },
-        { payload: f2.payload, durationMs: 83 },
+        makeFullFrame(f1.payload, 42, 320, 240),
+        makeFullFrame(f2.payload, 83, 320, 240),
       ],
       {
         width: 320,
@@ -163,7 +183,7 @@ describe('shared webpMuxer', () => {
     const f1 = extractWebpFramePayload(
       makeRiffWebp([{ fourcc: 'VP8L', payload: makeFakeVp8l(16, 16, true) }])
     );
-    const out = muxAnimatedWebp([{ payload: f1.payload, durationMs: 100 }], {
+    const out = muxAnimatedWebp([makeFullFrame(f1.payload, 100, 16, 16)], {
       width: 16,
       height: 16,
       loopCount: 0,
@@ -210,6 +230,7 @@ describe('shared webpMuxer', () => {
     expect(infoVp8l.height).toBe(48);
     expect(infoVp8l.hasAlpha).toBe(true);
     expect(infoVp8l.hasXmp).toBe(true);
+    expect(infoVp8l.frames).toEqual([]);
     expect(infoVp8l.xmpComment).toContain(
       'Converted from Lottie by svg-to-video v1.0.0'
     );
@@ -232,7 +253,7 @@ describe('shared webpMuxer', () => {
       /0 frames/
     );
     expect(() =>
-      muxAnimatedWebp([{ payload: new Uint8Array(8), durationMs: 10 }], {
+      muxAnimatedWebp([makeFullFrame(new Uint8Array(8), 10, 16, 16)], {
         width: MAX_WEBP_DIMENSION + 1,
         height: 10,
       })
@@ -258,13 +279,10 @@ describe('shared webpMuxer', () => {
 
   it('enforces ANMF subchunk bounds, VP8X dimensions, bitstream integrity, and XML noncharacter stripping', () => {
     expect(() =>
-      muxAnimatedWebp(
-        [{ payload: new Uint8Array(8), durationMs: Number.NaN }],
-        {
-          width: 16,
-          height: 16,
-        }
-      )
+      muxAnimatedWebp([makeFullFrame(new Uint8Array(8), Number.NaN, 16, 16)], {
+        width: 16,
+        height: 16,
+      })
     ).toThrow(/non-finite WebP duration/);
 
     // Oversized VP8X width in parseWebpInfo and injectWebpMetadata
@@ -319,5 +337,140 @@ describe('shared webpMuxer', () => {
       title: 'Hello\uFFFE\uFFFFWorld',
     });
     expect(parseWebpInfo(injected).xmpTitle).toBe('HelloWorld');
+  });
+
+  it('computes even-origin delta bounding boxes, collapses identical frames, and muxes ANMF rects', () => {
+    const makeRgba = (fill?: (buf: Uint8ClampedArray) => void) => {
+      const buf = new Uint8ClampedArray(10 * 10 * 4);
+      fill?.(buf);
+      return buf;
+    };
+
+    const frame0 = makeRgba((buf) => {
+      buf[0] = 255; // transparent RGB noise
+    });
+    expect(computeWebpDeltaRect(null, frame0, 10, 10, true)).toEqual({
+      x: 0,
+      y: 0,
+      width: 10,
+      height: 10,
+    });
+
+    const frame0AltRgb = makeRgba((buf) => {
+      buf[0] = 12;
+      buf[1] = 34;
+    });
+    expect(computeWebpDeltaRect(frame0, frame0AltRgb, 10, 10, true)).toBeNull();
+    expect(computeWebpDeltaRect(frame0, frame0AltRgb, 10, 10, false)).toEqual({
+      x: 0,
+      y: 0,
+      width: 1,
+      height: 1,
+    });
+
+    // Changed pixels at (3,3) and (6,7) snap minX/minY down to even (2,2)
+    const frame1 = makeRgba((buf) => {
+      const p1 = (3 * 10 + 3) * 4;
+      buf[p1] = 200;
+      buf[p1 + 3] = 255;
+      const p2 = (7 * 10 + 6) * 4;
+      buf[p2 + 1] = 150;
+      buf[p2 + 3] = 255;
+    });
+    expect(computeWebpDeltaRect(frame0, frame1, 10, 10, true)).toEqual({
+      x: 2,
+      y: 2,
+      width: 5,
+      height: 6,
+    });
+
+    const f0 = extractWebpFramePayload(
+      makeRiffWebp([{ fourcc: 'VP8L', payload: makeFakeVp8l(32, 32, true) }])
+    );
+    const f1 = extractWebpFramePayload(
+      makeRiffWebp([{ fourcc: 'VP8L', payload: makeFakeVp8l(10, 12, true) }])
+    );
+
+    const out = muxAnimatedWebp(
+      [
+        {
+          payload: f0.payload,
+          durationMs: 50,
+          x: 0,
+          y: 0,
+          width: 32,
+          height: 32,
+          disposeToBackground: false,
+          blend: false,
+        },
+        {
+          payload: f1.payload,
+          durationMs: 120,
+          x: 4,
+          y: 6,
+          width: 10,
+          height: 12,
+          disposeToBackground: false,
+          blend: false,
+        },
+      ],
+      { width: 32, height: 32, transparent: true, hasAlpha: true }
+    );
+
+    expect(parseWebpInfo(out).frames).toEqual([
+      {
+        x: 0,
+        y: 0,
+        width: 32,
+        height: 32,
+        durationMs: 50,
+        disposeToBackground: false,
+        blend: false,
+      },
+      {
+        x: 4,
+        y: 6,
+        width: 10,
+        height: 12,
+        durationMs: 120,
+        disposeToBackground: false,
+        blend: false,
+      },
+    ]);
+
+    expect(() =>
+      muxAnimatedWebp(
+        [
+          {
+            payload: f1.payload,
+            durationMs: 50,
+            x: 3,
+            y: 0,
+            width: 10,
+            height: 10,
+            disposeToBackground: false,
+            blend: false,
+          },
+        ],
+        { width: 32, height: 32 }
+      )
+    ).toThrow(/even non-negative integers/);
+    expect(() =>
+      muxAnimatedWebp(
+        [
+          {
+            payload: f1.payload,
+            durationMs: 50,
+            x: 24,
+            y: 0,
+            width: 10,
+            height: 10,
+            disposeToBackground: false,
+            blend: false,
+          },
+        ],
+        { width: 32, height: 32 }
+      )
+    ).toThrow(/exceeds canvas 32x32/);
   });
 });

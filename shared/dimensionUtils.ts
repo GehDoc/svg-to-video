@@ -102,6 +102,50 @@ export function evenDimensionFloor(
   return Math.max(minDimension, Math.floor(value / 2) * 2);
 }
 
+function computeScaledPresetDimensions(
+  origWidth: number,
+  origHeight: number,
+  preset: ResolutionPreset,
+  scale: number
+): Dimensions | null {
+  if (
+    !Number.isFinite(origWidth) ||
+    !Number.isFinite(origHeight) ||
+    origWidth <= 0 ||
+    origHeight <= 0
+  ) {
+    return null;
+  }
+
+  let width: number;
+  let height: number;
+
+  if (preset === '720p') {
+    width = (origWidth * 720) / origHeight;
+    height = 720;
+  } else if (preset === '1080p') {
+    width = (origWidth * 1080) / origHeight;
+    height = 1080;
+  } else {
+    if (!Number.isFinite(scale) || scale <= 0) {
+      return null;
+    }
+    width = origWidth * scale;
+    height = origHeight * scale;
+  }
+
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return null;
+  }
+
+  return { width, height };
+}
+
 /**
  * Resolves Web Studio output video dimensions (aspect-ratio-preserving height fit
  * for 720p/1080p, or scaled original), floored to even integers >= 2 for valid
@@ -113,46 +157,19 @@ export function resolveWebOutputDimensions(
   origHeight: number,
   settings: { preset: ResolutionPreset; scale: number }
 ): Dimensions {
-  if (
-    !Number.isFinite(origWidth) ||
-    !Number.isFinite(origHeight) ||
-    origWidth <= 0 ||
-    origHeight <= 0
-  ) {
-    return { width: 0, height: 0 };
-  }
-
-  let width = origWidth;
-  let height = origHeight;
-
-  if (settings.preset === '720p') {
-    const ratio = 720 / origHeight;
-    width = origWidth * ratio;
-    height = origHeight * ratio;
-  } else if (settings.preset === '1080p') {
-    const ratio = 1080 / origHeight;
-    width = origWidth * ratio;
-    height = origHeight * ratio;
-  } else if (settings.preset === 'original') {
-    if (!Number.isFinite(settings.scale) || settings.scale <= 0) {
-      return { width: 0, height: 0 };
-    }
-    width *= settings.scale;
-    height *= settings.scale;
-  }
-
-  if (
-    !Number.isFinite(width) ||
-    !Number.isFinite(height) ||
-    width <= 0 ||
-    height <= 0
-  ) {
+  const scaled = computeScaledPresetDimensions(
+    origWidth,
+    origHeight,
+    settings.preset,
+    settings.scale
+  );
+  if (!scaled) {
     return { width: 0, height: 0 };
   }
 
   return {
-    width: evenDimensionFloor(width, MIN_VIDEO_DIMENSION),
-    height: evenDimensionFloor(height, MIN_VIDEO_DIMENSION),
+    width: evenDimensionFloor(scaled.width, MIN_VIDEO_DIMENSION),
+    height: evenDimensionFloor(scaled.height, MIN_VIDEO_DIMENSION),
   };
 }
 
@@ -180,9 +197,9 @@ export function formatRequiresEvenDimensions(
 }
 
 /**
- * Resolves CLI viewport dimensions preserving CLI's fixed 16:9 720p/1080p
- * preset semantics, WxH custom resolutions, and original * scale sizing,
- * with optional even-dimension enforcement for yuv420p codecs.
+ * Resolves CLI viewport dimensions using the shared aspect-ratio-preserving height fit
+ * for 720p/1080p and scaled original (matching Web Studio), explicit WxH custom
+ * resolutions, and optional even-dimension enforcement for yuv420p codecs.
  */
 export function resolveCliOutputDimensions(params: {
   resolutionPreset: string;
@@ -193,47 +210,74 @@ export function resolveCliOutputDimensions(params: {
 }): Dimensions & { adjustedForCodec: boolean } {
   const { resolutionPreset, origWidth, origHeight, scaleFactor, requireEven } =
     params;
-  let width: number;
-  let height: number;
+  let rawWidth: number;
+  let rawHeight: number;
 
   if (/^\d+x\d+$/i.test(resolutionPreset)) {
     const [wStr, hStr] = resolutionPreset.toLowerCase().split('x');
-    width = parseInt(wStr, 10);
-    height = parseInt(hStr, 10);
-  } else if (resolutionPreset === '1080p') {
-    width = 1920;
-    height = 1080;
-  } else if (resolutionPreset === '720p') {
-    width = 1280;
-    height = 720;
-  } else if (resolutionPreset === 'original') {
-    if (
-      !Number.isFinite(origWidth) ||
-      !Number.isFinite(origHeight) ||
-      origWidth <= 0 ||
-      origHeight <= 0 ||
-      !Number.isFinite(scaleFactor) ||
-      scaleFactor <= 0
-    ) {
+    rawWidth = parseInt(wStr, 10);
+    rawHeight = parseInt(hStr, 10);
+  } else if (
+    resolutionPreset === '1080p' ||
+    resolutionPreset === '720p' ||
+    resolutionPreset === 'original'
+  ) {
+    const scaled = computeScaledPresetDimensions(
+      origWidth,
+      origHeight,
+      resolutionPreset,
+      scaleFactor
+    );
+    if (!scaled) {
       return { width: 0, height: 0, adjustedForCodec: false };
     }
-    width = Math.max(MIN_FRAME_DIMENSION, Math.round(origWidth * scaleFactor));
-    height = Math.max(
-      MIN_FRAME_DIMENSION,
-      Math.round(origHeight * scaleFactor)
-    );
+    rawWidth = scaled.width;
+    rawHeight = scaled.height;
   } else {
     throw new Error(
       `Invalid resolution preset: ${resolutionPreset}. Expected '1080p', '720p', 'original', or custom dimensions (e.g. 1080x1080).`
     );
   }
 
-  if (requireEven && width > 0 && height > 0) {
-    const evenW = evenDimensionFloor(width, MIN_VIDEO_DIMENSION);
-    const evenH = evenDimensionFloor(height, MIN_VIDEO_DIMENSION);
-    const adjustedForCodec = evenW !== width || evenH !== height;
+  const roundedWidth =
+    rawWidth > 0 ? Math.max(MIN_FRAME_DIMENSION, Math.round(rawWidth)) : 0;
+  const roundedHeight =
+    rawHeight > 0 ? Math.max(MIN_FRAME_DIMENSION, Math.round(rawHeight)) : 0;
+
+  if (requireEven && rawWidth > 0 && rawHeight > 0) {
+    const evenW = evenDimensionFloor(rawWidth, MIN_VIDEO_DIMENSION);
+    const evenH = evenDimensionFloor(rawHeight, MIN_VIDEO_DIMENSION);
+    const adjustedForCodec = evenW !== roundedWidth || evenH !== roundedHeight;
     return { width: evenW, height: evenH, adjustedForCodec };
   }
 
-  return { width, height, adjustedForCodec: false };
+  return {
+    width: roundedWidth,
+    height: roundedHeight,
+    adjustedForCodec: false,
+  };
+}
+
+/**
+ * Computes the timestamp in milliseconds for a 1-based frame index at the given FPS.
+ */
+export function getFrameTimeMs(frameIndex: number, fps: number): number {
+  if (!Number.isFinite(frameIndex) || !Number.isFinite(fps) || fps <= 0) {
+    return 0;
+  }
+  return (Math.max(0, frameIndex - 1) / fps) * 1000;
+}
+
+/**
+ * Computes the timestamp in milliseconds of the final animation pose
+ * (shared between Web Studio hold-frame seeking and CLI tpad frame cloning).
+ */
+export function getFinalPoseTimeMs(
+  totalAnimationFrames: number,
+  fps: number
+): number {
+  if (!Number.isFinite(totalAnimationFrames) || totalAnimationFrames <= 0) {
+    return 0;
+  }
+  return getFrameTimeMs(totalAnimationFrames, fps);
 }

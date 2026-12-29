@@ -9,6 +9,7 @@ import { DEFAULT_MATTE_COLOR } from '#shared/canvasCompositing.js';
 import {
   DEFAULT_FALLBACK_DIMENSIONS,
   formatRequiresEvenDimensions,
+  getFrameTimeMs,
   resolveCliOutputDimensions,
 } from '#shared/dimensionUtils.js';
 import {
@@ -140,7 +141,7 @@ Resources:
     )
     .option(
       '--resolution <preset>',
-      'resolution preset (720p, 1080p, original) or custom dimensions (e.g. 1080x1080, 1080x1920)',
+      'resolution preset (720p, 1080p proportional height-fit, original) or custom dimensions (e.g. 1080x1080, 1080x1920)',
       'original'
     )
     .option(
@@ -534,7 +535,10 @@ function calculateDimensions(
   transparent: boolean,
   logger: Logger
 ): { width: number; height: number } {
-  if (resolutionPreset === 'original' && !probeResult.isDimensionsDetected) {
+  if (
+    !/^\d+x\d+$/i.test(resolutionPreset) &&
+    !probeResult.isDimensionsDetected
+  ) {
     logger.warn(
       `⚠️ Warning: Could not detect input dimensions. Defaulting to ${DEFAULT_FALLBACK_DIMENSIONS.width}x${DEFAULT_FALLBACK_DIMENSIONS.height}.`
     );
@@ -719,7 +723,7 @@ async function renderAndEncodeFrames(params: {
           `\r📸 Rendering frame ${frame}/${params.totalFrames}`
         );
       }
-      const timeMs = ((frame - 1) / params.fps) * 1000;
+      const timeMs = getFrameTimeMs(frame, params.fps);
       params.tracker.setStage('seek', frame);
       await params.strategy.seekFrame(page, timeMs);
 

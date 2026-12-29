@@ -164,7 +164,7 @@ describe('useRenderer hook', () => {
     expect(result.current.state.isRendering).toBe(false);
   });
 
-  it('should handle hold frames', async () => {
+  it('should handle hold frames and align final hold pose timestamp with last animation frame', async () => {
     const rendererRef = { current: mockRenderer };
     const settingsWithHold: RenderSettings = { ...defaultSettings, hold: 0.5 };
 
@@ -178,6 +178,22 @@ describe('useRenderer hook', () => {
 
     // 1s duration + 0.5s hold = 1.5s @ 10fps = 15 frames
     expect(mockEncoder.addFrame).toHaveBeenCalledTimes(15);
+    // 10 animation seeks (0..900ms) + 1 hold seek at ((10 - 1) / 10) * 1000 = 900ms (matching CLI tpad)
+    expect(mockRenderer.seek).toHaveBeenCalledTimes(11);
+    expect(mockRenderer.seek).toHaveBeenNthCalledWith(11, 900);
+
+    // Fractional duration (Math.ceil(0.55 * 10) = 6 frames -> hold seeks to 500ms, not 550ms)
+    vi.mocked(mockRenderer.seek).mockClear();
+    await act(async () => {
+      await result.current.render(sampleSource, {
+        ...defaultSettings,
+        duration: 0.55,
+        fps: 10,
+        hold: 0.2,
+      });
+    });
+    expect(mockRenderer.seek).toHaveBeenCalledTimes(7);
+    expect(mockRenderer.seek).toHaveBeenNthCalledWith(7, 500);
   });
 
   it('should handle cancellation', async () => {
