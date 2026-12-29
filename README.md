@@ -225,6 +225,8 @@ Your support directly fuels development and helps keep this tool free, secure, a
 
 ---
 
+<a id="license"></a>
+
 ## 📜 License
 
 This project is licensed under the **MIT License** (see [LICENSE](./LICENSE)).

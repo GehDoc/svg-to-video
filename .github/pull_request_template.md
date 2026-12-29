@@ -56,6 +56,7 @@
 - [ ] `npm run test:unit` (root + `web` workspace)
 - [ ] `npm run build` / `npm run build -w web`
 - [ ] Additional integration / E2E / visual suites (if applicable)
+- [ ] Scope & contract hygiene: PR stays within spec non-goals or fast-path bounds (zero unreachable branches), new `?:` fields follow `CONTRIBUTING.md#interface--optionality-discipline` (empty arrays return `[]`, zero redundant `??`/`?.` on internal invariants), and cross-surface logic lives in `shared/`
 
 ---
 

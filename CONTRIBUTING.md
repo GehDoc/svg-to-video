@@ -15,7 +15,7 @@ Key project documentation and resources:
 - **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)**: Technical architecture deep-dive, WebCodecs engine details, and the "Bake & Clean" frame rendering algorithm.
 - **[docs/SECURITY.md](./docs/SECURITY.md)**: Security and sandboxing standards, subprocess rules, temp file handling, and type guard validation.
 - **[docs/CLI.md](./docs/CLI.md)**: Detailed CLI options, arguments, input formats, and batch automation examples.
-- **[docs/MCP.md](./docs/MCP.md)**: Model Context Protocol setup, LLM configuration, and JSON-RPC tool schemas, and HuggingFace Space interactive demo.
+- **[docs/MCP.md](./docs/MCP.md)**: Model Context Protocol setup, LLM configuration, JSON-RPC tool schemas, and HuggingFace Space interactive demo.
 - **[docs/ANALYTICS.md](./docs/ANALYTICS.md)**: Umami Telemetry event tracking schema and domain helpers.
 - **[specs/pending/](./specs/pending/)**: Active feature specifications and roadmap task lists.
 - **[specs/completed/](./specs/completed/)**: Historical record of completed features and architectural decisions.
@@ -38,13 +38,26 @@ Key project documentation and resources:
 - **Single-Concern Components**: Keep React components focused on a single, clear responsibility. Do not embed reusable interactive mechanics (such as carousels, modals, dropdowns, buttons, or format previews) directly inside container or page-level views (`LandingView`, `Studio`, `SeoContent`).
 - **Dedicated Component Bundles**: Extract each standalone UI component into its own directory or module (`web/src/components/<ComponentName>/`) with its dedicated stylesheet (`<ComponentName>.scss`), unit tests (`<ComponentName>.test.tsx`), and Storybook stories (`<ComponentName>.stories.tsx`).
 
+<a id="interface--optionality-discipline"></a>
+
 ### 📐 Interface & Optionality Discipline
 
 Carefully decide what should be required versus optional in constructors, helpers, and configuration interfaces:
 
-- **Keep Contract Bounds & Invariants Required**: Make SLAs, timeouts, safety limits, and core dependencies non-optional parameters when callers must own them, rather than hiding assumptions behind `?:` and silent default fallbacks (`?? DEFAULT_...`).
-- **Avoid Speculative Config Bags**: Do not expose internal constants or unused tuning knobs as optional `options?: { ... }` properties when only one value is ever needed; keep fixed limits as internal constants until a real caller needs to vary them.
+- **Keep Contract Bounds & Invariants Required**: Make SLAs, timeouts, safety limits, geometry/compositing invariants, and core dependencies non-optional parameters when callers must own them, rather than hiding assumptions behind `?:` and silent default fallbacks (`?? DEFAULT_...`).
+- **Never Use `?:` to Avoid Updating Internal Call Sites (Nor Redundant Consumer Fallbacks)**: When extending an internal interface, helper, or component prop, **update all internal callers and tests explicitly** rather than adding `?:` + `??` defaults to keep existing call sites untouched. Likewise, do not add `??`, `?.`, or `= DEFAULT` fallbacks at consumers for fields that are already required by the contract (including non-optional array returns).
+- **Return Empty Collections (`[]`), Never `items?: T[]`**: Collection/array fields on return objects must be non-optional and default to `[]` when empty so callers do not need defensive `?.` chaining.
+- **Avoid Speculative Config Bags**: Do not expose internal constants or unused tuning knobs as optional `options?: { ... }` properties on production helpers when only one value is ever needed; keep fixed limits as internal constants until a real caller needs to vary them (test-data factories such as `web/src/test/fixtures.ts` may still accept `Partial<T>` overrides for concise per-test variations).
 - **Reserve Optionality for Genuine Defaults & Test Seams**: Use `?:` only when omitting the value is a valid, deliberate runtime default in the public API, or for narrow dependency-injection hooks needed by unit tests (such as `execFileFn?: ExecFileFn`).
+
+<a id="scope-proportionality-dry--yagni"></a>
+
+### ✂️ Scope Proportionality, DRY & YAGNI
+
+- **Respect Existing Invariants Before Adding Defenses**: Before adding overflow-splitting loops, duplicate bounds checks, or fallback code paths, check whether existing system caps (`MAX_DURATION_SECONDS`, `MAX_CANVAS_DIMENSION`, `MAX_TOTAL_FRAMES`, upstream validators) already make the branch unreachable. Do not write speculative code for impossible states.
+- **Separate Trust Boundaries from Internal Helpers**: Apply strict untrusted-input parsing and adversarial validation at ingress boundaries (user uploads, CLI/MCP arguments, archives, external SVGs/Lottie). Do not turn internal output muxers or test-inspection helpers into full untrusted-input validators when they only inspect trusted/self-produced buffers.
+- **Share Cross-Surface Math in `shared/`**: Whenever CLI/MCP and Web Studio share a formula or invariant (for example `shared/dimensionUtils.ts` or `shared/formatCapabilities.ts` covering dimensions, frame timestamps, hold poses, and format capabilities), extract one pure helper in `shared/` rather than duplicating calculations in `src/` and `web/src/`.
+- **Keep Tests Proportional & Concise**: Prefer small shared fixture helpers over large multi-class synthetic mock harnesses or bloated negative-case permutations on internal helpers.
 
 ### 🛡️ Security & Sandboxing Standards
 
@@ -172,7 +185,7 @@ Whenever adding, updating, or removing **npm packages** (`package.json`, `web/pa
 | `npm run start:mcp:sse` | Runs compiled MCP SSE production server via `supergateway` on port 8080.   |
 | `npm run start:mcp`     | Runs compiled MCP Stdio production server (`node dist/src/mcp.js`).        |
 | `npm run test:cli`      | Runs CLI integration test suites (`tests/cli*.spec.ts`).                   |
-| `npm run test:mcp`      | Runs MCP Server integration test suite (`tests/mcp.spec.ts`).              |
+| `npm run test:mcp`      | Runs MCP Server integration test suites (`tests/mcp*.spec.ts`).            |
 | `npm run test:pack`     | Validates npm tarball file snapshot (`npm pack --dry-run`).                |
 | `npm run test:unit`     | Runs unit tests with Vitest and Node test runner.                          |
 | `npm run type-check`    | Performs TypeScript type checking across root CLI and Web workspace.       |
@@ -210,7 +223,7 @@ docker run --rm --user $(id -u):$(id -g) --shm-size=2gb -v $(pwd):/data:Z gehdoc
 
 # 5. Staging tarball npx execution
 npm pack
-npx --package ./gehdoc-svg-to-video-0.26.0.tgz svg-to-video --version
+npx --package ./gehdoc-svg-to-video-X.Y.Z.tgz svg-to-video --version
 ```
 
 #### Web Studio Development (Run inside `web/` directory)
@@ -249,7 +262,7 @@ We employ a comprehensive multi-tiered testing strategy (following our [Test Fix
    - **Baseline Updates**: Run `npm run test:visual:update -w web` to refresh baseline snapshots after approved UI changes.
 3. **CLI Integration Tests (`tests/cli*.spec.ts`)**: Test CLI options (`--format`, `--transparent`, `--duration`, `--fps`), file output creation, FFmpeg pipeline processing, Lottie/dotLottie/TGS inputs, CSP/SSRF guardrails, sandbox flags, and signal cleanup.
    - **Command**: `npm run test:cli`
-4. **MCP Server Integration Tests (`tests/mcp.spec.ts`)**: Validate Model Context Protocol JSON-RPC stdio transport, tool definitions (`render_svg_to_video`, `inspect_svg_animation`), and LLM invocation schemas.
+4. **MCP Server Integration Tests (`tests/mcp*.spec.ts`)**: Validate Model Context Protocol JSON-RPC stdio transport, tool definitions (`render_svg_to_video`, `inspect_svg_animation`), and LLM invocation schemas.
    - **Command**: `npm run test:mcp`
 5. **Web Studio E2E Tests (`web/tests/*.spec.ts`)**: End-to-end verification of browser workflows:
    - `rendering-transparency.spec.ts`: Validates alpha channel transparency across WebM, aPNG, and GIF exports.
@@ -461,13 +474,13 @@ All significant modifications, refactoring tasks, or new features follow this fl
 
 1. **Create Branch**: `feat/description`, `fix/description`, `docs/description`, `ci/description`, or `chore/description` (or `<type>/XX-description` if linked to GitHub issue `#XX`). External contributors work from a fork of `main`.
 2. **Draft Spec**: Copy `specs/template.md` to `specs/pending/[name].md`. Detail the objective, technical strategy, task checkboxes, and verification plan (`🟠 Pending`). External contributors may leave the `Subagent * Review` placeholders empty.
-3. **Subagent Spec Review & Spec PR**: Maintainers/project agents run an independent subagent review (`## 🕵️ Subagent Spec Review` — matching Node.js/CLI/MCP, Frontend/WebCodecs, Full-Stack/Shared Contracts, or DevEx/CI) before kickoff. Commit the initial spec, push, and open a Pull Request (via GitHub UI from a fork or `gh pr create`) for alignment.
+3. **Subagent Spec Review & Spec PR**: Maintainers/project agents run an independent subagent review (`## 🕵️ Subagent Spec Review` — matching Node.js/CLI/MCP, Frontend/WebCodecs, Web UI/UX & Accessibility, Full-Stack/Shared Contracts, DevEx/CI, or split `CLI/Core` & `Web Studio` Security & Sandboxing) before kickoff. Commit the initial spec, push, and open a Pull Request (via GitHub UI from a fork or `gh pr create`) for alignment.
 4. **Kickoff**: Upon explicit alignment/confirmation ("yes", "go", "approved"), change status to `🔵 In Progress` and implement changes incrementally, ticking off `[x]` checkboxes in the spec as tasks are verified.
 5. **Documentation, Security & SEO Audit**: Systematically audit and update all public surfaces per the [SEO & Metadata Audit Checklist](#-seo--metadata-audit-checklist).
 6. **Subagent PR, UI/UX & Security Reviews and Handover (Maintainers / Project Agents)**: Before requesting human code review:
-   - Spawn an independent, fresh-context, read-only PR review subagent on `git diff main` to audit scope alignment, memory/resource lifecycles, CSS hygiene, debug logs, and test completeness (`## 🕵️ Subagent PR Review`).
+   - Spawn an independent, fresh-context, read-only PR review subagent on `git diff main` to audit scope alignment (including `Scope Budget & Non-Goals`, `?:` optionality, and `shared/` extraction), memory/resource lifecycles, CSS hygiene, debug logs, and test completeness (`## 🕵️ Subagent PR Review`), resolving `🔴 Action Required` items and triaging `🟡`/`💡` suggestions via YAGNI.
    - Whenever a spec adds or modifies frontend components, layouts, navigation, styles, or user-facing Web Studio content, spawn an independent, fresh-context, read-only **Senior Frontend UI/UX & Accessibility Designer-Engineer** subagent to inspect rendered desktop & mobile screenshots (light & dark themes) alongside the TSX/SCSS/content diff (`## 🎨 Subagent UI/UX Review`), resolving all `🔴 Action Required` findings before handover.
-   - Whenever changes touch untrusted input formats, archives, file uploads, previews/samples, players/renderers, CSP, CLI limits, subprocesses, or MCP sandboxing, spawn independent, fresh-context, read-only adversarial security reviewer(s) — split by **CLI/Core** and **Web Studio** when both surfaces change — to audit trust boundaries, DoS/OOM caps, CSS/DOM/SSRF vectors, and `docs/SECURITY.md` claims (`## 🛡️ Subagent Security Review`), resolving all `🔴 Critical / High` and `🟠 Medium` findings before handover.
+   - Whenever changes cross untrusted-input, archive/decompression, file-upload, preview/sample, renderer/sandbox, CSP/header, CLI resource-limit, subprocess, or IPC boundaries (excluding pure internal output muxers or test-only inspection helpers unless they cross a trust boundary), spawn independent, fresh-context, read-only adversarial security reviewer(s) — split by **CLI/Core** and **Web Studio** when both surfaces change — to audit trust boundaries, DoS/OOM caps, CSS/DOM/SSRF vectors, and `docs/SECURITY.md` claims (`## 🛡️ Subagent Security Review`), resolving all `🔴 Critical / High` and `🟠 Medium` findings (triaging `🟡`/`💡` items via YAGNI) before handover.
    - Mark the spec status `🟡 To be reviewed` (keep the file in `specs/pending/`), commit, push the branch, and update the Pull Request description with verification evidence and the PR, UI/UX (if applicable), and Security review verdicts.
    - **PR Review Comment Replies**: Whenever a human reviewer leaves PR comments (check both submitted comments and GraphQL `reviewThreads` for `PENDING` reviews), **reply to every comment individually in its thread** explaining how it was **addressed** (commit SHA + file), **refused** (rationale), or **deferred to another existing GitHub Issue** (issue link).
 7. **Post-Approval Archival & Release**: Once the Pull Request is approved on GitHub by the human developer:
@@ -699,7 +712,7 @@ When adding new features or core capabilities, systematically update public-faci
    - Update structured **JSON-LD** data in `layout.tsx` (enrich `featureList`, `alternateName`, `browserRequirements`, DRY `sameAs` array, and DRY `author` URL derived from `package.json`).
    - Update `web/public/assets/social-preview.svg` and re-rasterize `web/public/assets/social-preview.png` (`1280x640`) whenever the project description, supported formats, or primary surfaces (Web Studio, CLI, MCP) change.
    - Update **`SeoFallback.tsx`** static fallback text and footer links (`ECOSYSTEM_LINKS`) for search engine indexing.
-   - Maintain standard AI model context file `web/public/llms.txt` and verify `sitemap.ts` and `robots.txt` reflect dynamic site routes.
+   - Maintain standard AI model context file `web/public/llms.txt` and verify `web/src/app/sitemap.ts` and `web/public/robots.txt` reflect dynamic site routes.
 2. **`package.json` (Root & Web)**:
    - Maintain the product description strategy:
      - **Root `package.json`**: Broad ecosystem description referencing all core tools (Web Studio, CLI automation, and Model Context Protocol (MCP) server integration).
@@ -719,7 +732,7 @@ When adding new features or core capabilities, systematically update public-faci
    - Update `description` field when project capabilities or MCP tool features change. Ensure the description is strictly under 100 characters and focuses exclusively on describing the features of the MCP server (not the Web Studio or other elements provided by the package) so as not to exceed this limit.
    - Keep placeholder versions `0.0.0-0` intact in source control (`version`, npm `packages[].version`, and `:0.0.0-0` on the OCI identifier) — `tests/mcp.spec.ts` asserts them and `.github/workflows/release.yml` injects the real version dynamically on tag push.
    - Maintain `websiteUrl` (`https://gehdoc.github.io/svg-to-video/`), `icons` assets (`https://gehdoc.github.io/svg-to-video/favicon.svg`), and `repository.id` (`1178356431`).
-   - Keep `packages[].environmentVariables` updated whenever new runtime flags or environment variables are introduced (`DO_NOT_TRACK`, `MCP_HOSTED`, `PUPPETEER_EXECUTABLE_PATH`, `PUPPETEER_ARGS`, `FFMPEG_PATH`). If adding a CLI parameter or environment variable that affects MCP execution, contributors **must** update the corresponding package definitions in `mcp.json`.
+   - Keep `packages[].environmentVariables` updated whenever new runtime flags or environment variables are introduced (`DO_NOT_TRACK`, `MCP_HOSTED`, `MCP_HOSTED_MAX_RESPONSE_BYTES`, `MCP_MAX_CONCURRENCY`, `MCP_MAX_QUEUE_SIZE`, `MCP_QUEUE_TIMEOUT_MS`, `PUPPETEER_EXECUTABLE_PATH`, `PUPPETEER_ARGS`, `FFMPEG_PATH`). If adding a CLI parameter or environment variable that affects MCP execution, contributors **must** update the corresponding package definitions in `mcp.json`.
    - Ensure `packages` identifiers, transport configurations (`stdio` for npm, `sse` for Docker), and runtime hints reflect published package distributions without adding extra registry metadata fields rejected by `tests/mcp.spec.ts`.
    - Verify changes using `npm run test:mcp`, which enforces automated contract assertions on `mcp.json` schema compliance.
 7. **`README.md`**:
