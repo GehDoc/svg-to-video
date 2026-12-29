@@ -47,18 +47,18 @@ export interface ParsedWebpFrameInfo {
 export interface MuxWebpFrameInput {
   payload: Uint8Array;
   durationMs: number;
-  /** Even horizontal offset within the canvas (defaults to 0). */
-  x?: number;
-  /** Even vertical offset within the canvas (defaults to 0). */
-  y?: number;
-  /** Frame rectangle width in pixels (defaults to options.width - x). */
-  width?: number;
-  /** Frame rectangle height in pixels (defaults to options.height - y). */
-  height?: number;
-  /** True to clear rectangle to ANIM background before next frame (defaults to true). */
-  disposeToBackground?: boolean;
-  /** True to alpha-blend over canvas, false to overwrite rectangle (defaults to false). */
-  blend?: boolean;
+  /** Even non-negative horizontal offset within the canvas. */
+  x: number;
+  /** Even non-negative vertical offset within the canvas. */
+  y: number;
+  /** Frame rectangle width in pixels. */
+  width: number;
+  /** Frame rectangle height in pixels. */
+  height: number;
+  /** True to clear rectangle to ANIM background before next frame. */
+  disposeToBackground: boolean;
+  /** True to alpha-blend over canvas, false to overwrite rectangle. */
+  blend: boolean;
 }
 
 export interface MuxAnimatedWebpOptions {
@@ -82,7 +82,7 @@ export interface ParsedWebpInfo {
   isAnimated: boolean;
   loopCount?: number;
   frameCount: number;
-  frames?: ParsedWebpFrameInfo[];
+  frames: ParsedWebpFrameInfo[];
   hasXmp: boolean;
   xmpTitle?: string;
   xmpComment?: string;
@@ -593,10 +593,14 @@ export function muxAnimatedWebp(
         `Invalid non-finite WebP duration at frame ${i}: ${frame.durationMs}`
       );
     }
-    const frameX = frame.x ?? 0;
-    const frameY = frame.y ?? 0;
-    const frameW = frame.width ?? options.width - frameX;
-    const frameH = frame.height ?? options.height - frameY;
+    const {
+      x: frameX,
+      y: frameY,
+      width: frameW,
+      height: frameH,
+      disposeToBackground,
+      blend,
+    } = frame;
     if (
       !Number.isInteger(frameX) ||
       !Number.isInteger(frameY) ||
@@ -622,8 +626,6 @@ export function muxAnimatedWebp(
     }
     payloadTotal += paddedChunkLength(anmfPayloadSize);
 
-    const disposeToBg = frame.disposeToBackground ?? true;
-    const blend = frame.blend ?? false;
     resolvedFrames.push({
       payload: frame.payload,
       x: frameX,
@@ -635,7 +637,7 @@ export function muxAnimatedWebp(
         Math.min(MAX_WEBP_FRAME_DURATION_MS, Math.round(frame.durationMs))
       ),
       flags:
-        (disposeToBg ? ANMF_FLAG_DISPOSE_BG : 0) |
+        (disposeToBackground ? ANMF_FLAG_DISPOSE_BG : 0) |
         (blend ? 0 : ANMF_FLAG_NO_BLEND),
     });
   }
@@ -936,7 +938,7 @@ export function parseWebpInfo(webpBytes: Uint8Array): ParsedWebpInfo {
     isAnimated,
     loopCount,
     frameCount,
-    ...(parsedFrames.length > 0 ? { frames: parsedFrames } : {}),
+    frames: parsedFrames,
     hasXmp,
     xmpTitle,
     xmpComment,

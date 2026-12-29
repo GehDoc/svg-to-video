@@ -262,12 +262,17 @@ export class WebpEncoder implements VideoEncoder {
     const { width, height, isTransparent } = this.options;
 
     let targetCanvas: EncoderCanvas = this.canvas;
-    let deltaMetadata:
-      | Pick<
-          MuxWebpFrameInput,
-          'x' | 'y' | 'width' | 'height' | 'disposeToBackground' | 'blend'
-        >
-      | undefined;
+    let frameMetadata: Pick<
+      MuxWebpFrameInput,
+      'x' | 'y' | 'width' | 'height' | 'disposeToBackground' | 'blend'
+    > = {
+      x: 0,
+      y: 0,
+      width,
+      height,
+      disposeToBackground: true,
+      blend: false,
+    };
     let currentPixels: Uint8ClampedArray | null = null;
 
     if (
@@ -299,7 +304,7 @@ export class WebpEncoder implements VideoEncoder {
         targetCanvas = this.cropToScratch(rect, isTransparent);
       }
 
-      deltaMetadata = {
+      frameMetadata = {
         x: rect.x,
         y: rect.y,
         width: rect.width,
@@ -340,7 +345,7 @@ export class WebpEncoder implements VideoEncoder {
     this.frames.push({
       payload: extracted.payload,
       durationMs: frameDurationMs,
-      ...deltaMetadata,
+      ...frameMetadata,
     });
   }
 

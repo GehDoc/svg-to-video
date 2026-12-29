@@ -257,3 +257,27 @@ export function resolveCliOutputDimensions(params: {
     adjustedForCodec: false,
   };
 }
+
+/**
+ * Computes the timestamp in milliseconds for a 1-based frame index at the given FPS.
+ */
+export function getFrameTimeMs(frameIndex: number, fps: number): number {
+  if (!Number.isFinite(frameIndex) || !Number.isFinite(fps) || fps <= 0) {
+    return 0;
+  }
+  return (Math.max(0, frameIndex - 1) / fps) * 1000;
+}
+
+/**
+ * Computes the timestamp in milliseconds of the final animation pose
+ * (shared between Web Studio hold-frame seeking and CLI tpad frame cloning).
+ */
+export function getFinalPoseTimeMs(
+  totalAnimationFrames: number,
+  fps: number
+): number {
+  if (!Number.isFinite(totalAnimationFrames) || totalAnimationFrames <= 0) {
+    return 0;
+  }
+  return getFrameTimeMs(totalAnimationFrames, fps);
+}

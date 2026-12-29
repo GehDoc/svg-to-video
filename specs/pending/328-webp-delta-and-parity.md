@@ -22,17 +22,17 @@ Resolve the remaining Bullet 3 items of Issue #328 by adding bounding-box delta-
 
 - **`shared/webpMuxer.ts`**:
   - Export `WebpCropRect`, `ParsedWebpFrameInfo`, and `computeWebpDeltaRect(prevRgba, currRgba, width, height, isTransparent): WebpCropRect | null` (full canvas on Frame 0 for clean initial paint and loop restarts; zero-alpha visual equality when `isTransparent` is `true`; even `x`/`y` rounding via `& ~1`; `null` when identical).
-  - Extend `MuxWebpFrameInput` with optional `x?`, `y?`, `width?`, `height?`, `disposeToBackground?` (defaults to `true`), and `blend?` (defaults to `false`), validating even non-negative offsets and canvas bounds in `muxAnimatedWebp()`.
-  - Populate `frames?: ParsedWebpFrameInfo[]` in `parseWebpInfo()` when `ANMF` chunks are present (`>= 16`-byte header check).
+  - Extend `MuxWebpFrameInput` with required `x`, `y`, `width`, `height`, `disposeToBackground`, and `blend` fields (explicit caller contract with no hidden fallbacks), validating even non-negative offsets and canvas bounds in `muxAnimatedWebp()`.
+  - Always populate `frames: ParsedWebpFrameInfo[]` in `parseWebpInfo()` (`[]` for static WebPs without `ANMF` chunks; `>= 16`-byte header check when `ANMF` chunks are present).
 - **`web/src/utils/encoders/WebpEncoder.ts`**:
   - When `ctx.getImageData` is available (minimal mock canvases fall back to full-canvas encoding), read RGBA pixels and compute `computeWebpDeltaRect()`.
   - If `cropRect === null` (identical frame) and `lastFrame.durationMs + frameDurationMs <= 0xffffff`, extend `lastFrame.durationMs` without invoking `convertToBlob()`.
   - When `cropRect` is smaller than the canvas, crop onto a reusable `scratchCanvas` (`clearRect` unconditionally before `drawImage`, shrunk to `0x0` in `init()`/`finalize()`/`cancel()`) and emit `ANMF` frames with `disposeToBackground: false, blend: false` (`0x02`).
   - Implement `prepareHold()` / `addHoldFrame()` to capture/compare once at the start of hold frames and extend `lastFrame.durationMs` on subsequent hold steps (respecting `0xffffff` max single `ANMF` duration).
 
-### 3. Hold-Frame Final Pose Alignment (`web/src/hooks/useRenderer.ts`)
+### 3. Hold-Frame Final Pose Alignment (`shared/dimensionUtils.ts`, `web/src/hooks/useRenderer.ts`, `src/index.ts`)
 
-- Compute `((frame - 1) / settings.fps) * 1000` in the animation loop and `((totalAnimationFrames - 1) / settings.fps) * 1000` for the hold-frame pose seek, matching CLI's `tpad=stop_mode=clone` frame.
+- Share `getFrameTimeMs(frameIndex, fps)` and `getFinalPoseTimeMs(totalAnimationFrames, fps)` from `shared/dimensionUtils.ts` across both `src/index.ts` and `web/src/hooks/useRenderer.ts` (`animation` loop, `finalPoseTimeMs`, and `hold` loop), matching CLI's `tpad=stop_mode=clone` frame.
 
 ### 4. Resolution Preset Alignment (`shared/dimensionUtils.ts`, `src/index.ts`, `src/mcp.ts`, Docs)
 

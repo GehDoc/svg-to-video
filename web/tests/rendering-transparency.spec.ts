@@ -312,7 +312,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
     const webpInfo = parseWebpInfo(webpBytes);
     expect(webpInfo.width).toBe(400);
     expect(webpInfo.height).toBe(100);
-    expect(webpInfo.frames?.[0]).toMatchObject({
+    expect(webpInfo.frames[0]).toMatchObject({
       x: 0,
       y: 0,
       width: 400,
@@ -322,7 +322,7 @@ test.describe('Rendering Pipeline: Transparency & Backgrounds', () => {
     });
     expect(
       webpInfo.frames
-        ?.slice(1)
+        .slice(1)
         .some((f) => f.width < 400 || f.height < 100 || f.x > 0 || f.y > 0)
     ).toBe(true);
 

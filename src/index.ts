@@ -9,6 +9,7 @@ import { DEFAULT_MATTE_COLOR } from '#shared/canvasCompositing.js';
 import {
   DEFAULT_FALLBACK_DIMENSIONS,
   formatRequiresEvenDimensions,
+  getFrameTimeMs,
   resolveCliOutputDimensions,
 } from '#shared/dimensionUtils.js';
 import {
@@ -722,7 +723,7 @@ async function renderAndEncodeFrames(params: {
           `\r📸 Rendering frame ${frame}/${params.totalFrames}`
         );
       }
-      const timeMs = ((frame - 1) / params.fps) * 1000;
+      const timeMs = getFrameTimeMs(frame, params.fps);
       params.tracker.setStage('seek', frame);
       await params.strategy.seekFrame(page, timeMs);
 

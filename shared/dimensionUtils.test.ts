@@ -5,6 +5,8 @@ import {
   DEFAULT_FALLBACK_PRESET,
   evenDimensionFloor,
   formatRequiresEvenDimensions,
+  getFinalPoseTimeMs,
+  getFrameTimeMs,
   isValidCanvasDimensions,
   MAX_CANVAS_DIMENSION,
   MAX_CANVAS_PIXELS,
@@ -170,5 +172,14 @@ describe('dimensionUtils', () => {
     expect(formatRequiresEvenDimensions('mov', true)).toBe(false);
     expect(evenDimensionFloor(1)).toBe(2);
     expect(evenDimensionFloor(0)).toBe(0);
+  });
+
+  it('computes frame and final-pose timestamps consistently', () => {
+    expect(getFrameTimeMs(1, 10)).toBe(0);
+    expect(getFrameTimeMs(10, 10)).toBe(900);
+    expect(getFrameTimeMs(1, 0)).toBe(0);
+    expect(getFinalPoseTimeMs(10, 10)).toBe(900);
+    expect(getFinalPoseTimeMs(6, 10)).toBe(500);
+    expect(getFinalPoseTimeMs(0, 10)).toBe(0);
   });
 });

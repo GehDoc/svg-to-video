@@ -6,7 +6,26 @@ import {
   muxAnimatedWebp,
   parseWebpInfo,
   MAX_WEBP_DIMENSION,
+  type MuxWebpFrameInput,
 } from './webpMuxer.js';
+
+function makeFullFrame(
+  payload: Uint8Array,
+  durationMs: number,
+  width: number,
+  height: number
+): MuxWebpFrameInput {
+  return {
+    payload,
+    durationMs,
+    x: 0,
+    y: 0,
+    width,
+    height,
+    disposeToBackground: true,
+    blend: false,
+  };
+}
 
 function makeRiffWebp(
   chunks: Array<{ fourcc: string; payload: Uint8Array }>
@@ -118,8 +137,8 @@ describe('shared webpMuxer', () => {
 
     const out = muxAnimatedWebp(
       [
-        { payload: f1.payload, durationMs: 42 },
-        { payload: f2.payload, durationMs: 83 },
+        makeFullFrame(f1.payload, 42, 320, 240),
+        makeFullFrame(f2.payload, 83, 320, 240),
       ],
       {
         width: 320,
@@ -164,7 +183,7 @@ describe('shared webpMuxer', () => {
     const f1 = extractWebpFramePayload(
       makeRiffWebp([{ fourcc: 'VP8L', payload: makeFakeVp8l(16, 16, true) }])
     );
-    const out = muxAnimatedWebp([{ payload: f1.payload, durationMs: 100 }], {
+    const out = muxAnimatedWebp([makeFullFrame(f1.payload, 100, 16, 16)], {
       width: 16,
       height: 16,
       loopCount: 0,
@@ -211,6 +230,7 @@ describe('shared webpMuxer', () => {
     expect(infoVp8l.height).toBe(48);
     expect(infoVp8l.hasAlpha).toBe(true);
     expect(infoVp8l.hasXmp).toBe(true);
+    expect(infoVp8l.frames).toEqual([]);
     expect(infoVp8l.xmpComment).toContain(
       'Converted from Lottie by svg-to-video v1.0.0'
     );
@@ -233,7 +253,7 @@ describe('shared webpMuxer', () => {
       /0 frames/
     );
     expect(() =>
-      muxAnimatedWebp([{ payload: new Uint8Array(8), durationMs: 10 }], {
+      muxAnimatedWebp([makeFullFrame(new Uint8Array(8), 10, 16, 16)], {
         width: MAX_WEBP_DIMENSION + 1,
         height: 10,
       })
@@ -259,13 +279,10 @@ describe('shared webpMuxer', () => {
 
   it('enforces ANMF subchunk bounds, VP8X dimensions, bitstream integrity, and XML noncharacter stripping', () => {
     expect(() =>
-      muxAnimatedWebp(
-        [{ payload: new Uint8Array(8), durationMs: Number.NaN }],
-        {
-          width: 16,
-          height: 16,
-        }
-      )
+      muxAnimatedWebp([makeFullFrame(new Uint8Array(8), Number.NaN, 16, 16)], {
+        width: 16,
+        height: 16,
+      })
     ).toThrow(/non-finite WebP duration/);
 
     // Oversized VP8X width in parseWebpInfo and injectWebpMetadata
@@ -431,6 +448,8 @@ describe('shared webpMuxer', () => {
             y: 0,
             width: 10,
             height: 10,
+            disposeToBackground: false,
+            blend: false,
           },
         ],
         { width: 32, height: 32 }
@@ -446,6 +465,8 @@ describe('shared webpMuxer', () => {
             y: 0,
             width: 10,
             height: 10,
+            disposeToBackground: false,
+            blend: false,
           },
         ],
         { width: 32, height: 32 }
