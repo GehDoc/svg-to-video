@@ -1,5 +1,4 @@
 import { useMemo, type ChangeEvent, useCallback } from 'react';
-import { replaceFileExtension } from '../hooks/useStudioState';
 import {
   calculateFinalDimensions,
   type ResolutionPreset,
@@ -35,11 +34,8 @@ interface ConfigPanelProps {
   inputSource: InputSource | null;
   onInputSourceChange: (
     source: InputSource,
-    fileName: string,
     method: 'file-picker' | 'drag-and-drop'
   ) => void;
-  fileName: string;
-  onFileNameChange: (name: string) => void;
   duration: number;
   onDurationChange: (d: number) => void;
   hold: number;
@@ -87,8 +83,6 @@ interface ConfigPanelProps {
 export const ConfigPanel = ({
   inputSource,
   onInputSourceChange,
-  fileName,
-  onFileNameChange,
   duration,
   onDurationChange,
   hold,
@@ -217,15 +211,12 @@ export const ConfigPanel = ({
         );
         return;
       }
-      const baseName = provider.getBaseName(file.name);
-      const outExt = currentFormatInfo?.extension ?? '.webm';
       onInputSourceChange(
         {
           formatId: provider.capability.id,
           data: result,
           fileName: file.name,
         },
-        `${baseName}${outExt}`,
         method
       );
     };
@@ -254,16 +245,12 @@ export const ConfigPanel = ({
   const handleFormatChange = useCallback(
     (newFormatId: string) => {
       const discovered = formats.find((f) => f.id === newFormatId);
-      const formatInfo = discovered ?? getFormatById(newFormatId);
       onFormatChange(newFormatId);
-      if (formatInfo) {
-        onFileNameChange(replaceFileExtension(fileName, formatInfo.extension));
-      }
       if (discovered && !discovered.supportsAlpha) {
         onIsTransparentChange(false);
       }
     },
-    [formats, fileName, onFileNameChange, onFormatChange, onIsTransparentChange]
+    [formats, onFormatChange, onIsTransparentChange]
   );
 
   return (

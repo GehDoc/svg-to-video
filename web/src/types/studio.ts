@@ -41,7 +41,6 @@ export const DEFAULT_STUDIO_CONFIG: Readonly<StudioConfig> = Object.freeze({
 
 export interface StudioSourceState {
   inputSource: InputSource | null;
-  fileName: string;
   detectedDuration?: number;
   sourceWarnings: readonly string[];
   originalDim: {
@@ -53,7 +52,6 @@ export interface StudioSourceState {
 
 export const DEFAULT_SOURCE_STATE: Readonly<StudioSourceState> = Object.freeze({
   inputSource: null,
-  fileName: 'animation.webm',
   detectedDuration: undefined,
   sourceWarnings: Object.freeze([]),
   originalDim: Object.freeze({

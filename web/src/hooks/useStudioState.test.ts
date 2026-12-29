@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import {
   useStudioState,
-  replaceFileExtension,
+  deriveOutputFileName,
   selectSupportedFallbackFormat,
 } from './useStudioState';
 import { SAMPLES } from '../utils/samples';
@@ -22,7 +22,6 @@ describe('useStudioState', () => {
     act(() => {
       result.current.loadSource(
         { formatId: 'svg', data: '<svg><rect/></svg>', fileName: 'nodim.svg' },
-        'nodim.webm',
         { width: 1280, height: 720, isDimensionsDetected: false }
       );
     });
@@ -36,7 +35,6 @@ describe('useStudioState', () => {
           data: '<svg width="400" height="300"><rect/></svg>',
           fileName: 'dim.svg',
         },
-        'dim.webm',
         { width: 400, height: 300, isDimensionsDetected: true }
       );
     });
@@ -51,7 +49,6 @@ describe('useStudioState', () => {
           data: '<svg width="800" height="600"><rect/></svg>',
           fileName: 'dim2.svg',
         },
-        'dim2.webm',
         { width: 800, height: 600, isDimensionsDetected: true }
       );
     });
@@ -111,16 +108,57 @@ describe('useStudioState', () => {
     expect(result.current.state.config.quality).toBe('high');
   });
 
-  it('replaces file extensions cleanly across dotless, trailing-dot, and empty names', () => {
-    expect(replaceFileExtension('animation.webm', '.mp4')).toBe(
+  it('derives output filenames on demand from inputSource and resolved format capabilities', () => {
+    const safariFormats = makeSafariDiscoveredFormats();
+
+    expect(deriveOutputFileName(null, 'webm', safariFormats)).toBe(
+      'animation.webm'
+    );
+    expect(deriveOutputFileName(null, 'mp4', safariFormats)).toBe(
       'animation.mp4'
     );
-    expect(replaceFileExtension('My.Hero.SVG', 'png')).toBe('My.Hero.png');
-    expect(replaceFileExtension('clip', '.mp4')).toBe('clip.mp4');
-    expect(replaceFileExtension('clip.', '.mp4')).toBe('clip.mp4');
-    expect(replaceFileExtension('', '.mp4')).toBe('animation.mp4');
-    expect(replaceFileExtension('   ', '.mp4')).toBe('animation.mp4');
-    expect(replaceFileExtension('.hidden', '.mp4')).toBe('.hidden.mp4');
+    expect(
+      deriveOutputFileName(
+        {
+          formatId: 'svg',
+          data: '<svg/>',
+          fileName: 'My.Hero.SVG',
+        },
+        'apng',
+        safariFormats
+      )
+    ).toBe('My.Hero.png');
+    expect(
+      deriveOutputFileName(
+        { formatId: 'svg', data: '<svg/>' },
+        'mp4',
+        safariFormats
+      )
+    ).toBe('animation.mp4');
+    expect(
+      deriveOutputFileName(
+        { formatId: 'unknown', data: '<svg/>', fileName: '/dir/clip.custom' },
+        'gif',
+        safariFormats
+      )
+    ).toBe('clip.gif');
+    expect(
+      deriveOutputFileName(
+        { formatId: 'svg', data: '<svg/>', fileName: 'logo' },
+        'mp4',
+        safariFormats
+      )
+    ).toBe('logo.mp4');
+    expect(
+      deriveOutputFileName(
+        { formatId: 'svg', data: '<svg/>', fileName: '   ' },
+        'mp4',
+        safariFormats
+      )
+    ).toBe('animation.mp4');
+    expect(deriveOutputFileName(null, 'custom', safariFormats)).toBe(
+      'animation.custom'
+    );
   });
 
   it('falls back from unsupported webm to mp4 on Safari mount and preserves reconciled default across reset', () => {
@@ -128,15 +166,27 @@ describe('useStudioState', () => {
     const safariFormats = makeSafariDiscoveredFormats();
 
     expect(result.current.state.config.format).toBe('webm');
-    expect(result.current.state.source.fileName).toBe('animation.webm');
+    expect(
+      deriveOutputFileName(
+        result.current.state.source.inputSource,
+        result.current.state.config.format,
+        result.current.state.discoveredFormats
+      )
+    ).toBe('animation.webm');
 
     act(() => {
       result.current.syncDiscoveredFormats(safariFormats);
     });
 
     expect(result.current.state.config.format).toBe('mp4');
-    expect(result.current.state.source.fileName).toBe('animation.mp4');
     expect(result.current.state.config.isTransparent).toBe(false);
+    expect(
+      deriveOutputFileName(
+        result.current.state.source.inputSource,
+        result.current.state.config.format,
+        result.current.state.discoveredFormats
+      )
+    ).toBe('animation.mp4');
 
     // Selecting another format then resetting keeps discoveredFormats and settles on mp4 immediately
     act(() => {
@@ -146,8 +196,14 @@ describe('useStudioState', () => {
 
     expect(result.current.state.discoveredFormats).toEqual(safariFormats);
     expect(result.current.state.config.format).toBe('mp4');
-    expect(result.current.state.source.fileName).toBe('animation.mp4');
     expect(result.current.state.config.isTransparent).toBe(false);
+    expect(
+      deriveOutputFileName(
+        result.current.state.source.inputSource,
+        result.current.state.config.format,
+        result.current.state.discoveredFormats
+      )
+    ).toBe('animation.mp4');
   });
 
   it('preserves transparency when falling back from unsupported transparent webm sample on Safari', () => {
@@ -169,8 +225,14 @@ describe('useStudioState', () => {
 
     expect(result.current.state.config.format).toBe('apng');
     expect(result.current.state.config.isTransparent).toBe(true);
-    expect(result.current.state.source.fileName).toBe('loading-spinner.png');
     expect(result.current.state.supportError).toBeNull();
+    expect(
+      deriveOutputFileName(
+        result.current.state.source.inputSource,
+        result.current.state.config.format,
+        result.current.state.discoveredFormats
+      )
+    ).toBe('loading-spinner.png');
   });
 
   it('falls back to opaque format and clears isTransparent when no alpha-capable format is supported', () => {
@@ -210,14 +272,20 @@ describe('useStudioState', () => {
 
     expect(result.current.state.config.format).toBe('mp4');
     expect(result.current.state.config.isTransparent).toBe(false);
-    expect(result.current.state.source.fileName).toBe('loading-spinner.mp4');
+    expect(
+      deriveOutputFileName(
+        result.current.state.source.inputSource,
+        result.current.state.config.format,
+        result.current.state.discoveredFormats
+      )
+    ).toBe('loading-spinner.mp4');
   });
 
   it('reconciles source uploaded before initial discovery resolves and on resolution-driven format loss', () => {
     const { result } = renderHook(() => useStudioState());
     const safariFormats = makeSafariDiscoveredFormats();
 
-    // 1. Source loaded before discovery finishes -> starts as clip.webm
+    // 1. Source loaded before discovery finishes -> format stays webm until discovery completes
     act(() => {
       result.current.loadSource(
         {
@@ -225,19 +293,23 @@ describe('useStudioState', () => {
           data: '<svg width="400" height="400"><rect/></svg>',
           fileName: 'clip.svg',
         },
-        'clip.webm',
         { width: 400, height: 400, isDimensionsDetected: true }
       );
     });
     expect(result.current.state.config.format).toBe('webm');
-    expect(result.current.state.source.fileName).toBe('clip.webm');
 
     // 2. Safari discovery resolves -> atomically reconciles to mp4
     act(() => {
       result.current.syncDiscoveredFormats(safariFormats);
     });
     expect(result.current.state.config.format).toBe('mp4');
-    expect(result.current.state.source.fileName).toBe('clip.mp4');
+    expect(
+      deriveOutputFileName(
+        result.current.state.source.inputSource,
+        result.current.state.config.format,
+        result.current.state.discoveredFormats
+      )
+    ).toBe('clip.mp4');
 
     // 3. Resolution upscaled so mp4 is no longer supported -> reconciles to apng
     act(() => {
@@ -250,7 +322,13 @@ describe('useStudioState', () => {
       );
     });
     expect(result.current.state.config.format).toBe('apng');
-    expect(result.current.state.source.fileName).toBe('clip.png');
+    expect(
+      deriveOutputFileName(
+        result.current.state.source.inputSource,
+        result.current.state.config.format,
+        result.current.state.discoveredFormats
+      )
+    ).toBe('clip.png');
   });
 
   it('clears isTransparent when the active format is supported without alpha', () => {
@@ -264,7 +342,6 @@ describe('useStudioState', () => {
           data: '<svg width="200" height="200"><rect/></svg>',
           fileName: 'opaque.svg',
         },
-        'opaque.mkv',
         { width: 200, height: 200, isDimensionsDetected: true }
       );
       result.current.updateConfig({ format: 'mkv', isTransparent: true });
@@ -272,7 +349,13 @@ describe('useStudioState', () => {
     });
 
     expect(result.current.state.config.format).toBe('mkv');
-    expect(result.current.state.source.fileName).toBe('opaque.mkv');
     expect(result.current.state.config.isTransparent).toBe(false);
+    expect(
+      deriveOutputFileName(
+        result.current.state.source.inputSource,
+        result.current.state.config.format,
+        result.current.state.discoveredFormats
+      )
+    ).toBe('opaque.mkv');
   });
 });

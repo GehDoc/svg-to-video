@@ -5,30 +5,43 @@ import {
   type StudioConfig,
   type StudioSourceState,
 } from '../types/studio';
-import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
+import {
+  extractInputBaseName,
+  inputFormatRegistry,
+  type InputSource,
+} from '@shared/inputFormats';
 import type { SamplePreset } from '../utils/samples';
 import { DEFAULT_FALLBACK_PRESET } from '@shared/dimensionUtils';
 import { resolveVideoQuality } from '../utils/encoders/types';
-import type { DiscoveredVideoFormat } from '../utils/discoverFormats';
+import {
+  getFormatById,
+  type DiscoveredVideoFormat,
+} from '../utils/discoverFormats';
 
 /**
- * Replaces or appends a file extension cleanly, handling empty names,
- * dotless names, and trailing dots without double-dot artifacts.
+ * Derives the target download filename on demand from the active input source
+ * and resolved output format so format fallbacks never require rewriting stale names.
  */
-export function replaceFileExtension(
-  fileName: string,
-  extension: string
+export function deriveOutputFileName(
+  inputSource: InputSource | null,
+  formatId: string,
+  discoveredFormats: readonly DiscoveredVideoFormat[] = []
 ): string {
-  const normalizedExt = extension.startsWith('.') ? extension : `.${extension}`;
-  const trimmed = fileName.trim();
-  if (!trimmed) {
-    return `animation${normalizedExt}`;
+  let baseName = 'animation';
+  if (inputSource?.fileName) {
+    const provider = inputFormatRegistry.get(inputSource.formatId);
+    const extracted = provider
+      ? provider.getBaseName(inputSource.fileName)
+      : extractInputBaseName(inputSource.fileName);
+    if (extracted.trim()) {
+      baseName = extracted.trim();
+    }
   }
-  const lastDot = trimmed.lastIndexOf('.');
-  if (lastDot > 0) {
-    return `${trimmed.slice(0, lastDot)}${normalizedExt}`;
-  }
-  return `${trimmed}${normalizedExt}`;
+
+  const formatInfo =
+    discoveredFormats.find((f) => f.id === formatId) ?? getFormatById(formatId);
+  const extension = formatInfo?.extension ?? `.${formatId}`;
+  return `${baseName}${extension}`;
 }
 
 /**
@@ -52,16 +65,15 @@ export function selectSupportedFallbackFormat(
 
 function reconcileFormatWithDiscovered(
   config: StudioConfig,
-  source: StudioSourceState,
   discoveredFormats: readonly DiscoveredVideoFormat[]
-): { config: StudioConfig; source: StudioSourceState } {
+): StudioConfig {
   if (discoveredFormats.length === 0) {
-    return { config, source };
+    return config;
   }
 
   const currentFormat = discoveredFormats.find((f) => f.id === config.format);
   if (!currentFormat) {
-    return { config, source };
+    return config;
   }
 
   if (!currentFormat.isSupported) {
@@ -70,36 +82,26 @@ function reconcileFormatWithDiscovered(
       config.isTransparent
     );
     if (!fallback) {
-      return { config, source };
+      return config;
     }
-    const nextFileName = replaceFileExtension(
-      source.fileName,
-      fallback.extension
-    );
     const nextIsTransparent = fallback.supportsAlpha
       ? config.isTransparent
       : false;
     return {
-      config: {
-        ...config,
-        format: fallback.id,
-        isTransparent: nextIsTransparent,
-      },
-      source:
-        nextFileName === source.fileName
-          ? source
-          : { ...source, fileName: nextFileName },
+      ...config,
+      format: fallback.id,
+      isTransparent: nextIsTransparent,
     };
   }
 
   if (!currentFormat.supportsAlpha && config.isTransparent) {
     return {
-      config: { ...config, isTransparent: false },
-      source,
+      ...config,
+      isTransparent: false,
     };
   }
 
-  return { config, source };
+  return config;
 }
 
 export interface StudioState {
@@ -117,11 +119,9 @@ export interface StudioState {
 type StudioAction =
   | { type: 'RESET_STUDIO' }
   | { type: 'UPDATE_CONFIG'; patch: Partial<StudioConfig> }
-  | { type: 'SET_FILE_NAME'; fileName: string }
   | {
       type: 'LOAD_SOURCE';
       inputSource: InputSource;
-      fileName: string;
       detectedDuration?: number;
       detectedFps?: number;
       sourceWarnings?: readonly string[];
@@ -166,14 +166,12 @@ const initialStudioState: StudioState = {
 function studioReducer(state: StudioState, action: StudioAction): StudioState {
   switch (action.type) {
     case 'RESET_STUDIO': {
-      const reconciled = reconcileFormatWithDiscovered(
-        { ...DEFAULT_STUDIO_CONFIG },
-        { ...DEFAULT_SOURCE_STATE },
-        state.discoveredFormats
-      );
       return {
-        source: reconciled.source,
-        config: reconciled.config,
+        source: { ...DEFAULT_SOURCE_STATE },
+        config: reconcileFormatWithDiscovered(
+          { ...DEFAULT_STUDIO_CONFIG },
+          state.discoveredFormats
+        ),
         discoveredFormats: state.discoveredFormats,
         renderedUrl: null,
         fileSize: null,
@@ -196,15 +194,6 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         },
       };
 
-    case 'SET_FILE_NAME':
-      return {
-        ...state,
-        source: {
-          ...state.source,
-          fileName: action.fileName,
-        },
-      };
-
     case 'LOAD_SOURCE': {
       const resolvedFps =
         action.detectedFps !== undefined &&
@@ -220,7 +209,6 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
           : state.config.preset;
       const nextSource: StudioSourceState = {
         inputSource: action.inputSource,
-        fileName: action.fileName,
         detectedDuration: action.detectedDuration,
         sourceWarnings: action.sourceWarnings
           ? Object.freeze([...action.sourceWarnings])
@@ -236,15 +224,13 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         fps: resolvedFps,
         preset: resolvedPreset,
       };
-      const reconciled = reconcileFormatWithDiscovered(
-        nextConfig,
-        nextSource,
-        state.discoveredFormats
-      );
       return {
         ...state,
-        source: reconciled.source,
-        config: reconciled.config,
+        source: nextSource,
+        config: reconcileFormatWithDiscovered(
+          nextConfig,
+          state.discoveredFormats
+        ),
         renderedUrl: null,
         fileSize: null,
         supportError: null,
@@ -263,7 +249,6 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
           data: sample.data,
           fileName: `${sample.id}${inputExt}`,
         },
-        fileName: `${sample.id}.${sample.format}`,
         detectedDuration: sample.duration,
         sourceWarnings: action.sourceWarnings
           ? Object.freeze([...action.sourceWarnings])
@@ -281,15 +266,13 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
           : (sample.preset ?? 'original'),
         scale: sample.scale ?? 1,
       };
-      const reconciled = reconcileFormatWithDiscovered(
-        nextConfig,
-        nextSource,
-        state.discoveredFormats
-      );
       return {
         ...state,
-        source: reconciled.source,
-        config: reconciled.config,
+        source: nextSource,
+        config: reconcileFormatWithDiscovered(
+          nextConfig,
+          state.discoveredFormats
+        ),
         renderedUrl: null,
         fileSize: null,
         isSampleModalOpen: false,
@@ -334,16 +317,10 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         return state;
       }
       const nextDiscovered = Object.freeze([...action.formats]);
-      const reconciled = reconcileFormatWithDiscovered(
-        state.config,
-        state.source,
-        nextDiscovered
-      );
       return {
         ...state,
         discoveredFormats: nextDiscovered,
-        config: reconciled.config,
-        source: reconciled.source,
+        config: reconcileFormatWithDiscovered(state.config, nextDiscovered),
       };
     }
 
@@ -361,14 +338,9 @@ export function useStudioState() {
       dispatch({ type: 'UPDATE_CONFIG', patch }),
     []
   );
-  const setFileName = useCallback(
-    (fileName: string) => dispatch({ type: 'SET_FILE_NAME', fileName }),
-    []
-  );
   const loadSource = useCallback(
     (
       inputSource: InputSource,
-      fileName: string,
       originalDim: {
         width: number;
         height: number;
@@ -381,7 +353,6 @@ export function useStudioState() {
       dispatch({
         type: 'LOAD_SOURCE',
         inputSource,
-        fileName,
         originalDim,
         detectedDuration,
         detectedFps,
@@ -432,7 +403,6 @@ export function useStudioState() {
     state,
     resetStudio,
     updateConfig,
-    setFileName,
     loadSource,
     loadSample,
     setRenderResult,

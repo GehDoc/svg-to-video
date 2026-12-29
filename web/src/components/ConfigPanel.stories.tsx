@@ -14,9 +14,7 @@ const meta: Meta<typeof ConfigPanel> = {
   component: ConfigPanel,
   args: {
     inputSource: null,
-    onInputSourceChange: (_s, n) => console.log('Input source change', n),
-    fileName: 'animation.webm',
-    onFileNameChange: (n) => console.log('File name change', n),
+    onInputSourceChange: (s) => console.log('Input source change', s.fileName),
     duration: 5,
     onDurationChange: (d) => console.log('Duration change', d),
     hold: 0,
