@@ -1,6 +1,6 @@
 # Spec: SDD Scope Proportionality & Optionality Guardrails
 
-**Status**: 🟡 To be reviewed _(Initiated directly per maintainer instruction following PR #368 retrospective.)_
+**Status**: 🟢 Completed _(Initiated directly per maintainer instruction following PR #368 retrospective.)_
 
 ## 🎯 Objective
 
