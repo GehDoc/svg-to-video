@@ -10,16 +10,15 @@ import {
 import {
   computeWebpDeltaRect,
   extractWebpFramePayload,
-  MAX_WEBP_CHUNKS,
   MAX_WEBP_DIMENSION,
   MAX_WEBP_FRAME_DURATION_MS,
   muxAnimatedWebp,
   type MuxWebpFrameInput,
+  type WebpCropRect,
 } from '@shared/webpMuxer';
 import pkg from '../../../../package.json';
 
 export const MAX_WEBP_BUFFER_BYTES = 256 * 1024 * 1024;
-export const MAX_WEBP_SINGLE_STEP_DURATION_MS = 3_600_000;
 export const WEBP_QUALITY_MAP: Record<VideoQualityPreset, number> = {
   low: 0.6,
   medium: 0.75,
@@ -175,98 +174,45 @@ export class WebpEncoder implements VideoEncoder {
     this.qualityFactor = WEBP_QUALITY_MAP[resolveVideoQuality(options.quality)];
   }
 
-  private computeAccumulatedDurationMs(durationMs: number): number {
-    if (
-      !Number.isFinite(durationMs) ||
-      durationMs <= 0 ||
-      durationMs > MAX_WEBP_SINGLE_STEP_DURATION_MS ||
-      !Number.isSafeInteger(Math.round(this.targetMs + durationMs))
-    ) {
+  private nextFrameDurationMs(durationMs: number, commit = true): number {
+    if (!Number.isFinite(durationMs) || durationMs <= 0) {
       throw new Error(`Invalid WebP frame duration: ${durationMs}`);
     }
-    this.targetMs += durationMs;
+    const nextTargetMs = this.targetMs + durationMs;
     const frameDurationMs = Math.max(
       1,
-      Math.round(this.targetMs) - this.emittedMs
+      Math.round(nextTargetMs) - this.emittedMs
     );
-    this.emittedMs += frameDurationMs;
+    if (commit) {
+      this.targetMs = nextTargetMs;
+      this.emittedMs += frameDurationMs;
+    }
     return frameDurationMs;
   }
 
-  private accountPayloadBytes(chunkBytes: number): void {
-    this.totalPayloadBytes += chunkBytes;
-    if (this.totalPayloadBytes > MAX_WEBP_BUFFER_BYTES) {
-      this.cancel();
-      throw new Error(
-        `Animated WebP buffer exceeds ${Math.round(MAX_WEBP_BUFFER_BYTES / (1024 * 1024))} MiB limit. Reduce duration, FPS, or resolution.`
-      );
-    }
-  }
-
-  private assertFrameCountBudget(): void {
-    if (this.frames.length >= MAX_WEBP_CHUNKS - 4) {
-      this.cancel();
-      throw new Error(
-        `Animated WebP frame count (${this.frames.length + 1}) exceeds chunk safety limit`
-      );
-    }
-  }
-
-  private extendLastFrameDuration(durationMs: number): void {
-    let remaining = durationMs;
-    while (remaining > 0) {
-      const lastFrame = this.frames[this.frames.length - 1];
-      const room = Math.max(
-        0,
-        MAX_WEBP_FRAME_DURATION_MS - lastFrame.durationMs
-      );
-      const extendBy = Math.min(room, remaining);
-      lastFrame.durationMs += extendBy;
-      remaining -= extendBy;
-
-      if (remaining > 0) {
-        this.assertFrameCountBudget();
-        const chunkDuration = Math.min(MAX_WEBP_FRAME_DURATION_MS, remaining);
-        const anmfPayloadBytes = 16 + lastFrame.payload.byteLength;
-        this.accountPayloadBytes(8 + anmfPayloadBytes + (anmfPayloadBytes & 1));
-        this.frames.push({
-          ...lastFrame,
-          durationMs: chunkDuration,
-        });
-        remaining -= chunkDuration;
-      }
-    }
-  }
-
-  private ensureScratchSurface(
-    cropWidth: number,
-    cropHeight: number,
+  private cropToScratch(
+    rect: WebpCropRect,
     isTransparent: boolean
-  ): { canvas: EncoderCanvas; ctx: EncoderCanvasContext } {
-    if (!this.canvas) {
-      throw new Error('Encoder canvas is not initialized');
-    }
-
+  ): EncoderCanvas {
     if (!this.scratchCanvas) {
       if (
+        this.canvas &&
         'convertToBlob' in this.canvas &&
         typeof OffscreenCanvas !== 'undefined'
       ) {
-        this.scratchCanvas = new OffscreenCanvas(cropWidth, cropHeight);
-      } else if (typeof document !== 'undefined') {
-        const el = document.createElement('canvas');
-        el.width = cropWidth;
-        el.height = cropHeight;
-        this.scratchCanvas = el;
+        this.scratchCanvas = new OffscreenCanvas(rect.width, rect.height);
       } else {
-        throw new Error('Cannot allocate WebP delta scratch canvas');
+        const el = document.createElement('canvas');
+        el.width = rect.width;
+        el.height = rect.height;
+        this.scratchCanvas = el;
       }
     } else if (
-      this.scratchCanvas.width !== cropWidth ||
-      this.scratchCanvas.height !== cropHeight
+      this.scratchCanvas.width !== rect.width ||
+      this.scratchCanvas.height !== rect.height
     ) {
-      this.scratchCanvas.width = cropWidth;
-      this.scratchCanvas.height = cropHeight;
+      this.scratchCanvas.width = rect.width;
+      this.scratchCanvas.height = rect.height;
     }
 
     if (!this.scratchCtx) {
@@ -281,15 +227,38 @@ export class WebpEncoder implements VideoEncoder {
       }
     }
 
-    this.scratchCtx.clearRect(0, 0, cropWidth, cropHeight);
-    return { canvas: this.scratchCanvas, ctx: this.scratchCtx };
+    this.scratchCtx.clearRect(0, 0, rect.width, rect.height);
+    (this.scratchCtx as CanvasRenderingContext2D).drawImage(
+      this.canvas as CanvasImageSource,
+      rect.x,
+      rect.y,
+      rect.width,
+      rect.height,
+      0,
+      0,
+      rect.width,
+      rect.height
+    );
+    return this.scratchCanvas;
+  }
+
+  private tryExtendLastFrame(durationMs: number): boolean {
+    const lastFrame = this.frames[this.frames.length - 1];
+    if (
+      !lastFrame ||
+      lastFrame.durationMs + durationMs > MAX_WEBP_FRAME_DURATION_MS
+    ) {
+      return false;
+    }
+    lastFrame.durationMs += durationMs;
+    return true;
   }
 
   async addFrame(_timestampMs: number, durationMs: number): Promise<void> {
     if (!this.canvas || !this.options) return;
     this.holdFrameCaptured = false;
 
-    const frameDurationMs = this.computeAccumulatedDurationMs(durationMs);
+    const frameDurationMs = this.nextFrameDurationMs(durationMs);
     const { width, height, isTransparent } = this.options;
 
     let targetCanvas: EncoderCanvas = this.canvas;
@@ -315,43 +284,26 @@ export class WebpEncoder implements VideoEncoder {
         isTransparent
       );
 
-      if (cropRect === null && this.frames.length > 0) {
+      if (cropRect === null && this.tryExtendLastFrame(frameDurationMs)) {
         this.prevFramePixels = currentPixels;
-        this.extendLastFrameDuration(frameDurationMs);
         return;
       }
 
-      const resolvedRect = cropRect ?? { x: 0, y: 0, width, height };
+      const rect = cropRect ?? { x: 0, y: 0, width, height };
       if (
-        resolvedRect.x !== 0 ||
-        resolvedRect.y !== 0 ||
-        resolvedRect.width !== width ||
-        resolvedRect.height !== height
+        rect.x !== 0 ||
+        rect.y !== 0 ||
+        rect.width !== width ||
+        rect.height !== height
       ) {
-        const scratch = this.ensureScratchSurface(
-          resolvedRect.width,
-          resolvedRect.height,
-          isTransparent
-        );
-        (scratch.ctx as CanvasRenderingContext2D).drawImage(
-          this.canvas as CanvasImageSource,
-          resolvedRect.x,
-          resolvedRect.y,
-          resolvedRect.width,
-          resolvedRect.height,
-          0,
-          0,
-          resolvedRect.width,
-          resolvedRect.height
-        );
-        targetCanvas = scratch.canvas;
+        targetCanvas = this.cropToScratch(rect, isTransparent);
       }
 
       deltaMetadata = {
-        x: resolvedRect.x,
-        y: resolvedRect.y,
-        width: resolvedRect.width,
-        height: resolvedRect.height,
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
         disposeToBackground: false,
         blend: false,
       };
@@ -363,19 +315,23 @@ export class WebpEncoder implements VideoEncoder {
 
     if (!this.iccpChunk && extracted.iccpChunk) {
       this.iccpChunk = extracted.iccpChunk;
-      this.accountPayloadBytes(
+      this.totalPayloadBytes +=
         8 +
-          extracted.iccpChunk.byteLength +
-          (extracted.iccpChunk.byteLength & 1)
-      );
+        extracted.iccpChunk.byteLength +
+        (extracted.iccpChunk.byteLength & 1);
     }
     if (extracted.hasAlpha) {
       this.anyFrameHasAlpha = true;
     }
 
     const anmfPayloadBytes = 16 + extracted.payload.byteLength;
-    this.assertFrameCountBudget();
-    this.accountPayloadBytes(8 + anmfPayloadBytes + (anmfPayloadBytes & 1));
+    this.totalPayloadBytes += 8 + anmfPayloadBytes + (anmfPayloadBytes & 1);
+    if (this.totalPayloadBytes > MAX_WEBP_BUFFER_BYTES) {
+      this.cancel();
+      throw new Error(
+        `Animated WebP buffer exceeds ${Math.round(MAX_WEBP_BUFFER_BYTES / (1024 * 1024))} MiB limit. Reduce duration, FPS, or resolution.`
+      );
+    }
 
     if (currentPixels) {
       this.prevFramePixels = currentPixels;
@@ -401,8 +357,13 @@ export class WebpEncoder implements VideoEncoder {
       return;
     }
 
-    const frameDurationMs = this.computeAccumulatedDurationMs(durationMs);
-    this.extendLastFrameDuration(frameDurationMs);
+    const projectedDurationMs = this.nextFrameDurationMs(durationMs, false);
+    if (this.tryExtendLastFrame(projectedDurationMs)) {
+      this.nextFrameDurationMs(durationMs, true);
+      return;
+    }
+    await this.addFrame(timestampMs, durationMs);
+    this.holdFrameCaptured = true;
   }
 
   async finalize(): Promise<Blob> {

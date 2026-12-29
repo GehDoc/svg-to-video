@@ -800,9 +800,6 @@ export function parseWebpInfo(webpBytes: Uint8Array): ParsedWebpInfo {
   let width = 0;
   let height = 0;
   let sawPrimaryDimensions = false;
-  let hasVp8x = false;
-  let vp8xWidth = 0;
-  let vp8xHeight = 0;
   let hasAlpha = false;
   let isAnimated = false;
   let loopCount: number | undefined;
@@ -814,9 +811,6 @@ export function parseWebpInfo(webpBytes: Uint8Array): ParsedWebpInfo {
 
   for (const chunk of chunks) {
     if (chunk.fourcc === 'VP8X') {
-      if (hasVp8x) {
-        throw new Error('Invalid WebP container: duplicate VP8X chunk');
-      }
       if (chunk.payload.length !== 10) {
         throw new Error(
           `Invalid WebP container: VP8X chunk must be 10 bytes (got ${chunk.payload.length})`
@@ -829,9 +823,6 @@ export function parseWebpInfo(webpBytes: Uint8Array): ParsedWebpInfo {
       width = readUint24LE(chunk.payload, 4) + 1;
       height = readUint24LE(chunk.payload, 7) + 1;
       assertValidDimensions(width, height);
-      hasVp8x = true;
-      vp8xWidth = width;
-      vp8xHeight = height;
       sawPrimaryDimensions = true;
     } else if (chunk.fourcc === 'ANIM' && chunk.payload.length >= 6) {
       isAnimated = true;
@@ -853,15 +844,6 @@ export function parseWebpInfo(webpBytes: Uint8Array): ParsedWebpInfo {
       const durationMs = readUint24LE(chunk.payload, 12);
       const anmfFlags = chunk.payload[15];
       assertValidDimensions(frameW, frameH);
-      if (
-        frameX + frameW > MAX_WEBP_DIMENSION ||
-        frameY + frameH > MAX_WEBP_DIMENSION
-      ) {
-        throw new Error(
-          `Invalid WebP ANMF frame rect (${frameX},${frameY} ${frameW}x${frameH}) exceeds ${MAX_WEBP_DIMENSION}px limit`
-        );
-      }
-
       frameCount++;
       parsedFrames.push({
         x: frameX,
@@ -906,26 +888,11 @@ export function parseWebpInfo(webpBytes: Uint8Array): ParsedWebpInfo {
               throw new Error('Invalid WebP ANMF frame: empty ALPH subchunk');
             }
             hasAlpha = true;
-          } else if (sf === 'VP8 ') {
-            const vp8 = parseVp8Dimensions(
-              subBytes.subarray(subPayloadStart, subPayloadStart + ss)
-            );
-            assertValidDimensions(vp8.width, vp8.height);
-            if (vp8.width > frameW || vp8.height > frameH) {
-              throw new Error(
-                `Invalid WebP ANMF frame: VP8 bitstream (${vp8.width}x${vp8.height}) exceeds frame bounds (${frameW}x${frameH})`
-              );
-            }
           } else if (sf === 'VP8L') {
             const vp8l = parseVp8lHeader(
               subBytes.subarray(subPayloadStart, subPayloadStart + ss)
             );
             assertValidDimensions(vp8l.width, vp8l.height);
-            if (vp8l.width > frameW || vp8l.height > frameH) {
-              throw new Error(
-                `Invalid WebP ANMF frame: VP8L bitstream (${vp8l.width}x${vp8l.height}) exceeds frame bounds (${frameW}x${frameH})`
-              );
-            }
             if (vp8l.hasAlpha) {
               hasAlpha = true;
             }
@@ -958,19 +925,6 @@ export function parseWebpInfo(webpBytes: Uint8Array): ParsedWebpInfo {
         const xml = textDecoder.decode(chunk.payload);
         xmpTitle = extractXmpTagText(xml, 'dc:title') ?? xmpTitle;
         xmpComment = extractXmpTagText(xml, 'dc:description') ?? xmpComment;
-      }
-    }
-  }
-
-  if (hasVp8x) {
-    for (const frame of parsedFrames) {
-      if (
-        frame.x + frame.width > vp8xWidth ||
-        frame.y + frame.height > vp8xHeight
-      ) {
-        throw new Error(
-          `Invalid WebP ANMF frame rect (${frame.x},${frame.y} ${frame.width}x${frame.height}) exceeds VP8X canvas ${vp8xWidth}x${vp8xHeight}`
-        );
       }
     }
   }

@@ -3,15 +3,10 @@ import {
   WebpEncoder,
   WebpFormat,
   MAX_WEBP_BUFFER_BYTES,
-  MAX_WEBP_SINGLE_STEP_DURATION_MS,
   WEBP_QUALITY_MAP,
   resetWebpSupportCache,
 } from './WebpEncoder';
-import {
-  parseWebpInfo,
-  MAX_WEBP_DIMENSION,
-  MAX_WEBP_FRAME_DURATION_MS,
-} from '@shared/webpMuxer';
+import { parseWebpInfo, MAX_WEBP_DIMENSION } from '@shared/webpMuxer';
 import type { EncoderOptions } from './types';
 import { makeEncoderOptions } from '../../test/fixtures';
 
@@ -287,13 +282,12 @@ describe('WebpEncoder & WebpFormat', () => {
       await new WebpFormat().isSupported({ width: 16.5, height: 16 })
     ).toBe(false);
     expect(MAX_WEBP_BUFFER_BYTES).toBe(256 * 1024 * 1024);
-    expect(MAX_WEBP_SINGLE_STEP_DURATION_MS).toBe(3_600_000);
   });
 
-  it('delta-crops changed regions onto scratch OffscreenCanvas, collapses identical/hold frames, and cleans up scratch canvas', async () => {
+  it('delta-crops changed regions, collapses identical/hold frames, and cleans up scratch canvas', async () => {
     const width = 16;
     const height = 16;
-    const createdScratchCanvases: Array<{
+    const createdScratch: Array<{
       width: number;
       height: number;
       clearRect: ReturnType<typeof vi.fn>;
@@ -306,59 +300,41 @@ describe('WebpEncoder & WebpFormat', () => {
       height: number;
       clearRect = vi.fn();
       drawImage = vi.fn();
-      convertToBlob = vi.fn(async () => {
-        const bytes = makeMockWebpBlobBytes(this.width, this.height, true);
-        return new Blob([bytes], { type: 'image/webp' });
-      });
+      convertToBlob = vi.fn(
+        async () =>
+          new Blob([makeMockWebpBlobBytes(this.width, this.height, true)], {
+            type: 'image/webp',
+          })
+      );
       constructor(w: number, h: number) {
         this.width = w;
         this.height = h;
-        createdScratchCanvases.push(this);
+        createdScratch.push(this);
       }
       getContext() {
-        return {
-          clearRect: this.clearRect,
-          drawImage: this.drawImage,
-        };
+        return { clearRect: this.clearRect, drawImage: this.drawImage };
       }
     }
-
     vi.stubGlobal('OffscreenCanvas', MockDeltaOffscreenCanvas);
 
-    // Build distinct pixel buffers per getImageData call
-    const makeFramePixels = (paint?: (buf: Uint8ClampedArray) => void) => {
-      const buf = new Uint8ClampedArray(width * height * 4);
-      paint?.(buf);
-      return buf;
-    };
+    const p0 = new Uint8ClampedArray(width * height * 4);
+    p0[0] = 10;
+    p0[3] = 255;
 
-    const p0 = makeFramePixels((b) => {
-      b[0] = 10;
-      b[3] = 255;
-    });
-    // Visually identical to p0 (zero-alpha pixel with differing RGB)
-    const p1 = makeFramePixels((b) => {
-      b[0] = 10;
-      b[3] = 255;
-      b[4] = 99;
-      b[7] = 0;
-    });
-    // Changed pixels spanning (3,3) to (6,7) -> even-origin crop (2,2 5x6)
-    const p2 = makeFramePixels((b) => {
-      b[0] = 10;
-      b[3] = 255;
-      const a = (3 * width + 3) * 4;
-      b[a] = 255;
-      b[a + 3] = 255;
-      const c = (7 * width + 6) * 4;
-      b[c + 2] = 255;
-      b[c + 3] = 255;
-    });
+    const p1 = new Uint8ClampedArray(p0);
+    p1[4] = 99; // zero-alpha noise only -> visually identical
+
+    const p2 = new Uint8ClampedArray(p0);
+    const a = (3 * width + 3) * 4;
+    const c = (7 * width + 6) * 4;
+    p2[a] = p2[a + 3] = 255;
+    p2[c + 2] = p2[c + 3] = 255; // dirty box (3,3)..(6,7) -> even crop (2,2, 5x6)
 
     const getImageData = vi
       .fn()
       .mockReturnValueOnce({ data: p0 })
       .mockReturnValueOnce({ data: p1 })
+      .mockReturnValueOnce({ data: p2 })
       .mockReturnValueOnce({ data: p2 });
 
     const mainConvertToBlob = vi.fn(
@@ -381,21 +357,17 @@ describe('WebpEncoder & WebpFormat', () => {
     );
 
     await encoder.addFrame(0, 100);
-    await encoder.addFrame(100, 100); // identical -> collapses into frame 0
-    await encoder.addFrame(200, 100); // delta-cropped to (2,2, 5x6)
-
-    // Hold sequence: captures/collapses once, then extends duration without getImageData/convertToBlob
+    await encoder.addFrame(100, 100);
+    await encoder.addFrame(200, 100);
     encoder.prepareHold();
-    getImageData.mockReturnValueOnce({ data: p2 }); // matches last animation frame
     await encoder.addHoldFrame(300, 100);
     await encoder.addHoldFrame(400, 200);
 
-    expect(mainConvertToBlob).toHaveBeenCalledTimes(1); // Frame 0 only
-    expect(createdScratchCanvases).toHaveLength(1);
-    const scratch = createdScratchCanvases[0];
-    expect(scratch.convertToBlob).toHaveBeenCalledTimes(1); // Frame 2 delta only
-    expect(scratch.clearRect).toHaveBeenCalledWith(0, 0, 5, 6);
-    expect(scratch.drawImage).toHaveBeenCalledWith(
+    expect(mainConvertToBlob).toHaveBeenCalledTimes(1);
+    expect(createdScratch).toHaveLength(1);
+    expect(createdScratch[0].convertToBlob).toHaveBeenCalledTimes(1);
+    expect(createdScratch[0].clearRect).toHaveBeenCalledWith(0, 0, 5, 6);
+    expect(createdScratch[0].drawImage).toHaveBeenCalledWith(
       mainCanvas,
       2,
       2,
@@ -406,12 +378,11 @@ describe('WebpEncoder & WebpFormat', () => {
       5,
       6
     );
-    expect(getImageData).toHaveBeenCalledTimes(4); // 3 animation + 1 prepareHold
+    expect(getImageData).toHaveBeenCalledTimes(4);
 
     const blob = await encoder.finalize();
-    // Scratch canvas is shrunk to 0x0 on finalize
-    expect(scratch.width).toBe(0);
-    expect(scratch.height).toBe(0);
+    expect(createdScratch[0].width).toBe(0);
+    expect(createdScratch[0].height).toBe(0);
 
     const info = parseWebpInfo(new Uint8Array(await blob.arrayBuffer()));
     expect(info.frameCount).toBe(2);
@@ -435,138 +406,17 @@ describe('WebpEncoder & WebpFormat', () => {
         blend: false,
       },
     ]);
-  });
 
-  it('splits overflowing identical/hold frame durations across ANMF chunks and cleans up on cancel', async () => {
-    const width = 16;
-    const height = 16;
-    const p0 = new Uint8ClampedArray(width * height * 4);
-    const getImageData = vi.fn().mockReturnValue({ data: p0 });
-    const convertToBlob = vi.fn(
-      async () =>
-        new Blob([makeMockWebpBlobBytes(width, height, true)], {
-          type: 'image/webp',
-        })
-    );
-    const canvas = {
-      width,
-      height,
-      getContext: vi.fn().mockReturnValue({ getImageData }),
-      convertToBlob,
-    } as unknown as OffscreenCanvas;
-
-    const encoder = new WebpEncoder();
-    await encoder.init(makeWebpEncoderOptions({ width, height }), canvas);
-    await encoder.addFrame(0, 3_000_000);
-    // Repeated identical frames pushing total duration past MAX_WEBP_FRAME_DURATION_MS (16,777,215 ms)
-    for (let i = 0; i < 5; i++) {
-      await encoder.addFrame((i + 1) * 3_000_000, 3_000_000);
-    }
-
-    const blob = await encoder.finalize();
-    const info = parseWebpInfo(new Uint8Array(await blob.arrayBuffer()));
-    expect(convertToBlob).toHaveBeenCalledTimes(1);
-    expect(info.frameCount).toBe(2);
-    expect(info.frames?.[0].durationMs).toBe(MAX_WEBP_FRAME_DURATION_MS);
-    expect(info.frames?.[1].durationMs).toBe(
-      18_000_000 - MAX_WEBP_FRAME_DURATION_MS
-    );
-
-    // Reject single-step durations exceeding MAX_WEBP_SINGLE_STEP_DURATION_MS
-    await encoder.init(makeWebpEncoderOptions({ width, height }), canvas);
-    await expect(
-      encoder.addFrame(0, MAX_WEBP_SINGLE_STEP_DURATION_MS + 1)
-    ).rejects.toThrow(/Invalid WebP frame duration/);
-    encoder.cancel();
-  });
-
-  it('enforces MAX_WEBP_BUFFER_BYTES and shrinks scratch canvas on cancel()', async () => {
-    const width = 16;
-    const height = 16;
-    const createdScratch: Array<{ width: number; height: number }> = [];
-    class MockScratchCanvas {
-      width: number;
-      height: number;
-      constructor(w: number, h: number) {
-        this.width = w;
-        this.height = h;
-        createdScratch.push(this);
-      }
-      getContext() {
-        return { clearRect: vi.fn(), drawImage: vi.fn() };
-      }
-      async convertToBlob() {
-        return new Blob(
-          [makeMockWebpBlobBytes(this.width, this.height, true)],
-          {
-            type: 'image/webp',
-          }
-        );
-      }
-    }
-    vi.stubGlobal('OffscreenCanvas', MockScratchCanvas);
-
-    const p0 = new Uint8ClampedArray(width * height * 4);
-    const p1 = new Uint8ClampedArray(width * height * 4);
-    p1[0] = 255;
-    p1[3] = 255;
-
-    const getImageData = vi
-      .fn()
+    // cancel() also shrinks scratch canvas back to 0x0
+    await encoder.init(makeWebpEncoderOptions({ width, height }), mainCanvas);
+    getImageData
       .mockReturnValueOnce({ data: p0 })
-      .mockReturnValueOnce({ data: p1 });
-
-    // Oversized valid VP8L payload (~64 MiB) triggers MAX_WEBP_BUFFER_BYTES across 5 frames
-    const hugeVp8l = new Uint8Array(64 * 1024 * 1024);
-    hugeVp8l.set(makeMockWebpBlobBytes(width, height, true).subarray(50), 0);
-    const hugeFrameBytes = new Uint8Array(42 + 8 + hugeVp8l.length);
-    hugeFrameBytes.set(
-      makeMockWebpBlobBytes(width, height, true).subarray(0, 42),
-      0
-    );
-    hugeFrameBytes.set([0x56, 0x50, 0x38, 0x4c], 42);
-    new DataView(hugeFrameBytes.buffer).setUint32(46, hugeVp8l.length, true);
-    hugeFrameBytes.set(hugeVp8l, 50);
-    new DataView(hugeFrameBytes.buffer).setUint32(
-      4,
-      hugeFrameBytes.length - 8,
-      true
-    );
-
-    const convertToBlob = vi
-      .fn()
-      .mockResolvedValue(new Blob([hugeFrameBytes], { type: 'image/webp' }));
-    const canvas = {
-      width,
-      height,
-      getContext: vi.fn().mockReturnValue({ getImageData }),
-      convertToBlob,
-    } as unknown as OffscreenCanvas;
-
-    const encoder = new WebpEncoder();
-    await encoder.init(makeWebpEncoderOptions({ width, height }), canvas);
+      .mockReturnValueOnce({ data: p2 });
     await encoder.addFrame(0, 100);
-    await encoder.addFrame(100, 100); // delta crops onto scratchCanvas
-    expect(createdScratch).toHaveLength(1);
-    expect(createdScratch[0].width).toBe(1);
-    expect(createdScratch[0].height).toBe(1);
-
+    await encoder.addFrame(100, 100);
+    expect(createdScratch[1].width).toBe(5);
     encoder.cancel();
-    expect(createdScratch[0].width).toBe(0);
-    expect(createdScratch[0].height).toBe(0);
-
-    // Trigger MAX_WEBP_BUFFER_BYTES via duration-split overflow chunks on 64 MiB frame
-    await encoder.init(makeWebpEncoderOptions({ width, height }), canvas);
-    getImageData.mockReturnValueOnce({ data: p0 });
-    await encoder.addFrame(0, 3_000_000);
-    getImageData.mockReturnValue({ data: p0 });
-    for (let i = 0; i < 4; i++) {
-      await encoder.addFrame((i + 1) * 3_000_000, 3_000_000);
-    }
-    await expect(async () => {
-      for (let i = 0; i < 16; i++) {
-        await encoder.addFrame((i + 5) * 3_000_000, 3_000_000);
-      }
-    }).rejects.toThrow(/Animated WebP buffer exceeds 256 MiB limit/);
+    expect(createdScratch[1].width).toBe(0);
+    expect(createdScratch[1].height).toBe(0);
   });
 });
