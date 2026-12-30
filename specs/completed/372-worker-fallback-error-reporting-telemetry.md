@@ -1,7 +1,7 @@
 # Spec: 372 - Encoding Worker Fallback, WebCodecs Probe Parity, Error UX & Failure Telemetry
 
 **GitHub Issue**: [#372](https://github.com/GehDoc/svg-to-video/issues/372)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -180,3 +180,4 @@ _Reviewed by: External Adversarial Security Auditor (`e22083ef-0981-4a56-87bc-af
 - _2026-12-29: Initial spec created for Issue #372, blockers resolved, and speculative/YAGNI items pruned._
 - _2026-12-30: Implementation complete, review findings addressed, tests/builds verified, and spec marked `🟡 To be reviewed`._
 - _2026-12-30: Addressed PR #374 human review feedback: removed `ResilientEncodingSession` wrapper / optional callbacks in favor of internal `WorkerEncodingSession` fallback + shared `prepareFormatEncoder`, and removed invented `1920x1080` probe defaults._
+- _2026-12-30: PR #374 approved; bumped version to `0.55.2` and archived spec to `specs/completed/`._
