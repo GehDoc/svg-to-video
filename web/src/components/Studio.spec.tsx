@@ -525,7 +525,7 @@ test('Studio renders heavy-workload warnings only in Section 5 (not ProgressOver
   });
 });
 
-test('Studio scrolls #studio-monitor into view on mobile export respecting prefers-reduced-motion', async () => {
+test('Studio scrolls #studio-monitor into view only when #studio is stacked vertically, respecting prefers-reduced-motion', async () => {
   const originalMatchMedia = window.matchMedia;
   let reduceMotion = false;
 
@@ -533,11 +533,7 @@ test('Studio scrolls #studio-monitor into view on mobile export respecting prefe
     'matchMedia',
     vi.fn((query: string) => ({
       matches:
-        query === '(max-width: 1024px)'
-          ? true
-          : query === '(prefers-reduced-motion: reduce)'
-            ? reduceMotion
-            : false,
+        query === '(prefers-reduced-motion: reduce)' ? reduceMotion : false,
       media: query,
       onchange: null,
       addListener: vi.fn(),
@@ -558,16 +554,31 @@ test('Studio scrolls #studio-monitor into view on mobile export respecting prefe
       expect(screen.getByTestId('mock-svg-renderer')).toBeInTheDocument();
     });
 
-    const monitorEl = document.getElementById('studio-monitor');
-    expect(monitorEl).not.toBeNull();
-    monitorEl!.scrollIntoView = monitorScrollSpy;
+    const studioEl = document.getElementById('studio')!;
+    const monitorEl = document.getElementById('studio-monitor')!;
+    monitorEl.scrollIntoView = monitorScrollSpy;
 
     const exportBtn = screen.getByRole('button', { name: /Export WEBM/i });
     await waitFor(() => expect(exportBtn).toBeEnabled());
 
-    // 1. Default motion -> smooth scroll
-    reduceMotion = false;
+    // 1. Desktop side-by-side (flexDirection: row) -> no scroll
+    studioEl.style.flexDirection = 'row';
     fireEvent.click(exportBtn);
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(monitorScrollSpy).not.toHaveBeenCalled();
+
+    const closeBtn = screen.queryByRole('button', { name: /^Close$/i });
+    if (closeBtn) fireEvent.click(closeBtn);
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /Export WEBM/i })
+      ).toBeEnabled();
+    });
+
+    // 2. Stacked mobile layout (flexDirection: column), default motion -> smooth scroll
+    studioEl.style.flexDirection = 'column';
+    reduceMotion = false;
+    fireEvent.click(screen.getByRole('button', { name: /Export WEBM/i }));
 
     await waitFor(() => {
       expect(monitorScrollSpy).toHaveBeenCalledWith({
@@ -576,13 +587,15 @@ test('Studio scrolls #studio-monitor into view on mobile export respecting prefe
       });
     });
 
-    // Cancel or wait for state reset, then re-test reduced motion -> auto scroll
+    // Cancel or close error state, then re-test reduced motion -> auto scroll
     const cancelBtn = screen.queryByRole('button', {
       name: /Cancel render process/i,
     });
     if (cancelBtn && !cancelBtn.hasAttribute('disabled')) {
       fireEvent.click(cancelBtn);
     }
+    const closeAfterRender = screen.queryByRole('button', { name: /^Close$/i });
+    if (closeAfterRender) fireEvent.click(closeAfterRender);
 
     await waitFor(() => {
       expect(

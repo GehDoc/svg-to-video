@@ -258,15 +258,6 @@
       width: 100%;
       box-sizing: border-box;
       padding: 0.4rem;
-
-      &.input-warning {
-        border-color: var(--warning-border);
-
-        &:focus:not(:disabled) {
-          border-color: var(--warning-border);
-          box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
-        }
-      }
     }
 
     label {

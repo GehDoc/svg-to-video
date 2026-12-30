@@ -359,64 +359,6 @@ test('ConfigPanel renders duration reset button when detectedDuration differs fr
   expect(onDurationChange).toHaveBeenCalledWith(3.5);
 });
 
-test('ConfigPanel highlights duration and hold inputs when long-duration warning is active', async () => {
-  const { rerender } = render(
-    <ConfigPanel
-      {...defaultProps}
-      inputSource={SVG_SOURCE}
-      duration={200}
-      hold={0}
-      detectedDuration={200}
-      warnings={[]}
-    />
-  );
-
-  const durationInput = screen.getByLabelText(/Dur\. \(s\)/i);
-  const holdInput = screen.getByLabelText(/Hold \(s\)/i);
-  expect(durationInput).not.toHaveClass('input-warning');
-  expect(holdInput).not.toHaveClass('input-warning');
-
-  rerender(
-    <ConfigPanel
-      {...defaultProps}
-      inputSource={SVG_SOURCE}
-      duration={200}
-      hold={150}
-      detectedDuration={200}
-      warnings={[
-        {
-          id: 'long-duration',
-          message:
-            'Total timeline (350s) exceeds 5 minutes (300s). Browser export may take significant time; consider shortening the timeline or using the CLI/Docker.',
-        },
-      ]}
-    />
-  );
-
-  expect(durationInput).toHaveClass('input-warning');
-  expect(holdInput).toHaveClass('input-warning');
-  expect(screen.getByRole('status', { name: 'Warnings' })).toHaveTextContent(
-    '350s'
-  );
-  expect(
-    screen.getByRole('button', { name: /View 1 warning/i })
-  ).toBeInTheDocument();
-
-  rerender(
-    <ConfigPanel
-      {...defaultProps}
-      inputSource={SVG_SOURCE}
-      duration={10}
-      hold={0}
-      detectedDuration={350}
-      warnings={[]}
-    />
-  );
-
-  expect(durationInput).not.toHaveClass('input-warning');
-  expect(holdInput).not.toHaveClass('input-warning');
-});
-
 test('ConfigPanel disables Capture Method when active input format has supportsCaptureMethod=false', () => {
   const spy = vi.spyOn(inputFormatRegistry, 'get').mockReturnValue({
     capability: {

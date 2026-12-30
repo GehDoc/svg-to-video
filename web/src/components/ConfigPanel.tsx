@@ -130,10 +130,6 @@ export const ConfigPanel = ({
   const isRenderingOrSuccess = state.isRendering || !!renderedUrl;
   const hasSource = Boolean(inputSource);
   const isOptionsDisabled = isRenderingOrSuccess || !hasSource;
-  const hasLongDurationWarning = useMemo(
-    () => warnings.some((w) => w.id === 'long-duration'),
-    [warnings]
-  );
 
   const inputCapability = useMemo(
     () =>
@@ -477,7 +473,6 @@ export const ConfigPanel = ({
               <input
                 type="number"
                 id="duration"
-                className={hasLongDurationWarning ? 'input-warning' : ''}
                 value={isNaN(duration) ? '' : duration}
                 onChange={(e) => {
                   const val = parseFloat(e.target.value);
@@ -493,7 +488,6 @@ export const ConfigPanel = ({
               <input
                 type="number"
                 id="hold"
-                className={hasLongDurationWarning ? 'input-warning' : ''}
                 value={isNaN(hold) ? '' : hold}
                 onChange={(e) => {
                   const val = parseFloat(e.target.value);

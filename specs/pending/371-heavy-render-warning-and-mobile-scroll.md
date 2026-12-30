@@ -15,10 +15,10 @@ Integrate heavy-render warnings (high resolution and long duration combinations)
 - **Scope Budget & Non-Goals**:
   - Target files:
     - `web/src/utils/renderWarnings.ts` + `web/src/utils/renderWarnings.test.ts` (pure orthogonal warning evaluator for `sourceWarnings`, `long-duration`, and `heavy-workload`: suppresses `<= 1080p` `heavy-workload` when `long-duration` already applies, weights `<= 1080p` checks by pixel-frame workload or high FPS `> 30`, and tailors advice strictly to actionable controls—never suggesting `1080p/720p` when `<= 720p` or lowering FPS when `<= 30fps`)
-    - `web/src/components/ConfigPanel.tsx` & `ConfigPanel.scss` (consolidate all warnings into a single non-scrolling `5. Warnings` `<section id="studio-warnings">` with `<StickyHeader as="h2">5. Warnings</StickyHeader>` when `warnings.length > 0`, derive `.input-warning` on `#duration`/`#hold` from `long-duration` warning, add a warning jump icon button beside the primary Export button in `.render-actions` that scrolls `#studio-warnings` into view on click, and keep `.render-actions` sticky across all states on mobile `<= 1024px`)
+    - `web/src/components/ConfigPanel.tsx` & `ConfigPanel.scss` (consolidate all warnings into a single non-scrolling `5. Warnings` `<section id="studio-warnings">` with `<StickyHeader as="h2">5. Warnings</StickyHeader>` when `warnings.length > 0`, add a warning jump icon button beside the primary Export button in `.render-actions` that scrolls `#studio-warnings` into view on click, and keep `.render-actions` sticky across all states on mobile `<= 1024px`)
     - `web/src/components/MonitorPanel.tsx` & `MonitorPanel.scss` (add `id="studio-monitor"` anchor with mobile `scroll-margin-top` so auto-scroll clears both `.site-header` and sticky `.render-actions`)
     - `web/src/components/RenderingView.tsx`, `ProgressOverlay.tsx`, `ProgressOverlay.scss` (no duplicate warning panels inside `ProgressOverlay`; keep single-line `.status-text` truncation)
-    - `web/src/components/Studio.tsx` (compute unified warnings via `evaluateRenderWarnings`, pass required `warnings` prop to `ConfigPanel` only, trigger mobile scroll-to-preview on export)
+    - `web/src/components/Studio.tsx` (compute unified warnings via `evaluateRenderWarnings`, pass required `warnings` prop to `ConfigPanel` only, trigger stacked-layout scroll-to-preview on export driven dynamically by `#studio` computed `flexDirection === 'column'`)
     - Existing callers, stories, and tests updated explicitly (`ConfigPanel.test.tsx`, `ConfigPanel.stories.tsx`, `ProgressOverlay.stories.tsx`, `RenderingView.stories.tsx`, `Studio.spec.tsx`, `web/tests/smoke.spec.ts`, `web/tests/svg-fidelity.spec.ts`)
   - Explicit non-goals:
     - No worker fallback, `MediaBunnyEngine` probe parity, `formatRenderError`, or Umami schema changes (covered separately in `#372`).
@@ -72,13 +72,13 @@ _Reviewed by: Senior Frontend UI/UX & Accessibility Designer-Engineer (`cd7f2173
   - [x] Rationalize `heavy-workload` rules to avoid redundant `long-duration` overlap and tailor FPS/resolution advice to active dimensions and frame rate
 - [x] **UI Integration (Single Section `5. Warnings` + Export Jump Button)**
   - [x] Remove `WarningNoticeBox` and remove warning displays from Section `1. Source` and `ProgressOverlay` (`MonitorPanel`, `RenderingView`, `ProgressOverlay` drop `warnings` prop)
-  - [x] Render all warnings in a single non-scrolling `5. Warnings` section (`#studio-warnings`, `<StickyHeader as="h2">5. Warnings</StickyHeader>`, `<div role="status" aria-label="Warnings">` wrapping `<ul>`) at the bottom of `.config-content` when `warnings.length > 0`, keeping `.input-warning` on `#duration`/`#hold`
+  - [x] Render all warnings in a single non-scrolling `5. Warnings` section (`#studio-warnings`, `<StickyHeader as="h2">5. Warnings</StickyHeader>`, `<div role="status" aria-label="Warnings">` wrapping `<ul>`) at the bottom of `.config-content` when `warnings.length > 0`
   - [x] Add a warning jump icon button (`FaExclamationTriangle` + count) beside the primary Export button in `.render-actions` that scrolls `#studio-warnings` into view on click
   - [x] Update all callers, stories, and tests explicitly
 - [x] **Mobile Auto-Scroll & Sticky Parity**
   - [x] Add `id="studio-monitor"` on `MonitorPanel`
   - [x] Keep `.render-actions` sticky across all states (idle, rendering, success) on `@media (max-width: $mobile-breakpoint)` (remove `is-locked { position: static }` and `StickyHeader` `disabled={isRenderingOrSuccess}`), and add mobile `scroll-margin-top: 4.75rem` on `#studio-monitor` so auto-scroll clears both `.site-header` and sticky `.render-actions`
-  - [x] In `Studio.tsx` `handleStartRender`, schedule `requestAnimationFrame` scroll to `#studio-monitor` on `<= 1024px` viewports respecting `prefers-reduced-motion`
+  - [x] In `Studio.tsx` `handleStartRender`, schedule `requestAnimationFrame` scroll to `#studio-monitor` when `#studio` computed `flexDirection === 'column'`, respecting `prefers-reduced-motion`
   - [x] Verify mobile sticky behavior, scroll-to-preview, and jump-to-warnings in `Studio.spec.tsx` and `web/tests/smoke.spec.ts` (plus visual/responsive screenshots across desktop & mobile)
 - [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
   - [x] State atomicity, optionality discipline, CSS hygiene, and layout stability verified
@@ -132,3 +132,4 @@ _Reviewed by: Senior Frontend UI/UX & Accessibility Designer-Engineer (`6205239d
 - _2026-12-30: Addressed PR #373 human review feedback: extracted reusable `WarningNoticeBox` component bundle, removed duplicate `long-duration` threshold evaluation and redundant inline text in `ConfigPanel`, and pruned redundant test assertions._
 - _2026-12-30: Revised UX strategy per human feedback: removed `svg-high-fidelity` warning, consolidated all warnings into non-scrolling Section `5. Warnings` in `ConfigPanel` with an export-bar jump icon button, removed redundant `ProgressOverlay` and Section 1 warning boxes, and kept mobile `.render-actions` sticky across all states._
 - _2026-12-30: Rationalized `heavy-workload` rules in `renderWarnings.ts`: suppressed `<= 1080p` overlap when `long-duration` already applies, weighted `<= 1080p` checks by pixel-frame budget or `fps > 30`, and omitted non-actionable Resolution/FPS suggestions._
+- _2026-12-30: Addressed final 2 PR #373 review comments: removed `hasLongDurationWarning` / `.input-warning` field-specific styling from `ConfigPanel` and replaced hardcoded `(max-width: 1024px)` check in `Studio.tsx` with dynamic `#studio` computed `flexDirection === 'column'` layout check._
