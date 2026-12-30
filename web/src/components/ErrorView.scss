@@ -1,3 +1,5 @@
+@use '../styles/breakpoints' as *;
+
 .error-container {
   position: fixed;
   inset: 0;
@@ -6,28 +8,51 @@
   justify-content: center;
   background: rgba(15, 23, 42, 0.8);
   backdrop-filter: blur(4px);
-  z-index: 100;
+  z-index: 1000;
   padding: 1rem;
+  box-sizing: border-box;
 }
 
 .error-card {
   background: var(--panel);
-  padding: 2.5rem;
+  padding: 2rem;
   border-radius: 16px;
   border: 1px solid var(--error);
   text-align: center;
-  max-width: 400px;
+  max-width: 460px;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
   width: 100%;
+  box-sizing: border-box;
   box-shadow: var(--shadow);
+
+  @media (max-width: 480px) {
+    padding: 1.5rem 1.25rem;
+  }
 
   h3 {
     margin: 0 0 0.5rem;
-    color: var(--error);
+    color: var(--error-text);
     font-size: 1.5rem;
   }
 
   .error-message {
-    margin: 0 0 1.5rem;
+    margin: 0 0 1.25rem;
     color: var(--text);
+    overflow-wrap: anywhere;
+  }
+
+  .error-detail {
+    margin: 0 0 1.5rem;
+    padding: 0.65rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-muted);
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
   }
 }

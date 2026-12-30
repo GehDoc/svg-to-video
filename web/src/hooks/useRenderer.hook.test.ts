@@ -483,4 +483,58 @@ describe('useRenderer hook', () => {
     expect(mockEncoder.addFrame).toHaveBeenCalledTimes(3);
     vi.unstubAllGlobals();
   });
+
+  it('populates errorDetail, formats NotSupportedError with frame/resolution guidance, and clears errorDetail on clearError', async () => {
+    const trackMock = vi.fn();
+    vi.stubGlobal('umami', { track: trackMock });
+    try {
+      const codecErr = new Error('The given encoding is not supported.');
+      codecErr.name = 'NotSupportedError';
+      vi.mocked(mockEncoder.addFrame).mockRejectedValueOnce(codecErr);
+
+      const rendererRef = { current: mockRenderer };
+      const { result } = renderHook(() =>
+        useRenderer(rendererRef as React.RefObject<AnimationRendererHandle>)
+      );
+
+      let thrownError: unknown;
+      await act(async () => {
+        try {
+          await result.current.render(sampleSource, defaultSettings);
+        } catch (err) {
+          thrownError = err;
+        }
+      });
+
+      expect(thrownError).toBeInstanceOf(Error);
+      expect((thrownError as Error).message).toBe(
+        'The given encoding is not supported.'
+      );
+
+      expect(result.current.state.status).toContain(
+        "browser's MP4 encoder failed (1280x720, frame 1/10)"
+      );
+      expect(result.current.state.errorDetail).toBe(
+        'NotSupportedError: The given encoding is not supported.'
+      );
+      expect(trackMock).toHaveBeenCalledWith(
+        'conversion-failed',
+        expect.objectContaining({
+          errorStage: 'encode',
+          failedFrame: 1,
+          errorName: 'NotSupportedError',
+          quality: 'high',
+          encodingMode: 'main-thread',
+        })
+      );
+
+      act(() => {
+        result.current.clearError();
+      });
+      expect(result.current.state.status).toBe('Ready');
+      expect(result.current.state.errorDetail).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

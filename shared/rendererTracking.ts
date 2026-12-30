@@ -3,6 +3,7 @@ import type {
   CaptureMethodType,
   ConversionFailureStage,
   ConversionResolvedDimensions,
+  EncodingMode,
   FrameLoopFailureStage,
   PostValidationFailureStage,
   PreValidationFailureStage,
@@ -17,6 +18,8 @@ export interface ConversionTrackerOptions {
   videoDurationSec: number;
   resolutionPreset: string;
   scale: number;
+  quality?: string;
+  encodingMode?: EncodingMode;
   dimensions?: ConversionResolvedDimensions;
 }
 
@@ -36,6 +39,7 @@ export function calculateElapsedSec(startTimeMs: number): number {
 }
 
 const MAX_TELEMETRY_ERROR_CHARS = 256;
+const MAX_TELEMETRY_ERROR_NAME_CHARS = 64;
 
 /**
  * Strips local filesystem paths, file:// URIs, and caps error strings before
@@ -77,6 +81,7 @@ export class ConversionTracker {
   private currentStage: ConversionFailureStage = 'unknown';
   private currentFrame?: number;
   private dimensions?: ConversionResolvedDimensions;
+  private encodingMode?: EncodingMode;
 
   constructor(
     private readonly options: ConversionTrackerOptions,
@@ -85,6 +90,7 @@ export class ConversionTracker {
     this.startTimeMs =
       typeof performance !== 'undefined' ? performance.now() : Date.now();
     this.dimensions = options.dimensions;
+    this.encodingMode = options.encodingMode;
   }
 
   private getBasePayload() {
@@ -97,6 +103,26 @@ export class ConversionTracker {
       videoDurationSec: this.options.videoDurationSec,
       resolutionPreset: this.options.resolutionPreset,
       scale: this.options.scale,
+      ...(this.options.quality !== undefined
+        ? { quality: this.options.quality }
+        : {}),
+      ...(this.encodingMode !== undefined
+        ? { encodingMode: this.encodingMode }
+        : {}),
+    };
+  }
+
+  setEncodingMode(mode: EncodingMode): void {
+    this.encodingMode = mode;
+  }
+
+  getStageInfo(): Readonly<{
+    stage: ConversionFailureStage;
+    frame?: number;
+  }> {
+    return {
+      stage: this.currentStage,
+      frame: this.currentFrame,
     };
   }
 
@@ -152,6 +178,20 @@ export class ConversionTracker {
     const processDurationSec = calculateElapsedSec(this.startTimeMs);
     const rawError = typeof error === 'string' ? error : error.message;
     const errorMessage = sanitizeErrorForTelemetry(rawError);
+    const rawErrorName =
+      typeof error !== 'string' && error.name && error.name !== 'Error'
+        ? error.name
+        : undefined;
+    const sanitizedErrorName = rawErrorName
+      ? sanitizeErrorForTelemetry(rawErrorName).slice(
+          0,
+          MAX_TELEMETRY_ERROR_NAME_CHARS
+        )
+      : undefined;
+    const errorNameField =
+      sanitizedErrorName && sanitizedErrorName.length > 0
+        ? { errorName: sanitizedErrorName }
+        : {};
     const errorStage = override?.stage ?? this.currentStage;
     const failedFrame =
       override && 'frame' in override ? override.frame : this.currentFrame;
@@ -162,6 +202,7 @@ export class ConversionTracker {
       return this.trackFn('conversion-failed', {
         ...this.getBasePayload(),
         error: errorMessage,
+        ...errorNameField,
         processDurationSec,
         errorStage: preStage,
       });
@@ -174,6 +215,7 @@ export class ConversionTracker {
         height: this.dimensions.height,
         isDimensionsDetected: this.dimensions.isDimensionsDetected,
         error: errorMessage,
+        ...errorNameField,
         processDurationSec,
         errorStage,
         failedFrame,
@@ -189,6 +231,7 @@ export class ConversionTracker {
       height: this.dimensions.height,
       isDimensionsDetected: this.dimensions.isDimensionsDetected,
       error: errorMessage,
+      ...errorNameField,
       processDurationSec,
       errorStage: postStage,
     });

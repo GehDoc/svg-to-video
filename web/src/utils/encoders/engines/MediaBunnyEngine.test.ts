@@ -80,19 +80,21 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     await expect(
       canEncodeWithMediaBunny(
         { container: 'mov', alphaCodecs: ['prores'] },
-        { width: 120, height: 80 },
+        { width: 120, height: 80, quality: 'high' },
         true
       )
     ).resolves.toBe(false);
     expect(mockCanEncodeVideo).toHaveBeenNthCalledWith(1, 'prores', {
       width: 120,
       height: 80,
+      quality: { level: 'high' },
       latencyMode: 'quality',
       contentHint: 'detail',
     });
     expect(mockCanEncodeVideo).toHaveBeenNthCalledWith(2, 'prores', {
       width: 120,
       height: 80,
+      quality: { level: 'high' },
       latencyMode: 'quality',
     });
 
@@ -101,7 +103,7 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     await expect(
       canEncodeWithMediaBunny(
         { container: 'mov', alphaCodecs: ['prores'] },
-        { width: 120, height: 80 },
+        { width: 120, height: 80, quality: 'very-high', frameRate: 60 },
         true
       )
     ).resolves.toBe(true);
@@ -109,6 +111,8 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     expect(mockCanEncodeVideo).toHaveBeenCalledWith('prores', {
       width: 120,
       height: 80,
+      quality: { level: 'very-high' },
+      frameRate: 60,
       latencyMode: 'quality',
       contentHint: 'detail',
     });
@@ -118,7 +122,7 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     await expect(
       canEncodeWithMediaBunny(
         { container: 'mov', alphaCodecs: ['prores'] },
-        { width: 120, height: 80 },
+        { width: 120, height: 80, quality: 'medium', frameRate: 0 },
         false
       )
     ).resolves.toBe(true);
@@ -126,6 +130,7 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     expect(mockCanEncodeVideo).toHaveBeenCalledWith('avc', {
       width: 120,
       height: 80,
+      quality: { level: 'medium' },
       contentHint: 'detail',
     });
   });
@@ -154,7 +159,7 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     await expect(
       canEncodeWithMediaBunny(
         { container: 'mp4', alphaCodecs: [] },
-        { width: 120, height: 80 },
+        { width: 120, height: 80, quality: 'high' },
         true
       )
     ).resolves.toBe(false);
@@ -197,8 +202,13 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     expect(mockCanEncodeVideo).toHaveBeenCalledWith('vp9', {
       width: 120,
       height: 80,
+      quality: { level: 'high' },
+      frameRate: 30,
       latencyMode: 'quality',
       contentHint: 'detail',
+    });
+    expect(mockAddVideoTrack).toHaveBeenCalledWith(expect.anything(), {
+      frameRate: 30,
     });
     expect(lastCanvasSourceOptions).toMatchObject({
       codec: 'vp9',
@@ -231,6 +241,8 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     expect(mockCanEncodeVideo).toHaveBeenCalledWith('avc', {
       width: 120,
       height: 80,
+      quality: { level: 'high' },
+      frameRate: 30,
       contentHint: 'detail',
     });
     expect(lastCanvasSourceOptions).toMatchObject({
@@ -312,11 +324,15 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
     expect(mockCanEncodeVideo).toHaveBeenNthCalledWith(1, 'avc', {
       width: 120,
       height: 80,
+      quality: { level: 'high' },
+      frameRate: 30,
       contentHint: 'detail',
     });
     expect(mockCanEncodeVideo).toHaveBeenNthCalledWith(2, 'avc', {
       width: 120,
       height: 80,
+      quality: { level: 'high' },
+      frameRate: 30,
     });
     expect(lastCanvasSourceOptions).not.toHaveProperty('contentHint');
 
@@ -412,7 +428,10 @@ describe('MediaBunnyEngine & canEncodeWithMediaBunny', () => {
 
     mockCanEncodeVideo.mockRejectedValue(new Error('probe err'));
     await expect(
-      canEncodeWithMediaBunny({ container: 'webm' }, { width: 120, height: 80 })
+      canEncodeWithMediaBunny(
+        { container: 'webm' },
+        { width: 120, height: 80, quality: 'high' }
+      )
     ).resolves.toBe(false);
     await expect(
       engine.init(

@@ -5,6 +5,7 @@ import {
   EncoderOptions,
   resolveVideoQuality,
   VideoEncoder,
+  type VideoFormatProbeOptions,
   type VideoQualityPreset,
 } from './types';
 import {
@@ -432,18 +433,15 @@ export class WebpFormat extends BaseFormat {
     return new WebpEncoder();
   }
 
-  override async isSupported(resolution: {
-    width: number;
-    height: number;
-  }): Promise<boolean> {
+  override async isSupported(probe: VideoFormatProbeOptions): Promise<boolean> {
     if (
-      !resolution ||
-      !Number.isInteger(resolution.width) ||
-      !Number.isInteger(resolution.height) ||
-      resolution.width < 1 ||
-      resolution.height < 1 ||
-      resolution.width > MAX_WEBP_DIMENSION ||
-      resolution.height > MAX_WEBP_DIMENSION
+      !probe ||
+      !Number.isInteger(probe.width) ||
+      !Number.isInteger(probe.height) ||
+      probe.width < 1 ||
+      probe.height < 1 ||
+      probe.width > MAX_WEBP_DIMENSION ||
+      probe.height > MAX_WEBP_DIMENSION
     ) {
       return false;
     }

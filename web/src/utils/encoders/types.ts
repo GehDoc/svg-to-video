@@ -66,6 +66,13 @@ export interface VideoEncoder {
   readonly needsColorKeying?: boolean;
 }
 
+export interface VideoFormatProbeOptions {
+  width: number;
+  height: number;
+  quality: VideoQualityPreset;
+  frameRate?: number;
+}
+
 /**
  * Enhanced VideoFormat interface acting as a Factory for encoders.
  */
@@ -86,16 +93,13 @@ export interface VideoFormat {
   /**
    * Checks if this format is supported in the current environment.
    */
-  isSupported(resolution: { width: number; height: number }): Promise<boolean>;
+  isSupported(probe: VideoFormatProbeOptions): Promise<boolean>;
 
   /**
    * Checks if alpha transparency is supported for this format at the given resolution
    * in the current browser environment.
    */
-  isAlphaSupported(resolution: {
-    width: number;
-    height: number;
-  }): Promise<boolean>;
+  isAlphaSupported(probe: VideoFormatProbeOptions): Promise<boolean>;
 
   /**
    * Returns true if this format requires color keying for transparency.
@@ -134,17 +138,11 @@ export abstract class BaseFormat implements VideoFormat {
 
   abstract createEncoder(): VideoEncoder;
 
-  async isSupported(_resolution: {
-    width: number;
-    height: number;
-  }): Promise<boolean> {
+  async isSupported(_probe: VideoFormatProbeOptions): Promise<boolean> {
     return true; // Most formats work everywhere; MediaBunny will override this.
   }
 
-  async isAlphaSupported(_resolution: {
-    width: number;
-    height: number;
-  }): Promise<boolean> {
+  async isAlphaSupported(_probe: VideoFormatProbeOptions): Promise<boolean> {
     return this.supportsAlpha;
   }
 }

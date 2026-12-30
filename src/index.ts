@@ -400,6 +400,9 @@ async function run(
       videoDurationSec: duration,
       resolutionPreset: options.resolution,
       scale: options.scale,
+      ...(options.quality !== undefined
+        ? { quality: String(options.quality) }
+        : {}),
     },
     trackEvent
   );

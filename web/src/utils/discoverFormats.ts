@@ -1,4 +1,12 @@
+import { assertCanvasDimensions } from '@shared/dimensionUtils';
 import { formatRegistry } from './encoders/Registry';
+import {
+  formatAlphaUnsupportedError,
+  resolveVideoQuality,
+  type EncoderOptions,
+  type VideoFormat,
+  type VideoFormatProbeOptions,
+} from './encoders/types';
 import { Mp4Format } from './encoders/formats/Mp4Format';
 import { WebmFormat } from './encoders/formats/WebmFormat';
 import { MkvFormat } from './encoders/formats/MkvFormat';
@@ -72,22 +80,70 @@ export const isImageMimeType = (mimeType: string): boolean => {
   return !!mimeType && mimeType.startsWith('image/');
 };
 
-export const discoverFormats = async (resolution?: {
-  width: number;
-  height: number;
-}): Promise<DiscoveredVideoFormat[]> => {
+/**
+ * Normalizes encoder options, validates canvas dimensions, and checks format/alpha support.
+ * Shared between MainThreadEncodingSession and encoding.worker.ts.
+ */
+export async function prepareFormatEncoder(options: EncoderOptions): Promise<{
+  normalizedOptions: EncoderOptions;
+  format: VideoFormat;
+}> {
+  const resolvedQuality = resolveVideoQuality(options.quality);
+  const normalizedOptions: EncoderOptions = {
+    ...options,
+    quality: resolvedQuality,
+  };
+
+  assertCanvasDimensions(
+    normalizedOptions.width,
+    normalizedOptions.height,
+    'Encoding canvas',
+    {
+      requireInteger: true,
+    }
+  );
+
+  registerFormats();
+  const format = formatRegistry.getFormat(normalizedOptions.format);
+  if (!format) {
+    throw new Error(`Format "${normalizedOptions.format}" is not supported.`);
+  }
+  if (
+    normalizedOptions.isTransparent &&
+    !(await format.isAlphaSupported({
+      width: normalizedOptions.width,
+      height: normalizedOptions.height,
+      quality: resolvedQuality,
+      frameRate: normalizedOptions.fps,
+    }))
+  ) {
+    throw new Error(formatAlphaUnsupportedError(normalizedOptions.format));
+  }
+
+  return { normalizedOptions, format };
+}
+
+export const discoverFormats = async (
+  probe: VideoFormatProbeOptions
+): Promise<DiscoveredVideoFormat[]> => {
   registerFormats();
   const formats = formatRegistry.getAllFormats();
-  const res =
-    resolution && resolution.width > 0 && resolution.height > 0
-      ? resolution
-      : { width: 1920, height: 1080 };
+  const probeOptions: VideoFormatProbeOptions = {
+    width: probe.width,
+    height: probe.height,
+    quality: resolveVideoQuality(probe.quality),
+    ...(probe.frameRate !== undefined &&
+    Number.isFinite(probe.frameRate) &&
+    probe.frameRate > 0
+      ? { frameRate: probe.frameRate }
+      : {}),
+  };
 
   return Promise.all(
     formats.map(async (f) => {
       const [isSupported, supportsAlpha] = await Promise.all([
-        f.isSupported(res).catch(() => false),
-        f.isAlphaSupported(res).catch(() => false),
+        f.isSupported(probeOptions).catch(() => false),
+        f.isAlphaSupported(probeOptions).catch(() => false),
       ]);
       return {
         id: f.id,

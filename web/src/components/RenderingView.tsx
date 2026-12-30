@@ -35,7 +35,11 @@ export const RenderingView = ({
   return (
     <div className="rendering-view">
       {isError ? (
-        <ErrorView message={state.status} onClose={onClearError} />
+        <ErrorView
+          message={state.status}
+          detail={state.errorDetail}
+          onClose={onClearError}
+        />
       ) : (
         <>
           <RendererMonitor

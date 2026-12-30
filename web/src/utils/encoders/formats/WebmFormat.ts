@@ -1,4 +1,8 @@
-import { BaseFormat, VideoEncoder } from '../types';
+import {
+  BaseFormat,
+  VideoEncoder,
+  type VideoFormatProbeOptions,
+} from '../types';
 import {
   MediaBunnyEngine,
   type MediaBunnyEngineConfig,
@@ -19,17 +23,13 @@ export class WebmFormat extends BaseFormat {
     return new MediaBunnyEngine(WEBM_ENGINE_CONFIG);
   }
 
-  override async isSupported(resolution: {
-    width: number;
-    height: number;
-  }): Promise<boolean> {
-    return canEncodeWithMediaBunny(WEBM_ENGINE_CONFIG, resolution, false);
+  override async isSupported(probe: VideoFormatProbeOptions): Promise<boolean> {
+    return canEncodeWithMediaBunny(WEBM_ENGINE_CONFIG, probe, false);
   }
 
-  override async isAlphaSupported(resolution: {
-    width: number;
-    height: number;
-  }): Promise<boolean> {
-    return canEncodeWithMediaBunny(WEBM_ENGINE_CONFIG, resolution, true);
+  override async isAlphaSupported(
+    probe: VideoFormatProbeOptions
+  ): Promise<boolean> {
+    return canEncodeWithMediaBunny(WEBM_ENGINE_CONFIG, probe, true);
   }
 }
