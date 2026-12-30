@@ -315,7 +315,7 @@ test.describe('SVG to Video Web Smoke Test', () => {
     const successCard = page.locator('.success-card');
     await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
 
-    // Mobile export scrolls #studio-monitor below header and unsticks .render-actions
+    // Mobile export scrolls #studio-monitor below header + sticky .render-actions
     await expect
       .poll(async () => {
         return page.evaluate(() => {
@@ -323,16 +323,16 @@ test.describe('SVG to Video Web Smoke Test', () => {
           return el ? el.getBoundingClientRect().top : -1;
         });
       })
-      .toBeGreaterThanOrEqual(40);
+      .toBeGreaterThanOrEqual(100);
     const monitorTop = await page.evaluate(
       () =>
         document.getElementById('studio-monitor')?.getBoundingClientRect().top
     );
-    expect(monitorTop).toBeLessThan(120);
+    expect(monitorTop).toBeLessThan(180);
     await expect(page.locator('.render-actions')).toHaveClass(/is-locked/);
     await expect(page.locator('.render-actions')).toHaveCSS(
       'position',
-      'static'
+      'sticky'
     );
 
     const successPreview = successCard.locator('.success-preview');

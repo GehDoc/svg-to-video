@@ -1,5 +1,3 @@
-import type { CaptureMethod } from '../hooks/useRenderer';
-
 export interface RenderWarningItem {
   id: string;
   message: string;
@@ -7,21 +5,17 @@ export interface RenderWarningItem {
 
 export interface EvaluateRenderWarningsParams {
   sourceWarnings: readonly string[];
-  inputFormat: string;
   width: number;
   height: number;
   duration: number;
   hold: number;
   fps: number;
-  captureMethod: CaptureMethod;
 }
 
 export const LONG_DURATION_THRESHOLD_SECONDS = 300;
 export const HIGH_RESOLUTION_PIXEL_THRESHOLD = 1920 * 1080;
 export const HIGH_RES_FRAME_THRESHOLD = 120;
 export const HEAVY_FRAME_THRESHOLD = 1800;
-export const HEAVY_SVG_HIGH_FIDELITY_FRAME_THRESHOLD = 600;
-export const HIGH_RES_SVG_HIGH_FIDELITY_FRAME_THRESHOLD = 60;
 
 function formatDurationSeconds(seconds: number): string {
   return Number.isInteger(seconds)
@@ -31,18 +25,16 @@ function formatDurationSeconds(seconds: number): string {
 
 /**
  * Evaluates non-blocking render warnings from source validation notices and
- * active Web Studio export settings (duration, resolution, frame count, and
- * SVG capture method). Always returns a fresh array (`[]` when none apply).
+ * active Web Studio export settings (duration, resolution, and frame count).
+ * Always returns a fresh array (`[]` when none apply).
  */
 export function evaluateRenderWarnings({
   sourceWarnings,
-  inputFormat,
   width,
   height,
   duration,
   hold,
   fps,
-  captureMethod,
 }: EvaluateRenderWarningsParams): readonly RenderWarningItem[] {
   const items: RenderWarningItem[] = [];
   const seenMessages = new Set<string>();
@@ -88,20 +80,6 @@ export function evaluateRenderWarnings({
       message: isHighResolution
         ? `Heavy browser workload (${safeWidth}x${safeHeight}, ${totalFrames} frames). Consider switching Resolution to 1080p or 720p, or using the CLI/Docker.`
         : `Heavy browser workload (${safeWidth}x${safeHeight}, ${totalFrames} frames). Browser export may be slow; consider lowering FPS or Resolution (1080p/720p), or using the CLI/Docker.`,
-    });
-  }
-
-  if (
-    inputFormat === 'svg' &&
-    captureMethod === 'high-fidelity' &&
-    pixels > 0 &&
-    (totalFrames > HEAVY_SVG_HIGH_FIDELITY_FRAME_THRESHOLD ||
-      (isHighResolution &&
-        totalFrames >= HIGH_RES_SVG_HIGH_FIDELITY_FRAME_THRESHOLD))
-  ) {
-    items.push({
-      id: 'svg-high-fidelity',
-      message: `High Fidelity (Slow) SVG capture across ${totalFrames} frames is CPU-intensive. Switch Capture Method to Optimal (Fast) or use the CLI/Docker.`,
     });
   }
 

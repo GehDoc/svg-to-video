@@ -74,6 +74,21 @@
     }
   }
 
+  .config-warnings-list {
+    margin: 0;
+    padding: 0.65rem 0.75rem 0.65rem 1.45rem;
+    border-radius: 6px;
+    border: 1px solid var(--warning-border);
+    background: var(--bg);
+    color: var(--warning-text);
+    font-size: 0.74rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
   .source-actions {
     display: flex;
     gap: 0.5rem;
@@ -316,12 +331,8 @@
     border-bottom: 1px solid var(--border);
     @include sticky-elevation;
 
-    &.is-locked {
-      position: static;
-      box-shadow: none;
-    }
-
     .btn--primary {
+      min-height: 44px;
       padding: 0.7rem 1rem;
       font-size: 0.95rem;
     }
@@ -329,6 +340,45 @@
 
   @media (max-width: $mobile-breakpoint) and (max-height: 500px) {
     position: static;
+  }
+}
+
+.render-actions-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.render-export-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.render-warnings-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 6px;
+  border: 1px solid var(--warning-border);
+  background: var(--bg);
+  color: var(--warning-text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+  @include focus-ring;
+
+  &:hover {
+    background: rgba(245, 158, 11, 0.12);
+    border-color: var(--warning);
   }
 }
 

@@ -1,4 +1,4 @@
-import { useMemo, type ChangeEvent, useCallback } from 'react';
+import { useMemo, useRef, type ChangeEvent, useCallback } from 'react';
 import {
   calculateFinalDimensions,
   type ResolutionPreset,
@@ -30,9 +30,8 @@ import {
 } from '../utils/inputFiles';
 import { Button } from './Button/Button';
 import { FormatSelector } from './FormatSelector/FormatSelector';
-import { FaLayerGroup, FaTimes } from 'react-icons/fa';
+import { FaExclamationTriangle, FaLayerGroup, FaTimes } from 'react-icons/fa';
 import { StickyHeader } from './StickyHeader/StickyHeader';
-import { WarningNoticeBox } from './WarningNoticeBox/WarningNoticeBox';
 import type { RenderWarningItem } from '../utils/renderWarnings';
 import './ConfigPanel.scss';
 
@@ -131,17 +130,9 @@ export const ConfigPanel = ({
   const isRenderingOrSuccess = state.isRendering || !!renderedUrl;
   const hasSource = Boolean(inputSource);
   const isOptionsDisabled = isRenderingOrSuccess || !hasSource;
-  const sourceWarnings = useMemo(
-    () => warnings.filter((w) => w.id.startsWith('source-')),
-    [warnings]
-  );
-  const renderWarnings = useMemo(
-    () => warnings.filter((w) => !w.id.startsWith('source-')),
-    [warnings]
-  );
   const hasLongDurationWarning = useMemo(
-    () => renderWarnings.some((w) => w.id === 'long-duration'),
-    [renderWarnings]
+    () => warnings.some((w) => w.id === 'long-duration'),
+    [warnings]
   );
 
   const inputCapability = useMemo(
@@ -273,9 +264,39 @@ export const ConfigPanel = ({
     [formats, onFormatChange, onIsTransparentChange]
   );
 
+  const configContentRef = useRef<HTMLDivElement>(null);
+  const warningsSectionRef = useRef<HTMLElement>(null);
+
+  const scrollToWarnings = useCallback(() => {
+    const el = warningsSectionRef.current;
+    if (!el) return;
+    const behavior: ScrollBehavior = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
+      ? 'auto'
+      : 'smooth';
+    const container = configContentRef.current;
+    if (container && container.scrollHeight > container.clientHeight + 1) {
+      const containerRect = container.getBoundingClientRect();
+      const sectionRect = el.getBoundingClientRect();
+      const targetTop = Math.max(
+        0,
+        container.scrollTop + (sectionRect.top - containerRect.top)
+      );
+      if (typeof container.scrollTo === 'function') {
+        container.scrollTo({ top: targetTop, behavior });
+      } else {
+        container.scrollTop = targetTop;
+      }
+      return;
+    }
+    el.scrollIntoView?.({ behavior, block: 'start' });
+  }, []);
+
   return (
     <aside className="config-panel">
       <div
+        ref={configContentRef}
         className="config-content"
         tabIndex={0}
         aria-label="Configuration sections"
@@ -322,13 +343,6 @@ export const ConfigPanel = ({
               </Button>
             )}
           </div>
-          <WarningNoticeBox
-            title="Capture notices"
-            warnings={sourceWarnings}
-            role="status"
-            ariaLabel="Capture notices"
-            variant="source"
-          />
         </section>
 
         <section
@@ -642,34 +656,60 @@ export const ConfigPanel = ({
           </div>
         </section>
 
-        <WarningNoticeBox
-          title="Performance warnings"
-          warnings={renderWarnings}
-          role="status"
-          ariaLabel="Performance warnings"
-          variant="render"
-        />
+        {warnings.length > 0 && (
+          <section
+            ref={warningsSectionRef}
+            id="studio-warnings"
+            className={`config-section ${isRenderingOrSuccess ? 'is-locked' : ''}`}
+            aria-disabled={isRenderingOrSuccess}
+          >
+            <StickyHeader as="h2" aria-disabled={isRenderingOrSuccess}>
+              5. Warnings
+            </StickyHeader>
+            <div role="status" aria-label="Warnings">
+              <ul className="config-warnings-list">
+                {warnings.map((warning) => (
+                  <li key={warning.id}>{warning.message}</li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
       </div>
 
       <StickyHeader
         as="div"
         className={`render-actions ${isRenderingOrSuccess ? 'is-locked' : ''}`.trim()}
-        disabled={isRenderingOrSuccess}
       >
         {validationError && (
           <p className="validation-error" role="alert">
             {validationError}
           </p>
         )}
-        <Button
-          variant="primary"
-          onClick={onStartRender}
-          disabled={!hasSource || isRenderingOrSuccess || !!validationError}
-        >
-          {state.isRendering
-            ? 'Processing...'
-            : `Export ${format.toUpperCase()}`}
-        </Button>
+        <div className="render-actions-row">
+          <Button
+            variant="primary"
+            className="render-export-btn"
+            onClick={onStartRender}
+            disabled={!hasSource || isRenderingOrSuccess || !!validationError}
+          >
+            {state.isRendering
+              ? 'Processing...'
+              : `Export ${format.toUpperCase()}`}
+          </Button>
+          {warnings.length > 0 && (
+            <button
+              type="button"
+              className="render-warnings-jump-btn"
+              onClick={scrollToWarnings}
+              aria-label={`View ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}`}
+              title={`View ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}`}
+            >
+              <FaExclamationTriangle size={14} aria-hidden="true" />
+              <span>{warnings.length}</span>
+            </button>
+          )}
+        </div>
       </StickyHeader>
     </aside>
   );

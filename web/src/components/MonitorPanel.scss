@@ -11,5 +11,10 @@
   @media (max-width: $mobile-breakpoint) {
     height: auto;
     overflow: visible;
+    scroll-margin-top: 4.75rem;
+  }
+
+  @media (max-width: $mobile-breakpoint) and (max-height: 500px) {
+    scroll-margin-top: 0;
   }
 }

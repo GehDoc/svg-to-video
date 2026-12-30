@@ -395,9 +395,12 @@ test('ConfigPanel highlights duration and hold inputs when long-duration warning
 
   expect(durationInput).toHaveClass('input-warning');
   expect(holdInput).toHaveClass('input-warning');
+  expect(screen.getByRole('status', { name: 'Warnings' })).toHaveTextContent(
+    '350s'
+  );
   expect(
-    screen.getByRole('status', { name: 'Performance warnings' })
-  ).toHaveTextContent('350s');
+    screen.getByRole('button', { name: /View 1 warning/i })
+  ).toBeInTheDocument();
 
   rerender(
     <ConfigPanel
@@ -618,7 +621,7 @@ test('ConfigPanel uses supplied discoveredFormats without invoking duplicate dis
   expect(screen.getByLabelText(/Transparent Background/i)).toBeDisabled();
 });
 
-test('ConfigPanel routes source and performance warnings into separate sections and locks .render-actions while rendering', async () => {
+test('ConfigPanel consolidates source and render warnings into Section 5 with export jump button and locks .render-actions while rendering', async () => {
   const { rerender } = render(
     <ConfigPanel
       {...defaultProps}
@@ -648,14 +651,25 @@ test('ConfigPanel routes source and performance warnings into separate sections 
   );
 
   const notices = screen.getAllByRole('status');
-  expect(notices).toHaveLength(2);
-  const [sourceNotice, renderNotice] = notices;
-  expect(sourceNotice).toHaveTextContent('animateColor');
-  expect(sourceNotice.closest('#studio-source')).not.toBeNull();
+  expect(notices).toHaveLength(1);
+  const warningsList = notices[0];
+  expect(warningsList).toHaveTextContent('animateColor');
+  expect(warningsList).toHaveTextContent('3840x2160');
 
-  expect(renderNotice).toHaveTextContent('3840x2160');
-  expect(renderNotice.closest('#studio-source')).toBeNull();
-  expect(renderNotice.closest('.config-content')).not.toBeNull();
+  const warningsSection = warningsList.closest('#studio-warnings');
+  expect(warningsSection).not.toBeNull();
+  expect(warningsSection).toHaveTextContent('5. Warnings');
+
+  const scrollSpy = vi.fn();
+  warningsSection!.scrollIntoView = scrollSpy;
+  const jumpBtn = screen.getByRole('button', { name: /View 2 warnings/i });
+  expect(jumpBtn).toHaveTextContent('2');
+  fireEvent.click(jumpBtn);
+  expect(scrollSpy).toHaveBeenCalledWith({
+    behavior: 'smooth',
+    block: 'start',
+  });
+
   expect(screen.getByRole('button', { name: /Export WEBM/i })).toBeEnabled();
 
   rerender(
@@ -668,6 +682,10 @@ test('ConfigPanel routes source and performance warnings into separate sections 
     />
   );
   expect(document.querySelector('.render-actions')).toHaveClass('is-locked');
+  expect(document.getElementById('studio-warnings')).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: /View \d+ warning/i })
+  ).not.toBeInTheDocument();
 });
 
 test('ConfigPanel renders uniform Quality selector enabled across synthetic format capability profiles and validates changes', async () => {

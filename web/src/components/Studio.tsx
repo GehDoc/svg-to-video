@@ -207,13 +207,11 @@ export const Studio = () => {
     if (!inputSource) return [];
     return evaluateRenderWarnings({
       sourceWarnings: source.sourceWarnings,
-      inputFormat: inputSource.formatId,
       width: targetDim.width,
       height: targetDim.height,
       duration,
       hold,
       fps,
-      captureMethod,
     });
   }, [
     inputSource,
@@ -223,7 +221,6 @@ export const Studio = () => {
     duration,
     hold,
     fps,
-    captureMethod,
   ]);
 
   const scrollToStudioSection = useCallback((elementId: string) => {
@@ -581,7 +578,6 @@ export const Studio = () => {
               format={format}
               loop={loop}
               onSelectSample={handleSelectSample}
-              warnings={warnings}
             />
           </section>
         </div>

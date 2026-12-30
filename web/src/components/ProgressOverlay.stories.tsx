@@ -8,7 +8,6 @@ const meta: Meta<typeof ProgressOverlay> = {
   tags: ['autodocs'],
   args: {
     onCancel: fn(),
-    warnings: [],
   },
 };
 

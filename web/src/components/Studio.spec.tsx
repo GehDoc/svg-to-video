@@ -369,7 +369,7 @@ test('Studio surfaces above-the-fold alert when uploading a non-Lottie JSON file
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-test('Studio surfaces LottieInputProvider validation warnings in Capture notices without disabling export', async () => {
+test('Studio surfaces LottieInputProvider validation warnings in Section 5 without disabling export', async () => {
   renderStudio();
   uploadStudioFile(
     lottieWarningsFixture,
@@ -378,13 +378,16 @@ test('Studio surfaces LottieInputProvider validation warnings in Capture notices
   );
 
   await waitFor(() => {
-    const notice = screen.getByRole('status');
-    expect(notice).toHaveTextContent('Capture notices');
+    const notice = screen.getByRole('status', { name: 'Warnings' });
+    expect(notice.closest('#studio-warnings')).toHaveTextContent('5. Warnings');
     expect(notice).toHaveTextContent(/expressions/i);
     expect(notice).toHaveTextContent(/3D layers/i);
     expect(notice).toHaveTextContent(/Audio layers/i);
   });
 
+  expect(
+    screen.getByRole('button', { name: /View 3 warnings/i })
+  ).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Export WEBM/i })).toBeEnabled();
 });
 
@@ -482,10 +485,10 @@ test('Studio auto-selects MP4 on Safari mount, preserves transparency on Loading
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-test('Studio mirrors heavy-render warnings in ConfigPanel and ProgressOverlay without duplicating role="status"', async () => {
+test('Studio renders heavy-workload warnings only in Section 5 (not ProgressOverlay) and toggles with workload settings', async () => {
   renderStudio();
   uploadStudioFile(
-    '<svg width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100" height="100" /></svg>',
+    '<svg width="3840" height="2160" viewBox="0 0 3840 2160"><rect width="100" height="100" /></svg>',
     'heavy.svg'
   );
 
@@ -493,32 +496,31 @@ test('Studio mirrors heavy-render warnings in ConfigPanel and ProgressOverlay wi
     expect(screen.getByTestId('mock-svg-renderer')).toBeInTheDocument();
   });
 
-  // Increase duration to trigger high-fidelity SVG capture warning (30s * 24fps = 720 frames)
+  // Increase duration to trigger >1080p heavy-workload warning (10s * 24fps = 240 frames)
   const durationInput = screen.getByLabelText(/Dur\. \(s\)/i);
-  fireEvent.change(durationInput, { target: { value: '30' } });
+  fireEvent.change(durationInput, { target: { value: '10' } });
 
   await waitFor(() => {
     const statusBoxes = screen.getAllByRole('status');
     expect(statusBoxes).toHaveLength(1);
-    expect(statusBoxes[0]).toHaveTextContent('Performance warnings');
-    expect(statusBoxes[0]).toHaveTextContent(/Optimal \(Fast\)/i);
-
-    const progressNote = screen.getByRole('note', {
-      name: /Active render warnings/i,
-    });
-    expect(progressNote).toHaveTextContent('Active warnings');
-    expect(progressNote).toHaveTextContent(/Optimal \(Fast\)/i);
+    expect(statusBoxes[0]).toHaveTextContent('3840x2160');
+    expect(statusBoxes[0].closest('#studio-warnings')).toHaveTextContent(
+      '5. Warnings'
+    );
+    expect(
+      screen.getByRole('button', { name: /View 1 warning/i })
+    ).toBeInTheDocument();
   });
 
-  // Switching capture method to Optimal removes the high-fidelity SVG capture warning from both panels
-  fireEvent.change(screen.getByLabelText(/Capture Method/i), {
-    target: { value: 'optimal' },
+  // Switching resolution to 1080p removes the heavy-workload warning and jump button
+  fireEvent.change(screen.getByLabelText(/^Resolution$/i), {
+    target: { value: '1080p' },
   });
 
   await waitFor(() => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('note', { name: /Active render warnings/i })
+      screen.queryByRole('button', { name: /View \d+ warning/i })
     ).not.toBeInTheDocument();
   });
 });

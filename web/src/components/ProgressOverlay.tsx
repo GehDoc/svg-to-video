@@ -1,6 +1,4 @@
 import { Button } from './Button/Button';
-import { WarningNoticeBox } from './WarningNoticeBox/WarningNoticeBox';
-import type { RenderWarningItem } from '../utils/renderWarnings';
 import './ProgressOverlay.scss';
 
 interface ProgressOverlayProps {
@@ -8,7 +6,6 @@ interface ProgressOverlayProps {
   progress?: number;
   onCancel?: () => void;
   children?: React.ReactNode;
-  warnings: readonly RenderWarningItem[];
 }
 
 export const ProgressOverlay = ({
@@ -16,7 +13,6 @@ export const ProgressOverlay = ({
   progress,
   onCancel,
   children,
-  warnings,
 }: ProgressOverlayProps) => {
   return (
     <div className="progress-overlay">
@@ -45,14 +41,6 @@ export const ProgressOverlay = ({
       </div>
 
       <div className="children-container">{children}</div>
-
-      <WarningNoticeBox
-        title="Active warnings"
-        warnings={warnings}
-        role="note"
-        ariaLabel="Active render warnings"
-        variant="progress"
-      />
     </div>
   );
 };
