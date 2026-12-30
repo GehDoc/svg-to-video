@@ -14,8 +14,12 @@ export interface EvaluateRenderWarningsParams {
 
 export const LONG_DURATION_THRESHOLD_SECONDS = 300;
 export const HIGH_RESOLUTION_PIXEL_THRESHOLD = 1920 * 1080;
+export const HD_PIXEL_THRESHOLD = 1280 * 720;
 export const HIGH_RES_FRAME_THRESHOLD = 120;
 export const HEAVY_FRAME_THRESHOLD = 1800;
+export const HIGH_FPS_THRESHOLD = 30;
+export const HEAVY_PIXEL_FRAME_THRESHOLD =
+  HD_PIXEL_THRESHOLD * HEAVY_FRAME_THRESHOLD;
 
 function formatDurationSeconds(seconds: number): string {
   return Number.isInteger(seconds)
@@ -23,9 +27,15 @@ function formatDurationSeconds(seconds: number): string {
     : String(Number(seconds.toFixed(1)));
 }
 
+function formatSuggestionList(suggestions: readonly string[]): string {
+  if (suggestions.length <= 1) return suggestions[0] ?? '';
+  if (suggestions.length === 2) return `${suggestions[0]} or ${suggestions[1]}`;
+  return `${suggestions.slice(0, -1).join(', ')}, or ${suggestions[suggestions.length - 1]}`;
+}
+
 /**
  * Evaluates non-blocking render warnings from source validation notices and
- * active Web Studio export settings (duration, resolution, and frame count).
+ * active Web Studio export settings (duration, resolution, FPS, and frame count).
  * Always returns a fresh array (`[]` when none apply).
  */
 export function evaluateRenderWarnings({
@@ -61,7 +71,8 @@ export function evaluateRenderWarnings({
   const totalFrames =
     Math.ceil(safeDuration * safeFps) + Math.ceil(safeHold * safeFps);
 
-  if (totalDuration > LONG_DURATION_THRESHOLD_SECONDS) {
+  const isLongDuration = totalDuration > LONG_DURATION_THRESHOLD_SECONDS;
+  if (isLongDuration) {
     items.push({
       id: 'long-duration',
       message: `Total timeline (${formatDurationSeconds(totalDuration)}s) exceeds 5 minutes (${LONG_DURATION_THRESHOLD_SECONDS}s). Browser export may take significant time; consider shortening the timeline or using the CLI/Docker.`,
@@ -69,17 +80,33 @@ export function evaluateRenderWarnings({
   }
 
   const isHighResolution = pixels > HIGH_RESOLUTION_PIXEL_THRESHOLD;
-  const isHeavyWorkload =
-    pixels > 0 &&
-    ((isHighResolution && totalFrames >= HIGH_RES_FRAME_THRESHOLD) ||
-      totalFrames >= HEAVY_FRAME_THRESHOLD);
-
-  if (isHeavyWorkload) {
+  if (isHighResolution && totalFrames >= HIGH_RES_FRAME_THRESHOLD) {
     items.push({
       id: 'heavy-workload',
-      message: isHighResolution
-        ? `Heavy browser workload (${safeWidth}x${safeHeight}, ${totalFrames} frames). Consider switching Resolution to 1080p or 720p, or using the CLI/Docker.`
-        : `Heavy browser workload (${safeWidth}x${safeHeight}, ${totalFrames} frames). Browser export may be slow; consider lowering FPS or Resolution (1080p/720p), or using the CLI/Docker.`,
+      message: `Heavy browser workload (${safeWidth}x${safeHeight}, ${totalFrames} frames). Consider switching Resolution to 1080p or 720p, or using the CLI/Docker.`,
+    });
+    return items;
+  }
+
+  const canLowerResolution = pixels > HD_PIXEL_THRESHOLD;
+  const canLowerFps = safeFps > HIGH_FPS_THRESHOLD;
+  const isStandardResHeavyWorkload =
+    !isLongDuration &&
+    !isHighResolution &&
+    pixels > 0 &&
+    ((totalFrames >= HEAVY_FRAME_THRESHOLD &&
+      (canLowerFps || canLowerResolution)) ||
+      pixels * totalFrames >= HEAVY_PIXEL_FRAME_THRESHOLD);
+
+  if (isStandardResHeavyWorkload) {
+    const suggestions: string[] = [];
+    if (canLowerFps) suggestions.push('lowering FPS');
+    if (canLowerResolution) suggestions.push('switching Resolution to 720p');
+    suggestions.push('using the CLI/Docker');
+
+    items.push({
+      id: 'heavy-workload',
+      message: `Heavy browser workload (${safeWidth}x${safeHeight}, ${totalFrames} frames). Browser export may be slow; consider ${formatSuggestionList(suggestions)}.`,
     });
   }
 

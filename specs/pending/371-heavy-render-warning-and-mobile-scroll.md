@@ -14,7 +14,7 @@ Integrate heavy-render warnings (high resolution and long duration combinations)
 - **Key Dependencies**: None (uses existing Web Studio state, `ConfigPanel`, `MonitorPanel`, `RenderingView`, `ProgressOverlay`)
 - **Scope Budget & Non-Goals**:
   - Target files:
-    - `web/src/utils/renderWarnings.ts` + `web/src/utils/renderWarnings.test.ts` (pure warning evaluator for `sourceWarnings`, `long-duration`, and `heavy-workload`; removes `svg-high-fidelity` warning)
+    - `web/src/utils/renderWarnings.ts` + `web/src/utils/renderWarnings.test.ts` (pure orthogonal warning evaluator for `sourceWarnings`, `long-duration`, and `heavy-workload`: suppresses `<= 1080p` `heavy-workload` when `long-duration` already applies, weights `<= 1080p` checks by pixel-frame workload or high FPS `> 30`, and tailors advice strictly to actionable controls—never suggesting `1080p/720p` when `<= 720p` or lowering FPS when `<= 30fps`)
     - `web/src/components/ConfigPanel.tsx` & `ConfigPanel.scss` (consolidate all warnings into a single non-scrolling `5. Warnings` `<section id="studio-warnings">` with `<StickyHeader as="h2">5. Warnings</StickyHeader>` when `warnings.length > 0`, derive `.input-warning` on `#duration`/`#hold` from `long-duration` warning, add a warning jump icon button beside the primary Export button in `.render-actions` that scrolls `#studio-warnings` into view on click, and keep `.render-actions` sticky across all states on mobile `<= 1024px`)
     - `web/src/components/MonitorPanel.tsx` & `MonitorPanel.scss` (add `id="studio-monitor"` anchor with mobile `scroll-margin-top` so auto-scroll clears both `.site-header` and sticky `.render-actions`)
     - `web/src/components/RenderingView.tsx`, `ProgressOverlay.tsx`, `ProgressOverlay.scss` (no duplicate warning panels inside `ProgressOverlay`; keep single-line `.status-text` truncation)
@@ -69,6 +69,7 @@ _Reviewed by: Senior Frontend UI/UX & Accessibility Designer-Engineer (`cd7f2173
     - Long total duration (`duration + hold > 300s`)
     - Heavy browser workload (high resolution / high frame count), recommending `1080p`/`720p`, lower FPS, or CLI/Docker
   - [x] Remove `svg-high-fidelity` warning and unused `inputFormat`/`captureMethod` parameters from `evaluateRenderWarnings()` and update `web/src/utils/renderWarnings.test.ts`
+  - [x] Rationalize `heavy-workload` rules to avoid redundant `long-duration` overlap and tailor FPS/resolution advice to active dimensions and frame rate
 - [x] **UI Integration (Single Section `5. Warnings` + Export Jump Button)**
   - [x] Remove `WarningNoticeBox` and remove warning displays from Section `1. Source` and `ProgressOverlay` (`MonitorPanel`, `RenderingView`, `ProgressOverlay` drop `warnings` prop)
   - [x] Render all warnings in a single non-scrolling `5. Warnings` section (`#studio-warnings`, `<StickyHeader as="h2">5. Warnings</StickyHeader>`, `<div role="status" aria-label="Warnings">` wrapping `<ul>`) at the bottom of `.config-content` when `warnings.length > 0`, keeping `.input-warning` on `#duration`/`#hold`
@@ -89,18 +90,18 @@ _Reviewed by: Senior Frontend UI/UX & Accessibility Designer-Engineer (`cd7f2173
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: Senior Frontend PR Reviewer (`61802c0c-bfa9-463c-a6d7-72047dfedd2a`; prior pass `dc5b7f80-6578-4c21-987f-cf21ddf617b4`)_
+_Reviewed by: Senior Frontend PR Reviewer (`56d4853d-f30a-4828-a099-f23b55fe99c1`; prior passes `61802c0c-bfa9-463c-a6d7-72047dfedd2a`, `dc5b7f80-6578-4c21-987f-cf21ddf617b4`)_
 
 ### Findings & YAGNI Triage
 
 - 🔴 **Action Required**: None.
-- 🟡 **Recommendation 1 — Restore unrelated `web/next-env.d.ts` diff**: `Adopted` — restored `web/next-env.d.ts` cleanly.
-- 🟡 **Recommendation 2 — Sync spec checklists & review records before handover**: `Adopted` — updated below and verified `check:fast`, `test:unit -w web`, and Playwright E2E in writable workspace.
+- 🟡 **Recommendation 1 — Sync spec task checkbox & handover metadata**: `Adopted` — marked completed and recorded review verdict below.
+- 🟡 **Recommendation 2 — Explicit `canLowerResolution && !canLowerFps` assertion in `renderWarnings.test.ts`**: `Adopted` (`1920x1080 @ 24fps 100s` case added); skipped redundant boundary micro-permutations per YAGNI.
 - 💡 **Suggestions**: None.
 
 ### 🚦 Verdict
 
-- 🟢 **Ready for Human Review** — Verified across `npm run check:fast`, `npm run test:unit -w web`, and Playwright `smoke.spec.ts` + `svg-fidelity.spec.ts`.
+- 🟢 **Ready for Human Review** — Verified across `npm run check:fast` and `npm run test:unit -w web`.
 
 ## 🎨 Subagent UI/UX Review
 
@@ -130,3 +131,4 @@ _Reviewed by: Senior Frontend UI/UX & Accessibility Designer-Engineer (`6205239d
 - _2026-12-30: Implemented heavy-render warning evaluation, form + ProgressOverlay warning mirroring, mobile export scroll + non-occlusion, and completed PR/UI/UX subagent reviews (`🟡 To be reviewed`)._
 - _2026-12-30: Addressed PR #373 human review feedback: extracted reusable `WarningNoticeBox` component bundle, removed duplicate `long-duration` threshold evaluation and redundant inline text in `ConfigPanel`, and pruned redundant test assertions._
 - _2026-12-30: Revised UX strategy per human feedback: removed `svg-high-fidelity` warning, consolidated all warnings into non-scrolling Section `5. Warnings` in `ConfigPanel` with an export-bar jump icon button, removed redundant `ProgressOverlay` and Section 1 warning boxes, and kept mobile `.render-actions` sticky across all states._
+- _2026-12-30: Rationalized `heavy-workload` rules in `renderWarnings.ts`: suppressed `<= 1080p` overlap when `long-duration` already applies, weighted `<= 1080p` checks by pixel-frame budget or `fps > 30`, and omitted non-actionable Resolution/FPS suggestions._
