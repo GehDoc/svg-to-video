@@ -31,7 +31,7 @@ async function renderFixtureToPngFrames(
   await page.setInputFiles('input[type="file"]', getFixturePath(`${name}.svg`));
 
   if (opts.expectWarningSubstring) {
-    const notice = page.locator('.source-warnings');
+    const notice = page.getByRole('status', { name: 'Warnings' });
     await expect(notice).toBeVisible();
     await expect(notice).toContainText(opts.expectWarningSubstring);
   }

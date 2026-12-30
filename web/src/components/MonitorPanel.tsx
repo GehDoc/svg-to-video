@@ -49,7 +49,7 @@ export const MonitorPanel = ({
   onSelectSample,
 }: MonitorPanelProps) => {
   return (
-    <section className="monitor-panel">
+    <section id="studio-monitor" className="monitor-panel">
       {renderedUrl ? (
         <SuccessView
           fileName={fileName}

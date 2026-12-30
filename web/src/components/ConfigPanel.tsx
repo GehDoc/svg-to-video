@@ -1,4 +1,4 @@
-import { useMemo, type ChangeEvent, useCallback } from 'react';
+import { useMemo, useRef, type ChangeEvent, useCallback } from 'react';
 import {
   calculateFinalDimensions,
   type ResolutionPreset,
@@ -30,8 +30,9 @@ import {
 } from '../utils/inputFiles';
 import { Button } from './Button/Button';
 import { FormatSelector } from './FormatSelector/FormatSelector';
-import { FaLayerGroup, FaTimes } from 'react-icons/fa';
+import { FaExclamationTriangle, FaLayerGroup, FaTimes } from 'react-icons/fa';
 import { StickyHeader } from './StickyHeader/StickyHeader';
+import type { RenderWarningItem } from '../utils/renderWarnings';
 import './ConfigPanel.scss';
 
 interface ConfigPanelProps {
@@ -80,7 +81,7 @@ interface ConfigPanelProps {
   onOpenSamples?: () => void;
   onClearSvg?: () => void;
   onUploadError?: (error: string | null) => void;
-  sourceWarnings?: readonly string[];
+  warnings: readonly RenderWarningItem[];
   discoveredFormats?: readonly DiscoveredVideoFormat[];
 }
 
@@ -123,7 +124,7 @@ export const ConfigPanel = ({
   onOpenSamples,
   onClearSvg,
   onUploadError,
-  sourceWarnings,
+  warnings,
   discoveredFormats,
 }: ConfigPanelProps) => {
   const isRenderingOrSuccess = state.isRendering || !!renderedUrl;
@@ -259,9 +260,39 @@ export const ConfigPanel = ({
     [formats, onFormatChange, onIsTransparentChange]
   );
 
+  const configContentRef = useRef<HTMLDivElement>(null);
+  const warningsSectionRef = useRef<HTMLElement>(null);
+
+  const scrollToWarnings = useCallback(() => {
+    const el = warningsSectionRef.current;
+    if (!el) return;
+    const behavior: ScrollBehavior = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
+      ? 'auto'
+      : 'smooth';
+    const container = configContentRef.current;
+    if (container && container.scrollHeight > container.clientHeight + 1) {
+      const containerRect = container.getBoundingClientRect();
+      const sectionRect = el.getBoundingClientRect();
+      const targetTop = Math.max(
+        0,
+        container.scrollTop + (sectionRect.top - containerRect.top)
+      );
+      if (typeof container.scrollTo === 'function') {
+        container.scrollTo({ top: targetTop, behavior });
+      } else {
+        container.scrollTop = targetTop;
+      }
+      return;
+    }
+    el.scrollIntoView?.({ behavior, block: 'start' });
+  }, []);
+
   return (
     <aside className="config-panel">
       <div
+        ref={configContentRef}
         className="config-content"
         tabIndex={0}
         aria-label="Configuration sections"
@@ -308,16 +339,6 @@ export const ConfigPanel = ({
               </Button>
             )}
           </div>
-          {sourceWarnings && sourceWarnings.length > 0 && (
-            <div className="source-warnings" role="status">
-              <p className="source-warnings-title">Capture notices</p>
-              <ul className="source-warnings-list">
-                {sourceWarnings.map((warning, idx) => (
-                  <li key={`warning-${idx}`}>{warning}</li>
-                ))}
-              </ul>
-            </div>
-          )}
         </section>
 
         <section
@@ -452,7 +473,6 @@ export const ConfigPanel = ({
               <input
                 type="number"
                 id="duration"
-                className={duration > 300 ? 'input-warning' : ''}
                 value={isNaN(duration) ? '' : duration}
                 onChange={(e) => {
                   const val = parseFloat(e.target.value);
@@ -462,15 +482,6 @@ export const ConfigPanel = ({
                 step={0.1}
                 disabled={isOptionsDisabled}
               />
-              {duration > 300 && (
-                <span
-                  className="duration-warning-text"
-                  role="status"
-                  title="Duration exceeds 5 minutes (300s). Rendering may take significant time."
-                >
-                  ⚠️ Long duration
-                </span>
-              )}
             </div>
             <div className="input-group">
               <label htmlFor="hold">Hold (s)</label>
@@ -638,23 +649,61 @@ export const ConfigPanel = ({
             />
           </div>
         </section>
+
+        {warnings.length > 0 && (
+          <section
+            ref={warningsSectionRef}
+            id="studio-warnings"
+            className={`config-section ${isRenderingOrSuccess ? 'is-locked' : ''}`}
+            aria-disabled={isRenderingOrSuccess}
+          >
+            <StickyHeader as="h2" aria-disabled={isRenderingOrSuccess}>
+              5. Warnings
+            </StickyHeader>
+            <div role="status" aria-label="Warnings">
+              <ul className="config-warnings-list">
+                {warnings.map((warning) => (
+                  <li key={warning.id}>{warning.message}</li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
       </div>
 
-      <StickyHeader as="div" className="render-actions">
+      <StickyHeader
+        as="div"
+        className={`render-actions ${isRenderingOrSuccess ? 'is-locked' : ''}`.trim()}
+      >
         {validationError && (
           <p className="validation-error" role="alert">
             {validationError}
           </p>
         )}
-        <Button
-          variant="primary"
-          onClick={onStartRender}
-          disabled={!hasSource || isRenderingOrSuccess || !!validationError}
-        >
-          {state.isRendering
-            ? 'Processing...'
-            : `Export ${format.toUpperCase()}`}
-        </Button>
+        <div className="render-actions-row">
+          <Button
+            variant="primary"
+            className="render-export-btn"
+            onClick={onStartRender}
+            disabled={!hasSource || isRenderingOrSuccess || !!validationError}
+          >
+            {state.isRendering
+              ? 'Processing...'
+              : `Export ${format.toUpperCase()}`}
+          </Button>
+          {warnings.length > 0 && (
+            <button
+              type="button"
+              className="render-warnings-jump-btn"
+              onClick={scrollToWarnings}
+              aria-label={`View ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}`}
+              title={`View ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}`}
+            >
+              <FaExclamationTriangle size={14} aria-hidden="true" />
+              <span>{warnings.length}</span>
+            </button>
+          )}
+        </div>
       </StickyHeader>
     </aside>
   );
