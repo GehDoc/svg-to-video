@@ -1,7 +1,7 @@
 # Spec: 371 - Heavy-Render Warnings & Mobile Export Scroll
 
 **GitHub Issue**: [#371](https://github.com/GehDoc/svg-to-video/issues/371)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -133,3 +133,4 @@ _Reviewed by: Senior Frontend UI/UX & Accessibility Designer-Engineer (`6205239d
 - _2026-12-30: Revised UX strategy per human feedback: removed `svg-high-fidelity` warning, consolidated all warnings into non-scrolling Section `5. Warnings` in `ConfigPanel` with an export-bar jump icon button, removed redundant `ProgressOverlay` and Section 1 warning boxes, and kept mobile `.render-actions` sticky across all states._
 - _2026-12-30: Rationalized `heavy-workload` rules in `renderWarnings.ts`: suppressed `<= 1080p` overlap when `long-duration` already applies, weighted `<= 1080p` checks by pixel-frame budget or `fps > 30`, and omitted non-actionable Resolution/FPS suggestions._
 - _2026-12-30: Addressed final 2 PR #373 review comments: removed `hasLongDurationWarning` / `.input-warning` field-specific styling from `ConfigPanel` and replaced hardcoded `(max-width: 1024px)` check in `Studio.tsx` with CSS `--layout-mode: desktop | mobile` on `:root` (`web/src/index.scss`) driven by `$mobile-breakpoint`._
+- _2026-12-30: Approved on GitHub; bumped version to 0.56.0 and archived spec to `specs/completed/` (`🟢 Completed`)._
