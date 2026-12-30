@@ -31,17 +31,18 @@ Prevent pre-`READY` Dedicated Worker bootstrap failures from aborting Web Studio
     - No mid-render restart/checkpointing after WebCodecs fails mid-frame-loop (browser encoder state cannot be resumed mid-mux; instead report actionable guidance).
     - No speculative single-init guards or untrusted-input guards on trusted internal worker `onmessage` channels (`encoding.worker.ts` is same-origin internal code, and `useRenderer.ts` creates/disposes one session per export).
 - **State Architecture & Source of Truth**:
-  - **Cancellable resilient worker session (`ResilientEncodingSession implements EncodingSession`)**:
+  - **Single resilient worker session (`WorkerEncodingSession` + `createEncodingSession`)**:
     - Assigned synchronously to `activeSessionRef.current` in `useRenderer.ts` _before_ `await session.init(...)`, so user `cancel()` or component unmount `dispose()` immediately aborts any in-flight `READY` wait, clears the `WORKER_READY_TIMEOUT_MS` (`5000ms`) timer, terminates the worker, and blocks any fallback to `MainThreadEncodingSession`.
     - `WorkerBootstrapError` is thrown _only_ for pre-`READY` failures (worker constructor failure, `worker.onerror` before `READY`, `worker.onmessageerror` before `READY`, or `WORKER_READY_TIMEOUT_MS` expiry)—never for cancellation or post-`READY` `INIT` rejections.
-    - Exposes `encodingMode: 'worker' | 'main-thread' | 'worker-fallback'` so `useRenderer.ts` updates `ConversionTracker`.
+    - When `WorkerEncodingSession` catches a pre-`READY` `WorkerBootstrapError` (and `!this.disposed`), it delegates internally to a `MainThreadEncodingSession`, updates `encodingMode` to `'worker-fallback'`, and returns `{ needsColorKeying, encodingMode }` from `init()` (zero `onFallback?`/`onReady?` wrapper callbacks or duplicate wrapper classes).
+    - Extract shared `prepareFormatEncoder()` in `discoverFormats.ts` so `MainThreadEncodingSession.init()` and `encoding.worker.ts` (`INIT`) share dimension/format/alpha validation without duplication.
   - **ConversionTracker lifecycle & stage access**:
-    - Keep `tracker.start()` before `renderer-load` so `renderer-load` / `worker-bootstrap` / `encoder-init` failures always pair with a `conversion-start` funnel event. Initialize `encodingMode` as `'worker'` (when `Worker` & `OffscreenCanvas` exist) or `'main-thread'` before `start()`, and call `tracker.setEncodingMode('worker-fallback')` if `ResilientEncodingSession` falls back during `worker-bootstrap`.
-    - Track `'worker-bootstrap'` in `PostValidationFailureStage` before `encoder-init` (moving to `'encoder-init'` once `READY` succeeds / `INIT` starts), and expose a readonly stage/frame getter on `ConversionTracker` so `useRenderer.ts` passes exact stage/frame context to `formatRenderError` without duplicating state.
+    - Keep `tracker.start()` before `renderer-load` so `renderer-load` / `worker-bootstrap` / `encoder-init` failures always pair with a `conversion-start` funnel event. Initialize `encodingMode` as `'worker'` (when `Worker` & `OffscreenCanvas` exist) or `'main-thread'` before `start()`, and sync `tracker.setEncodingMode(session.encodingMode)` after `session.init(...)` (and before `tracker.failed(...)` on error).
+    - Track `'worker-bootstrap'` in `PostValidationFailureStage` before `session.init(...)` when `encodingMode === 'worker'`; in `catch`, non-`WorkerBootstrapError` failures (post-`READY` `INIT` or fallback `MainThreadEncodingSession.init()` errors) resolve to `'encoder-init'`, and expose a readonly stage/frame getter on `ConversionTracker` so `useRenderer.ts` passes exact stage/frame context to `formatRenderError` without duplicating state.
   - **Probe parity (`VideoFormatProbeOptions`)**:
-    - Define `VideoFormatProbeOptions { width: number; height: number; quality: VideoQualityPreset; frameRate?: number }` (`quality` required; `frameRate` optional when FPS input is cleared/invalid). Update all internal callers (`Studio.tsx`, `ConfigPanel.tsx`, `encoding.worker.ts`, `MainThreadEncodingSession.init`, `useRenderer.ts`, format classes, and unit tests) explicitly; `discoverFormats(probe?)` keeps a top-level fallback (`1920x1080`, `DEFAULT_VIDEO_QUALITY_PRESET`) only before a source/config exists.
+    - Define `VideoFormatProbeOptions { width: number; height: number; quality: VideoQualityPreset; frameRate?: number }` (`quality` required; `frameRate` optional to match `Mediabunny.canEncodeVideo`, unused by image formats like `WebpFormat`, and safe for cleared FPS input). Require `probe: VideoFormatProbeOptions` on `discoverFormats(probe)` (no invented `1920x1080` default).
+    - `useDiscoveredFormats` takes explicit required arguments (`resolution`, `enabled`, `quality`, `frameRate`), skips probing if `width <= 0 || height <= 0 || !Number.isFinite(frameRate) || frameRate <= 0`, keeps the initial mount probe immediate, and debounces subsequent changes (~150ms). Both `Studio.tsx` and `ConfigPanel.tsx` supply `DEFAULT_FALLBACK_DIMENSIONS` (`1280x720` from `shared/dimensionUtils.ts`) when target dimensions are not yet resolved before file upload, avoiding invented `1920x1080` defaults.
     - `MediaBunnyEngine.canEncodeWithMediaBunny` constructs `new Mediabunny.Quality(resolveVideoQuality(probe.quality))` and forwards `frameRate` only when `Number.isFinite(probe.frameRate) && probe.frameRate > 0`. `MediaBunnyEngine.init()` passes `{ frameRate: options.fps }` to `this.output.addVideoTrack(this.source, ...)` when `Number.isFinite(options.fps) && options.fps > 0` so encoder `framerate` matches `canEncodeVideo` (verified against Web E2E / MediaBunny tests).
-    - Keep initial `useDiscoveredFormats` mount probe immediate (for deterministic tests) and debounce subsequent `frameRate` / dimension / `quality` changes (~150ms) so typing in FPS does not spawn repeated Firefox `VideoEncoder` probe allocations per keystroke.
   - **User error formatting (`formatRenderError`)**:
     - Normalize caught values (`err instanceof Error ? err : new Error(String(err))`).
     - Keep `state.status` prefixed with `'Error: '` and preserve generic unrecognized error messages verbatim (keeping `RenderingView` and `useRenderer.hook.test.ts` contracts intact), while mapping known cryptic errors (`WorkerBootstrapError`, `NotSupportedError` / `"The given encoding is not supported."`, `"No supported video codec found."`, `QuotaExceededError` / OOM) to clear actionable guidance and storing distinct raw technical text in `RenderState.errorDetail` (resetting `errorDetail: undefined` on start, cancel, and `clearError()`). Accept `number | undefined` for `width`/`height` and `failedFrame` because `'validation'` failures happen before dimensions resolve.
@@ -86,7 +87,7 @@ _Reviewed by: Senior Frontend & WebCodecs + Full-Stack Architect (`3d578d75-1c15
   - [x] Complete independent subagent spec review above and resolve all blockers in spec
   - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
 - [x] **Worker Bootstrap Resilience & Fallback**
-  - [x] Add `WORKER_READY_TIMEOUT_MS` (`5000ms`), `WorkerBootstrapError`, defensive `worker.onerror` diagnostics (`type`/`message` only), and `ResilientEncodingSession` pre-`READY` fallback in `web/src/utils/encodingWorkerClient.ts`
+  - [x] Add `WORKER_READY_TIMEOUT_MS` (`5000ms`), `WorkerBootstrapError`, defensive `worker.onerror` diagnostics (`type`/`message` only), and internal pre-`READY` `WorkerEncodingSession` fallback to `MainThreadEncodingSession` (via shared `prepareFormatEncoder`) in `web/src/utils/encodingWorkerClient.ts`
   - [x] Add unit tests in `web/src/utils/encodingWorkerClient.test.ts` covering `READY` timeout, empty-message `onerror` pre-`READY`, cancellation during bootstrap (no fallback), post-`READY` `INIT` error (no fallback), and `worker-fallback` mode
 - [x] **MediaBunny Probe Parity**
   - [x] Update `VideoFormatProbeOptions` (`quality` required, optional `frameRate`) across `types.ts`, `MediaBunnyEngine.ts` (using `new Mediabunny.Quality(...)`, positive finite `frameRate`, and `addVideoTrack` `{ frameRate }`), `Mp4Format.ts`, `WebmFormat.ts`, `MkvFormat.ts`, `MovFormat.ts`, `WebpEncoder.ts`, `discoverFormats.ts`, `useDiscoveredFormats.ts` (debounced re-probes after mount), `encoding.worker.ts`, `Studio.tsx`, `ConfigPanel.tsx`, and `useRenderer.ts`
@@ -109,9 +110,9 @@ _Reviewed by: Senior Frontend & WebCodecs + Full-Stack Architect (`3d578d75-1c15
 
 ## 🧪 Verification Plan
 
-- [x] Unit tests: `npm run test:unit` (all root + 49 web test files passing after final edit)
-- [x] Visual & lint/build checks: `npm run check:fast`, `npm run test:visual -w web` (22/22 passing), `npm run build`, and `npm run build -w web` (all passing after final edit)
-- [x] Web E2E checks: `npm run test:web -w web` (44/44 Playwright tests passing prior to final `ErrorView`/polish edits)
+- [x] Unit tests: `npm run test:unit` (19 root files / 170 tests and 49 web files / 268 tests passing after final code edit)
+- [x] Visual & lint/build checks: `npm run check:fast`, `npm run test:visual -w web` (22/22 passing), `npm run build`, and `npm run build -w web` (all passing after final code edit)
+- [x] Web E2E checks: `npm run test:web -w web -- tests/golden-path.spec.ts tests/rendering-transparency.spec.ts tests/smoke.spec.ts` (31/31 Playwright tests passing after final code edit)
 
 ## 🕵️ Subagent PR Review
 
@@ -178,3 +179,4 @@ _Reviewed by: External Adversarial Security Auditor (`e22083ef-0981-4a56-87bc-af
 
 - _2026-12-29: Initial spec created for Issue #372, blockers resolved, and speculative/YAGNI items pruned._
 - _2026-12-30: Implementation complete, review findings addressed, tests/builds verified, and spec marked `🟡 To be reviewed`._
+- _2026-12-30: Addressed PR #374 human review feedback: removed `ResilientEncodingSession` wrapper / optional callbacks in favor of internal `WorkerEncodingSession` fallback + shared `prepareFormatEncoder`, and removed invented `1920x1080` probe defaults._

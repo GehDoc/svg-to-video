@@ -26,8 +26,8 @@ import {
   type ResolutionPreset,
 } from '@shared/dimensionUtils';
 import {
-  canUseEncodingWorker,
-  createResilientEncodingSession,
+  createEncodingSession,
+  WorkerBootstrapError,
   type EncodingSession,
 } from '../utils/encodingWorkerClient';
 import { formatRenderError } from '../utils/formatRenderError';
@@ -234,9 +234,7 @@ export const useRenderer = (
       }
 
       const resolvedQuality = resolveVideoQuality(settings.quality);
-      const initialEncodingMode = canUseEncodingWorker()
-        ? 'worker'
-        : 'main-thread';
+      const session: EncodingSession = createEncodingSession();
       const tracker = new ConversionTracker(
         {
           format: settings.format,
@@ -251,7 +249,7 @@ export const useRenderer = (
           resolutionPreset: settings.preset,
           scale: settings.scale,
           quality: resolvedQuality,
-          encodingMode: initialEncodingMode,
+          encodingMode: session.encodingMode,
         },
         trackEvent
       );
@@ -264,11 +262,10 @@ export const useRenderer = (
         errorDetail: undefined,
       });
 
-      let session: EncodingSession | null = null;
       let resolvedWidth: number | undefined;
       let resolvedHeight: number | undefined;
       const handleCancellation = () => {
-        session?.cancel();
+        session.cancel();
         if (activeTrackerRef.current === tracker) {
           tracker.cancel();
           activeTrackerRef.current = null;
@@ -351,33 +348,29 @@ export const useRenderer = (
           return;
         }
 
-        tracker.setStage('worker-bootstrap');
-        const resilientSession = createResilientEncodingSession(() => {
-          tracker.setEncodingMode('worker-fallback');
-          tracker.setStage('encoder-init');
-        });
-        session = resilientSession;
-        activeSessionRef.current = resilientSession;
-
-        await resilientSession.init(
-          {
-            width,
-            height,
-            fps: settings.fps,
-            duration: settings.duration,
-            backgroundColor: settings.backgroundColor,
-            isTransparent: settings.isTransparent,
-            metadata: settings.metadata,
-            format: settings.format,
-            mimeType: format.mimeType,
-            loop: settings.loop,
-            quality: resolvedQuality,
-            sourceLabel: inputProvider.capability.label,
-          },
-          () => {
-            tracker.setStage('encoder-init');
-          }
+        activeSessionRef.current = session;
+        tracker.setStage(
+          session.encodingMode === 'worker'
+            ? 'worker-bootstrap'
+            : 'encoder-init'
         );
+
+        const initResult = await session.init({
+          width,
+          height,
+          fps: settings.fps,
+          duration: settings.duration,
+          backgroundColor: settings.backgroundColor,
+          isTransparent: settings.isTransparent,
+          metadata: settings.metadata,
+          format: settings.format,
+          mimeType: format.mimeType,
+          loop: settings.loop,
+          quality: resolvedQuality,
+          sourceLabel: inputProvider.capability.label,
+        });
+        tracker.setEncodingMode(initResult.encodingMode);
+        tracker.setStage('encoder-init');
 
         setState((s) => ({
           ...s,
@@ -418,9 +411,9 @@ export const useRenderer = (
             isCancelled,
             handleCancellation,
             {
-              onBitmap: (bmp) => session!.addFrame(bmp, timeMs, frameDuration),
+              onBitmap: (bmp) => session.addFrame(bmp, timeMs, frameDuration),
               onPixels: (w, h, buf) =>
-                session!.addFramePixels(w, h, buf, timeMs, frameDuration),
+                session.addFramePixels(w, h, buf, timeMs, frameDuration),
             }
           );
           if (!continued) {
@@ -468,8 +461,8 @@ export const useRenderer = (
             isCancelled,
             handleCancellation,
             {
-              onBitmap: (bmp) => session!.prepareHold(bmp),
-              onPixels: (w, h, buf) => session!.prepareHoldPixels(w, h, buf),
+              onBitmap: (bmp) => session.prepareHold(bmp),
+              onPixels: (w, h, buf) => session.prepareHoldPixels(w, h, buf),
             }
           );
           if (!continued) {
@@ -531,14 +524,20 @@ export const useRenderer = (
           return;
         }
 
-        session?.dispose();
+        tracker.setEncodingMode(session.encodingMode);
+        session.dispose();
         const error = err instanceof Error ? err : new Error(String(err));
         const stageInfo = tracker.getStageInfo();
+        const effectiveStage =
+          stageInfo.stage === 'worker-bootstrap' &&
+          !(error instanceof WorkerBootstrapError)
+            ? 'encoder-init'
+            : stageInfo.stage;
         const formatted = formatRenderError(error, {
           formatLabel: format.label,
           width: resolvedWidth,
           height: resolvedHeight,
-          stage: stageInfo.stage,
+          stage: effectiveStage,
           failedFrame: stageInfo.frame,
           totalFrames,
         });
@@ -549,7 +548,12 @@ export const useRenderer = (
           errorDetail: formatted.detail,
         });
 
-        tracker.failed(error);
+        tracker.failed(
+          error,
+          effectiveStage !== stageInfo.stage
+            ? { stage: 'encoder-init' }
+            : undefined
+        );
 
         throw error;
       } finally {

@@ -66,19 +66,18 @@ describe('useDiscoveredFormats', () => {
     });
   });
 
-  it('omits invalid frameRate values (<= 0) when probing', async () => {
+  it('skips probing when frameRate <= 0 or dimensions <= 0', async () => {
     renderHook(() =>
       useDiscoveredFormats({ width: 800, height: 600 }, true, 'medium', 0)
+    );
+    renderHook(() =>
+      useDiscoveredFormats({ width: 0, height: 0 }, true, 'medium', 30)
     );
 
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(discoverFormatsModule.discoverFormats).toHaveBeenCalledWith({
-      width: 800,
-      height: 600,
-      quality: 'medium',
-    });
+    expect(discoverFormatsModule.discoverFormats).not.toHaveBeenCalled();
   });
 });

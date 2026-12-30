@@ -3,14 +3,8 @@ import {
   compositePixelBuffer,
   type PixelBufferScratchSurface,
 } from '@shared/canvasCompositing';
-import { assertCanvasDimensions } from '@shared/dimensionUtils';
-import { registerFormats } from '../utils/discoverFormats';
-import { formatRegistry } from '../utils/encoders/Registry';
-import {
-  formatAlphaUnsupportedError,
-  resolveVideoQuality,
-  type VideoEncoder,
-} from '../utils/encoders/types';
+import { prepareFormatEncoder } from '../utils/discoverFormats';
+import type { VideoEncoder } from '../utils/encoders/types';
 import type {
   EncodingWorkerRequest,
   EncodingWorkerResponse,
@@ -99,37 +93,10 @@ export function createEncodingWorkerHandler(
       switch (msg.type) {
         case 'INIT': {
           cleanupState(state, true);
-          registerFormats();
 
-          const normalizedOptions = {
-            ...msg.options,
-            quality: resolveVideoQuality(msg.options.quality),
-          };
-
-          assertCanvasDimensions(
-            normalizedOptions.width,
-            normalizedOptions.height,
-            'Encoding canvas',
-            { requireInteger: true }
+          const { normalizedOptions, format } = await prepareFormatEncoder(
+            msg.options
           );
-
-          const format = formatRegistry.getFormat(normalizedOptions.format);
-          if (!format) {
-            throw new Error(`Unsupported format: ${normalizedOptions.format}`);
-          }
-          if (
-            normalizedOptions.isTransparent &&
-            !(await format.isAlphaSupported({
-              width: normalizedOptions.width,
-              height: normalizedOptions.height,
-              quality: resolveVideoQuality(normalizedOptions.quality),
-              frameRate: normalizedOptions.fps,
-            }))
-          ) {
-            throw new Error(
-              formatAlphaUnsupportedError(normalizedOptions.format)
-            );
-          }
 
           const canvas = new OffscreenCanvas(
             normalizedOptions.width,

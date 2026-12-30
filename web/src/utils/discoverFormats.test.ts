@@ -74,7 +74,11 @@ describe('discoverFormats', () => {
   });
 
   it('should discover all registered formats', async () => {
-    const formats = await discoverFormats();
+    const formats = await discoverFormats({
+      width: 1280,
+      height: 720,
+      quality: 'high',
+    });
     expect(formats.length).toBeGreaterThan(0);
 
     const ids = formats.map((f) => f.id);
