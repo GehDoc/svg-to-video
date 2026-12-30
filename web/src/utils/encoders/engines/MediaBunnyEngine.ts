@@ -4,6 +4,7 @@ import {
   type VideoEncoder,
   type EncoderOptions,
   type EncoderCanvas,
+  type VideoFormatProbeOptions,
 } from '../types';
 import { mergeMetadataComments } from '@shared/metadata';
 import type { VideoMetadata } from '@shared/metadata';
@@ -93,6 +94,8 @@ async function canEncodeCodec(
   probeOptions: {
     width: number;
     height: number;
+    quality: Mediabunny.Quality;
+    frameRate?: number;
     latencyMode?: 'quality';
   }
 ): Promise<{ supported: boolean; supportsContentHint: boolean }> {
@@ -117,7 +120,7 @@ async function canEncodeCodec(
 
 async function resolveEncodableCodec(
   config: MediaBunnyEngineConfig,
-  resolution: { width: number; height: number },
+  probe: VideoFormatProbeOptions,
   isTransparent: boolean
 ): Promise<{
   outputFormat: Mediabunny.OutputFormat;
@@ -140,8 +143,12 @@ async function resolveEncodableCodec(
   }
 
   const probeOptions = {
-    width: resolution.width,
-    height: resolution.height,
+    width: probe.width,
+    height: probe.height,
+    quality: new Mediabunny.Quality(resolveVideoQuality(probe.quality)),
+    ...(Number.isFinite(probe.frameRate) && probe.frameRate! > 0
+      ? { frameRate: probe.frameRate }
+      : {}),
     ...(isTransparent ? { latencyMode: 'quality' as const } : {}),
   };
 
@@ -164,18 +171,18 @@ async function resolveEncodableCodec(
 }
 
 /**
- * Probes whether Mediabunny can encode video for the given container and resolution
- * (optionally constrained to alpha-capable codecs) in the current browser environment.
+ * Probes whether Mediabunny can encode video for the given container, resolution,
+ * quality preset, and optional framerate (optionally constrained to alpha-capable codecs).
  */
 export async function canEncodeWithMediaBunny(
   config: MediaBunnyEngineConfig,
-  resolution: { width: number; height: number },
+  probe: VideoFormatProbeOptions,
   isTransparent = false
 ): Promise<boolean> {
   try {
     const { videoCodec } = await resolveEncodableCodec(
       config,
-      resolution,
+      probe,
       isTransparent
     );
     return !!videoCodec;
@@ -198,10 +205,16 @@ export class MediaBunnyEngine implements VideoEncoder {
   constructor(private readonly config: MediaBunnyEngineConfig) {}
 
   async init(options: EncoderOptions, canvas: EncoderCanvas): Promise<void> {
+    const quality = resolveVideoQuality(options.quality);
     const { outputFormat, videoCodec, supportsContentHint } =
       await resolveEncodableCodec(
         this.config,
-        { width: options.width, height: options.height },
+        {
+          width: options.width,
+          height: options.height,
+          quality,
+          frameRate: options.fps,
+        },
         options.isTransparent
       );
 
@@ -221,8 +234,6 @@ export class MediaBunnyEngine implements VideoEncoder {
       format: outputFormat,
       target: this.target,
     });
-
-    const quality = resolveVideoQuality(options.quality);
 
     const baseSourceOptions: Mediabunny.VideoEncodingConfig = {
       codec: videoCodec,
@@ -262,7 +273,12 @@ export class MediaBunnyEngine implements VideoEncoder {
         this.source = new Mediabunny.CanvasSource(canvas, baseSourceOptions);
       }
 
-      this.output.addVideoTrack(this.source);
+      this.output.addVideoTrack(
+        this.source,
+        Number.isFinite(options.fps) && options.fps > 0
+          ? { frameRate: options.fps }
+          : undefined
+      );
       await this.output.start();
     } catch (err) {
       this.cancel();

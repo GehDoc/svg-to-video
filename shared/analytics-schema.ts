@@ -10,11 +10,14 @@ export const UMAMI_WEBSITE_ID = '4489aba4-cf29-439e-9491-e36f2a531a63';
 export type CaptureMethodType =
   'puppeteer' | 'webcodecs' | 'optimal' | 'canvas' | (string & {});
 
+export type EncodingMode = 'worker' | 'main-thread' | 'worker-fallback';
+
 export type PreValidationFailureStage = 'validation' | 'unknown';
 export type PostValidationFailureStage =
   | 'validation'
   | 'format-check'
   | 'renderer-load'
+  | 'worker-bootstrap'
   | 'encoder-init'
   | 'finalize'
   | 'unknown';
@@ -68,6 +71,8 @@ export interface ConversionBaseEventProperties {
   videoDurationSec: number;
   resolutionPreset: string;
   scale: number;
+  quality?: string;
+  encodingMode?: EncodingMode;
 }
 
 export interface ConversionResolvedDimensions {
@@ -87,6 +92,7 @@ export interface ConversionSuccessEventProperties
 
 interface ConversionFailedBaseProperties extends ConversionBaseEventProperties {
   error: string;
+  errorName?: string;
   processDurationSec: number;
 }
 

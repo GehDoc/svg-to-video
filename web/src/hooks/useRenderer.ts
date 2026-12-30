@@ -27,8 +27,10 @@ import {
 } from '@shared/dimensionUtils';
 import {
   createEncodingSession,
+  WorkerBootstrapError,
   type EncodingSession,
 } from '../utils/encodingWorkerClient';
+import { formatRenderError } from '../utils/formatRenderError';
 
 export type { ResolutionPreset };
 export type CaptureMethod = 'optimal' | 'high-fidelity';
@@ -52,6 +54,7 @@ export interface RenderState {
   isRendering: boolean;
   progress: number;
   status: string;
+  errorDetail?: string;
   meta?: {
     originalSize: string;
     finalSize: string;
@@ -230,6 +233,8 @@ export const useRenderer = (
         );
       }
 
+      const resolvedQuality = resolveVideoQuality(settings.quality);
+      const session: EncodingSession = createEncodingSession();
       const tracker = new ConversionTracker(
         {
           format: settings.format,
@@ -243,21 +248,34 @@ export const useRenderer = (
           videoDurationSec,
           resolutionPreset: settings.preset,
           scale: settings.scale,
+          quality: resolvedQuality,
+          encodingMode: session.encodingMode,
         },
         trackEvent
       );
       activeTrackerRef.current = tracker;
 
-      setState({ isRendering: true, progress: 0, status: 'Initializing...' });
+      setState({
+        isRendering: true,
+        progress: 0,
+        status: 'Initializing...',
+        errorDetail: undefined,
+      });
 
-      let session: EncodingSession | null = null;
+      let resolvedWidth: number | undefined;
+      let resolvedHeight: number | undefined;
       const handleCancellation = () => {
-        session?.cancel();
+        session.cancel();
         if (activeTrackerRef.current === tracker) {
           tracker.cancel();
           activeTrackerRef.current = null;
         }
-        setState({ isRendering: false, progress: 0, status: 'Cancelled' });
+        setState({
+          isRendering: false,
+          progress: 0,
+          status: 'Cancelled',
+          errorDetail: undefined,
+        });
       };
 
       try {
@@ -274,6 +292,8 @@ export const useRenderer = (
           origHeight,
           settings
         );
+        resolvedWidth = width;
+        resolvedHeight = height;
         tracker.updateDimensions({ width, height, isDimensionsDetected });
 
         if (
@@ -298,7 +318,13 @@ export const useRenderer = (
         }
 
         tracker.setStage('format-check');
-        const isSupported = await format.isSupported({ width, height });
+        const probeOptions = {
+          width,
+          height,
+          quality: resolvedQuality,
+          frameRate: settings.fps,
+        };
+        const isSupported = await format.isSupported(probeOptions);
         if (!isSupported) {
           throw new Error(
             `The selected format ${format.label} is not supported at ${width}x${height} resolution in this browser.`
@@ -307,7 +333,7 @@ export const useRenderer = (
 
         if (
           settings.isTransparent &&
-          !(await format.isAlphaSupported({ width, height }))
+          !(await format.isAlphaSupported(probeOptions))
         ) {
           throw new Error(formatAlphaUnsupportedError(settings.format));
         }
@@ -322,11 +348,14 @@ export const useRenderer = (
           return;
         }
 
-        tracker.setStage('encoder-init');
-        session = createEncodingSession();
         activeSessionRef.current = session;
+        tracker.setStage(
+          session.encodingMode === 'worker'
+            ? 'worker-bootstrap'
+            : 'encoder-init'
+        );
 
-        await session.init({
+        const initResult = await session.init({
           width,
           height,
           fps: settings.fps,
@@ -337,9 +366,11 @@ export const useRenderer = (
           format: settings.format,
           mimeType: format.mimeType,
           loop: settings.loop,
-          quality: resolveVideoQuality(settings.quality),
+          quality: resolvedQuality,
           sourceLabel: inputProvider.capability.label,
         });
+        tracker.setEncodingMode(initResult.encodingMode);
+        tracker.setStage('encoder-init');
 
         setState((s) => ({
           ...s,
@@ -380,9 +411,9 @@ export const useRenderer = (
             isCancelled,
             handleCancellation,
             {
-              onBitmap: (bmp) => session!.addFrame(bmp, timeMs, frameDuration),
+              onBitmap: (bmp) => session.addFrame(bmp, timeMs, frameDuration),
               onPixels: (w, h, buf) =>
-                session!.addFramePixels(w, h, buf, timeMs, frameDuration),
+                session.addFramePixels(w, h, buf, timeMs, frameDuration),
             }
           );
           if (!continued) {
@@ -430,8 +461,8 @@ export const useRenderer = (
             isCancelled,
             handleCancellation,
             {
-              onBitmap: (bmp) => session!.prepareHold(bmp),
-              onPixels: (w, h, buf) => session!.prepareHoldPixels(w, h, buf),
+              onBitmap: (bmp) => session.prepareHold(bmp),
+              onPixels: (w, h, buf) => session.prepareHoldPixels(w, h, buf),
             }
           );
           if (!continued) {
@@ -493,15 +524,36 @@ export const useRenderer = (
           return;
         }
 
-        session?.dispose();
-        const error = err as Error;
+        tracker.setEncodingMode(session.encodingMode);
+        session.dispose();
+        const error = err instanceof Error ? err : new Error(String(err));
+        const stageInfo = tracker.getStageInfo();
+        const effectiveStage =
+          stageInfo.stage === 'worker-bootstrap' &&
+          !(error instanceof WorkerBootstrapError)
+            ? 'encoder-init'
+            : stageInfo.stage;
+        const formatted = formatRenderError(error, {
+          formatLabel: format.label,
+          width: resolvedWidth,
+          height: resolvedHeight,
+          stage: effectiveStage,
+          failedFrame: stageInfo.frame,
+          totalFrames,
+        });
         setState({
           isRendering: false,
           progress: 0,
-          status: `Error: ${error.message}`,
+          status: formatted.summary,
+          errorDetail: formatted.detail,
         });
 
-        tracker.failed(error);
+        tracker.failed(
+          error,
+          effectiveStage !== stageInfo.stage
+            ? { stage: 'encoder-init' }
+            : undefined
+        );
 
         throw error;
       } finally {
@@ -525,11 +577,16 @@ export const useRenderer = (
       activeTrackerRef.current.cancel();
       activeTrackerRef.current = null;
     }
-    setState({ isRendering: false, progress: 0, status: 'Ready' });
+    setState({
+      isRendering: false,
+      progress: 0,
+      status: 'Ready',
+      errorDetail: undefined,
+    });
   }, []);
 
   const clearError = useCallback(() => {
-    setState((s) => ({ ...s, status: 'Ready' }));
+    setState((s) => ({ ...s, status: 'Ready', errorDetail: undefined }));
   }, []);
 
   return { render, cancel, clearError, state };

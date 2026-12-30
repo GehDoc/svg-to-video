@@ -17,7 +17,11 @@ import {
 import { Dropzone } from './Dropzone';
 import type { VideoMetadata } from '../../../shared/metadata';
 import { inputFormatRegistry, type InputSource } from '@shared/inputFormats';
-import { DEFAULT_FALLBACK_PRESET, MAX_FPS } from '@shared/dimensionUtils';
+import {
+  DEFAULT_FALLBACK_DIMENSIONS,
+  DEFAULT_FALLBACK_PRESET,
+  MAX_FPS,
+} from '@shared/dimensionUtils';
 import {
   detectInputProviderForFile,
   getMaxInputBytesForProvider,
@@ -154,8 +158,10 @@ export const ConfigPanel = ({
   );
 
   const localDiscoveredFormats = useDiscoveredFormats(
-    effectiveTargetDim,
-    !discoveredFormats
+    effectiveTargetDim ?? DEFAULT_FALLBACK_DIMENSIONS,
+    !discoveredFormats,
+    resolveVideoQuality(quality),
+    fps
   );
   const formats = discoveredFormats ?? localDiscoveredFormats;
 

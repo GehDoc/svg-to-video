@@ -45,6 +45,9 @@ vi.mock('mediabunny', () => {
     getFirstEncodableVideoCodec: vi.fn(
       async (codecs: string[]) => codecs.find((c) => c !== 'prores') ?? null
     ),
+    Quality: class {
+      constructor(public readonly level: unknown) {}
+    },
     canEncodeVideo: vi.fn(async (codec: string) => codec !== 'prores'),
   };
 });
@@ -71,7 +74,11 @@ describe('discoverFormats', () => {
   });
 
   it('should discover all registered formats', async () => {
-    const formats = await discoverFormats();
+    const formats = await discoverFormats({
+      width: 1280,
+      height: 720,
+      quality: 'high',
+    });
     expect(formats.length).toBeGreaterThan(0);
 
     const ids = formats.map((f) => f.id);
@@ -111,11 +118,25 @@ describe('discoverFormats', () => {
     expect(unknown).toBeUndefined();
   });
 
-  it('should discover formats with resolution and report isSupported', async () => {
-    const formats = await discoverFormats({ width: 1280, height: 720 });
+  it('should discover formats with resolution, quality, and frameRate', async () => {
+    const { canEncodeVideo } = await import('mediabunny');
+    const formats = await discoverFormats({
+      width: 1280,
+      height: 720,
+      quality: 'very-high',
+      frameRate: 60,
+    });
     expect(formats.length).toBeGreaterThan(0);
     formats.forEach((f) => {
       expect(f.isSupported).toBe(true);
     });
+    expect(canEncodeVideo).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        width: 1280,
+        height: 720,
+        frameRate: 60,
+      })
+    );
   });
 });

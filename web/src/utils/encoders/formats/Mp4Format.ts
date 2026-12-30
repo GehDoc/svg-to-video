@@ -1,4 +1,8 @@
-import { BaseFormat, VideoEncoder } from '../types';
+import {
+  BaseFormat,
+  VideoEncoder,
+  type VideoFormatProbeOptions,
+} from '../types';
 import {
   MediaBunnyEngine,
   type MediaBunnyEngineConfig,
@@ -20,10 +24,7 @@ export class Mp4Format extends BaseFormat {
     return new MediaBunnyEngine(MP4_ENGINE_CONFIG);
   }
 
-  override async isSupported(resolution: {
-    width: number;
-    height: number;
-  }): Promise<boolean> {
-    return canEncodeWithMediaBunny(MP4_ENGINE_CONFIG, resolution, false);
+  override async isSupported(probe: VideoFormatProbeOptions): Promise<boolean> {
+    return canEncodeWithMediaBunny(MP4_ENGINE_CONFIG, probe, false);
   }
 }

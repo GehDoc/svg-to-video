@@ -102,7 +102,20 @@ export const Studio = () => {
     });
   }, [originalDim, effectivePreset, scale]);
 
-  const discoveredFormats = useDiscoveredFormats(targetDim);
+  const probeDimensions = useMemo(
+    () =>
+      targetDim.width > 0 && targetDim.height > 0
+        ? targetDim
+        : DEFAULT_FALLBACK_DIMENSIONS,
+    [targetDim]
+  );
+
+  const discoveredFormats = useDiscoveredFormats(
+    probeDimensions,
+    true,
+    resolveVideoQuality(quality),
+    fps
+  );
 
   useEffect(() => {
     syncDiscoveredFormats(discoveredFormats);

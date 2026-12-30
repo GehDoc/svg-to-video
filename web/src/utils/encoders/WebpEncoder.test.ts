@@ -123,14 +123,22 @@ describe('WebpEncoder & WebpFormat', () => {
     vi.stubGlobal('OffscreenCanvas', MockOffscreenCanvas);
     const format = new WebpFormat();
 
-    expect(await format.isSupported({ width: 800, height: 600 })).toBe(true);
-    expect(await format.isSupported({ width: 1280, height: 720 })).toBe(true);
+    expect(
+      await format.isSupported({ width: 800, height: 600, quality: 'high' })
+    ).toBe(true);
+    expect(
+      await format.isSupported({ width: 1280, height: 720, quality: 'high' })
+    ).toBe(true);
     expect(getContext).toHaveBeenCalledTimes(1);
     expect(convertToBlob).toHaveBeenCalledTimes(1);
 
     // Dimensions exceeding WebP 16383 limit return false immediately
     expect(
-      await format.isSupported({ width: MAX_WEBP_DIMENSION + 1, height: 100 })
+      await format.isSupported({
+        width: MAX_WEBP_DIMENSION + 1,
+        height: 100,
+        quality: 'high',
+      })
     ).toBe(false);
   });
 
@@ -147,7 +155,9 @@ describe('WebpEncoder & WebpFormat', () => {
     }
     vi.stubGlobal('OffscreenCanvas', PngFallbackOffscreenCanvas);
     const format = new WebpFormat();
-    expect(await format.isSupported({ width: 100, height: 100 })).toBe(false);
+    expect(
+      await format.isSupported({ width: 100, height: 100, quality: 'high' })
+    ).toBe(false);
   });
 
   it('encodes frames via OffscreenCanvas.convertToBlob, eliminates duration drift, and injects XMP metadata', async () => {
@@ -276,10 +286,18 @@ describe('WebpEncoder & WebpFormat', () => {
       )
     ).rejects.toThrow(/exceed 16383px limit/);
     expect(
-      await new WebpFormat().isSupported({ width: Number.NaN, height: 16 })
+      await new WebpFormat().isSupported({
+        width: Number.NaN,
+        height: 16,
+        quality: 'high',
+      })
     ).toBe(false);
     expect(
-      await new WebpFormat().isSupported({ width: 16.5, height: 16 })
+      await new WebpFormat().isSupported({
+        width: 16.5,
+        height: 16,
+        quality: 'high',
+      })
     ).toBe(false);
     expect(MAX_WEBP_BUFFER_BYTES).toBe(256 * 1024 * 1024);
   });

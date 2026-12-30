@@ -232,4 +232,61 @@ describe('ConversionTracker', () => {
       'Failed <path>'
     );
   });
+
+  it('tracks quality, encodingMode updates, worker-bootstrap stage, and sanitized errorName without emitting undefined keys', () => {
+    const trackFn = vi.fn();
+    const tracker = new ConversionTracker(
+      {
+        ...dummyOptions,
+        quality: 'high',
+        encodingMode: 'worker',
+      },
+      trackFn
+    );
+
+    tracker.setStage('worker-bootstrap');
+    expect(tracker.getStageInfo()).toEqual({
+      stage: 'worker-bootstrap',
+      frame: undefined,
+    });
+    tracker.setEncodingMode('worker-fallback');
+    tracker.start();
+
+    expect(trackFn).toHaveBeenNthCalledWith(1, 'conversion-start', {
+      format: 'webm',
+      inputFormat: 'svg',
+      isTransparent: true,
+      captureMethod: 'puppeteer',
+      fps: 60,
+      videoDurationSec: 5,
+      resolutionPreset: '720p',
+      scale: 1,
+      quality: 'high',
+      encodingMode: 'worker-fallback',
+      width: 1280,
+      height: 720,
+      isDimensionsDetected: true,
+    });
+
+    const domErr = new Error('The given encoding is not supported.');
+    domErr.name = 'NotSupportedError';
+    tracker.failed(domErr);
+
+    expect(trackFn).toHaveBeenNthCalledWith(
+      2,
+      'conversion-failed',
+      expect.objectContaining({
+        error: 'The given encoding is not supported.',
+        errorName: 'NotSupportedError',
+        errorStage: 'worker-bootstrap',
+        quality: 'high',
+        encodingMode: 'worker-fallback',
+      })
+    );
+
+    // Omitting errorName on primitive string error
+    tracker.failed('plain string failure');
+    const secondFail = trackFn.mock.calls[2][1] as Record<string, unknown>;
+    expect('errorName' in secondFail).toBe(false);
+  });
 });
