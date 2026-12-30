@@ -44,7 +44,6 @@ import { evaluateRenderWarnings } from '../utils/renderWarnings';
 
 export const Studio = () => {
   const rendererRef = useRef<AnimationRendererHandle>(null);
-  const studioLayoutRef = useRef<HTMLElement>(null);
   const {
     state: studioState,
     resetStudio,
@@ -225,14 +224,13 @@ export const Studio = () => {
   ]);
 
   const scrollToStudioSection = useCallback((elementId: string) => {
-    // Only auto-scroll when CSS stacks #studio vertically (mobile); on side-by-side desktop both panels are already visible.
-    const studioEl = studioLayoutRef.current;
-    if (
-      !studioEl ||
-      window.getComputedStyle(studioEl).flexDirection !== 'column'
-    ) {
-      return;
-    }
+    // Driven by CSS --layout-mode ($mobile-breakpoint) so auto-scroll only runs in stacked mobile layout.
+    const isMobileLayout =
+      window
+        .getComputedStyle(document.documentElement)
+        .getPropertyValue('--layout-mode')
+        .trim() === 'mobile';
+    if (!isMobileLayout) return;
     const behavior: ScrollBehavior = window.matchMedia?.(
       '(prefers-reduced-motion: reduce)'
     ).matches
@@ -518,7 +516,6 @@ export const Studio = () => {
           <HeroStrip />
           <section
             id="studio"
-            ref={studioLayoutRef}
             className="studio-layout"
             aria-label="Web Studio Workspace"
           >

@@ -2,8 +2,9 @@
 @use './styles/syntax' as *;
 
 :root {
-  /* Layout Dimensions */
+  /* Layout Dimensions & Mode */
   --header-height: 48px;
+  --layout-mode: desktop;
 
   /* Base Colors & Theme */
   --bg: #ffffff;
@@ -75,6 +76,7 @@
   -moz-osx-font-smoothing: grayscale;
 
   @media (max-width: $mobile-breakpoint) {
+    --layout-mode: mobile;
     font-size: 15px;
   }
 }

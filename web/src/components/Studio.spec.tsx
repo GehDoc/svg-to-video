@@ -525,7 +525,7 @@ test('Studio renders heavy-workload warnings only in Section 5 (not ProgressOver
   });
 });
 
-test('Studio scrolls #studio-monitor into view only when #studio is stacked vertically, respecting prefers-reduced-motion', async () => {
+test('Studio scrolls #studio-monitor into view only when CSS --layout-mode is mobile, respecting prefers-reduced-motion', async () => {
   const originalMatchMedia = window.matchMedia;
   let reduceMotion = false;
 
@@ -554,15 +554,14 @@ test('Studio scrolls #studio-monitor into view only when #studio is stacked vert
       expect(screen.getByTestId('mock-svg-renderer')).toBeInTheDocument();
     });
 
-    const studioEl = document.getElementById('studio')!;
     const monitorEl = document.getElementById('studio-monitor')!;
     monitorEl.scrollIntoView = monitorScrollSpy;
 
     const exportBtn = screen.getByRole('button', { name: /Export WEBM/i });
     await waitFor(() => expect(exportBtn).toBeEnabled());
 
-    // 1. Desktop side-by-side (flexDirection: row) -> no scroll
-    studioEl.style.flexDirection = 'row';
+    // 1. Desktop mode (--layout-mode: desktop) -> no scroll
+    document.documentElement.style.setProperty('--layout-mode', 'desktop');
     fireEvent.click(exportBtn);
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     expect(monitorScrollSpy).not.toHaveBeenCalled();
@@ -575,8 +574,8 @@ test('Studio scrolls #studio-monitor into view only when #studio is stacked vert
       ).toBeEnabled();
     });
 
-    // 2. Stacked mobile layout (flexDirection: column), default motion -> smooth scroll
-    studioEl.style.flexDirection = 'column';
+    // 2. Mobile mode (--layout-mode: mobile), default motion -> smooth scroll
+    document.documentElement.style.setProperty('--layout-mode', 'mobile');
     reduceMotion = false;
     fireEvent.click(screen.getByRole('button', { name: /Export WEBM/i }));
 
@@ -614,6 +613,7 @@ test('Studio scrolls #studio-monitor into view only when #studio is stacked vert
       });
     });
   } finally {
+    document.documentElement.style.removeProperty('--layout-mode');
     vi.stubGlobal('matchMedia', originalMatchMedia);
   }
 });
