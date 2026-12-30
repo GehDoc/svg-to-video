@@ -60,6 +60,7 @@ const defaultProps = {
   renderedUrl: null,
   metadata: { title: '', comment: '' },
   onMetadataChange: vi.fn(),
+  warnings: [],
 };
 
 test('ConfigPanel: GIF with transparent background enables background color selector', async () => {
@@ -358,43 +359,50 @@ test('ConfigPanel renders duration reset button when detectedDuration differs fr
   expect(onDurationChange).toHaveBeenCalledWith(3.5);
 });
 
-test('ConfigPanel renders warning indicator and border when duration exceeds 5 minutes (300s)', async () => {
+test('ConfigPanel renders warning indicator and border when duration + hold exceeds 5 minutes (300s)', async () => {
   const { rerender } = render(
     <ConfigPanel
       {...defaultProps}
       inputSource={SVG_SOURCE}
       duration={200}
+      hold={0}
       detectedDuration={200}
     />
   );
 
   expect(screen.queryByText(/long duration/i)).not.toBeInTheDocument();
   const durationInput = screen.getByLabelText(/Dur\. \(s\)/i);
+  const holdInput = screen.getByLabelText(/Hold \(s\)/i);
   expect(durationInput).not.toHaveClass('input-warning');
+  expect(holdInput).not.toHaveClass('input-warning');
 
   rerender(
     <ConfigPanel
       {...defaultProps}
       inputSource={SVG_SOURCE}
-      duration={350}
-      detectedDuration={350}
+      duration={200}
+      hold={150}
+      detectedDuration={200}
     />
   );
 
   expect(screen.getByText(/long duration/i)).toBeInTheDocument();
   expect(durationInput).toHaveClass('input-warning');
+  expect(holdInput).toHaveClass('input-warning');
 
   rerender(
     <ConfigPanel
       {...defaultProps}
       inputSource={SVG_SOURCE}
       duration={10}
+      hold={0}
       detectedDuration={350}
     />
   );
 
   expect(screen.queryByText(/long duration/i)).not.toBeInTheDocument();
   expect(durationInput).not.toHaveClass('input-warning');
+  expect(holdInput).not.toHaveClass('input-warning');
 });
 
 test('ConfigPanel disables Capture Method when active input format has supportsCaptureMethod=false', () => {
@@ -601,16 +609,29 @@ test('ConfigPanel uses supplied discoveredFormats without invoking duplicate dis
   expect(screen.getByLabelText(/Transparent Background/i)).toBeDisabled();
 });
 
-test('ConfigPanel displays non-blocking sourceWarnings in Source section without disabling Export', async () => {
+test('ConfigPanel displays non-blocking source and performance warnings in separate sections without disabling Export', async () => {
   await act(async () => {
     render(
       <ConfigPanel
         {...defaultProps}
         inputSource={SVG_SOURCE}
         format="webm"
-        sourceWarnings={[
-          'SVG uses deprecated <animateColor>, which may not animate consistently.',
-          'SMIL <animate attributeName="tableValues"> is not snapshotted.',
+        warnings={[
+          {
+            id: 'source-0',
+            message:
+              'SVG uses deprecated <animateColor>, which may not animate consistently.',
+          },
+          {
+            id: 'source-1',
+            message:
+              'SMIL <animate attributeName="tableValues"> is not snapshotted.',
+          },
+          {
+            id: 'heavy-workload',
+            message:
+              'Heavy browser workload (3840x2160, 1800 frames). Consider switching Resolution to 1080p or 720p, or using the CLI/Docker.',
+          },
         ]}
         discoveredFormats={[
           makeDiscoveredFormat({
@@ -624,12 +645,35 @@ test('ConfigPanel displays non-blocking sourceWarnings in Source section without
     );
   });
 
-  const notice = screen.getByRole('status');
-  expect(notice).toHaveTextContent('Capture notices');
-  expect(notice).toHaveTextContent('animateColor');
-  expect(notice).toHaveTextContent('tableValues');
-  expect(notice.closest('#studio-source')).not.toBeNull();
+  const notices = screen.getAllByRole('status');
+  expect(notices).toHaveLength(2);
+  const [sourceNotice, renderNotice] = notices;
+  expect(sourceNotice).toHaveTextContent('Capture notices');
+  expect(sourceNotice).toHaveTextContent('animateColor');
+  expect(sourceNotice).toHaveTextContent('tableValues');
+  expect(sourceNotice.closest('#studio-source')).not.toBeNull();
+
+  expect(renderNotice).toHaveTextContent('Performance warnings');
+  expect(renderNotice).toHaveTextContent('3840x2160');
+  expect(renderNotice.closest('#studio-source')).toBeNull();
+  expect(renderNotice.closest('.config-content')).not.toBeNull();
+
   expect(screen.getByRole('button', { name: /Export WEBM/i })).toBeEnabled();
+});
+
+test('ConfigPanel marks .render-actions as .is-locked during rendering or after completion', async () => {
+  await act(async () => {
+    render(
+      <ConfigPanel
+        {...defaultProps}
+        inputSource={SVG_SOURCE}
+        state={{ isRendering: true, status: 'Processing...', progress: 25 }}
+      />
+    );
+  });
+
+  const renderActions = document.querySelector('.render-actions');
+  expect(renderActions).toHaveClass('is-locked');
 });
 
 test('ConfigPanel renders uniform Quality selector enabled across synthetic format capability profiles and validates changes', async () => {

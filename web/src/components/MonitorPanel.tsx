@@ -5,6 +5,7 @@ import { RenderingView } from './RenderingView';
 import { LandingView } from './LandingView';
 import { type RenderState } from '../hooks/useRenderer';
 import { type SamplePreset } from '../utils/samples';
+import type { RenderWarningItem } from '../utils/renderWarnings';
 import './MonitorPanel.scss';
 
 interface MonitorPanelProps {
@@ -26,6 +27,7 @@ interface MonitorPanelProps {
   onCancel: () => void;
   onClearError: () => void;
   onSelectSample?: (sample: SamplePreset) => void;
+  warnings: readonly RenderWarningItem[];
 }
 
 export const MonitorPanel = ({
@@ -47,9 +49,10 @@ export const MonitorPanel = ({
   onCancel,
   onClearError,
   onSelectSample,
+  warnings,
 }: MonitorPanelProps) => {
   return (
-    <section className="monitor-panel">
+    <section id="studio-monitor" className="monitor-panel">
       {renderedUrl ? (
         <SuccessView
           fileName={fileName}
@@ -74,6 +77,7 @@ export const MonitorPanel = ({
           isTransparent={isTransparent}
           onCancel={onCancel}
           onClearError={onClearError}
+          warnings={warnings}
         />
       ) : (
         <LandingView onSelectSample={onSelectSample} />

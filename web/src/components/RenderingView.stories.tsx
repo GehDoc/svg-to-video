@@ -24,6 +24,7 @@ const meta: Meta<typeof RenderingView> = {
     isTransparent: false,
     onCancel: () => console.log('Cancel'),
     onClearError: () => console.log('Clear Error'),
+    warnings: [],
   },
   render: (args) => {
     const rendererRef =

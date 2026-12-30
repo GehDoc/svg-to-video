@@ -32,6 +32,10 @@ import { Button } from './Button/Button';
 import { FormatSelector } from './FormatSelector/FormatSelector';
 import { FaLayerGroup, FaTimes } from 'react-icons/fa';
 import { StickyHeader } from './StickyHeader/StickyHeader';
+import {
+  LONG_DURATION_THRESHOLD_SECONDS,
+  type RenderWarningItem,
+} from '../utils/renderWarnings';
 import './ConfigPanel.scss';
 
 interface ConfigPanelProps {
@@ -80,7 +84,7 @@ interface ConfigPanelProps {
   onOpenSamples?: () => void;
   onClearSvg?: () => void;
   onUploadError?: (error: string | null) => void;
-  sourceWarnings?: readonly string[];
+  warnings: readonly RenderWarningItem[];
   discoveredFormats?: readonly DiscoveredVideoFormat[];
 }
 
@@ -123,12 +127,24 @@ export const ConfigPanel = ({
   onOpenSamples,
   onClearSvg,
   onUploadError,
-  sourceWarnings,
+  warnings,
   discoveredFormats,
 }: ConfigPanelProps) => {
   const isRenderingOrSuccess = state.isRendering || !!renderedUrl;
   const hasSource = Boolean(inputSource);
   const isOptionsDisabled = isRenderingOrSuccess || !hasSource;
+  const totalDuration =
+    (Number.isFinite(duration) && duration > 0 ? duration : 0) +
+    (Number.isFinite(hold) && hold > 0 ? hold : 0);
+  const isLongDuration = totalDuration > LONG_DURATION_THRESHOLD_SECONDS;
+  const sourceWarnings = useMemo(
+    () => warnings.filter((w) => w.id.startsWith('source-')),
+    [warnings]
+  );
+  const renderWarnings = useMemo(
+    () => warnings.filter((w) => !w.id.startsWith('source-')),
+    [warnings]
+  );
 
   const inputCapability = useMemo(
     () =>
@@ -308,12 +324,17 @@ export const ConfigPanel = ({
               </Button>
             )}
           </div>
-          {sourceWarnings && sourceWarnings.length > 0 && (
-            <div className="source-warnings" role="status">
-              <p className="source-warnings-title">Capture notices</p>
-              <ul className="source-warnings-list">
-                {sourceWarnings.map((warning, idx) => (
-                  <li key={`warning-${idx}`}>{warning}</li>
+          {sourceWarnings.length > 0 && (
+            <div
+              className="source-warnings"
+              role="status"
+              aria-label="Capture notices"
+              tabIndex={0}
+            >
+              <p className="warning-notice-title">Capture notices</p>
+              <ul className="warning-notice-list">
+                {sourceWarnings.map((warning) => (
+                  <li key={warning.id}>{warning.message}</li>
                 ))}
               </ul>
             </div>
@@ -452,7 +473,7 @@ export const ConfigPanel = ({
               <input
                 type="number"
                 id="duration"
-                className={duration > 300 ? 'input-warning' : ''}
+                className={isLongDuration ? 'input-warning' : ''}
                 value={isNaN(duration) ? '' : duration}
                 onChange={(e) => {
                   const val = parseFloat(e.target.value);
@@ -462,11 +483,10 @@ export const ConfigPanel = ({
                 step={0.1}
                 disabled={isOptionsDisabled}
               />
-              {duration > 300 && (
+              {isLongDuration && (
                 <span
                   className="duration-warning-text"
-                  role="status"
-                  title="Duration exceeds 5 minutes (300s). Rendering may take significant time."
+                  title={`Total duration (duration + hold) exceeds 5 minutes (${LONG_DURATION_THRESHOLD_SECONDS}s). Rendering may take significant time.`}
                 >
                   ⚠️ Long duration
                 </span>
@@ -477,6 +497,7 @@ export const ConfigPanel = ({
               <input
                 type="number"
                 id="hold"
+                className={isLongDuration ? 'input-warning' : ''}
                 value={isNaN(hold) ? '' : hold}
                 onChange={(e) => {
                   const val = parseFloat(e.target.value);
@@ -638,9 +659,29 @@ export const ConfigPanel = ({
             />
           </div>
         </section>
+
+        {renderWarnings.length > 0 && (
+          <div
+            className="render-warnings"
+            role="status"
+            aria-label="Performance warnings"
+            tabIndex={0}
+          >
+            <p className="warning-notice-title">Performance warnings</p>
+            <ul className="warning-notice-list">
+              {renderWarnings.map((warning) => (
+                <li key={warning.id}>{warning.message}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
-      <StickyHeader as="div" className="render-actions">
+      <StickyHeader
+        as="div"
+        className={`render-actions ${isRenderingOrSuccess ? 'is-locked' : ''}`.trim()}
+        disabled={isRenderingOrSuccess}
+      >
         {validationError && (
           <p className="validation-error" role="alert">
             {validationError}

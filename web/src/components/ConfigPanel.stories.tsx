@@ -46,6 +46,7 @@ const meta: Meta<typeof ConfigPanel> = {
     loop: true,
     onLoopChange: (l) => console.log('Loop change', l),
     detectedDuration: 5,
+    warnings: [],
   },
   decorators: [
     (Story) => (

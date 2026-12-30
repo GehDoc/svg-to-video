@@ -315,6 +315,26 @@ test.describe('SVG to Video Web Smoke Test', () => {
     const successCard = page.locator('.success-card');
     await expect(successCard).toBeVisible({ timeout: SUCCESS_TIMEOUT });
 
+    // Mobile export scrolls #studio-monitor below header and unsticks .render-actions
+    await expect
+      .poll(async () => {
+        return page.evaluate(() => {
+          const el = document.getElementById('studio-monitor');
+          return el ? el.getBoundingClientRect().top : -1;
+        });
+      })
+      .toBeGreaterThanOrEqual(40);
+    const monitorTop = await page.evaluate(
+      () =>
+        document.getElementById('studio-monitor')?.getBoundingClientRect().top
+    );
+    expect(monitorTop).toBeLessThan(120);
+    await expect(page.locator('.render-actions')).toHaveClass(/is-locked/);
+    await expect(page.locator('.render-actions')).toHaveCSS(
+      'position',
+      'static'
+    );
+
     const successPreview = successCard.locator('.success-preview');
     await expect(successPreview).toHaveClass(/success-preview--transparent/);
     await expect(successPreview).toHaveCSS(

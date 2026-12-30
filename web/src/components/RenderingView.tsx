@@ -5,6 +5,7 @@ import { ProgressOverlay } from './ProgressOverlay';
 import { MetaDisplay } from './MetaDisplay';
 import { ErrorView } from './ErrorView';
 import { type RenderState } from '../hooks/useRenderer';
+import type { RenderWarningItem } from '../utils/renderWarnings';
 import './RenderingView.scss';
 
 interface RenderingViewProps {
@@ -17,6 +18,7 @@ interface RenderingViewProps {
   isTransparent: boolean;
   onCancel: () => void;
   onClearError: () => void;
+  warnings: readonly RenderWarningItem[];
 }
 
 export const RenderingView = ({
@@ -29,6 +31,7 @@ export const RenderingView = ({
   isTransparent,
   onCancel,
   onClearError,
+  warnings,
 }: RenderingViewProps) => {
   const isError = state.status.startsWith('Error:');
 
@@ -56,6 +59,7 @@ export const RenderingView = ({
             status={state.isRendering ? state.status : 'Ready to Export'}
             progress={state.isRendering ? state.progress : undefined}
             onCancel={state.isRendering ? onCancel : undefined}
+            warnings={warnings}
           >
             <MetaDisplay
               meta={state.meta}

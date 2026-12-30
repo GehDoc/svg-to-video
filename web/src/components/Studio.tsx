@@ -40,6 +40,7 @@ import { ErrorView } from './ErrorView';
 import { trackEvent } from '../utils/analytics';
 import { trackFileLoad } from '../utils/tracking/fileTracking';
 import { deriveOutputFileName, useStudioState } from '../hooks/useStudioState';
+import { evaluateRenderWarnings } from '../utils/renderWarnings';
 
 export const Studio = () => {
   const rendererRef = useRef<AnimationRendererHandle>(null);
@@ -202,9 +203,47 @@ export const Studio = () => {
     supportError,
   ]);
 
+  const warnings = useMemo(() => {
+    if (!inputSource) return [];
+    return evaluateRenderWarnings({
+      sourceWarnings: source.sourceWarnings,
+      inputFormat: inputSource.formatId,
+      width: targetDim.width,
+      height: targetDim.height,
+      duration,
+      hold,
+      fps,
+      captureMethod,
+    });
+  }, [
+    inputSource,
+    source.sourceWarnings,
+    targetDim.width,
+    targetDim.height,
+    duration,
+    hold,
+    fps,
+    captureMethod,
+  ]);
+
+  const scrollToStudioSection = useCallback((elementId: string) => {
+    if (!window.matchMedia?.('(max-width: 1024px)').matches) return;
+    const behavior: ScrollBehavior = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
+      ? 'auto'
+      : 'smooth';
+    requestAnimationFrame(() => {
+      document
+        .getElementById(elementId)
+        ?.scrollIntoView({ behavior, block: 'start' });
+    });
+  }, []);
+
   const handleStartRender = useCallback(async () => {
     if (!inputSource || validationError) return;
     setRenderResult(null, null);
+    scrollToStudioSection('studio-monitor');
 
     const settings: RenderSettings = {
       duration,
@@ -247,6 +286,7 @@ export const Studio = () => {
     metadata,
     loop,
     setRenderResult,
+    scrollToStudioSection,
   ]);
 
   const handleDownload = useCallback(() => {
@@ -266,13 +306,8 @@ export const Studio = () => {
   const handleBack = useCallback(() => {
     trackEvent('back-to-studio', { format, isTransparent });
     setRenderResult(null, null);
-
-    if (window.matchMedia?.('(max-width: 1024px)').matches) {
-      requestAnimationFrame(() => {
-        document.getElementById('studio-source')?.scrollIntoView();
-      });
-    }
-  }, [format, isTransparent, setRenderResult]);
+    scrollToStudioSection('studio-source');
+  }, [format, isTransparent, setRenderResult, scrollToStudioSection]);
 
   const handleHome = useCallback(
     (location: 'header' | 'config-source' = 'header') => {
@@ -524,7 +559,7 @@ export const Studio = () => {
               onOpenSamples={() => handleOpenSamples('config-source')}
               onClearSvg={() => handleHome('config-source')}
               onUploadError={setUploadError}
-              sourceWarnings={source.sourceWarnings}
+              warnings={warnings}
               discoveredFormats={stateDiscoveredFormats}
             />
             <MonitorPanel
@@ -546,6 +581,7 @@ export const Studio = () => {
               format={format}
               loop={loop}
               onSelectSample={handleSelectSample}
+              warnings={warnings}
             />
           </section>
         </div>

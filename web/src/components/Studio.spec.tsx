@@ -481,3 +481,124 @@ test('Studio auto-selects MP4 on Safari mount, preserves transparency on Loading
   });
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
+
+test('Studio mirrors heavy-render warnings in ConfigPanel and ProgressOverlay without duplicating role="status"', async () => {
+  renderStudio();
+  uploadStudioFile(
+    '<svg width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="100" height="100" /></svg>',
+    'heavy.svg'
+  );
+
+  await waitFor(() => {
+    expect(screen.getByTestId('mock-svg-renderer')).toBeInTheDocument();
+  });
+
+  // Increase duration to trigger high-fidelity SVG capture warning (30s * 24fps = 720 frames)
+  const durationInput = screen.getByLabelText(/Dur\. \(s\)/i);
+  fireEvent.change(durationInput, { target: { value: '30' } });
+
+  await waitFor(() => {
+    const statusBoxes = screen.getAllByRole('status');
+    expect(statusBoxes).toHaveLength(1);
+    expect(statusBoxes[0]).toHaveTextContent('Performance warnings');
+    expect(statusBoxes[0]).toHaveTextContent(/Optimal \(Fast\)/i);
+
+    const progressNote = screen.getByRole('note', {
+      name: /Active render warnings/i,
+    });
+    expect(progressNote).toHaveTextContent('Active warnings');
+    expect(progressNote).toHaveTextContent(/Optimal \(Fast\)/i);
+  });
+
+  // Switching capture method to Optimal removes the high-fidelity SVG capture warning from both panels
+  fireEvent.change(screen.getByLabelText(/Capture Method/i), {
+    target: { value: 'optimal' },
+  });
+
+  await waitFor(() => {
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('note', { name: /Active render warnings/i })
+    ).not.toBeInTheDocument();
+  });
+});
+
+test('Studio scrolls #studio-monitor into view on mobile export respecting prefers-reduced-motion', async () => {
+  const originalMatchMedia = window.matchMedia;
+  let reduceMotion = false;
+
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches:
+        query === '(max-width: 1024px)'
+          ? true
+          : query === '(prefers-reduced-motion: reduce)'
+            ? reduceMotion
+            : false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }))
+  );
+
+  const monitorScrollSpy = vi.fn();
+
+  try {
+    renderStudio();
+    uploadStudioFile(TEST_SVG_RECT, 'mobile.svg');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mock-svg-renderer')).toBeInTheDocument();
+    });
+
+    const monitorEl = document.getElementById('studio-monitor');
+    expect(monitorEl).not.toBeNull();
+    monitorEl!.scrollIntoView = monitorScrollSpy;
+
+    const exportBtn = screen.getByRole('button', { name: /Export WEBM/i });
+    await waitFor(() => expect(exportBtn).toBeEnabled());
+
+    // 1. Default motion -> smooth scroll
+    reduceMotion = false;
+    fireEvent.click(exportBtn);
+
+    await waitFor(() => {
+      expect(monitorScrollSpy).toHaveBeenCalledWith({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    });
+
+    // Cancel or wait for state reset, then re-test reduced motion -> auto scroll
+    const cancelBtn = screen.queryByRole('button', {
+      name: /Cancel render process/i,
+    });
+    if (cancelBtn && !cancelBtn.hasAttribute('disabled')) {
+      fireEvent.click(cancelBtn);
+    }
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /Export WEBM/i })
+      ).toBeEnabled();
+    });
+
+    monitorScrollSpy.mockClear();
+    reduceMotion = true;
+    fireEvent.click(screen.getByRole('button', { name: /Export WEBM/i }));
+
+    await waitFor(() => {
+      expect(monitorScrollSpy).toHaveBeenCalledWith({
+        behavior: 'auto',
+        block: 'start',
+      });
+    });
+  } finally {
+    vi.stubGlobal('matchMedia', originalMatchMedia);
+  }
+});
