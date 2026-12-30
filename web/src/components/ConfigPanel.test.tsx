@@ -359,7 +359,7 @@ test('ConfigPanel renders duration reset button when detectedDuration differs fr
   expect(onDurationChange).toHaveBeenCalledWith(3.5);
 });
 
-test('ConfigPanel renders warning indicator and border when duration + hold exceeds 5 minutes (300s)', async () => {
+test('ConfigPanel highlights duration and hold inputs when long-duration warning is active', async () => {
   const { rerender } = render(
     <ConfigPanel
       {...defaultProps}
@@ -367,10 +367,10 @@ test('ConfigPanel renders warning indicator and border when duration + hold exce
       duration={200}
       hold={0}
       detectedDuration={200}
+      warnings={[]}
     />
   );
 
-  expect(screen.queryByText(/long duration/i)).not.toBeInTheDocument();
   const durationInput = screen.getByLabelText(/Dur\. \(s\)/i);
   const holdInput = screen.getByLabelText(/Hold \(s\)/i);
   expect(durationInput).not.toHaveClass('input-warning');
@@ -383,12 +383,21 @@ test('ConfigPanel renders warning indicator and border when duration + hold exce
       duration={200}
       hold={150}
       detectedDuration={200}
+      warnings={[
+        {
+          id: 'long-duration',
+          message:
+            'Total timeline (350s) exceeds 5 minutes (300s). Browser export may take significant time; consider shortening the timeline or using the CLI/Docker.',
+        },
+      ]}
     />
   );
 
-  expect(screen.getByText(/long duration/i)).toBeInTheDocument();
   expect(durationInput).toHaveClass('input-warning');
   expect(holdInput).toHaveClass('input-warning');
+  expect(
+    screen.getByRole('status', { name: 'Performance warnings' })
+  ).toHaveTextContent('350s');
 
   rerender(
     <ConfigPanel
@@ -397,10 +406,10 @@ test('ConfigPanel renders warning indicator and border when duration + hold exce
       duration={10}
       hold={0}
       detectedDuration={350}
+      warnings={[]}
     />
   );
 
-  expect(screen.queryByText(/long duration/i)).not.toBeInTheDocument();
   expect(durationInput).not.toHaveClass('input-warning');
   expect(holdInput).not.toHaveClass('input-warning');
 });
@@ -609,71 +618,56 @@ test('ConfigPanel uses supplied discoveredFormats without invoking duplicate dis
   expect(screen.getByLabelText(/Transparent Background/i)).toBeDisabled();
 });
 
-test('ConfigPanel displays non-blocking source and performance warnings in separate sections without disabling Export', async () => {
-  await act(async () => {
-    render(
-      <ConfigPanel
-        {...defaultProps}
-        inputSource={SVG_SOURCE}
-        format="webm"
-        warnings={[
-          {
-            id: 'source-0',
-            message:
-              'SVG uses deprecated <animateColor>, which may not animate consistently.',
-          },
-          {
-            id: 'source-1',
-            message:
-              'SMIL <animate attributeName="tableValues"> is not snapshotted.',
-          },
-          {
-            id: 'heavy-workload',
-            message:
-              'Heavy browser workload (3840x2160, 1800 frames). Consider switching Resolution to 1080p or 720p, or using the CLI/Docker.',
-          },
-        ]}
-        discoveredFormats={[
-          makeDiscoveredFormat({
-            id: 'webm',
-            label: 'WebM',
-            extension: '.webm',
-            mimeType: 'video/webm',
-          }),
-        ]}
-      />
-    );
-  });
+test('ConfigPanel routes source and performance warnings into separate sections and locks .render-actions while rendering', async () => {
+  const { rerender } = render(
+    <ConfigPanel
+      {...defaultProps}
+      inputSource={SVG_SOURCE}
+      format="webm"
+      warnings={[
+        {
+          id: 'source-0',
+          message:
+            'SVG uses deprecated <animateColor>, which may not animate consistently.',
+        },
+        {
+          id: 'heavy-workload',
+          message:
+            'Heavy browser workload (3840x2160, 1800 frames). Consider switching Resolution to 1080p or 720p, or using the CLI/Docker.',
+        },
+      ]}
+      discoveredFormats={[
+        makeDiscoveredFormat({
+          id: 'webm',
+          label: 'WebM',
+          extension: '.webm',
+          mimeType: 'video/webm',
+        }),
+      ]}
+    />
+  );
 
   const notices = screen.getAllByRole('status');
   expect(notices).toHaveLength(2);
   const [sourceNotice, renderNotice] = notices;
-  expect(sourceNotice).toHaveTextContent('Capture notices');
   expect(sourceNotice).toHaveTextContent('animateColor');
-  expect(sourceNotice).toHaveTextContent('tableValues');
   expect(sourceNotice.closest('#studio-source')).not.toBeNull();
 
-  expect(renderNotice).toHaveTextContent('Performance warnings');
   expect(renderNotice).toHaveTextContent('3840x2160');
   expect(renderNotice.closest('#studio-source')).toBeNull();
   expect(renderNotice.closest('.config-content')).not.toBeNull();
-
   expect(screen.getByRole('button', { name: /Export WEBM/i })).toBeEnabled();
-});
 
-test('ConfigPanel marks .render-actions as .is-locked during rendering or after completion', async () => {
-  await act(async () => {
-    render(
-      <ConfigPanel
-        {...defaultProps}
-        inputSource={SVG_SOURCE}
-        state={{ isRendering: true, status: 'Processing...', progress: 25 }}
-      />
-    );
-  });
-
-  const renderActions = document.querySelector('.render-actions');
-  expect(renderActions).toHaveClass('is-locked');
+  rerender(
+    <ConfigPanel
+      {...defaultProps}
+      inputSource={SVG_SOURCE}
+      format="webm"
+      warnings={[]}
+      state={{ isRendering: true, status: 'Processing...', progress: 25 }}
+    />
+  );
+  expect(document.querySelector('.render-actions')).toHaveClass('is-locked');
 });
 
 test('ConfigPanel renders uniform Quality selector enabled across synthetic format capability profiles and validates changes', async () => {

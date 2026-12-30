@@ -133,6 +133,13 @@ export const WithDurationWarning: Story = {
     detectedDuration: 350,
     originalDim: { width: 1920, height: 1080, isDimensionsDetected: true },
     targetDim: { width: 1920, height: 1080 },
+    warnings: [
+      {
+        id: 'long-duration',
+        message:
+          'Total timeline (350s) exceeds 5 minutes (300s). Browser export may take significant time; consider shortening the timeline or using the CLI/Docker.',
+      },
+    ],
   },
 };
 

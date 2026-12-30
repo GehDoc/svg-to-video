@@ -15,11 +15,11 @@ Integrate heavy-render warnings (high resolution, long duration, and slow SVG ca
 - **Scope Budget & Non-Goals**:
   - Target files:
     - New pure helper: `web/src/utils/renderWarnings.ts` + `web/src/utils/renderWarnings.test.ts`
-    - `web/src/styles/_mixins.scss` (shared `@mixin warning-notice-box` using semantic design tokens)
+    - New reusable component bundle: `web/src/components/WarningNoticeBox/WarningNoticeBox.tsx`, `WarningNoticeBox.scss`, `WarningNoticeBox.test.tsx`, `WarningNoticeBox.stories.tsx`
     - `web/src/components/Studio.tsx` (compute unified warnings, pass required `warnings` prop to `ConfigPanel` and `MonitorPanel`, trigger mobile scroll-to-preview on export)
-    - `web/src/components/ConfigPanel.tsx` & `ConfigPanel.scss` (render `sourceWarnings` in `#studio-source` for existing tests, render unified heavy-render/long-duration notices in `2. Format` / bottom of `.config-content` above `.render-actions`, sync `.input-warning` on `#duration`/`#hold` for `duration + hold > 300`, and unstick `.render-actions.is-locked` on mobile `<= 1024px` so the disabled `Processing...` bar does not occlude `#studio-monitor`)
+    - `web/src/components/ConfigPanel.tsx` & `ConfigPanel.scss` (route `source-` warnings into `#studio-source` and performance warnings into bottom of `.config-content` above `.render-actions` via `<WarningNoticeBox>`, derive `.input-warning` on `#duration`/`#hold` from `long-duration` warning without duplicating thresholds or inline text, and unstick `.render-actions.is-locked` on mobile `<= 1024px` so the disabled `Processing...` bar does not occlude `#studio-monitor`)
     - `web/src/components/MonitorPanel.tsx` (add `id="studio-monitor"` anchor relying on existing `html { scroll-padding-top }` in `web/src/index.scss` without stacking `scroll-margin-top`; forward required `warnings`)
-    - `web/src/components/RenderingView.tsx`, `ProgressOverlay.tsx`, `ProgressOverlay.scss` (render mirrored active warnings in a non-live, keyboard-focusable `role="note"` container inside the bottom info+progress panel with a `6rem` desktop height cap / `7.5rem` mobile cap to protect `.monitor-wrapper` at `1280×720`, plus `white-space: nowrap; text-overflow: ellipsis` on `.status-text`)
+    - `web/src/components/RenderingView.tsx`, `ProgressOverlay.tsx`, `ProgressOverlay.scss` (render mirrored active warnings via `<WarningNoticeBox>` in a non-live, keyboard-focusable `role="note"` container inside the bottom info+progress panel with a `6rem` desktop height cap / `7.5rem` mobile cap to protect `.monitor-wrapper` at `1280×720`, plus `white-space: nowrap; text-overflow: ellipsis` on `.status-text`)
     - Existing callers, stories, and tests updated explicitly for the required `warnings` prop (`ConfigPanel.test.tsx`, `ConfigPanel.stories.tsx`, `ProgressOverlay.stories.tsx`, `RenderingView.stories.tsx`, `Studio.spec.tsx`, `web/tests/smoke.spec.ts`)
   - Explicit non-goals:
     - No worker fallback, `MediaBunnyEngine` probe parity, `formatRenderError`, or Umami schema changes (covered separately in `#372`).
@@ -129,3 +129,4 @@ _Reviewed by: Senior Frontend UI/UX & Accessibility Designer-Engineer (`3cefa203
 
 - _2026-12-29: Initial spec created for Issue #371, blockers resolved, and optional `💡` suggestions pruned per YAGNI._
 - _2026-12-30: Implemented heavy-render warning evaluation, form + ProgressOverlay warning mirroring, mobile export scroll + non-occlusion, and completed PR/UI/UX subagent reviews (`🟡 To be reviewed`)._
+- _2026-12-30: Addressed PR #373 human review feedback: extracted reusable `WarningNoticeBox` component bundle, removed duplicate `long-duration` threshold evaluation and redundant inline text in `ConfigPanel`, and pruned redundant test assertions._

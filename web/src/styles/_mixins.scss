@@ -293,35 +293,3 @@
     color: var(--sponsor);
   }
 }
-
-/// Shared warning notice container styling for ConfigPanel & ProgressOverlay
-@mixin warning-notice-box($max-height: 9rem, $background: var(--bg)) {
-  padding: 0.6rem 0.75rem;
-  border-radius: 6px;
-  border: 1px solid var(--warning-border);
-  background: $background;
-  color: var(--warning-text);
-  font-size: 0.72rem;
-  line-height: 1.4;
-  max-height: $max-height;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  box-sizing: border-box;
-  @include focus-ring;
-
-  .warning-notice-title {
-    margin: 0 0 0.25rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
-    font-size: 0.68rem;
-  }
-
-  .warning-notice-list {
-    margin: 0;
-    padding-left: 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-  }
-}

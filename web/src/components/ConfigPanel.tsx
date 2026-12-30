@@ -32,10 +32,8 @@ import { Button } from './Button/Button';
 import { FormatSelector } from './FormatSelector/FormatSelector';
 import { FaLayerGroup, FaTimes } from 'react-icons/fa';
 import { StickyHeader } from './StickyHeader/StickyHeader';
-import {
-  LONG_DURATION_THRESHOLD_SECONDS,
-  type RenderWarningItem,
-} from '../utils/renderWarnings';
+import { WarningNoticeBox } from './WarningNoticeBox/WarningNoticeBox';
+import type { RenderWarningItem } from '../utils/renderWarnings';
 import './ConfigPanel.scss';
 
 interface ConfigPanelProps {
@@ -133,10 +131,6 @@ export const ConfigPanel = ({
   const isRenderingOrSuccess = state.isRendering || !!renderedUrl;
   const hasSource = Boolean(inputSource);
   const isOptionsDisabled = isRenderingOrSuccess || !hasSource;
-  const totalDuration =
-    (Number.isFinite(duration) && duration > 0 ? duration : 0) +
-    (Number.isFinite(hold) && hold > 0 ? hold : 0);
-  const isLongDuration = totalDuration > LONG_DURATION_THRESHOLD_SECONDS;
   const sourceWarnings = useMemo(
     () => warnings.filter((w) => w.id.startsWith('source-')),
     [warnings]
@@ -144,6 +138,10 @@ export const ConfigPanel = ({
   const renderWarnings = useMemo(
     () => warnings.filter((w) => !w.id.startsWith('source-')),
     [warnings]
+  );
+  const hasLongDurationWarning = useMemo(
+    () => renderWarnings.some((w) => w.id === 'long-duration'),
+    [renderWarnings]
   );
 
   const inputCapability = useMemo(
@@ -324,21 +322,13 @@ export const ConfigPanel = ({
               </Button>
             )}
           </div>
-          {sourceWarnings.length > 0 && (
-            <div
-              className="source-warnings"
-              role="status"
-              aria-label="Capture notices"
-              tabIndex={0}
-            >
-              <p className="warning-notice-title">Capture notices</p>
-              <ul className="warning-notice-list">
-                {sourceWarnings.map((warning) => (
-                  <li key={warning.id}>{warning.message}</li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <WarningNoticeBox
+            title="Capture notices"
+            warnings={sourceWarnings}
+            role="status"
+            ariaLabel="Capture notices"
+            variant="source"
+          />
         </section>
 
         <section
@@ -473,7 +463,7 @@ export const ConfigPanel = ({
               <input
                 type="number"
                 id="duration"
-                className={isLongDuration ? 'input-warning' : ''}
+                className={hasLongDurationWarning ? 'input-warning' : ''}
                 value={isNaN(duration) ? '' : duration}
                 onChange={(e) => {
                   const val = parseFloat(e.target.value);
@@ -483,21 +473,13 @@ export const ConfigPanel = ({
                 step={0.1}
                 disabled={isOptionsDisabled}
               />
-              {isLongDuration && (
-                <span
-                  className="duration-warning-text"
-                  title={`Total duration (duration + hold) exceeds 5 minutes (${LONG_DURATION_THRESHOLD_SECONDS}s). Rendering may take significant time.`}
-                >
-                  ⚠️ Long duration
-                </span>
-              )}
             </div>
             <div className="input-group">
               <label htmlFor="hold">Hold (s)</label>
               <input
                 type="number"
                 id="hold"
-                className={isLongDuration ? 'input-warning' : ''}
+                className={hasLongDurationWarning ? 'input-warning' : ''}
                 value={isNaN(hold) ? '' : hold}
                 onChange={(e) => {
                   const val = parseFloat(e.target.value);
@@ -660,21 +642,13 @@ export const ConfigPanel = ({
           </div>
         </section>
 
-        {renderWarnings.length > 0 && (
-          <div
-            className="render-warnings"
-            role="status"
-            aria-label="Performance warnings"
-            tabIndex={0}
-          >
-            <p className="warning-notice-title">Performance warnings</p>
-            <ul className="warning-notice-list">
-              {renderWarnings.map((warning) => (
-                <li key={warning.id}>{warning.message}</li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <WarningNoticeBox
+          title="Performance warnings"
+          warnings={renderWarnings}
+          role="status"
+          ariaLabel="Performance warnings"
+          variant="render"
+        />
       </div>
 
       <StickyHeader

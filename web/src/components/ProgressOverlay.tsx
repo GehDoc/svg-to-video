@@ -1,4 +1,5 @@
 import { Button } from './Button/Button';
+import { WarningNoticeBox } from './WarningNoticeBox/WarningNoticeBox';
 import type { RenderWarningItem } from '../utils/renderWarnings';
 import './ProgressOverlay.scss';
 
@@ -45,21 +46,13 @@ export const ProgressOverlay = ({
 
       <div className="children-container">{children}</div>
 
-      {warnings.length > 0 && (
-        <div
-          className="progress-warnings"
-          role="note"
-          aria-label="Active render warnings"
-          tabIndex={0}
-        >
-          <p className="warning-notice-title">Active warnings</p>
-          <ul className="warning-notice-list">
-            {warnings.map((warning) => (
-              <li key={warning.id}>{warning.message}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <WarningNoticeBox
+        title="Active warnings"
+        warnings={warnings}
+        role="note"
+        ariaLabel="Active render warnings"
+        variant="progress"
+      />
     </div>
   );
 };
