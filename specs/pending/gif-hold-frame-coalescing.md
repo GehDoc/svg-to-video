@@ -1,6 +1,6 @@
 # Spec: GIF Hold & Identical Frame Coalescing
 
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -17,12 +17,12 @@ Eliminate redundant quantization, Bayer dithering, and duplicate LZW frame block
     - Sub-rectangle `(x, y)` dirty-rect cropping for GIF (requires bypassing `gifenc`'s hardcoded `x = 0, y = 0` `encodeImageDescriptor` and handling GIF89a `dispose = 1` vs `dispose = 2` transparency erase constraints).
     - Changes to `encoding.worker.ts`, `encodingWorkerClient.ts`, `useRenderer.ts`, `VideoEncoder` interface (`types.ts`), `ApngEncoder.ts`, `WebpEncoder.ts`, or CLI `GifFormatGenerator.ts`.
 - **State & Memory Lifecycle**:
-  - Replace immediate `this.encoder.writeFrame(...)` inside `addFrame()` with a 1-frame deferred `pendingFrame` state (`index`, `width`, `height`, `delayCentiseconds`, `palette`, `isFirstFrame`, `isTransparent`) plus `prevFramePixels: Uint8ClampedArray | null` and `holdFrameCaptured: boolean`.
+  - Replace immediate `this.encoder.writeFrame(...)` inside `addFrame()` with a 1-frame deferred `pendingFrame` state (`index`, `palette`, `delayCentiseconds`, using `this.frameIndex === 0` for frame-0 `repeat`) plus `prevFramePixels: Uint8ClampedArray | null` and `holdFrameCaptured: boolean`.
   - Keep `targetMs` and `emittedCentiseconds` accumulation as the single timing source of truth so fractional-FPS rounding matches existing behavior without drift, keeping `frameCentiseconds` clamped to `MAX_GIF_FRAME_CENTISECONDS` (`65535`).
   - Shared internal delay-extension helper (`extendPendingFrameOrFlush`) handles both `addHoldFrame()` and identical consecutive `addFrame()` calls:
     - Accumulate `frameCentiseconds` into `pendingFrame.delayCentiseconds`.
     - If `pendingFrame.delayCentiseconds + frameCentiseconds <= MAX_GIF_FRAME_CENTISECONDS` (`65535`), extend in-place in $O(1)$.
-    - If adding `frameCentiseconds` overflows `MAX_GIF_FRAME_CENTISECONDS` (safe with a single split because `frameCentiseconds <= 65535`), clamp `pendingFrame` to `MAX_GIF_FRAME_CENTISECONDS`, flush it via `flushPendingFrame()`, and queue a new `pendingFrame` reusing the already-quantized `index` and `palette` (with `isFirstFrame: false`, never repeating Netscape loop extension).
+    - If adding `frameCentiseconds` overflows `MAX_GIF_FRAME_CENTISECONDS` (safe with a single split because `frameCentiseconds <= 65535`), clamp `pendingFrame` to `MAX_GIF_FRAME_CENTISECONDS`, flush it via `flushPendingFrame()`, and queue a new `pendingFrame` reusing the already-quantized `index` and `palette` (with `this.frameIndex > 0`, never repeating Netscape loop extension).
   - On `init()`: call `this.resetState()` before initializing options and `GIFEncoder()` so instance reuse starts cleanly.
   - On `addFrame()`:
     - Reset `this.holdFrameCaptured = false`.
@@ -63,21 +63,50 @@ _Reviewed by: Senior Frontend & WebCodecs Engineer (`a38291ed-e7ac-4053-a44b-342
 
 - [x] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Core Logic & State Management**
-  - [ ] Implement 1-frame deferred `pendingFrame` flushing, `prevFramePixels` identical-frame coalescing, `prepareHold()`, `addHoldFrame()`, and atomic `resetState()` in `web/src/utils/encoders/GifEncoder.ts`
-  - [ ] Update the 4 affected tests in `web/src/utils/encoders/GifEncoder.test.ts` (deferred `writeFrame` timing, distinct per-frame pixel buffers for `24fps`/`60fps` timing assertions, `MAX_GIF_BUFFER_BYTES` flush check, and `cancel()` clearing unflushed `pendingFrame`) and add unit tests for hold-frame coalescing, `MAX_GIF_FRAME_CENTISECONDS` overflow splitting, and identical animation frame coalescing
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `docs/ARCHITECTURE.md` GIF encoding section to reflect 1-frame deferred flush and hold/identical-frame coalescing (verify README, `docs/SECURITY.md`, `docs/ANALYTICS.md`, SEO, `package.json`, `THIRD_PARTY_NOTICES.md` require no changes)
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] Scope & YAGNI proportionality verified (no `gifenc` modifications, no unreachable branches, shared delay-extension helper)
-  - [ ] Verification tests passing cleanly (`npm run test:unit -w web`, `npm run check:fast`)
-- [ ] **Subagent PR Review and Review Handover**
-  - [ ] Complete independent subagent PR review (`git diff main`)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Core Logic & State Management**
+  - [x] Implement 1-frame deferred `pendingFrame` flushing, `prevFramePixels` identical-frame coalescing, `prepareHold()`, `addHoldFrame()`, and atomic `resetState()` in `web/src/utils/encoders/GifEncoder.ts`
+  - [x] Update the 4 affected tests in `web/src/utils/encoders/GifEncoder.test.ts` (deferred `writeFrame` timing, distinct per-frame pixel buffers for `24fps`/`60fps` timing assertions, `MAX_GIF_BUFFER_BYTES` flush check, and `cancel()` clearing unflushed `pendingFrame`) and add unit tests for hold-frame coalescing, `MAX_GIF_FRAME_CENTISECONDS` overflow splitting, and identical animation frame coalescing
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Update `docs/ARCHITECTURE.md` GIF encoding section to reflect 1-frame deferred flush and hold/identical-frame coalescing (verify README, `docs/SECURITY.md`, `docs/ANALYTICS.md`, SEO, `package.json`, `THIRD_PARTY_NOTICES.md` require no changes)
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] Scope & YAGNI proportionality verified (no `gifenc` modifications, no unreachable branches, shared delay-extension helper)
+  - [x] Verification tests passing cleanly (`npm run test:unit -w web`, `npm run check:fast`, `NODE_ENV=production npm run build -w web`, and GIF Playwright E2E)
+- [x] **Subagent PR Review and Review Handover**
+  - [x] Complete independent subagent PR review (`git diff main`)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 
 ## 🧪 Verification Plan
 
-- [ ] Unit Tests: `npm run test:unit -w web -- src/utils/encoders/GifEncoder.test.ts` and full `npm run test:unit -w web`
-- [ ] Type Check & Lint: `npm run check:fast` (or `npm run lint -w web && npm run type-check -w web`)
-- [ ] Build Verification: `NODE_ENV=production npm run build -w web`
+- [x] Unit Tests: `npm run test:unit -w web` (50 files, 275 tests passing, including 22 tests in `src/utils/encoders/GifEncoder.test.ts`)
+- [x] Type Check & Lint: `npm run check:fast` (ESLint `--max-warnings=0`, Prettier `--check .`, TypeScript `--noEmit` across root and `web`)
+- [x] Build Verification: `NODE_ENV=production npm run build -w web`
+- [x] Playwright E2E: `npm run test:web -w web -- tests/golden-path.spec.ts tests/metadata-integrity.spec.ts` (11/11 passed, including real `gifenc` Worker GIF export and metadata verification)
+
+## 🕵️ Subagent PR Review
+
+_Reviewed by: Senior Frontend & WebCodecs Engineer (`e6421c7c-d0ed-4b26-b6b5-d64bd3ad559b`)_
+
+### 🎯 Scope & Diff Verification
+
+- Confirmed `git diff main` touches only `specs/pending/gif-hold-frame-coalescing.md`, `web/src/utils/encoders/GifEncoder.ts`, `web/src/utils/encoders/GifEncoder.test.ts`, and `docs/ARCHITECTURE.md`.
+- Verified caller contract parity across `encoding.worker.ts`, `encodingWorkerClient.ts`, and `useRenderer.ts`, and confirmed `PendingGifFrame` has zero unnecessary `?:` fields or redundant attributes.
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- Verified `pixelsEqual` alignment guard (`Uint32Array` fast path + unaligned byte fallback), `MAX_GIF_FRAME_CENTISECONDS` (`65535`) overflow split invariant, frame-0 `repeat` handling, 1-frame `finalize()` guard (`!this.pendingFrame && this.frameIndex === 0`), `MAX_GIF_BUFFER_BYTES` enforcement with `cancel()` teardown, and `resetState()` in `init()`, `finalize()`, and `cancel()`.
+
+### 📝 Documentation, Security & SEO Audit
+
+- Verified `docs/ARCHITECTURE.md` accurately documents the 1-frame deferred `pendingFrame` + `prevFramePixels` pipeline and hold-frame coalescing; confirmed `docs/SECURITY.md`, `README.md`, `docs/ANALYTICS.md`, `package.json`, `THIRD_PARTY_NOTICES.md`, `mcp.json`, and SEO assets require no changes.
+
+### 🔍 Findings & YAGNI Triage
+
+- 🔴 **Action Required**: None.
+- 🟡 **Recommendation**: None.
+- 💡 **Suggestion 1 (Handover & Spec Hygiene)**: **Adopted** (standard handover workflow — updated spec status, checkboxes, and `pendingFrame` field list).
+- 💡 **Suggestion 2 (Additional `init()` reuse / odd-offset `pixelsEqual` unit test)**: **Skipped (YAGNI)** (`resetState()` and byte fallback paths are already straightforward and not strictly required for the objective).
+
+### 🚦 Verdict
+
+- **🟢 Ready for Human Review**
