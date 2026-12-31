@@ -438,6 +438,26 @@ describe('validateOptions', () => {
       totalFrames: 120,
       totalHoldFrames: 60,
     });
+    assert.deepStrictEqual(validateTotalFrames(10, 0.25), {
+      totalFrames: 3,
+      totalHoldFrames: 0,
+    });
+    assert.deepStrictEqual(validateTotalFrames(24, 0.01), {
+      totalFrames: 1,
+      totalHoldFrames: 0,
+    });
+    assert.deepStrictEqual(validateTotalFrames(30, 0.15, 0.05), {
+      totalFrames: 5,
+      totalHoldFrames: 2,
+    });
+    assert.deepStrictEqual(validateTotalFrames(240, 900, 0), {
+      totalFrames: 216_000,
+      totalHoldFrames: 0,
+    });
+    assert.throws(
+      () => validateTotalFrames(240, 900, 0.01),
+      /Total frame count \(216003\) exceeds maximum supported limit \(216000\)/
+    );
     assert.throws(
       () => validateTotalFrames(240, 1000),
       /Total frame count \(240000\) exceeds maximum supported limit \(216000\)/

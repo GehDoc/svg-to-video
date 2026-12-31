@@ -75,6 +75,23 @@ describe('CLI helper functions', () => {
       }),
       ['in.svg', '6', 'out', '--force']
     );
+
+    assert.deepStrictEqual(
+      buildCliRenderArgs('in.svg', 'out', {
+        fps: '6',
+        force: false,
+      }),
+      ['in.svg', '6', 'out']
+    );
+
+    assert.deepStrictEqual(
+      buildCliRenderArgs('in.svg', 'out', {
+        fps: '6',
+        force: false,
+        extraArgs: ['-f'],
+      }),
+      ['in.svg', '6', 'out', '-f']
+    );
   });
 
   test('expectAttributionComment normalizes container tag keys and user comment prefixes', () => {

@@ -108,7 +108,7 @@ describe(
       });
 
       test('should render font-test.svg with custom metadata', async () => {
-        const { metadata } = await renderAndProbe({
+        const { outputFile, metadata } = await renderAndProbe({
           baseOutDir: suiteOutDir,
           caseName: 'metadata-mp4',
           fixture: 'font-test.svg',
@@ -121,8 +121,34 @@ describe(
             'comment=Test Comment',
           ],
         });
+        assert.strictEqual(metadata.codec_name, 'h264');
+        assert.strictEqual(metadata.pix_fmt, 'yuv420p');
+        assert.strictEqual(hasAlphaStream(outputFile), false);
+        assert.ok(fs.statSync(outputFile).size > 0);
         assert.strictEqual(metadata['TAG:title'], 'Custom Title');
         expectAttributionComment(metadata, 'SVG', 'Test Comment');
+      });
+
+      test('should encode MP4 with h264/yuv420p metadata and extend duration with --hold (duration + hold)', async () => {
+        const { outputFile, metadata } = await renderAndProbe({
+          baseOutDir: suiteOutDir,
+          caseName: 'mp4-hold',
+          fixture: 'odd-viewbox.svg',
+          fps: '10',
+          duration: '0.2',
+          format: 'mp4',
+          extraArgs: ['--hold', '0.3'],
+        });
+        assert.strictEqual(metadata.codec_name, 'h264');
+        assert.strictEqual(metadata.pix_fmt, 'yuv420p');
+        assert.strictEqual(hasAlphaStream(outputFile), false);
+        assert.ok(fs.statSync(outputFile).size > 0);
+        assert.strictEqual(getFrameCount(outputFile), 5);
+        const probedDuration = parseFloat(metadata.duration);
+        assert.ok(
+          Math.abs(probedDuration - 0.5) < 0.08,
+          `Expected duration ~0.5s (0.2s + 0.3s hold), got ${metadata.duration}`
+        );
       });
     });
 

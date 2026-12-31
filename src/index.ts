@@ -2,6 +2,7 @@
 import fs from 'fs';
 import child_process from 'child_process';
 import { Writable } from 'stream';
+import { fileURLToPath } from 'node:url';
 import type { Page, ScreenshotOptions } from 'puppeteer';
 import { Command } from 'commander';
 import path from 'path';
@@ -824,13 +825,28 @@ async function renderAndEncodeFrames(params: {
 /**
  * Generates a padded filename for a given frame number.
  */
-function getFrameFilename(frame: number, padWidth: number): string {
+export function getFrameFilename(frame: number, padWidth: number): string {
   const prefix = ('' + frame).padStart(padWidth, '0');
   return `${prefix}.${frameFileExtension}`;
 }
 
-main().catch(async (err) => {
-  await flushAnalytics();
-  console.error(err);
-  process.exit(1);
-});
+function isDirectExecution(): boolean {
+  const entryArg = process.argv[1];
+  if (!entryArg) return false;
+  const selfPath = fileURLToPath(import.meta.url);
+  try {
+    return (
+      fs.realpathSync.native(entryArg) === fs.realpathSync.native(selfPath)
+    );
+  } catch {
+    return path.resolve(entryArg) === selfPath;
+  }
+}
+
+if (isDirectExecution()) {
+  main().catch(async (err) => {
+    await flushAnalytics();
+    console.error(err);
+    process.exit(1);
+  });
+}

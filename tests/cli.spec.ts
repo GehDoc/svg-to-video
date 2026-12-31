@@ -7,6 +7,7 @@ import {
   LOG_STARTING_CONVERSION,
   assertCliFailure,
   cleanSuiteOutputDir,
+  getIsolatedCliPaths,
   getSuiteOutputDir,
   renderAndProbe,
   renderFixture,
@@ -233,12 +234,59 @@ describe('CLI Core, Validation & Dimensions', { concurrency: 1 }, () => {
         });
         const pngFiles = fs
           .readdirSync(outDir)
-          .filter((f) => /^\d+\.png$/.test(f));
-        assert.strictEqual(
-          pngFiles.length,
-          3,
-          `Expected 3 PNG frame files on disk, but found ${pngFiles.length}`
+          .filter((f) => /^\d+\.png$/.test(f))
+          .sort();
+        assert.deepStrictEqual(pngFiles, ['1.png', '2.png', '3.png']);
+      });
+
+      test('should prevent overwriting existing output unless -f or --force is passed', async () => {
+        const { outDir, outputFile } = getIsolatedCliPaths(
+          suiteOutDir,
+          'overwrite-guard',
+          'odd-viewbox.svg',
+          '.mp4'
         );
+        fs.mkdirSync(outDir, { recursive: true });
+        fs.writeFileSync(outputFile, 'existing-sentinel');
+
+        await assertCliFailure({
+          baseOutDir: suiteOutDir,
+          caseName: 'overwrite-guard',
+          fixture: 'odd-viewbox.svg',
+          fps: '10',
+          duration: '0.1',
+          format: 'mp4',
+          force: false,
+          expectedStatus: 1,
+          expectedStderr:
+            /already exists\. Use the --force \(-f\) flag to overwrite it/,
+        });
+        assert.strictEqual(
+          fs.readFileSync(outputFile, 'utf-8'),
+          'existing-sentinel'
+        );
+
+        const shortFlag = await renderAndProbe({
+          baseOutDir: suiteOutDir,
+          caseName: 'overwrite-guard',
+          fixture: 'odd-viewbox.svg',
+          fps: '10',
+          duration: '0.1',
+          format: 'mp4',
+          force: false,
+          extraArgs: ['-f'],
+        });
+        assert.strictEqual(shortFlag.metadata.codec_name, 'h264');
+
+        const longFlag = await renderAndProbe({
+          baseOutDir: suiteOutDir,
+          caseName: 'overwrite-guard',
+          fixture: 'odd-viewbox.svg',
+          fps: '10',
+          duration: '0.1',
+          format: 'mp4',
+        });
+        assert.strictEqual(longFlag.metadata.codec_name, 'h264');
       });
     }
   );
@@ -247,6 +295,33 @@ describe('CLI Core, Validation & Dimensions', { concurrency: 1 }, () => {
     'CLI Flag & Option Validation',
     { concurrency: CLI_CONCURRENCY },
     () => {
+      test('should fail when inputPath does not exist', async () => {
+        await assertCliFailure({
+          baseOutDir: suiteOutDir,
+          caseName: 'missing-input',
+          fixture: 'non-existent-input.svg',
+          fps: '10',
+          duration: '0.2',
+          format: 'mp4',
+          expectedStatus: 1,
+          expectedStderr:
+            /Input file ".*non-existent-input\.svg" does not exist\./,
+        });
+      });
+
+      test('should fail when input SVG XML is malformed', async () => {
+        await assertCliFailure({
+          baseOutDir: suiteOutDir,
+          caseName: 'malformed-svg',
+          fixture: 'malformed-svg.svg',
+          fps: '10',
+          duration: '0.2',
+          format: 'mp4',
+          expectedStatus: 1,
+          expectedStderr: /Invalid SVG XML syntax\./,
+        });
+      });
+
       test('should fail when an invalid format is specified', async () => {
         await assertCliFailure({
           baseOutDir: suiteOutDir,
