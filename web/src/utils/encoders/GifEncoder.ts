@@ -113,6 +113,8 @@ interface PendingGifFrame {
 
 function pixelsEqual(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
   if (a.length !== b.length) return false;
+  // Uint32Array throws RangeError unless byteOffset and byteLength are multiples of 4;
+  // when aligned (all real RGBA ImageData buffers), compare 1 RGBA pixel per iteration.
   if (
     a.byteOffset % 4 === 0 &&
     b.byteOffset % 4 === 0 &&
