@@ -28,7 +28,6 @@ describe(
     test('should reject Lottie (.json) files with external asset URLs (SSRF guardrail)', async () => {
       await assertCliFailure({
         baseOutDir: suiteOutDir,
-        force: true,
         caseName: 'lottie-ssrf',
         fixture: 'lottie-ssrf-external.json',
         fps: '10',
@@ -40,7 +39,6 @@ describe(
     test('should block infinite JS loops, onload handlers, meta-refresh, and DOCTYPE leakage under strict CLI SVG CSP', async () => {
       const { outDir, outputFile } = await renderFixture({
         baseOutDir: suiteOutDir,
-        force: true,
         caseName: 'svg-csp-hardening-out',
         fixture: 'svg-csp-hardening.svg',
         fps: '10',
@@ -64,7 +62,6 @@ describe(
     test('should block SVG scripts by default and execute them only when --allow-scripts is passed locally', async () => {
       const defaultOut = await renderFixture({
         baseOutDir: suiteOutDir,
-        force: true,
         caseName: 'svg-script-default-out',
         fixture: 'svg-script-optin.svg',
         fps: '10',
@@ -86,7 +83,6 @@ describe(
 
       const optInOut = await renderFixture({
         baseOutDir: suiteOutDir,
-        force: true,
         caseName: 'svg-script-optin-out',
         fixture: 'svg-script-optin.svg',
         fps: '10',
@@ -111,7 +107,6 @@ describe(
     test('should preserve CSS/SMIL frame seeking and data: @font-face rendering under strict script-src none CSP', async () => {
       const smilOut = await renderFixture({
         baseOutDir: suiteOutDir,
-        force: true,
         caseName: 'smil-css-csp-out',
         fixture: 'smil-css-resilience.svg',
         fps: '10',
@@ -138,7 +133,6 @@ describe(
 
       await renderFixture({
         baseOutDir: suiteOutDir,
-        force: true,
         caseName: 'font-face-csp-out',
         fixture: 'font-face-preserve.svg',
         fps: '10',

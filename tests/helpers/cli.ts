@@ -53,6 +53,10 @@ export interface CliInvocationOptions {
   force: boolean;
 }
 
+export type CliRunnerOptions = Omit<CliInvocationOptions, 'force'> & {
+  force?: boolean;
+};
+
 export interface RenderedCliOutput {
   result: CliResult;
   inputFile: string;
@@ -64,7 +68,7 @@ export interface ProbedCliOutput extends RenderedCliOutput {
   metadata: Record<string, string>;
 }
 
-export interface CliFailureOptions extends CliInvocationOptions {
+export interface CliFailureOptions extends CliRunnerOptions {
   expectedStderr: RegExp;
   expectedStatus?: number;
 }
@@ -164,7 +168,7 @@ export function buildCliRenderArgs(
 }
 
 export async function renderFixture(
-  options: CliInvocationOptions
+  options: CliRunnerOptions
 ): Promise<RenderedCliOutput> {
   const extension = `.${options.format ?? 'webm'}`;
   const { inputFile, outDir, outputFile } = getIsolatedCliPaths(
@@ -173,7 +177,10 @@ export async function renderFixture(
     options.fixture,
     extension
   );
-  const args = buildCliRenderArgs(inputFile, outDir, options);
+  const args = buildCliRenderArgs(inputFile, outDir, {
+    ...options,
+    force: options.force ?? true,
+  });
   const result = await runCli(args);
   assert.strictEqual(result.status, 0, result.stderr);
   assert.ok(fs.existsSync(outputFile), `Expected output file: ${outputFile}`);
@@ -181,7 +188,7 @@ export async function renderFixture(
 }
 
 export async function renderAndProbe(
-  options: CliInvocationOptions
+  options: CliRunnerOptions
 ): Promise<ProbedCliOutput> {
   const rendered = await renderFixture(options);
   return {
@@ -204,7 +211,6 @@ export async function renderFixtureToApng(
     duration: options.duration,
     format: 'apng',
     extraArgs: options.extraArgs,
-    force: true,
   });
   return { outDir, outputFile };
 }
@@ -247,7 +253,10 @@ export async function assertCliFailure(
     options.fixture,
     extension
   );
-  const args = buildCliRenderArgs(inputFile, outDir, options);
+  const args = buildCliRenderArgs(inputFile, outDir, {
+    ...options,
+    force: options.force ?? true,
+  });
   const result = await runCli(args);
   if (options.expectedStatus !== undefined) {
     assert.strictEqual(result.status, options.expectedStatus, result.stderr);
