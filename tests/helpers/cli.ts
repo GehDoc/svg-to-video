@@ -50,7 +50,7 @@ export interface CliInvocationOptions {
   duration?: string;
   format?: FormatId;
   extraArgs?: readonly string[];
-  force?: boolean;
+  force: boolean;
 }
 
 export interface RenderedCliOutput {
@@ -159,7 +159,7 @@ export function buildCliRenderArgs(
     ...(options.duration ? ['-d', options.duration] : []),
     ...(options.format ? ['--format', options.format] : []),
     ...(options.extraArgs ?? []),
-    ...(options.force !== false ? ['--force'] : []),
+    ...(options.force ? ['--force'] : []),
   ];
 }
 
@@ -204,6 +204,7 @@ export async function renderFixtureToApng(
     duration: options.duration,
     format: 'apng',
     extraArgs: options.extraArgs,
+    force: true,
   });
   return { outDir, outputFile };
 }

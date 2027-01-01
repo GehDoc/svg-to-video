@@ -10,14 +10,14 @@ Close the remaining unit, integration, and CLI E2E test gaps identified in the v
 ## 🛠 Technical Strategy
 
 - **Core Technologies**: Node.js `node:test`, TypeScript (`tsx`), Puppeteer, FFmpeg / `ffprobe-static`.
-- **Architecture**: CLI (`src/index.ts`), CLI Utilities (`src/utils/`), CLI Test Helpers (`tests/helpers/cli.ts`), CLI Integration Suites (`tests/cli.spec.ts`, `tests/cli-formats.spec.ts`), and Static Test Fixtures (`tests/fixtures/`).
+- **Architecture**: Shared Contracts (`shared/dimensionUtils.ts`), CLI (`src/index.ts`), CLI Utilities (`src/utils/`), CLI Test Helpers (`tests/helpers/cli.ts`), CLI Integration Suites (`tests/cli.spec.ts`, `tests/cli-formats.spec.ts`), and Static Test Fixtures (`tests/fixtures/`).
 - **Key Dependencies**: None added (`tsx`, `ffprobe-static`, `node:test`, `node:assert`).
 - **Scope Budget & Non-Goals**:
   - **Target files**:
-    - `src/index.ts` (export `getFrameFilename`, add `isDirectExecution()` guard on `main()` using `fs.realpathSync.native` with `!process.argv[1]` guard and `path.resolve` fallback so importing `src/index.ts` in unit tests does not invoke Commander/CLI execution) and co-located `src/index.test.ts`.
+    - `shared/dimensionUtils.ts` (export `getFrameFilename` alongside `getFrameTimeMs` and `getFinalPoseTimeMs`), `shared/dimensionUtils.test.ts` (unit tests for `getFrameFilename` zero-padding across `padWidth` boundaries), and `src/index.ts` (import `getFrameFilename` from `#shared/dimensionUtils.js`, keeping `src/index.ts` export-free and light).
     - `src/utils/validateOptions.test.ts` (fractional `Math.ceil` rounding and `MAX_TOTAL_FRAMES` boundary tests for `validateTotalFrames`).
-    - `src/utils/ffmpegResolver.ts` (narrow optional `deps?: ResolveFfmpegDeps` test seam on `resolveFfmpegPath`) and `src/utils/ffmpegResolver.test.ts` (missing system + missing/present bundled FFmpeg unit tests).
-    - `tests/helpers/cli.ts` (add `force?: boolean` to `CliInvocationOptions` and include `'force'` in `buildCliRenderArgs`'s `Pick`, defaulting to `true` when omitted so existing callers keep passing `--force` while allowing `--force` to be omitted when `force: false`) and `tests/helpers/cli.test.ts`.
+    - `src/utils/ffmpegResolver.ts` (narrow optional `deps?: ResolveFfmpegDeps` test seam on `resolveFfmpegPath` with required `findSystemFfmpegFn` and `getBundledFfmpegFn` fields) and `src/utils/ffmpegResolver.test.ts` (missing system + missing/present bundled FFmpeg unit tests).
+    - `tests/helpers/cli.ts` (add required `force: boolean` to `CliInvocationOptions` and `buildCliRenderArgs`'s `Pick`, updating all internal callers across `tests/cli*.spec.ts` and `tests/helpers/cli.test.ts` explicitly) and `tests/helpers/cli.test.ts`.
     - `tests/fixtures/malformed-svg.svg` (static broken-XML SVG fixture targeting `SvgInputProvider.validate()`'s `parsererror` path, per [CONTRIBUTING.md#test-fixtures--inline-payload-standard](../../CONTRIBUTING.md#test-fixtures--inline-payload-standard)).
     - `tests/cli.spec.ts` (exact deterministic `--keep-frames` filenames `['1.png', '2.png', '3.png']` within `CONTRIBUTING.md`'s `1–5` frame E2E budget, overwrite prevention using pre-seeded sentinel bytes when `force: false` + overwrite with `-f` (`{ force: false, extraArgs: ['-f'] }`) and `--force`, non-existent `inputPath`, malformed SVG input).
     - `tests/cli-formats.spec.ts` (`--hold` `duration + hold` verification using `fps: '10'`, `duration: '0.2'`, `--hold 0.3` → `5` total frames / `0.5s` via `ffprobe`, and MP4 `h264`/`yuv420p` metadata assertions).
@@ -27,8 +27,8 @@ Close the remaining unit, integration, and CLI E2E test gaps identified in the v
     - Do not modify Web Studio components, public CLI flags, MCP schemas, or dependencies.
 - **Security & Trust Boundaries**:
   - No trust boundaries, untrusted-input parsers, CSP headers, or subprocess execution rules are altered.
-  - `resolveFfmpegPath`'s `deps?: ResolveFfmpegDeps` is a narrow unit-test injection seam (`findSystemFfmpegFn`, `getBundledFfmpegFn`); production call sites omit `deps` and retain identical behavior.
-  - `isDirectExecution()` in `src/index.ts` checks `if (!process.argv[1]) return false` and compares `fs.realpathSync.native(process.argv[1]) === fs.realpathSync.native(fileURLToPath(import.meta.url))` (with `path.resolve` fallback) so symlinked npm bin invocations (`svg-to-video`) and Windows path casing continue executing `main()` while module imports in unit tests do not.
+  - `resolveFfmpegPath`'s `deps?: ResolveFfmpegDeps` is a narrow unit-test injection seam (`findSystemFfmpegFn` and `getBundledFfmpegFn` both required when `deps` is passed); production call sites omit `deps` and retain identical behavior.
+  - `src/index.ts` remains a pure, export-free CLI entrypoint calling `main()` directly; `getFrameFilename` resides in `shared/dimensionUtils.ts` alongside `getFrameTimeMs` and `getFinalPoseTimeMs`.
 
 ## 🕵️ Subagent Spec Review
 
@@ -59,16 +59,16 @@ _Reviewed by: Senior Node.js & Systems Engineer (`6a33e36a-d93b-46f9-b7fe-2b26af
   - [x] Complete independent subagent spec review above
   - [x] Open draft PR and obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
 - [x] **Item 1: Frame Filename Zero-Padding (`getFrameFilename` & `--keep-frames`)**
-  - [x] Export `getFrameFilename` from `src/index.ts` and guard `main()` with `isDirectExecution()` (`!process.argv[1]` + `fs.realpathSync.native` check)
-  - [x] Add co-located unit tests in `src/index.test.ts` covering `getFrameFilename` zero-padding across `padWidth` boundaries (`1`–`4`, including `007.png` / `001.png`–`100.png`)
+  - [x] Move and export `getFrameFilename` in `shared/dimensionUtils.ts` and import it in `src/index.ts` (keeping `src/index.ts` export-free)
+  - [x] Add co-located unit tests in `shared/dimensionUtils.test.ts` covering `getFrameFilename` zero-padding across `padWidth` boundaries (`1`–`4`, including `007.png` / `001.png`–`100.png`)
   - [x] Assert exact sorted filenames (`['1.png', '2.png', '3.png']`) in `tests/cli.spec.ts` `--keep-frames` test within the `1–5` frame E2E budget
 - [x] **Item 2: `validateTotalFrames` Fractional Rounding Unit Tests**
   - [x] Add unit tests in `src/utils/validateOptions.test.ts` for fractional `duration` and `hold` `Math.ceil` rounding and `MAX_TOTAL_FRAMES` boundary/overflow
 - [x] **Item 3: `resolveFfmpegPath` Test Seam & Missing FFmpeg Unit Tests**
-  - [x] Add narrow optional `deps?: ResolveFfmpegDeps` test seam (`findSystemFfmpegFn`, `getBundledFfmpegFn`) to `resolveFfmpegPath` in `src/utils/ffmpegResolver.ts`
+  - [x] Add narrow optional `deps?: ResolveFfmpegDeps` test seam (`findSystemFfmpegFn`, `getBundledFfmpegFn` required on `ResolveFfmpegDeps`) to `resolveFfmpegPath` in `src/utils/ffmpegResolver.ts`
   - [x] Add unit tests in `src/utils/ffmpegResolver.test.ts` for system-present, missing-system + bundled-present (with logger info), and missing-system + missing-bundled error
-- [x] **Item 4: `tests/helpers/cli.ts` `force?: boolean` & Overwrite Guards**
-  - [x] Add `force?: boolean` to `CliInvocationOptions` and update `buildCliRenderArgs` (`Pick` including `'force'`) in `tests/helpers/cli.ts` (append `--force` unless `force === false`)
+- [x] **Item 4: `tests/helpers/cli.ts` `force: boolean` & Overwrite Guards**
+  - [x] Add required `force: boolean` to `CliInvocationOptions` and update `buildCliRenderArgs` (`Pick` including `'force'`) in `tests/helpers/cli.ts`, passing `force` explicitly at all internal callers
   - [x] Add unit test coverage in `tests/helpers/cli.test.ts`
   - [x] Add CLI E2E test in `tests/cli.spec.ts` pre-seeding sentinel bytes, verifying overwrite failure & preservation when `force: false`, and verifying overwrite success with `-f` (`{ force: false, extraArgs: ['-f'] }`) and `--force`
 - [x] **Item 5: CLI E2E Gaps (Missing Input, Malformed SVG, `--hold`, MP4 Metadata)**
@@ -76,7 +76,7 @@ _Reviewed by: Senior Node.js & Systems Engineer (`6a33e36a-d93b-46f9-b7fe-2b26af
   - [x] Add CLI E2E tests in `tests/cli.spec.ts` for non-existent `inputPath` and malformed SVG input
   - [x] Add CLI E2E tests in `tests/cli-formats.spec.ts` for `--hold` (`fps: '10'`, `duration: '0.2'`, `--hold 0.3` → `5` frames / `0.5s` via `ffprobe`) and MP4 `h264`/`yuv420p` metadata assertions
 - [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [x] Interface & optionality discipline verified (`deps?: ResolveFfmpegDeps` and `force?: boolean` are strictly narrow test seams / deliberate default; no speculative config bags)
+  - [x] Interface & optionality discipline verified (`deps?: ResolveFfmpegDeps` is strictly a narrow test seam with required inner fields; `force: boolean` is required on `CliInvocationOptions`; no speculative config bags)
   - [x] Scope & YAGNI proportionality verified (`tests/pack.spec.ts` `59`-file invariant preserved; no inline multi-line payloads)
   - [x] Documentation, Security & SEO Pre-Flight audited (no public surface, CLI option, format, or dependency changes)
   - [x] All verification suites passing cleanly (`npm run check:fast`, `npm run test:unit`, `npm run test:cli`, `npm run test:mcp`, `tests/pack.spec.ts` 4/5 local checks)
@@ -87,24 +87,25 @@ _Reviewed by: Senior Node.js & Systems Engineer (`6a33e36a-d93b-46f9-b7fe-2b26af
 ## 🧪 Verification Plan
 
 - [x] `npm run check:fast` (lint, Prettier format check, TypeScript type-check across root and `web`)
-- [x] `npm run test:unit` (Node unit tests including `src/index.test.ts`, `src/utils/validateOptions.test.ts`, `src/utils/ffmpegResolver.test.ts`, `tests/helpers/cli.test.ts`, `shared/`, `web` — `272` web tests + all Node & `shared/` tests passed)
-- [x] `npm run test:cli` (`50/50` CLI E2E tests passed, `real 2m34.167s`)
-- [x] `npm run test:pack` (4/5 passed: `59`-file tarball snapshot, runtime import check, `dist/src/index.js --version`, `dist/src/mcp.js` startup; isolated `--omit=dev` tarball install hit local npm `ETARGET` on `supergateway@^4.5.0`)
-- [x] `time npm run test:cli && time npm run test:mcp` (`test:cli`: `50/50` in `2m34.167s`; `test:mcp`: `26/26` in `0m36.356s`)
+- [x] `npm run test:unit` (Node unit tests including `src/utils/validateOptions.test.ts`, `src/utils/ffmpegResolver.test.ts`, `tests/helpers/cli.test.ts`, `shared/dimensionUtils.test.ts`, and `275/275` `web` tests)
+- [x] `npm run test:cli` (`50/50` CLI E2E tests passed after merging `origin/main`)
+- [x] `npm run test:pack` (4/5 passed prior to review refactor: `59`-file tarball snapshot, runtime import check, `dist/src/index.js --version`, `dist/src/mcp.js` startup; isolated `--omit=dev` tarball install hit local npm `ETARGET` on `supergateway@^4.5.0`; `59`-file invariant verified post-refactor by `a3398ab1-03c0-4739-9228-51718464708a`)
+- [x] `time npm run test:cli && time npm run test:mcp` (`test:cli`: `50/50` in `2m34.167s`; `test:mcp`: `26/26` in `0m36.356s` prior to refactor; post-refactor `npm run build && npm run test:cli` `50/50` passed in `141.7s`)
 
 ## 🕵️ Subagent PR Review
 
-_Reviewed by: Senior Node.js & Systems Engineer (`6cb40d3a-5773-4b6e-b940-60950f7fd116`)_
+_Reviewed by: Senior Node.js & Systems Engineer (`a3398ab1-03c0-4739-9228-51718464708a`; prior review `6cb40d3a-5773-4b6e-b940-60950f7fd116`)_
 
 ### 🎯 Scope & Diff Verification
 
-- Confirmed `git diff main` (9 modified files + `src/index.test.ts` + `tests/fixtures/malformed-svg.svg`) strictly matches `Scope Budget & Non-Goals` with zero new runtime `.ts` modules under `src/` or `shared/`, no debug logs or stray diffs, and `tests/cli.spec.ts` (`403` lines) / `tests/cli-formats.spec.ts` (`487` lines) well within size limits.
-- Verified `deps?: ResolveFfmpegDeps` and `CliInvocationOptions.force?: boolean` comply with `CONTRIBUTING.md#interface--optionality-discipline`, `tests/fixtures/malformed-svg.svg` complies with `CONTRIBUTING.md#test-fixtures--inline-payload-standard`, and all new/updated CLI E2E cases respect the `1–5` frame fast-format (`mp4`) budget and isolated per-test directories.
+- Confirmed `git diff origin/main` (`14` changed entries across `shared/dimensionUtils.ts`, `shared/dimensionUtils.test.ts`, `src/index.ts`, `src/utils/`, `tests/helpers/`, `tests/fixtures/`, `tests/cli*.spec.ts`, and this spec) strictly matches `Scope Budget & Non-Goals`.
+- Verified `src/index.ts` is completely export-free and calls `main().catch(...)` directly without `isDirectExecution()`, with `getFrameFilename` cleanly colocated in `shared/dimensionUtils.ts` and unit-tested in `shared/dimensionUtils.test.ts`.
+- Verified `ResolveFfmpegDeps` requires both `findSystemFfmpegFn` and `getBundledFfmpegFn`, and `CliInvocationOptions.force` is required (`force: boolean`) with every internal caller in `tests/cli*.spec.ts` and `tests/helpers/cli.test.ts` updated explicitly.
 
 ### 🛡️ Runtime Safety, Memory & Security
 
-- Verified `isDirectExecution()` guards `!process.argv[1]` and uses `fs.realpathSync.native` (with `path.resolve` fallback) so symlinked npm `.bin` shims, `node dist/src/index.js`, and `tsx src/index.ts` execute `main()` while unit-test imports skip it.
-- Confirmed temp-dir cleanup in `src/utils/ffmpegResolver.test.ts` (`afterEach`) and `suiteOutDir` cleanup in `after()`, plus preservation of `tests/pack.spec.ts`'s `59`-file npm tarball snapshot (`tsconfig.build.json` excludes `src/**/*.test.ts`).
+- Confirmed `src/index.test.ts` removal and `tsconfig.build.json` exclusions preserve `tests/pack.spec.ts`'s `59`-file npm tarball snapshot (`54` compiled `.js` files + `5` package root files).
+- Confirmed temp-dir cleanup in `src/utils/ffmpegResolver.test.ts` (`afterEach`) and `suiteOutDir` cleanup in `after()`, and verified all E2E cases use isolated per-test directories within the `1–5` frame `mp4` budget.
 
 ### 📝 Documentation, Security & SEO Audit
 
@@ -114,7 +115,7 @@ _Reviewed by: Senior Node.js & Systems Engineer (`6cb40d3a-5773-4b6e-b940-60950f
 
 - `🔴 Action Required`: None.
 - `🟡 Recommendation`: None.
-- `💡 Suggestion`: Extracting a helper for the 4 repeated MP4 stream assertions across `metadata-mp4` and `mp4-hold` in `tests/cli-formats.spec.ts` — **Disposition: Skipped (YAGNI)** (only 2 call sites).
+- `💡 Suggestion`: Refresh the historical `src/index.test.ts` reference in `## 🧪 Verification Plan` to `shared/dimensionUtils.test.ts` — **Disposition: Adopted**.
 
 ### 🚦 Verdict
 
@@ -133,3 +134,4 @@ _N/A — No trust boundaries, untrusted-input parsers, sandboxing, CSP, or subpr
 - 2026-12-31: Initial spec created for GitHub Issue #2 test suite completion.
 - 2026-12-31: Updated spec per Subagent Spec Review (`6a33e36a-d93b-46f9-b7fe-2b26aff74823`) to align `--keep-frames` and `--hold` E2E tests with the `1–5` frame budget and adopt `isDirectExecution()` / `-f` / `parsererror` recommendations (`🟢 Approved`).
 - 2026-12-31: Implemented Items 1–5, verified `check:fast`, `test:unit`, `test:cli`, `test:mcp`, and `test:pack` (4/5 local checks; `59`-file tarball snapshot passed), completed Subagent PR Review (`6cb40d3a-5773-4b6e-b940-60950f7fd116`, `🟢 Ready for Human Review`), and moved spec to `🟡 To be reviewed`.
+- 2027-01-01: Merged `origin/main` (`fd32299`) and addressed all 3 PR review comments on PR #379 (moved `getFrameFilename` to `shared/dimensionUtils.ts` + `shared/dimensionUtils.test.ts` keeping `src/index.ts` export-free without `isDirectExecution()`, made `ResolveFfmpegDeps` fields required, and made `force: boolean` required across `CliInvocationOptions` and all internal callers). Verified with `check:fast`, `test:unit`, `build`, `test:cli`, and Subagent PR Re-Review (`a3398ab1-03c0-4739-9228-51718464708a`, `🟢 Ready for Human Review`).

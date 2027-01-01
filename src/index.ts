@@ -2,7 +2,6 @@
 import fs from 'fs';
 import child_process from 'child_process';
 import { Writable } from 'stream';
-import { fileURLToPath } from 'node:url';
 import type { Page, ScreenshotOptions } from 'puppeteer';
 import { Command } from 'commander';
 import path from 'path';
@@ -10,6 +9,7 @@ import { DEFAULT_MATTE_COLOR } from '#shared/canvasCompositing.js';
 import {
   DEFAULT_FALLBACK_DIMENSIONS,
   formatRequiresEvenDimensions,
+  getFrameFilename,
   getFrameTimeMs,
   resolveCliOutputDimensions,
 } from '#shared/dimensionUtils.js';
@@ -51,9 +51,6 @@ const BROWSER_CLOSE_TIMEOUT_MS = 5_000;
 
 const MAX_CLI_INPUT_BYTES = 64 * 1024 * 1024;
 const MAX_FFMPEG_STDERR_CHARS = 65_536;
-
-type FrameFileExtension = 'png';
-const frameFileExtension: FrameFileExtension = 'png';
 
 interface RunOptions {
   duration?: number;
@@ -822,31 +819,8 @@ async function renderAndEncodeFrames(params: {
   }
 }
 
-/**
- * Generates a padded filename for a given frame number.
- */
-export function getFrameFilename(frame: number, padWidth: number): string {
-  const prefix = ('' + frame).padStart(padWidth, '0');
-  return `${prefix}.${frameFileExtension}`;
-}
-
-function isDirectExecution(): boolean {
-  const entryArg = process.argv[1];
-  if (!entryArg) return false;
-  const selfPath = fileURLToPath(import.meta.url);
-  try {
-    return (
-      fs.realpathSync.native(entryArg) === fs.realpathSync.native(selfPath)
-    );
-  } catch {
-    return path.resolve(entryArg) === selfPath;
-  }
-}
-
-if (isDirectExecution()) {
-  main().catch(async (err) => {
-    await flushAnalytics();
-    console.error(err);
-    process.exit(1);
-  });
-}
+main().catch(async (err) => {
+  await flushAnalytics();
+  console.error(err);
+  process.exit(1);
+});

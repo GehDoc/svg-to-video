@@ -55,6 +55,7 @@ describe('CLI helper functions', () => {
         duration: '0.5',
         format: 'mp4',
         extraArgs: ['--quiet'],
+        force: true,
       }),
       [
         'in.svg',
@@ -72,6 +73,7 @@ describe('CLI helper functions', () => {
     assert.deepStrictEqual(
       buildCliRenderArgs('in.svg', 'out', {
         fps: '6',
+        force: true,
       }),
       ['in.svg', '6', 'out', '--force']
     );

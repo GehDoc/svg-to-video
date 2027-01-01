@@ -35,10 +35,10 @@ export function getBundledFfmpeg(): string | null {
 }
 
 export interface ResolveFfmpegDeps {
-  /** Optional test injection seam overriding system PATH FFmpeg detection. */
-  findSystemFfmpegFn?: () => boolean;
-  /** Optional test injection seam overriding bundled ffmpeg-static lookup. */
-  getBundledFfmpegFn?: () => string | null;
+  /** Test injection seam overriding system PATH FFmpeg detection. */
+  findSystemFfmpegFn: () => boolean;
+  /** Test injection seam overriding bundled ffmpeg-static lookup. */
+  getBundledFfmpegFn: () => string | null;
 }
 
 /**

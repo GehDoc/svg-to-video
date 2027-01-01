@@ -281,3 +281,11 @@ export function getFinalPoseTimeMs(
   }
   return getFrameTimeMs(totalAnimationFrames, fps);
 }
+
+/**
+ * Generates a zero-padded PNG filename for a 1-based frame index.
+ */
+export function getFrameFilename(frame: number, padWidth: number): string {
+  const prefix = String(frame).padStart(padWidth, '0');
+  return `${prefix}.png`;
+}

@@ -37,6 +37,7 @@ describe(
       test('should render font-test.svg into a valid webm file by default and output standard progress logs', async () => {
         const { result, metadata } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'default-webm',
           fixture: 'font-test.svg',
           fps: '10',
@@ -57,6 +58,7 @@ describe(
       test('should render transparent-test.svg with transparent background and alpha channel', async () => {
         const { metadata } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'transparent-webm',
           fixture: 'transparent-test.svg',
           fps: '6',
@@ -72,6 +74,7 @@ describe(
       test('should pass validation and encode with custom bitrate and crf', async () => {
         const { result } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'bitrate-crf',
           fixture: 'loop-test.svg',
           fps: '6',
@@ -87,6 +90,7 @@ describe(
       test('should render transparent-test.svg with explicit background color (blue)', async () => {
         const { outDir, outputFile } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'bg-blue',
           fixture: 'transparent-test.svg',
           fps: '10',
@@ -110,6 +114,7 @@ describe(
       test('should render font-test.svg with custom metadata', async () => {
         const { outputFile, metadata } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'metadata-mp4',
           fixture: 'font-test.svg',
           fps: '10',
@@ -132,6 +137,7 @@ describe(
       test('should encode MP4 with h264/yuv420p metadata and extend duration with --hold (duration + hold)', async () => {
         const { outputFile, metadata } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'mp4-hold',
           fixture: 'odd-viewbox.svg',
           fps: '10',
@@ -157,6 +163,7 @@ describe(
         const [trans, opaque] = await Promise.all([
           renderAndProbe({
             baseOutDir: suiteOutDir,
+            force: true,
             caseName: 'mov-transparent',
             fixture: 'transparent-loop-test.svg',
             fps: '10',
@@ -166,6 +173,7 @@ describe(
           }),
           renderAndProbe({
             baseOutDir: suiteOutDir,
+            force: true,
             caseName: 'mov-opaque',
             fixture: 'transparent-loop-test.svg',
             fps: '10',
@@ -206,6 +214,7 @@ describe(
       test('should render font-test.svg to animated GIF with custom metadata', async () => {
         const { metadata } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'metadata-gif',
           fixture: 'font-test.svg',
           fps: '10',
@@ -220,6 +229,7 @@ describe(
       test('should render transparent-test.svg to transparent animated GIF', async () => {
         const { metadata } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'transparent-gif',
           fixture: 'transparent-test.svg',
           fps: '10',
@@ -234,6 +244,7 @@ describe(
       test('should render transparent-loop-test.svg to transparent animated GIF with color keying', async () => {
         const { outDir, outputFile } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'color-key-gif',
           fixture: 'transparent-loop-test.svg',
           fps: '12',
@@ -287,6 +298,7 @@ describe(
       test('should default transparent GIF edge matting to #ffffff when --bg-color is omitted', async () => {
         const { outDir, outputFile } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'default-matte-gif',
           fixture: 'transparent-loop-test.svg',
           fps: '12',
@@ -322,6 +334,7 @@ describe(
       test('should support short 3-digit hex --bg-color (#f00) and reject non-hex or translucent matte colors for transparent GIF', async () => {
         const { outDir, outputFile } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'short-hex-matte-gif',
           fixture: 'transparent-loop-test.svg',
           fps: '12',
@@ -349,6 +362,7 @@ describe(
 
         await assertCliFailure({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'non-hex-matte-gif',
           fixture: 'transparent-loop-test.svg',
           fps: '12',
@@ -360,6 +374,7 @@ describe(
 
         await assertCliFailure({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'translucent-matte-gif',
           fixture: 'transparent-loop-test.svg',
           fps: '12',
@@ -374,6 +389,7 @@ describe(
       test('should encode GIF with quality parameter', async () => {
         const { result } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'gif-quality',
           fixture: 'loop-test.svg',
           fps: '6',
@@ -387,6 +403,7 @@ describe(
       test('should encode GIF with --no-loop flag', async () => {
         const { result } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'gif-no-loop',
           fixture: 'loop-test.svg',
           fps: '6',
@@ -402,6 +419,7 @@ describe(
       test('should render font-test.svg to animated PNG (aPNG) with custom metadata', async () => {
         const { metadata } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'metadata-apng',
           fixture: 'font-test.svg',
           fps: '10',
@@ -416,6 +434,7 @@ describe(
       test('should encode aPNG with --loop parameter', async () => {
         const { result } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'apng-loop',
           fixture: 'loop-test.svg',
           fps: '6',
@@ -431,6 +450,7 @@ describe(
       test('should render transparent-loop-test.svg to transparent animated WebP with metadata, loop control, and alpha', async () => {
         const { outDir, outputFile, metadata } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'webp-transparent',
           fixture: 'transparent-loop-test.svg',
           fps: '10',
@@ -471,6 +491,7 @@ describe(
       test('should render transparent-loop-test.svg to lossless animated WebP (--quality 100)', async () => {
         const { outputFile, metadata } = await renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'webp-lossless',
           fixture: 'transparent-loop-test.svg',
           fps: '10',

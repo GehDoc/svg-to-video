@@ -6,6 +6,7 @@ import {
   evenDimensionFloor,
   formatRequiresEvenDimensions,
   getFinalPoseTimeMs,
+  getFrameFilename,
   getFrameTimeMs,
   isValidCanvasDimensions,
   MAX_CANVAS_DIMENSION,
@@ -181,5 +182,17 @@ describe('dimensionUtils', () => {
     expect(getFinalPoseTimeMs(10, 10)).toBe(900);
     expect(getFinalPoseTimeMs(6, 10)).toBe(500);
     expect(getFinalPoseTimeMs(0, 10)).toBe(0);
+  });
+
+  it('zero-pads frame filenames without truncating wider frame numbers', () => {
+    expect(getFrameFilename(1, 1)).toBe('1.png');
+    expect(getFrameFilename(3, 1)).toBe('3.png');
+    expect(getFrameFilename(1, 2)).toBe('01.png');
+    expect(getFrameFilename(1, 3)).toBe('001.png');
+    expect(getFrameFilename(7, 3)).toBe('007.png');
+    expect(getFrameFilename(12, 3)).toBe('012.png');
+    expect(getFrameFilename(100, 3)).toBe('100.png');
+    expect(getFrameFilename(7, 4)).toBe('0007.png');
+    expect(getFrameFilename(1000, 3)).toBe('1000.png');
   });
 });

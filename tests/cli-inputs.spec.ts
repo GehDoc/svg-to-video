@@ -29,6 +29,7 @@ describe(
     test('should convert Lottie (.json) to MP4 with auto-detected duration, scaled viewport, and Lottie attribution', async () => {
       const { outDir, outputFile, metadata } = await renderAndProbe({
         baseOutDir: suiteOutDir,
+        force: true,
         caseName: 'lottie-mp4',
         fixture: 'lottie-dot.json',
         fps: '10',
@@ -76,6 +77,7 @@ describe(
       const [dot, tgs] = await Promise.all([
         renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'dotlottie-out',
           fixture: 'lottie-dot.lottie',
           fps: '10',
@@ -83,6 +85,7 @@ describe(
         }),
         renderAndProbe({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'tgs-out',
           fixture: 'lottie-dot.tgs',
           fps: '10',
@@ -91,6 +94,7 @@ describe(
         // Verify transparent GIF + --bg-color color-keyed compositing works under LottieCLIStrategy strict CSP (no unsafe-eval)
         renderFixture({
           baseOutDir: suiteOutDir,
+          force: true,
           caseName: 'dotlottie-gif-out',
           fixture: 'lottie-dot.lottie',
           fps: '10',
@@ -116,6 +120,7 @@ describe(
     test('should preserve nested <svg> size inside <foreignObject> and avoid stretching root rules', async () => {
       const { outDir, outputFile } = await renderFixture({
         baseOutDir: suiteOutDir,
+        force: true,
         caseName: 'nested-fo-out',
         fixture: 'nested-foreignobject.svg',
         fps: '10',
