@@ -9,6 +9,7 @@ import { DEFAULT_MATTE_COLOR } from '#shared/canvasCompositing.js';
 import {
   DEFAULT_FALLBACK_DIMENSIONS,
   formatRequiresEvenDimensions,
+  getFrameFilename,
   getFrameTimeMs,
   resolveCliOutputDimensions,
 } from '#shared/dimensionUtils.js';
@@ -50,9 +51,6 @@ const BROWSER_CLOSE_TIMEOUT_MS = 5_000;
 
 const MAX_CLI_INPUT_BYTES = 64 * 1024 * 1024;
 const MAX_FFMPEG_STDERR_CHARS = 65_536;
-
-type FrameFileExtension = 'png';
-const frameFileExtension: FrameFileExtension = 'png';
 
 interface RunOptions {
   duration?: number;
@@ -819,14 +817,6 @@ async function renderAndEncodeFrames(params: {
       }
     }
   }
-}
-
-/**
- * Generates a padded filename for a given frame number.
- */
-function getFrameFilename(frame: number, padWidth: number): string {
-  const prefix = ('' + frame).padStart(padWidth, '0');
-  return `${prefix}.${frameFileExtension}`;
 }
 
 main().catch(async (err) => {

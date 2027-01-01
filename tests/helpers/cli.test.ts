@@ -55,6 +55,7 @@ describe('CLI helper functions', () => {
         duration: '0.5',
         format: 'mp4',
         extraArgs: ['--quiet'],
+        force: true,
       }),
       [
         'in.svg',
@@ -74,6 +75,31 @@ describe('CLI helper functions', () => {
         fps: '6',
       }),
       ['in.svg', '6', 'out', '--force']
+    );
+
+    assert.deepStrictEqual(
+      buildCliRenderArgs('in.svg', 'out', {
+        fps: '6',
+        force: true,
+      }),
+      ['in.svg', '6', 'out', '--force']
+    );
+
+    assert.deepStrictEqual(
+      buildCliRenderArgs('in.svg', 'out', {
+        fps: '6',
+        force: false,
+      }),
+      ['in.svg', '6', 'out']
+    );
+
+    assert.deepStrictEqual(
+      buildCliRenderArgs('in.svg', 'out', {
+        fps: '6',
+        force: false,
+        extraArgs: ['-f'],
+      }),
+      ['in.svg', '6', 'out', '-f']
     );
   });
 

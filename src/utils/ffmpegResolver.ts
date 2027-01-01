@@ -34,6 +34,13 @@ export function getBundledFfmpeg(): string | null {
   return null;
 }
 
+export interface ResolveFfmpegDeps {
+  /** Test injection seam overriding system PATH FFmpeg detection. */
+  findSystemFfmpegFn: () => boolean;
+  /** Test injection seam overriding bundled ffmpeg-static lookup. */
+  getBundledFfmpegFn: () => string | null;
+}
+
 /**
  * Resolves FFmpeg executable path with priority:
  * 1. Explicit path parameter or FFMPEG_PATH / FFMPEG_EXECUTABLE_PATH environment variable
@@ -42,7 +49,8 @@ export function getBundledFfmpeg(): string | null {
  */
 export function resolveFfmpegPath(
   explicitPath?: string,
-  logger?: Logger
+  logger?: Logger,
+  deps?: ResolveFfmpegDeps
 ): string {
   // 1. Explicit path or ENV
   const candidate =
@@ -59,13 +67,16 @@ export function resolveFfmpegPath(
     );
   }
 
+  const checkSystemFfmpeg = deps?.findSystemFfmpegFn ?? findSystemFfmpeg;
+  const checkBundledFfmpeg = deps?.getBundledFfmpegFn ?? getBundledFfmpeg;
+
   // 2. System PATH
-  if (findSystemFfmpeg()) {
+  if (checkSystemFfmpeg()) {
     return 'ffmpeg';
   }
 
   // 3. Bundled ffmpeg-static fallback
-  const bundled = getBundledFfmpeg();
+  const bundled = checkBundledFfmpeg();
   if (bundled) {
     logger?.info('🔍 System FFmpeg not found, using bundled static FFmpeg...');
     return bundled;

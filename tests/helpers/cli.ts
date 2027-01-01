@@ -50,6 +50,7 @@ export interface CliInvocationOptions {
   duration?: string;
   format?: FormatId;
   extraArgs?: readonly string[];
+  force?: boolean;
 }
 
 export interface RenderedCliOutput {
@@ -148,9 +149,10 @@ export function buildCliRenderArgs(
   outDir: string,
   options: Pick<
     CliInvocationOptions,
-    'fps' | 'duration' | 'format' | 'extraArgs'
+    'fps' | 'duration' | 'format' | 'extraArgs' | 'force'
   >
 ): string[] {
+  const force = options.force ?? true;
   return [
     inputFile,
     options.fps,
@@ -158,7 +160,7 @@ export function buildCliRenderArgs(
     ...(options.duration ? ['-d', options.duration] : []),
     ...(options.format ? ['--format', options.format] : []),
     ...(options.extraArgs ?? []),
-    '--force',
+    ...(force ? ['--force'] : []),
   ];
 }
 
