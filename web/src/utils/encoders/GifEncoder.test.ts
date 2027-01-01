@@ -366,7 +366,7 @@ describe('GifEncoder', () => {
     );
   });
 
-  it('should stream frames immediately during addFrame and emit per-frame palettes without repeat after frame 0', async () => {
+  it('should defer frame write until next distinct frame or finalize and emit per-frame palettes without repeat after frame 0', async () => {
     const mockWriteFrame = vi.fn();
     const mockFinish = vi.fn();
     const expectedBytes = new Uint8Array([
@@ -398,8 +398,12 @@ describe('GifEncoder', () => {
     const canvas = document.createElement('canvas');
     await encoder.init({ ...mockOptions, loop: false }, canvas);
 
-    // Frame 0: completely transparent -> streamed immediately before finalize()
+    // Frame 0: completely transparent -> held in pendingFrame until next distinct frame or finalize
     await encoder.addFrame(0, 100);
+    expect(mockWriteFrame).not.toHaveBeenCalled();
+
+    // Frame 1: opaque -> flushes Frame 0 (with repeat: -1) and queues Frame 1
+    await encoder.addFrame(100, 100);
     expect(mockWriteFrame).toHaveBeenCalledTimes(1);
     expect(mockWriteFrame).toHaveBeenNthCalledWith(
       1,
@@ -413,24 +417,33 @@ describe('GifEncoder', () => {
         transparentIndex: 0,
       })
     );
-
-    // Frame 1: opaque -> gets its own local palette without repeating netscape ext
-    await encoder.addFrame(100, 100);
-    expect(mockWriteFrame).toHaveBeenCalledTimes(2);
     expect(gifenc.quantize).toHaveBeenCalledTimes(1);
+
+    const blob = await encoder.finalize();
+    expect(mockWriteFrame).toHaveBeenCalledTimes(2);
     const secondCallOpts = mockWriteFrame.mock.calls[1][3];
     expect(secondCallOpts.palette).toEqual([
       [0, 0, 0, 0],
       [255, 255, 255, 255],
     ]);
     expect(secondCallOpts.repeat).toBeUndefined();
-
-    const blob = await encoder.finalize();
     expect(mockFinish).toHaveBeenCalledTimes(1);
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(expectedBytes);
   });
 
-  it('should throw in finalize when no frames were added and reset state on cancel', async () => {
+  it('should throw in finalize when no frames were added and discard unflushed frame on cancel', async () => {
+    const mockWriteFrame = vi.fn();
+    vi.mocked(gifenc.GIFEncoder).mockImplementation(() => ({
+      writeFrame: mockWriteFrame,
+      finish: vi.fn(),
+      buffer: new ArrayBuffer(0),
+      bytes: vi.fn(),
+      bytesView: vi.fn(),
+      writeHeader: vi.fn(),
+      reset: vi.fn(),
+      stream: vi.fn() as never,
+    }));
+
     const canvas = document.createElement('canvas');
     await encoder.init(mockOptions, canvas);
 
@@ -440,6 +453,7 @@ describe('GifEncoder', () => {
     await encoder.addFrame(0, 100);
     encoder.cancel();
 
+    expect(mockWriteFrame).not.toHaveBeenCalled();
     await expect(encoder.finalize()).rejects.toThrow('Encoder not initialized');
   });
 
@@ -457,6 +471,15 @@ describe('GifEncoder', () => {
     }));
     vi.mocked(gifenc.quantize).mockReturnValue([[0, 0, 0, 255]]);
 
+    let frameCounter = 0;
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData: vi.fn(() => {
+        const data = new Uint8ClampedArray(10 * 10 * 4).fill(255);
+        data[0] = frameCounter++ & 0xff;
+        return { data };
+      }),
+    });
+
     const canvas = document.createElement('canvas');
     await encoder.init({ ...mockOptions, isTransparent: false }, canvas);
 
@@ -464,22 +487,24 @@ describe('GifEncoder', () => {
       /Invalid GIF frame duration/
     );
 
-    // 24fps: 6 frames = 250ms exact
+    // 24fps: 6 distinct frames = 250ms exact
     const dur24 = 1000 / 24;
     for (let i = 0; i < 6; i++) {
       await encoder.addFrame(i * dur24, dur24);
     }
+    await encoder.finalize();
     const delays24 = mockWriteFrame.mock.calls.map((c) => c[3].delay);
     expect(delays24).toEqual([40, 40, 50, 40, 40, 40]);
     expect(delays24.reduce((a, b) => a + b, 0)).toBe(250);
 
-    // 60fps: 3 frames = 50ms exact
+    // 60fps: 3 distinct frames = 50ms exact
     mockWriteFrame.mockClear();
     await encoder.init({ ...mockOptions, isTransparent: false }, canvas);
     const dur60 = 1000 / 60;
     for (let i = 0; i < 3; i++) {
       await encoder.addFrame(i * dur60, dur60);
     }
+    await encoder.finalize();
     const delays60 = mockWriteFrame.mock.calls.map((c) => c[3].delay);
     expect(delays60).toEqual([20, 10, 20]);
     expect(delays60.reduce((a, b) => a + b, 0)).toBe(50);
@@ -488,12 +513,13 @@ describe('GifEncoder', () => {
     mockWriteFrame.mockClear();
     await encoder.init({ ...mockOptions, isTransparent: false }, canvas);
     await encoder.addFrame(0, 999_999);
+    await encoder.finalize();
     expect(mockWriteFrame.mock.calls[0][3].delay).toBe(
       MAX_GIF_FRAME_CENTISECONDS * 10
     );
   });
 
-  it('enforces MAX_GIF_BUFFER_BYTES and cancels encoder on overflow', async () => {
+  it('enforces MAX_GIF_BUFFER_BYTES on flush and cancels encoder on overflow', async () => {
     vi.mocked(gifenc.GIFEncoder).mockImplementation(() => ({
       writeFrame: vi.fn(),
       finish: vi.fn(),
@@ -510,13 +536,149 @@ describe('GifEncoder', () => {
 
     const canvas = document.createElement('canvas');
     await encoder.init({ ...mockOptions, isTransparent: false }, canvas);
+    await encoder.addFrame(0, 100);
 
-    await expect(encoder.addFrame(0, 100)).rejects.toThrow(
+    await expect(encoder.finalize()).rejects.toThrow(
       new RegExp(
         `${Math.round(MAX_GIF_BUFFER_BYTES / (1024 * 1024))} MiB limit`
       )
     );
     await expect(encoder.finalize()).rejects.toThrow('Encoder not initialized');
+  });
+
+  it('coalesces identical consecutive animation frames without re-quantizing', async () => {
+    const mockWriteFrame = vi.fn();
+    vi.mocked(gifenc.GIFEncoder).mockImplementation(() => ({
+      writeFrame: mockWriteFrame,
+      finish: vi.fn(),
+      buffer: new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x3b]).buffer,
+      bytes: vi.fn(),
+      bytesView: vi.fn(),
+      writeHeader: vi.fn(),
+      reset: vi.fn(),
+      stream: vi.fn() as never,
+    }));
+    vi.mocked(gifenc.quantize).mockReturnValue([[10, 20, 30, 255]]);
+
+    const frameA = new Uint8ClampedArray(10 * 10 * 4).fill(10);
+    const frameB = new Uint8ClampedArray(10 * 10 * 4).fill(200);
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData: vi
+        .fn()
+        .mockReturnValueOnce({ data: frameA })
+        .mockReturnValueOnce({ data: new Uint8ClampedArray(frameA) })
+        .mockReturnValueOnce({ data: new Uint8ClampedArray(frameA) })
+        .mockReturnValueOnce({ data: frameB }),
+    });
+
+    const canvas = document.createElement('canvas');
+    await encoder.init({ ...mockOptions, isTransparent: false }, canvas);
+
+    await encoder.addFrame(0, 100);
+    await encoder.addFrame(100, 100);
+    await encoder.addFrame(200, 150);
+    await encoder.addFrame(350, 50);
+    await encoder.finalize();
+
+    expect(gifenc.quantize).toHaveBeenCalledTimes(2);
+    expect(mockWriteFrame).toHaveBeenCalledTimes(2);
+    expect(mockWriteFrame.mock.calls[0][3].delay).toBe(350);
+    expect(mockWriteFrame.mock.calls[1][3].delay).toBe(50);
+  });
+
+  it('coalesces trailing hold frames into matching last animation frame and skips extra quantization', async () => {
+    const mockWriteFrame = vi.fn();
+    vi.mocked(gifenc.GIFEncoder).mockImplementation(() => ({
+      writeFrame: mockWriteFrame,
+      finish: vi.fn(),
+      buffer: new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x3b]).buffer,
+      bytes: vi.fn(),
+      bytesView: vi.fn(),
+      writeHeader: vi.fn(),
+      reset: vi.fn(),
+      stream: vi.fn() as never,
+    }));
+    vi.mocked(gifenc.quantize).mockReturnValue([[40, 50, 60, 255]]);
+
+    const frameA = new Uint8ClampedArray(10 * 10 * 4).fill(40);
+    const getImageData = vi
+      .fn()
+      .mockReturnValueOnce({ data: frameA })
+      .mockReturnValueOnce({ data: new Uint8ClampedArray(frameA) });
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData,
+    });
+
+    const canvas = document.createElement('canvas');
+    await encoder.init({ ...mockOptions, isTransparent: false }, canvas);
+
+    await encoder.addFrame(0, 100);
+    encoder.prepareHold();
+    await encoder.addHoldFrame(100, 100);
+    await encoder.addHoldFrame(200, 200);
+    await encoder.addHoldFrame(400, 300);
+    await encoder.finalize();
+
+    // getImageData called once for addFrame + once on first addHoldFrame; skipped for trailing hold ticks
+    expect(getImageData).toHaveBeenCalledTimes(2);
+    expect(gifenc.quantize).toHaveBeenCalledTimes(1);
+    expect(mockWriteFrame).toHaveBeenCalledTimes(1);
+    expect(mockWriteFrame.mock.calls[0][3].delay).toBe(700);
+  });
+
+  it('captures a distinct hold pose once and splits hold delays exceeding MAX_GIF_FRAME_CENTISECONDS', async () => {
+    const mockWriteFrame = vi.fn();
+    vi.mocked(gifenc.GIFEncoder).mockImplementation(() => ({
+      writeFrame: mockWriteFrame,
+      finish: vi.fn(),
+      buffer: new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x3b]).buffer,
+      bytes: vi.fn(),
+      bytesView: vi.fn(),
+      writeHeader: vi.fn(),
+      reset: vi.fn(),
+      stream: vi.fn() as never,
+    }));
+    vi.mocked(gifenc.quantize).mockReturnValue([[90, 90, 90, 255]]);
+
+    const frameA = new Uint8ClampedArray(10 * 10 * 4).fill(10);
+    const holdPose = new Uint8ClampedArray(10 * 10 * 4).fill(90);
+    const getImageData = vi
+      .fn()
+      .mockReturnValueOnce({ data: frameA })
+      .mockReturnValueOnce({ data: holdPose });
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      getImageData,
+    });
+
+    const canvas = document.createElement('canvas');
+    await encoder.init(
+      { ...mockOptions, isTransparent: false, loop: false },
+      canvas
+    );
+
+    await encoder.addFrame(0, 100);
+    encoder.prepareHold();
+    await encoder.addHoldFrame(100, 400_000);
+    await encoder.addHoldFrame(400_100, 400_000);
+    await encoder.finalize();
+
+    expect(getImageData).toHaveBeenCalledTimes(2);
+    expect(gifenc.quantize).toHaveBeenCalledTimes(2);
+    expect(mockWriteFrame).toHaveBeenCalledTimes(3);
+    expect(mockWriteFrame.mock.calls[0][3]).toEqual(
+      expect.objectContaining({ delay: 100, repeat: -1 })
+    );
+    expect(mockWriteFrame.mock.calls[1][3].delay).toBe(
+      MAX_GIF_FRAME_CENTISECONDS * 10
+    );
+    expect(mockWriteFrame.mock.calls[1][3].repeat).toBeUndefined();
+    expect(mockWriteFrame.mock.calls[2][3].delay).toBe(
+      800_000 - MAX_GIF_FRAME_CENTISECONDS * 10
+    );
+    expect(mockWriteFrame.mock.calls[2][3].repeat).toBeUndefined();
+    expect(mockWriteFrame.mock.calls[2][3].palette).toBe(
+      mockWriteFrame.mock.calls[1][3].palette
+    );
   });
 });
 
