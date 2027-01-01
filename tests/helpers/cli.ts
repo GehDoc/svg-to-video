@@ -50,12 +50,8 @@ export interface CliInvocationOptions {
   duration?: string;
   format?: FormatId;
   extraArgs?: readonly string[];
-  force: boolean;
-}
-
-export type CliRunnerOptions = Omit<CliInvocationOptions, 'force'> & {
   force?: boolean;
-};
+}
 
 export interface RenderedCliOutput {
   result: CliResult;
@@ -68,7 +64,7 @@ export interface ProbedCliOutput extends RenderedCliOutput {
   metadata: Record<string, string>;
 }
 
-export interface CliFailureOptions extends CliRunnerOptions {
+export interface CliFailureOptions extends CliInvocationOptions {
   expectedStderr: RegExp;
   expectedStatus?: number;
 }
@@ -156,6 +152,7 @@ export function buildCliRenderArgs(
     'fps' | 'duration' | 'format' | 'extraArgs' | 'force'
   >
 ): string[] {
+  const force = options.force ?? true;
   return [
     inputFile,
     options.fps,
@@ -163,12 +160,12 @@ export function buildCliRenderArgs(
     ...(options.duration ? ['-d', options.duration] : []),
     ...(options.format ? ['--format', options.format] : []),
     ...(options.extraArgs ?? []),
-    ...(options.force ? ['--force'] : []),
+    ...(force ? ['--force'] : []),
   ];
 }
 
 export async function renderFixture(
-  options: CliRunnerOptions
+  options: CliInvocationOptions
 ): Promise<RenderedCliOutput> {
   const extension = `.${options.format ?? 'webm'}`;
   const { inputFile, outDir, outputFile } = getIsolatedCliPaths(
@@ -177,10 +174,7 @@ export async function renderFixture(
     options.fixture,
     extension
   );
-  const args = buildCliRenderArgs(inputFile, outDir, {
-    ...options,
-    force: options.force ?? true,
-  });
+  const args = buildCliRenderArgs(inputFile, outDir, options);
   const result = await runCli(args);
   assert.strictEqual(result.status, 0, result.stderr);
   assert.ok(fs.existsSync(outputFile), `Expected output file: ${outputFile}`);
@@ -188,7 +182,7 @@ export async function renderFixture(
 }
 
 export async function renderAndProbe(
-  options: CliRunnerOptions
+  options: CliInvocationOptions
 ): Promise<ProbedCliOutput> {
   const rendered = await renderFixture(options);
   return {
@@ -253,10 +247,7 @@ export async function assertCliFailure(
     options.fixture,
     extension
   );
-  const args = buildCliRenderArgs(inputFile, outDir, {
-    ...options,
-    force: options.force ?? true,
-  });
+  const args = buildCliRenderArgs(inputFile, outDir, options);
   const result = await runCli(args);
   if (options.expectedStatus !== undefined) {
     assert.strictEqual(result.status, options.expectedStatus, result.stderr);

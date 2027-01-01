@@ -73,6 +73,13 @@ describe('CLI helper functions', () => {
     assert.deepStrictEqual(
       buildCliRenderArgs('in.svg', 'out', {
         fps: '6',
+      }),
+      ['in.svg', '6', 'out', '--force']
+    );
+
+    assert.deepStrictEqual(
+      buildCliRenderArgs('in.svg', 'out', {
+        fps: '6',
         force: true,
       }),
       ['in.svg', '6', 'out', '--force']
