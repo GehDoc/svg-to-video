@@ -1,7 +1,7 @@
 # Spec: 2 - Complete CLI Unit & E2E Test Suite
 
 **GitHub Issue**: [#2](https://github.com/GehDoc/svg-to-video/issues/2)
-**Status**: 🟡 To be reviewed
+**Status**: 🟢 Completed
 
 ## 🎯 Objective
 
@@ -136,3 +136,4 @@ _N/A — No trust boundaries, untrusted-input parsers, sandboxing, CSP, or subpr
 - 2026-12-31: Implemented Items 1–5, verified `check:fast`, `test:unit`, `test:cli`, `test:mcp`, and `test:pack` (4/5 local checks; `59`-file tarball snapshot passed), completed Subagent PR Review (`6cb40d3a-5773-4b6e-b940-60950f7fd116`, `🟢 Ready for Human Review`), and moved spec to `🟡 To be reviewed`.
 - 2027-01-01: Merged `origin/main` (`fd32299`) and addressed all 3 PR review comments on PR #379 (moved `getFrameFilename` to `shared/dimensionUtils.ts` + `shared/dimensionUtils.test.ts` keeping `src/index.ts` export-free without `isDirectExecution()`, made `ResolveFfmpegDeps` fields required, and made `force: boolean` required across `CliInvocationOptions` and all internal callers). Verified with `check:fast`, `test:unit`, `build`, `test:cli`, and Subagent PR Re-Review (`a3398ab1-03c0-4739-9228-51718464708a`, `🟢 Ready for Human Review`).
 - 2027-01-01: Simplified `tests/helpers/cli.ts` to use `force?: boolean` directly on `CliInvocationOptions` with `force = true` default in `buildCliRenderArgs` (removing `CliRunnerOptions`).
+- 2027-01-01: PR #379 approved; bumped version to `0.57.1` and archived spec to `specs/completed/2-complete-test-suite.md`.
