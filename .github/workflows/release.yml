@@ -176,3 +176,34 @@ jobs:
 
           echo "Error: Failed to publish server to MCP Registry after $MAX_RETRIES attempts."
           exit 1
+
+  sync-external-surfaces:
+    name: Sync External Surfaces & Portfolio
+    needs: [publish-npm, publish-docker, verify-docker-arm64, publish-mcp]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Setup Environment
+        uses: ./.github/actions/setup
+
+      - name: Verify Release Tag Matches package.json Version
+        run: |
+          TAG_VERSION="${GITHUB_REF#refs/tags/v}"
+          PKG_VERSION=$(node -e "console.log(JSON.parse(require('fs').readFileSync('package.json','utf8')).version)")
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::Release tag version ($TAG_VERSION) does not match package.json version ($PKG_VERSION)."
+            exit 1
+          fi
+
+      - name: Synchronize External Surfaces
+        run: npx tsx scripts/sync-external-surfaces.ts --surface all
+        env:
+          REPO_SETTINGS_TOKEN: ${{ secrets.REPO_SETTINGS_TOKEN }}
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PORTFOLIO_SYNC_TOKEN: ${{ secrets.PORTFOLIO_SYNC_TOKEN }}

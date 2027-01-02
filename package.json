@@ -123,8 +123,9 @@
     "test": "npm run test:cli && npm run test:mcp && npm run test:pack && npm run test:unit && npm run test:web -w web && npm run test:storybook -w web && npm run test:visual -w web",
     "pretype-check": "npm run generate:seo -w web",
     "type-check": "tsc -p tsconfig.json --noEmit && npm run type-check -w web",
-    "check": "npm run lint && npm run format && npm run type-check && npm run test",
-    "check:fast": "npm run lint && npm run format && npm run type-check",
+    "validate:surfaces": "tsx scripts/sync-external-surfaces.ts --validate",
+    "check": "npm run lint && npm run format && npm run type-check && npm run validate:surfaces && npm run test",
+    "check:fast": "npm run lint && npm run format && npm run type-check && npm run validate:surfaces",
     "fix": "npm run lint:fix && npm run format:fix",
     "benchmark:ci": "tsx scripts/compare-ci.ts",
     "prepare": "husky"

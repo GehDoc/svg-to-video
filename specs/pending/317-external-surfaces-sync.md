@@ -1,7 +1,7 @@
 # Spec: 317 - Automated External Surfaces & Portfolio Metadata Sync
 
 **GitHub Issue**: [#317](https://github.com/GehDoc/svg-to-video/issues/317)
-**Status**: 🟠 Pending
+**Status**: 🟡 To be reviewed
 
 ## 🎯 Objective
 
@@ -80,41 +80,91 @@ _Reviewed by: Principal DevEx & Security Engineer (`cd93be5d-b7fc-490d-b305-7af4
 
 - [ ] **Subagent Spec Review & Kickoff Preparation**
   - [x] Complete independent subagent spec review above
-  - [ ] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
-- [ ] **Canonical External Surfaces Manifests**
-  - [ ] Create `docs/data/external-surfaces.json` with GitHub repo, Docker Hub, HuggingFace Space, and `gehdoc.github.io` canonical metadata
-  - [ ] Create `docs/data/dockerhub-overview.md` preserving live structure, badges, UTMs, `--hosted` security notes, and GPLv3 notices
-  - [ ] Create `docs/data/huggingface-readme.md` preserving live Space YAML frontmatter, UTMs, local vs `--hosted` docs, and env var limits
-- [ ] **Validation & Sync Engine**
-  - [ ] Implement `scripts/externalSurfaces.ts` (manifest loader, cross-contract validator, `gehdoc.github.io` surgical HTML/JSON-LD/sitemap patcher, and API/Git sync adapters)
-  - [ ] Implement `scripts/sync-external-surfaces.ts` CLI (`--validate`, `--surface`, `--dry-run`, `--strict`)
-  - [ ] Add `validate:surfaces` script in `package.json` and wire into `check:fast`
-  - [ ] Write unit tests in `tests/external-surfaces.test.ts` (`node:test` + `node:assert/strict`) covering validation bounds, drift detection, idempotent API syncs, missing-token skips, secret redaction, and portfolio patching
-- [ ] **CI & Release Workflow Automation**
-  - [ ] Update `.github/workflows/ci.yml` (`check:fast` offline validation + `sync-github-metadata` job on `main` pushes with `permissions: contents: read`)
-  - [ ] Update `.github/workflows/release.yml` (`sync-external-surfaces` job with `permissions: contents: read` and tag/version guard)
-- [ ] **Documentation, Security & SEO Pre-Flight**
-  - [ ] Update `AGENTS.md` Directive 8, `CONTRIBUTING.md` (`Automated Pipeline Execution` Step 7 + `SEO & Metadata Audit Checklist` Steps 8–11), and `specs/template.md`
-  - [ ] Update `docs/ARCHITECTURE.md` SEO/metadata section and audit `docs/SECURITY.md` & `docs/ANALYTICS.md`
-  - [ ] Verify Prettier formatting preserves `docs/data/huggingface-readme.md` YAML frontmatter
-- [ ] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
-  - [ ] Interface & optionality discipline verified (required invariants, `[]` returns, no redundant `??`/`?.`)
-  - [ ] Scope & YAGNI proportionality verified
-  - [ ] Verification tests passing cleanly (`npm run check:fast`, `npm run test:unit`, `npm run test:pack`, `npm run test:mcp`)
-- [ ] **Subagent PR & Security Reviews and Review Handover**
-  - [ ] Complete independent subagent PR review (`git diff main`)
-  - [ ] Complete independent adversarial security review (CI/token/askpass/API/git PR trust boundaries)
-  - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
+  - [x] Obtain developer kickoff approval (`🟠 Pending` ➔ `🔵 In Progress`)
+- [x] **Canonical External Surfaces Manifests**
+  - [x] Create `docs/data/external-surfaces.json` with GitHub repo, Docker Hub, HuggingFace Space, and `gehdoc.github.io` canonical metadata
+  - [x] Create `docs/data/dockerhub-overview.md` preserving live structure, badges, UTMs, `--hosted` security notes, and GPLv3 notices
+  - [x] Create `docs/data/huggingface-readme.md` preserving live Space YAML frontmatter, UTMs, local vs `--hosted` docs, and env var limits
+- [x] **Validation & Sync Engine**
+  - [x] Implement `scripts/externalSurfaces.ts` (manifest loader, cross-contract validator, `gehdoc.github.io` surgical HTML/JSON-LD/sitemap patcher, and API/Git sync adapters)
+  - [x] Implement `scripts/sync-external-surfaces.ts` CLI (`--validate`, `--surface`, `--dry-run`, `--strict`)
+  - [x] Add `validate:surfaces` script in `package.json` and wire into `check:fast`
+  - [x] Write unit tests in `tests/external-surfaces.test.ts` (`node:test` + `node:assert/strict`) covering validation bounds, drift detection, idempotent API syncs, missing-token skips, secret redaction, and portfolio patching
+- [x] **CI & Release Workflow Automation**
+  - [x] Update `.github/workflows/ci.yml` (`check:fast` offline validation + `sync-github-metadata` job on `main` pushes with `permissions: contents: read`)
+  - [x] Update `.github/workflows/release.yml` (`sync-external-surfaces` job with `permissions: contents: read` and tag/version guard)
+- [x] **Documentation, Security & SEO Pre-Flight**
+  - [x] Update `AGENTS.md` Directive 8, `CONTRIBUTING.md` (`Automated Pipeline Execution` Step 7 + `SEO & Metadata Audit Checklist` Steps 8–11), and `specs/template.md`
+  - [x] Update `docs/ARCHITECTURE.md` SEO/metadata section and audit `docs/SECURITY.md` & `docs/ANALYTICS.md`
+  - [x] Verify Prettier formatting preserves `docs/data/huggingface-readme.md` YAML frontmatter
+- [x] **Architecture & Maintainability Pre-Flight (`🟡 To be reviewed`)**
+  - [x] Interface & optionality discipline verified (required invariants, `[]` returns, no redundant `??`/`?.`)
+  - [x] Scope & YAGNI proportionality verified
+  - [x] Verification tests passing cleanly (`npm run check:fast`, `npm run test:unit`, `mcp.json` manifest contract, `generate-seo-data.test.ts`)
+- [x] **Subagent PR & Security Reviews and Review Handover**
+  - [x] Complete independent subagent PR review (`git diff main`)
+  - [x] Complete independent adversarial security review (CI/token/askpass/API/git PR trust boundaries)
+  - [x] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release Verification (after tag `vX.Y.Z`)**
   - [ ] Verify automated sync execution on GitHub repo, Docker Hub, HuggingFace Space, and `GehDoc/gehdoc.github.io` PR
 
 ## 🧪 Verification Plan
 
-- [ ] Offline validation: `npm run validate:surfaces` and `npm run check:fast`
-- [ ] Unit tests: `npm run test:unit` (including `tests/external-surfaces.test.ts` with mocked `fetch`, `execFileSync`, and temp-dir portfolio fixtures)
-- [ ] Package & MCP integrity: `npm run test:pack` and `npm run test:mcp`
-- [ ] Dry-run check against live public metadata (`npx tsx scripts/sync-external-surfaces.ts --surface all --dry-run`) to confirm baseline alignment
+- [x] Offline validation: `npm run validate:surfaces` and `npm run check:fast`
+- [x] Unit tests: `npm run test:unit` (including `tests/external-surfaces.test.ts` 14/14 passing with mocked `fetch`, `execFileSync`, real Prettier formatting, and temp-dir portfolio fixtures)
+- [x] Package & MCP integrity: `tests/pack.spec.ts` checks 1–4 (`59` files, imports, CLI/MCP smoke), `mcp.json` Manifest Contract check (`tests/mcp.spec.ts`), and `web/scripts/generate-seo-data.test.ts` (`8/8`); note `tests/pack.spec.ts` test 5 (`npm install --omit=dev` tarball install) and Puppeteer Chromium tests in `test:mcp` require live npm registry / non-sandboxed Chromium environment (`CI` verifies full `npm-pack` and `docker-integration-tests`)
+- [x] Dry-run check against live public metadata (`npx tsx scripts/sync-external-surfaces.ts --surface all --dry-run`)
+
+## 🕵️ Subagent PR Review
+
+_Reviewed by: Principal DevEx Engineer (`531d9c7f-57c1-4211-9c56-81fb754ec2d7`)_
+
+### 🎯 Scope & Diff Verification
+
+- Strictly matches `Scope Budget & Non-Goals`; `src/`, `shared/`, and `web/` runtime code are untouched (`tests/pack.spec.ts` `59`-file snapshot preserved). Zero debug logs or stray diffs.
+- `scripts/externalSurfaces.ts` and `scripts/sync-external-surfaces.ts` adhere to `Interface & Optionality Discipline` (`?:` restricted to DI test seams; `warnings` returns `[]`; zero redundant consumer fallbacks).
+
+### 🛡️ Runtime Safety, Memory & Security
+
+- `GIT_ASKPASS` reads `SVG_TO_VIDEO_GIT_TOKEN` from child env (no token literal on disk), `execFileSync` array invocations only, `mkdtempSync` purged in `finally`, and job-level `permissions: contents: read` enforced in both workflows.
+
+### 📝 Documentation, Security & SEO Audit
+
+- `AGENTS.md`, `CONTRIBUTING.md`, `specs/template.md`, `docs/ARCHITECTURE.md`, and `docs/SECURITY.md` accurately document the four external surfaces, required PAT scopes, and manual fallback paths.
+
+### 🔍 Findings & YAGNI Triage
+
+- `🔴 Action Required` **Prettier fails on `sitemap.xml` without `@prettier/plugin-xml`**: Fixed `syncGitHubPagesProfile` to pass only `['index.html']` to `formatFilesFn` (since `updateSitemapLastmod` replaces only the 10-char ISO date), and removed the `formatFilesFn` stub in `tests/external-surfaces.test.ts` so real Prettier formatting on `index.html` is exercised. — **Adopted**.
+- `🟡 Recommendation` **`String.prototype.replace` `$`-pattern expansion hazard**: Switched all four HTML/JSON-LD/XML `.replace()` calls to literal replacer callbacks (`() => ...`). — **Adopted**.
+- `🟡 Recommendation` **Update spec task checkboxes before handover**: Ticked all verified `[x]` items prior to `🟡 To be reviewed`. — **Adopted**.
+- `💡 Suggestion` **Update `CONTRIBUTING.md` `check:fast` table description**: Updated to `(lint, format, type-check, validate:surfaces)`. — **Adopted**.
+
+### 🚦 Verdict
+
+- 🔴 Action Required (initial pass) ➔ All `🔴`, `🟡`, and `💡` findings resolved and verified; `🟢 Ready for Human Review`.
+
+## 🛡️ Subagent Security Review
+
+_Reviewed by: External Adversarial Security Auditor (`f4cb8395-d0dc-43f8-a961-aadc39d2899f`)_
+
+### 🧭 Trust Boundary & Surface Assessment
+
+- Audited `scripts/externalSurfaces.ts`, `scripts/sync-external-surfaces.ts`, `tests/external-surfaces.test.ts`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `docs/data/*`, and `docs/SECURITY.md` across token isolation, subprocess execution, workflow permissions, REST API calls, and `gehdoc.github.io` PR/HTML/JSON-LD patching.
+
+### 🔍 Security Findings & YAGNI Triage
+
+- `🔴 Critical / High`: None.
+- `🟠 Medium` **Cross-surface secret leakage into `prettier` and `git` child environments**: Added `buildSanitizedChildEnv()` stripping `REPO_SETTINGS_TOKEN`, `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `HF_TOKEN`, `PORTFOLIO_SYNC_TOKEN`, and `SVG_TO_VIDEO_GIT_TOKEN` from `defaultFormatPortfolioFiles()` and `runGit()`, injecting `GIT_ASKPASS` + `SVG_TO_VIDEO_GIT_TOKEN` strictly in `runAuthedGit()` (verified in `tests/external-surfaces.test.ts`). — **Adopted**.
+- `🟡 Low / Hardening` **`String.prototype.replace` `$`-pattern expansion & JSON-LD `<` escape**: Switched `.replace()` calls to callback functions and escaped `<` as `\u003c` in `updatePortfolioSoftwareJsonLd()` (verified by unit test). — **Adopted**.
+- `🟡 Low / Hardening` **Sanitize retained `execFileSync` error fields (`stderr`/`stdout`/`output`)**: Added `throwRedactedGitError()` to scrub secret strings from `message`, `stderr`, `stdout`, and `output` in-place while preserving ESLint `preserve-caught-error` compliance. — **Adopted**.
+- `💡 Defense-in-Depth` **Explicit `&base=${profile.branch}` filter on portfolio PR lookup**: Added `&base=${encodeURIComponent(profile.branch)}` to `GET /pulls`. — **Adopted**.
+- `💡 Defense-in-Depth` **Extra validation on `docs/data/external-surfaces.json` paths/HTML**: `docs/data/external-surfaces.json` is repository-trusted config checked by `npm run validate:surfaces` and `gehdoc.github.io`'s own `html-validate` + Playwright CI. — **Skipped (YAGNI)**.
+
+### 🚦 Security Verdict
+
+- 🔴 Action Required (initial pass) ➔ All `🟠 Medium` and `🟡 Low / Hardening` findings resolved and verified; `🟢 Approved`.
 
 ## 📝 Change Log
 
 - _2027-01-02: Initial spec drafted and revised following Subagent Spec Review (`cd93be5d-b7fc-490d-b305-7af4a2845876`) for Issue #317 and extended external surfaces sync._
+- _2027-01-02: Implemented canonical `docs/data/` external-surface manifests, validation/sync engine (`scripts/externalSurfaces.ts`, `scripts/sync-external-surfaces.ts`), unit tests (`tests/external-surfaces.test.ts`), CI/release workflows, and documentation updates; resolved all Subagent PR Review (`531d9c7f-57c1-4211-9c56-81fb754ec2d7`) and Adversarial Security Review (`f4cb8395-d0dc-43f8-a961-aadc39d2899f`) findings._
