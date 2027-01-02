@@ -1,0 +1,16 @@
+import{n as e}from"./rolldown-runtime-Dxh6kD9_.js";import{D as t,et as n}from"./iframe-DXYrzpIa.js";var r,i,a;function o(){return(o=e((()=>{r=n(),i=t(),a=({href:e,label:t,revealWhen:n,footerId:a})=>{let[o,s]=(0,r.useState)(!1),[c,l]=(0,r.useState)(!1),u=(0,r.useRef)(null),d=`elementId`in n?n.elementId:void 0,f=`scrollY`in n?n.scrollY:0;(0,r.useEffect)(()=>{if(typeof window>`u`)return;let e=null,t=()=>{if(e=null,d!==void 0){let e=document.getElementById(d);s(e?e.getBoundingClientRect().bottom<=window.innerHeight:!1)}else s(window.scrollY>f)},n=()=>{e===null&&(e=window.requestAnimationFrame(t))};t(),window.addEventListener(`scroll`,n,{passive:!0}),window.addEventListener(`resize`,n);let r=null,i=a?document.getElementById(a):null;return i&&typeof IntersectionObserver<`u`&&(r=new IntersectionObserver(e=>{let t=e.some(e=>e.isIntersecting);l(t)},{threshold:0}),r.observe(i)),()=>{window.removeEventListener(`scroll`,n),window.removeEventListener(`resize`,n),e!==null&&window.cancelAnimationFrame(e),r&&r.disconnect()}},[d,f,a]);let p=o&&!c;return(0,r.useEffect)(()=>{!p&&document.activeElement===u.current&&u.current?.blur()},[p]),(0,i.jsxs)(`a`,{ref:u,href:e,className:`back-to-top-btn ${p?`is-visible`:``}`.trim(),"aria-label":t,"aria-hidden":!p,tabIndex:p?0:-1,children:[(0,i.jsx)(`span`,{className:`back-to-top-btn__label`,children:t}),(0,i.jsx)(`span`,{"aria-hidden":`true`,children:`↑`})]})},a.__docgenInfo={description:``,methods:[],displayName:`BackToTopButton`,props:{href:{required:!0,tsType:{name:`string`},description:`Destination anchor href (e.g. '#top').`},label:{required:!0,tsType:{name:`string`},description:`Visible desktop text and accessible link label.`},revealWhen:{required:!0,tsType:{name:`union`,raw:`{ elementId: string } | { scrollY: number }`,elements:[{name:`signature`,type:`object`,raw:`{ elementId: string }`,signature:{properties:[{key:`elementId`,value:{name:`string`,required:!0}}]}},{name:`signature`,type:`object`,raw:`{ scrollY: number }`,signature:{properties:[{key:`scrollY`,value:{name:`number`,required:!0}}]}}]},description:`Explicit trigger condition determining when the floating link reveals.`},footerId:{required:!1,tsType:{name:`string`},description:`Optional footer element ID; button hides while that element is intersecting the viewport.`}}}})))()}var s,c,l,u;function d(){return(d=e((()=>{o(),s=t(),c={title:`Components/BackToTopButton`,component:a,parameters:{layout:`fullscreen`}},l={args:{href:`#top`,label:`Back to top`,revealWhen:{scrollY:-1}},decorators:[e=>(0,s.jsxs)(`div`,{style:{minHeight:`180px`,padding:`2rem`},children:[(0,s.jsx)(`p`,{children:`Scroll threshold satisfied — floating button shown bottom-right.`}),(0,s.jsx)(e,{})]})]},u=[`Visible`],l.parameters={...l.parameters,docs:{...l.parameters?.docs,source:{originalSource:`{
+  args: {
+    href: '#top',
+    label: 'Back to top',
+    revealWhen: {
+      scrollY: -1
+    }
+  },
+  decorators: [Story => <div style={{
+    minHeight: '180px',
+    padding: '2rem'
+  }}>
+        <p>Scroll threshold satisfied — floating button shown bottom-right.</p>
+        <Story />
+      </div>]
+}`,...l.parameters?.docs?.source}}}})))()}d();export{l as Visible,u as __namedExportsOrder,c as default};

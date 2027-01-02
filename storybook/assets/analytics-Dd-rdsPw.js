@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-Dxh6kD9_.js";import{o as t,s as n}from"./constants-DLgLTYk6.js";function r(e,t){typeof umami<`u`&&umami.track(e,{...t,version:n.version})}function i(){return(i=e((()=>{t()})))()}export{r as n,i as t};
