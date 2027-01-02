@@ -1,0 +1,49 @@
+{
+  "github": {
+    "repository": "GehDoc/svg-to-video",
+    "description": "SVG & Lottie to Video/GIF (Web, CLI, MCP) — CSS/SMIL SVGs, .lottie/.tgs, WebM, MP4, MKV, MOV, WebP, aPNG with transparency",
+    "homepage": "https://gehdoc.github.io/svg-to-video/?utm_source=github_repo_about",
+    "topics": [
+      "svg",
+      "lottie",
+      "dotlottie",
+      "tgs",
+      "svg-animation",
+      "smil",
+      "webm",
+      "mp4",
+      "webp",
+      "apng",
+      "gif",
+      "transparency",
+      "webcodecs",
+      "video-encoding",
+      "ffmpeg",
+      "cli",
+      "docker",
+      "mcp",
+      "mcp-server",
+      "agent-skill"
+    ]
+  },
+  "dockerHub": {
+    "repository": "gehdoc/svg-to-video",
+    "shortDescription": "Convert SVG & Lottie into WebM, MP4, MKV, MOV, WebP, aPNG & GIF with CLI & MCP.",
+    "overviewPath": "docs/data/dockerhub-overview.md"
+  },
+  "huggingFace": {
+    "spaceId": "GehDoc/svg-to-video-mcp",
+    "readmePath": "docs/data/huggingface-readme.md"
+  },
+  "githubPagesProfile": {
+    "repository": "GehDoc/gehdoc.github.io",
+    "branch": "master",
+    "projectUrl": "https://gehdoc.github.io/svg-to-video/",
+    "metaDescription": "Personal site of GehDoc, Software Engineer. Featuring SVG to Video—convert animated SVGs and Lottie (.json, .lottie, .tgs) to WebM, MP4, WebP, aPNG & GIF.",
+    "ogDescription": "Personal portfolio of GehDoc, Software Engineer. Featuring SVG to Video—convert CSS/SMIL SVGs and Lottie (.json, .lottie, .tgs) to WebM, MP4, MKV, MOV, WebP, aPNG & GIF.",
+    "twitterDescription": "Personal portfolio of GehDoc, Software Engineer. Featuring SVG to Video (CSS/SMIL SVG & Lottie to WebM, MP4, WebP, aPNG & GIF).",
+    "keywords": "GehDoc, Software Engineer, SVG to Video, Lottie to Video, dotLottie, TGS, animated WebP, aPNG, GIF converter, SVG to MP4, SVG to WebM, alpha transparency, WebCodecs, MCP server, open source developer",
+    "softwareDescription": "Frame-accurate converter for animated SVG (CSS & SMIL) and Lottie (.json, .lottie, .tgs) animations to Video (WebM, MP4, MKV, MOV) and Animated Image (WebP, aPNG, GIF) with alpha transparency—100% in-browser Web Studio, CLI, Docker, and MCP server.",
+    "featuredDescriptionHtml": "Frame-accurate converter for animated <strong>SVGs (CSS &amp; SMIL)</strong> and\n            <strong>Lottie (<code>.json</code>, <code>.lottie</code>, <code>.tgs</code>)</strong>.\n            Export to <strong>WebM, MP4, MKV, MOV, WebP, aPNG, and GIF</strong> with true alpha\n            transparency—100% client-side in your browser, or automated via CLI, Docker, and MCP."
+  }
+}

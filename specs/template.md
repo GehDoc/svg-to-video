@@ -80,9 +80,11 @@ _Reviewed by: [Selected Persona (`conversationId`)]_
   - [ ] Complete independent adversarial security review(s) below (split CLI/Core and Web Studio auditors if crossing untrusted-input, archive/decompression, file-upload, preview/sample, renderer/sandbox, CSP/header, CLI resource-limit, subprocess, or IPC boundaries — excluding pure internal output muxers or test-only inspection helpers unless they cross a trust boundary; resolve `🔴`/`🟠`, evaluate `🟡` via YAGNI, skip `💡` unless strictly required)
   - [ ] Handover for GitHub review (`🔵 In Progress` ➔ `🟡 To be reviewed`)
 - [ ] **Post-Release External Surfaces Sync (after tag `vX.Y.Z`)**
-  - [ ] Sync GitHub Repository Description, About URL & Topics (propose 1-for-1 topic swaps if at 20-topic cap)
-  - [ ] Draft updated Docker Hub Short Description (`<= 100` chars) & Overview Markdown
-  - [ ] Audit/sync HuggingFace Space README & Python app (`GehDoc/svg-to-video-mcp`)
+  - [ ] Verify `docs/data/external-surfaces.json`, `docs/data/dockerhub-overview.md`, and `docs/data/huggingface-readme.md` pass `npm run validate:surfaces`
+  - [ ] Confirm GitHub Repository Description, About URL & `<= 20` Topics synced (`sync-github-metadata` / `sync-external-surfaces`)
+  - [ ] Confirm Docker Hub Short Description (`<= 100` chars) & Overview synced (or apply manual fallback diff if PAT lacks write scope)
+  - [ ] Confirm HuggingFace Space `README.md` synced & check `node_setup.py` / `app.py` for any needed Python wrapper updates (`GehDoc/svg-to-video-mcp`)
+  - [ ] Review & merge automated `chore/sync-svg-to-video` PR on `GehDoc/gehdoc.github.io` (when opened)
 
 ## 🧪 Verification Plan
 

@@ -248,3 +248,21 @@ jobs:
           branch: gh-pages
           clean: true
           single-commit: true
+
+  sync-github-metadata:
+    name: 'Sync GitHub Repository Metadata'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs:
+      - lint-and-type-check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Setup
+        uses: ./.github/actions/setup
+      - name: Sync GitHub repository description, URL, and topics
+        run: npx tsx scripts/sync-external-surfaces.ts --surface github
+        env:
+          REPO_SETTINGS_TOKEN: ${{ secrets.REPO_SETTINGS_TOKEN }}

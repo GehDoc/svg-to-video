@@ -167,28 +167,29 @@ Whenever adding, updating, or removing **npm packages** (`package.json`, `web/pa
 
 #### Project-wide Orchestration (Run from Root)
 
-| Command                 | Description                                                                |
-| :---------------------- | :------------------------------------------------------------------------- |
-| `npm run check`         | Runs full verification suite (lint, format, type-check, unit & e2e tests). |
-| `npm run check:fast`    | Runs fast validation checks only (lint, format, type-check).               |
-| `npm run build`         | Compiles CLI TypeScript source into ES Modules in `dist/`.                 |
-| `npm run fix`           | Auto-fixes linting and formatting issues across all packages.              |
-| `npm run lint`          | Lints CLI and Web Studio code.                                             |
-| `npm run lint:fix`      | Fixes linting errors across CLI and Web Studio.                            |
-| `npm run format`        | Checks formatting compliance using Prettier.                               |
-| `npm run format:fix`    | Formats files with Prettier.                                               |
-| `npm run test`          | Runs all unit, integration, visual regression, and package snapshot tests. |
-| `npm run cli`           | Runs CLI TypeScript source directly (`tsx src/index.ts`).                  |
-| `npm run mcp`           | Runs MCP Stdio server TypeScript source directly (`tsx src/mcp.ts`).       |
-| `npm run mcp:sse`       | Runs MCP SSE server via `supergateway` wrapper on port 8080.               |
-| `npm run start:cli`     | Runs compiled CLI production build (`node dist/src/index.js`).             |
-| `npm run start:mcp:sse` | Runs compiled MCP SSE production server via `supergateway` on port 8080.   |
-| `npm run start:mcp`     | Runs compiled MCP Stdio production server (`node dist/src/mcp.js`).        |
-| `npm run test:cli`      | Runs CLI integration test suites (`tests/cli*.spec.ts`).                   |
-| `npm run test:mcp`      | Runs MCP Server integration test suites (`tests/mcp*.spec.ts`).            |
-| `npm run test:pack`     | Validates npm tarball file snapshot (`npm pack --dry-run`).                |
-| `npm run test:unit`     | Runs unit tests with Vitest and Node test runner.                          |
-| `npm run type-check`    | Performs TypeScript type checking across root CLI and Web workspace.       |
+| Command                     | Description                                                                     |
+| :-------------------------- | :------------------------------------------------------------------------------ |
+| `npm run check`             | Runs full verification suite (lint, format, type-check, unit & e2e tests).      |
+| `npm run check:fast`        | Runs fast validation checks only (lint, format, type-check, validate:surfaces). |
+| `npm run build`             | Compiles CLI TypeScript source into ES Modules in `dist/`.                      |
+| `npm run fix`               | Auto-fixes linting and formatting issues across all packages.                   |
+| `npm run lint`              | Lints CLI and Web Studio code.                                                  |
+| `npm run lint:fix`          | Fixes linting errors across CLI and Web Studio.                                 |
+| `npm run format`            | Checks formatting compliance using Prettier.                                    |
+| `npm run format:fix`        | Formats files with Prettier.                                                    |
+| `npm run test`              | Runs all unit, integration, visual regression, and package snapshot tests.      |
+| `npm run cli`               | Runs CLI TypeScript source directly (`tsx src/index.ts`).                       |
+| `npm run mcp`               | Runs MCP Stdio server TypeScript source directly (`tsx src/mcp.ts`).            |
+| `npm run mcp:sse`           | Runs MCP SSE server via `supergateway` wrapper on port 8080.                    |
+| `npm run start:cli`         | Runs compiled CLI production build (`node dist/src/index.js`).                  |
+| `npm run start:mcp:sse`     | Runs compiled MCP SSE production server via `supergateway` on port 8080.        |
+| `npm run start:mcp`         | Runs compiled MCP Stdio production server (`node dist/src/mcp.js`).             |
+| `npm run test:cli`          | Runs CLI integration test suites (`tests/cli*.spec.ts`).                        |
+| `npm run test:mcp`          | Runs MCP Server integration test suites (`tests/mcp*.spec.ts`).                 |
+| `npm run test:pack`         | Validates npm tarball file snapshot (`npm pack --dry-run`).                     |
+| `npm run test:unit`         | Runs unit tests with Vitest and Node test runner.                               |
+| `npm run type-check`        | Performs TypeScript type checking across root CLI and Web workspace.            |
+| `npm run validate:surfaces` | Validates external-surface metadata manifests offline (`docs/data/`).           |
 
 #### Remote vs. Local CLI & MCP Execution
 
@@ -466,7 +467,7 @@ To keep small contributions frictionless while protecting architectural quality 
 
 > [!NOTE]
 > **External Contributors vs. Maintainer / Project-Agent Steps**:
-> You do **not** need internal AI subagent tooling (`Subagent Spec Review`, `Subagent PR Review`, `Subagent UI/UX Review`, `Subagent Security Review` / `Conversation ID`s) or publish access to contribute. External contributors only complete the engineering changes, relevant tests/`npm run check:fast`, and (for SDD features) the **Objective**, **Technical Strategy**, **Task List**, and **Verification Plan** sections of the spec. Maintainers and project agents handle subagent reviews, version bumps, `specs/completed/` archival, release notes, and external surface syncs (GitHub metadata, Docker Hub, HuggingFace Space). When filling out `.github/pull_request_template.md`, mark `Spec File` (for fast-path PRs) and maintainer-only fields as `N/A`.
+> You do **not** need internal AI subagent tooling (`Subagent Spec Review`, `Subagent PR Review`, `Subagent UI/UX Review`, `Subagent Security Review` / `Conversation ID`s) or publish access to contribute. External contributors only complete the engineering changes, relevant tests/`npm run check:fast`, and (for SDD features) the **Objective**, **Technical Strategy**, **Task List**, and **Verification Plan** sections of the spec. Maintainers and project agents handle subagent reviews, version bumps, `specs/completed/` archival, release notes, and external surface syncs (GitHub metadata, Docker Hub, HuggingFace Space, and `gehdoc.github.io`). When filling out `.github/pull_request_template.md`, mark `Spec File` (for fast-path PRs) and maintainer-only fields as `N/A`.
 
 ### 🔄 Full SDD Lifecycle (Significant Features & Internal Workflows)
 
@@ -491,7 +492,7 @@ All significant modifications, refactoring tasks, or new features follow this fl
    - Compose and post the Release Title and Release Notes as a PR comment following the [Release Title & Note Guidelines](#-release-title--note-guidelines).
    - Merge the Pull Request to `main` (branch deletion is automatic on GitHub).
    - Tag `vX.Y.Z` is pushed to trigger the automated release pipeline, or published via `gh release create`.
-   - **External Surfaces Release Sync**: Complete steps 8–10 of the [SEO & Metadata Audit Checklist](#-seo--metadata-audit-checklist) immediately after releasing `vX.Y.Z`: sync GitHub repository description/URL/topics (swapping topics cleanly within GitHub's 20-topic cap), prepare updated Docker Hub Short Description & Overview copy, and sync the HuggingFace Space README/Python wrapper.
+   - **External Surfaces Release Sync**: Verify completion of steps 8–11 of the [SEO & Metadata Audit Checklist](#-seo--metadata-audit-checklist) immediately after releasing `vX.Y.Z` (automated via `.github/workflows/release.yml` when secrets are configured, with local `--dry-run` / manual fallback): verify GitHub repository description/URL/topics, Docker Hub Short Description & Overview, HuggingFace Space `README.md` (and any Python wrapper updates), and merge the automated PR opened on `GehDoc/gehdoc.github.io`.
 
 ---
 
@@ -691,6 +692,7 @@ Publishing the release tag `vX.Y.Z` automatically triggers `.github/workflows/re
 4. Publishes package to official npm registry (`npm publish`).
 5. Builds and pushes multi-arch Docker image to Docker Hub (`gehdoc/svg-to-video:latest` and `gehdoc/svg-to-video:X.Y.Z`).
 6. Injects release version dynamically into `mcp.json` and publishes to the official MCP Registry (`publish-mcp` job).
+7. Runs `sync-external-surfaces` (`scripts/sync-external-surfaces.ts --surface all`) to synchronize GitHub repository metadata, Docker Hub overview, HuggingFace Space `README.md`, and open/update the metadata sync PR on `GehDoc/gehdoc.github.io`.
 
 ---
 
@@ -737,21 +739,20 @@ When adding new features or core capabilities, systematically update public-faci
    - Verify changes using `npm run test:mcp`, which enforces automated contract assertions on `mcp.json` schema compliance.
 7. **`README.md`**:
    - Audit both the top-level value propositions and feature lists under **"🌟 Why SVG to Video?"** (highlighting user-facing capabilities like rate-control, transparency, formats) and the CLI/web quick start usage blocks and code examples. Ensure links pointing to the Web Studio include UTM tracking parameters (`?utm_source=readme&utm_medium=docs`) per the [Inbound Traffic & UTM Tracking Guidelines in docs/ANALYTICS.md](./docs/ANALYTICS.md#inbound-traffic--utm-tracking-guidelines).
-8. **GitHub Repository Metadata** _(post-release `vX.Y.Z`)_:
-   - Update repository **Description** in GitHub repository settings.
-   - Update repository **Website/About** URL with UTM tracking (`https://gehdoc.github.io/svg-to-video/?utm_source=github_repo_about`) per [docs/ANALYTICS.md](./docs/ANALYTICS.md#inbound-traffic--utm-tracking-guidelines).
-   - Update repository **Topics** (tags) via GitHub Web UI or GitHub CLI (note: GitHub enforces a **20-topic maximum**; inspect existing topics with `gh repo view --json repositoryTopics` and use `--remove-topic` + `--add-topic` swaps if already at 20):
-     ```bash
-     gh repo edit \
-       --description "High-fidelity SVG (CSS/SMIL) & Lottie (.json, .lottie, .tgs) converter to WebM, MP4, MKV, MOV, WebP, aPNG & GIF with transparency" \
-       --add-topic "svg,lottie,dotlottie,tgs,video,converter,webp,apng,gif,webm,mp4,mcp"
-     ```
-9. **Docker Hub Overview Metadata** _(manual, post-release `vX.Y.Z`)_:
-   - **Mandatory Source Check**: First fetch and inspect the live Docker Hub metadata (`https://hub.docker.com/v2/repositories/gehdoc/svg-to-video/`, checking both `description` and `full_description`) before drafting changes so existing badges, UTMs, flags, and notes are never overwritten.
-   - Prepare surgical ready-to-paste diffs for **Short Description** (`<= 100` chars) and **Overview** Markdown whenever releasing new formats, CLI options, license notices (including the GPLv3 notice linking to `THIRD_PARTY_NOTICES.md`), or MCP modes, and update [hub.docker.com/r/gehdoc/svg-to-video](https://hub.docker.com/r/gehdoc/svg-to-video) via the web UI.
-10. **HuggingFace Space README & App** _(manual, post-release `vX.Y.Z`)_:
-    - **Mandatory Source Check**: First fetch and read the live HuggingFace Space files (`https://huggingface.co/api/spaces/GehDoc/svg-to-video-mcp/tree/main` and raw files under `https://huggingface.co/spaces/GehDoc/svg-to-video-mcp/raw/main/...`) before proposing edits.
-    - Verify whether the MCP interface, default formats, pinned npm/package versions, input format guidance, setup instructions, or environment variables changed, and update the [`GehDoc/svg-to-video-mcp`](https://huggingface.co/GehDoc/svg-to-video-mcp) HuggingFace repository (`README.md` / Python wrapper). The Space is backed by a Python wrapper (not a Dockerfile) and requires **Python development** for any hosting-layer changes.
+8. **GitHub Repository Metadata** _(automated on `main` & `vX.Y.Z` via `REPO_SETTINGS_TOKEN`)_:
+   - Canonical values live in `docs/data/external-surfaces.json` (`github`), validated offline by `npm run validate:surfaces` (inside `npm run check:fast`).
+   - `.github/workflows/ci.yml` (`sync-github-metadata` on `main` pushes) and `.github/workflows/release.yml` (`sync-external-surfaces`) sync **Description**, **Website/About** (`?utm_source=github_repo_about`), and **Topics** (`<= 20` cap) using `REPO_SETTINGS_TOKEN` (`Administration: Read and write` on `GehDoc/svg-to-video`), skipping cleanly in forks when unconfigured.
+   - Manual fallback: `npx tsx scripts/sync-external-surfaces.ts --surface github` (or `gh repo edit`).
+9. **Docker Hub Overview Metadata** _(automated on `vX.Y.Z` via `DOCKER_USERNAME` / `DOCKER_PASSWORD`, with manual fallback)_:
+   - Canonical **Short Description** (`<= 100` chars) lives in `docs/data/external-surfaces.json` (`dockerHub.shortDescription`), and the **Overview** Markdown lives in `docs/data/dockerhub-overview.md` (preserving badges, `utm_source=dockerhub&utm_medium=readme`, flags, `--hosted` notes, and the GPLv3 notice linking to `THIRD_PARTY_NOTICES.md`).
+   - `release.yml` authenticates via Docker Hub API v2 and `PATCH`es `https://hub.docker.com/v2/repositories/gehdoc/svg-to-video/` when drifted (requires a `Read & Write` Docker Hub PAT; otherwise emits a warning for manual UI update on [hub.docker.com/r/gehdoc/svg-to-video](https://hub.docker.com/r/gehdoc/svg-to-video) after inspecting live `https://hub.docker.com/v2/repositories/gehdoc/svg-to-video/`).
+10. **HuggingFace Space README & App** _(README automated on `vX.Y.Z` via `HF_TOKEN`; Python wrapper audited)_:
+    - Canonical Space `README.md` (YAML frontmatter + Markdown with `utm_source=huggingface&utm_medium=space`) lives in `docs/data/huggingface-readme.md`.
+    - `release.yml` commits `README.md` via HuggingFace Hub API when drifted and inspects live `node_setup.py` / `app.py` against `package.json` (`engines.node`, `name`), warning if the Python wrapper drifted.
+    - For any Python-layer changes on [`GehDoc/svg-to-video-mcp`](https://huggingface.co/GehDoc/svg-to-video-mcp) (`app.py`, `ui_builder.py`, `node_setup.py`), fetch live Space files (`https://huggingface.co/api/spaces/GehDoc/svg-to-video-mcp/tree/main`) first and update the Python wrapper manually.
+11. **Personal GitHub Pages Portfolio (`GehDoc/gehdoc.github.io`)** _(PR automated on `vX.Y.Z` via `PORTFOLIO_SYNC_TOKEN`)_:
+    - Canonical portfolio SEO descriptions (`meta`, `og:description`, `twitter:description`, `keywords`, JSON-LD `#software` `description`, and concise `featuredDescriptionHtml`) live in `docs/data/external-surfaces.json` (`githubPagesProfile`).
+    - When drifted, `release.yml` clones `GehDoc/gehdoc.github.io` using `PORTFOLIO_SYNC_TOKEN` (`Contents: Read and write` + `Pull requests: Read and write` on `GehDoc/gehdoc.github.io`), patches `index.html` and `sitemap.xml` (`<lastmod>` updated only when `index.html` changed, preserving `googleccacb5bf30ac42a1.html`), formats with Prettier, and opens or updates a PR (`chore/sync-svg-to-video` ➔ `master`). Review and merge that PR once `gehdoc.github.io` CI passes.
 
 ---
 

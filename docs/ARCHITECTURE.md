@@ -116,6 +116,13 @@ flowchart LR
 
 The `headline` and `tagline` fields are intentionally **not** sourced from `package.json` — those descriptions are technical npm/GitHub copy and are too long and parenthesis-heavy for display as UI headings. All structured/display SEO metadata (`headline`/`tagline`, format specifications validated against `FORMAT_CAPABILITIES`, and playground badge metadata) lives under [`docs/data/`](../docs/data/) (`hero.json`, `formats.json`, `playgrounds.json`).
 
+### External Surfaces Metadata Sync
+
+Canonical metadata for external public surfaces lives alongside the Web Studio SEO catalogs in [`docs/data/external-surfaces.json`](../docs/data/external-surfaces.json), [`docs/data/dockerhub-overview.md`](../docs/data/dockerhub-overview.md), and [`docs/data/huggingface-readme.md`](../docs/data/huggingface-readme.md):
+
+- **Offline Validation (`npm run validate:surfaces`)**: Executed inside `npm run check:fast` via `scripts/sync-external-surfaces.ts --validate` (`scripts/externalSurfaces.ts`), asserting length/topic limits, `FORMAT_CAPABILITIES` coverage, `mcp.json` env-var parity, `docs/data/playgrounds.json` URL consistency, GPLv3/`THIRD_PARTY_NOTICES.md` disclosures, and `docs/ANALYTICS.md` UTM parameters.
+- **Automated CI & Release Sync**: `.github/workflows/ci.yml` (`sync-github-metadata` on `push` to `main`) updates GitHub repository metadata via `REPO_SETTINGS_TOKEN`, while `.github/workflows/release.yml` (`sync-external-surfaces` after `publish-mcp` on `v*` tags) synchronizes GitHub, Docker Hub (`DOCKER_USERNAME` / `DOCKER_PASSWORD`), HuggingFace Space `README.md` (`HF_TOKEN`, plus read-only Python wrapper drift warnings), and opens/updates a Pull Request on `GehDoc/gehdoc.github.io` (`PORTFOLIO_SYNC_TOKEN`) updating `index.html` and `sitemap.xml` `<lastmod>`. Unconfigured tokens skip gracefully with `::notice::`.
+
 ### Markdown rendering & sanitization
 
 Markdown sections are parsed via `unified` + `remark-parse` (`mdast` traversal) and converted to HTML at build time using `remark-rehype` (`allowDangerousHtml: false`, stripping raw HTML tags) before serializing with `rehype-stringify`. Inline slots (`features[].descriptionHtml`, `quickStartSteps[]`, `faq[].answerHtml`) serialize without outer `<p>` wrappers so `SeoContent.tsx` never nests `<p>` tags. Because `web/src/generated/seoDocumentation.json` is gitignored, `generate:seo` (`predev`, `prebuild`, `pretype-check`, and `pretest:*` hooks) regenerates it automatically on clean checkouts.
